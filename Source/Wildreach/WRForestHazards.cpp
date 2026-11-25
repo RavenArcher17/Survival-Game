@@ -92,6 +92,15 @@ namespace WRForestHzImpl
 	bool Ground(UWorld* W, const FVector& At, FVector& Out, float Up = 3000.f, float Down = 6000.f, const AActor* Ignore = nullptr)
 	{
 		if (!W) return false;
+		// A map that brings the forest by its own file (the round island): the land's height (its collision is only near
+		// players).
+		if (FWRForestData::Get().bMapFile)
+		{
+			const float Z = WRLand::GroundZAt(At, -1.0e9f);
+			if (Z < -1.0e8f) return false;
+			Out = FVector(At.X, At.Y, Z);
+			return true;
+		}
 		FHitResult Hit;
 		FCollisionQueryParams Q(SCENE_QUERY_STAT(WRForestGround), false, Ignore);
 		if (W->LineTraceSingleByChannel(Hit, At + FVector(0, 0, Up), At - FVector(0, 0, Down), ECC_WorldStatic, Q) && !Cast<APawn>(Hit.GetActor()))
@@ -1264,6 +1273,9 @@ bool AWRWaspNest::IsAsleep() const
 void AWRWaspNest::Swarm(AActor* Who)
 {
 	if (!HasAuthority() || !Who) return;
+	// The forest's creatures held off on a map that brings it by its own file (WRBiome::CreaturesHeld): the nest hums,
+	// nothing comes out.
+	if (WRBiome::CreaturesHeld(TEXT("forest"))) return;
 	const float T = WRForestHzImpl::Now(this);
 	// A scout marks whoever stirred it (track E: every wasp within 40 m goes for the mark).
 	WRForest::MarkForWasps(Who, WRForestHzImpl::Tn(TEXT("waspNest.markSeconds"), 30.f));
@@ -1706,8 +1718,8 @@ namespace WRForestHzImpl
 	 *  once. */
 	const TSharedPtr<FJsonObject>& Raw()
 	{
-		static TSharedPtr<FJsonObject> Root = FWRTuning::LoadDataFile(TEXT("forest.json"));
-		return Root;
+		// (The forest's file on this map: forest.json, or the map's own: FWRForestData::Get.)
+		return FWRForestData::Get().Root;
 	}
 	float RawNum(const TSharedPtr<FJsonObject>& O, const TCHAR* Field, float Fallback)
 	{
@@ -2394,7 +2406,9 @@ void UWRForestHazards::OnWorldBeginPlay(UWorld& InWorld)
 {
 	Super::OnWorldBeginPlay(InWorld);
 	const FString Map = UWorld::RemovePIEPrefix(InWorld.GetMapName());
-	if (Map != FWRTuning::Get().Str(TEXT("forestWorld.map"), TEXT("L_Island")) || !WRBiome::IsLive(TEXT("forest"))) return;
+	// The island's map, or a map that brings the forest by its own file (WRBiome::LandHere).
+	if (Map != FWRTuning::Get().Str(TEXT("forestWorld.map"), TEXT("L_Island")) && !WRBiome::FromMapFile(TEXT("forest"))) return;
+	if (!WRBiome::LandHere(TEXT("forest"), Map, TEXT("forestWorld.map"))) return;
 	if (!FWRForestData::Get().bLoaded || !WRForestHzImpl::Raw().IsValid()) return;
 	bActive = true;
 	BuildLocal();

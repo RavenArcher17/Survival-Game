@@ -218,6 +218,10 @@ namespace WRForestShape
 	 *  Shrine on the fishing platform in the Great Falls' pool, the Canopy Shrine on its deck 30 m up, the rest on the
 	 *  ground at their forest.json row. Both the AWRShrine (WRWorldSystems) and its footing (the scenery) use this. */
 	WILDREACH_API bool ShrineSpot(const UWorld* World, FName ShrineId, FVector& OutAt, float& OutYaw);
+	/** Rowan Ashby's day spot (world cm, on the earth) and facing: beside the Grove Circle's bowl inside the Long-hall, from
+	 *  the forest's "grove_circle" shrine row. UWRForestWorld moves him there at dawn; on a map that brings the forest by its
+	 *  own file it is also where he is first placed when that map's master row gives no "at". */
+	WILDREACH_API bool RowanDaySpot(const UWorld* World, FVector& OutAt, FRotator& OutFace);
 }
 
 /** Runs the Ancient forest's world: builds it, refills its caches, keeps its glows and nodes, moves Rowan between the

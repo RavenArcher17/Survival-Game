@@ -634,7 +634,8 @@ void AWRShrine::Tick(float DeltaSeconds)
 
 void AWRShrine::StepGuards()
 {
-	if (bGreat) return;
+	// (No guards for a land whose creatures are held off: the forest and the Swamp brought by a map's own file.)
+	if (bGreat || WRBiome::CreaturesHeld(Biome)) return;
 	const double Hours = AWRGameState::Get(this) ? AWRGameState::Get(this)->GetTotalHours() : 0.0;
 	// Re-guarding: four game days after it was lit, the fire's gone and the land's hunters take the place back.
 	if (bLit && ReguardAtHours >= 0.0 && Hours >= ReguardAtHours)

@@ -7,6 +7,7 @@
 #include "Wildreach.h"
 #include "WRForestHazards.h"
 #include "WRForestTypes.h"
+#include "WRFarm.h"
 #include "WRForestWorld.h"
 #include "WRForestCreatures.h"
 #include "WRTreeKit.h"
@@ -126,13 +127,25 @@ namespace WRForestHollowImpl
 
 	const FData& Data()
 	{
-		static FData D;
-		if (D.bLoaded) return D;
+		// The forest's file on this map (forest.json, or the map's own: FWRForestData::Get), read once each.
+		static TMap<const FWRForestData*, FData*> ByFile;
+		static const FWRForestData* For = nullptr;
+		static FData* Cur = nullptr;
+		const FWRForestData& FD = FWRForestData::Get();
+		if (Cur && For == &FD) return *Cur;
+		For = &FD;
+		if (FData** Found = ByFile.Find(&FD)) { Cur = *Found; return *Cur; }
+		FData& D = *ByFile.Add(&FD, new FData());
+		Cur = &D;
 		D.bLoaded = true;
-		const TSharedPtr<FJsonObject> Root = FWRTuning::LoadDataFile(TEXT("forest.json"));
+		const TSharedPtr<FJsonObject> Root = FD.Root;
 		if (!Root.IsValid()) { D.bLoaded = false; return D; }
+		// The Hollow Root's rooms and passages are carved into the forest's own ground (Data/lands/forest.json). On a map
+		// that brings the forest by its own file (the round island) they wait until that map's ground is carved for them
+		// (tuning roundIsland.forestHollow); the surface's secrets and the Lost Path are there either way.
+		const bool bRooms = !FD.bMapFile || WRTune(TEXT("roundIsland.forestHollow"), 0.f) > 0.f;
 		const TArray<TSharedPtr<FJsonValue>>* Arr = nullptr;
-		if (Root->TryGetArrayField(TEXT("hollow"), Arr))
+		if (bRooms && Root->TryGetArrayField(TEXT("hollow"), Arr))
 		{
 			for (const TSharedPtr<FJsonValue>& V : *Arr)
 			{
@@ -159,7 +172,7 @@ namespace WRForestHollowImpl
 			{
 				const TSharedPtr<FJsonObject> O = V->AsObject();
 				FString Kind;
-				if (!O.IsValid() || !O->TryGetStringField(TEXT("kind"), Kind) || (Kind != TEXT("hollow") && Kind != TEXT("lost_path"))) continue;
+				if (!O.IsValid() || !O->TryGetStringField(TEXT("kind"), Kind) || (Kind != TEXT("hollow") && Kind != TEXT("lost_path")) || (Kind == TEXT("hollow") && !bRooms)) continue;
 				FWay W;
 				W.Id = FName(*O->GetStringField(TEXT("id")));
 				W.Kind = FName(*Kind);
@@ -198,7 +211,7 @@ namespace WRForestHollowImpl
 			}
 		}
 		const TSharedPtr<FJsonObject>* Sink = nullptr;
-		if (Root->TryGetObjectField(TEXT("sinkroot"), Sink) && Sink->IsValid())
+		if (bRooms && Root->TryGetObjectField(TEXT("sinkroot"), Sink) && Sink->IsValid())
 		{
 			D.bSink = true;
 			D.Sink = FVector2D(JNum(*Sink, TEXT("x"), 0.f), JNum(*Sink, TEXT("y"), 0.f)) * 100.f;
@@ -416,6 +429,8 @@ namespace WRForestHollowImpl
 		if (OutRoom == INDEX_NONE) return false;
 		const FRoomX& R = D.Rooms[OutRoom];
 		const FSpotX* S = D.Spot({ TEXT("truffler_dig"), TEXT("hollow_dig") });
+		// (The Old Island's shaft when its row is missing; a map's own file must give it.)
+		if (!S && FWRForestData::Get().bMapFile) return false;
 		const FVector2D Want = S ? FVector2D(S->At) : FVector2D(-22000.f, 308000.f);
 		const float Top = S ? S->At.Z : R.Roof;
 		OutLocal = R.Local(Want);
@@ -2405,6 +2420,8 @@ namespace WRForestHollowImpl
 
 	void SpawnSleeper(UWorld* W, UWRForestHazards::FSleeper& S)
 	{
+		// (The forest's creatures held off where it comes by a map's own file: WRBiome::CreaturesHeld.)
+		if (WRBiome::CreaturesHeld(TEXT("forest"))) { S.BackAtHours = Hours(W) + 1.0; return; }
 		AWRCreature* C = AWRCreature::SpawnCreature(W, S.Creature, S.At, FRotator(0.f, S.Yaw, 0.f));
 		if (!C)
 		{

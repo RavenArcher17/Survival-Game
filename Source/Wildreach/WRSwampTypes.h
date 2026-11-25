@@ -39,7 +39,10 @@ struct WILDREACH_API FWRSwampData
 	struct FShrine { FName Id; FString Name; FVector At = FVector::ZeroVector; TArray<FName> Guard; };
 	struct FRoute { FName Id, Kind; float Width = 200.f; TArray<FVector> Points; TArray<int32> Rotten, Broken; };
 	struct FGasField { FVector At = FVector::ZeroVector; TArray<FVector> Vents; };
-	struct FFall { FVector Top = FVector::ZeroVector; float Bottom = 0.f; float Width = 2000.f; };
+	/** A waterfall: its lip (x, y and the top's height), the foot's height, its width, and its plunge pool (the row's
+	 *  "pool" [x, y, z]; zero when it has none): the way from the lip to the pool is the way the water falls out from its
+	 *  cliff (WRSwampScenery on a map that brings the Swamp by its own file). */
+	struct FFall { FVector Top = FVector::ZeroVector; float Bottom = 0.f; float Width = 2000.f; FVector Pool = FVector::ZeroVector; };
 	struct FRoom { FName Id; FVector At = FVector::ZeroVector; FVector Size = FVector(1000.f); };
 
 	bool bLoaded = false;
@@ -75,7 +78,14 @@ struct WILDREACH_API FWRSwampData
 	TArray<FRoom> CovenRooms;
 	/** The file's root, for anything not parsed above. */
 	TSharedPtr<class FJsonObject> Root;
+	/** The file it was read from: swamp.json, or a map's own (WRBiome::DataFile: the round island's wildreach_swamp.json,
+	 *  bMapFile). A map's own file stands on that map's land: its ground is the land's height, and where the swamp is is
+	 *  the land's zones of biome "swamp" (no boundary, no island edges). */
+	FString File;
+	bool bMapFile = false;
 
+	/** The Swamp of the map being played: Data/swamp.json on the Old Island, the map's own file on a map that brings it
+	 *  (WRBiome::FromMapFile). Each file is parsed once. */
 	static const FWRSwampData& Get();
 	bool InFrame(const FVector& Pos) const { return bLoaded && Pos.X >= FrameMin.X && Pos.Y >= FrameMin.Y && Pos.X <= FrameMax.X && Pos.Y <= FrameMax.Y; }
 	/** '1'..'5' (M1..M5), 'f' the frost border, '~' sea / outside. */
@@ -85,6 +95,9 @@ struct WILDREACH_API FWRSwampData
 	/** X (cm) of the biome's west edge at this Y; very large when not loaded. */
 	float BoundaryXAt(float Y) const;
 	const FSite* FindSite(FName Id) const;
+	/** The way a fall's water leaves its cliff (unit, flat): east (+X) on the Old Island (the Weeping Wall is the Crown's east
+	 *  face); from a map's own file, from the lip toward its "pool", else down the land's slope at the lip. */
+	FVector FallOut(const FFall& F) const;
 };
 
 namespace WRSwamp

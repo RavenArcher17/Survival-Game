@@ -340,6 +340,8 @@ namespace WRLandHfImpl
 				if (O->TryGetStringField(TEXT("id"), S)) C.Id = FName(*S);
 				if (O->TryGetStringField(TEXT("biome"), S)) C.Biome = FName(*S);
 				O->TryGetStringField(TEXT("name"), C.Name);
+				if (O->TryGetStringField(TEXT("site"), S)) C.Site = FName(*S);
+				if (O->TryGetStringField(TEXT("theme"), S)) C.Theme = FName(*S);
 				C.bRoom = O->HasField(TEXT("room"));
 				const TArray<TSharedPtr<FJsonValue>>* X = nullptr;
 				if (O->TryGetArrayField(TEXT("dir"), X)) C.Dir = FVector2D(V3(*X)).GetSafeNormal();
@@ -1378,6 +1380,13 @@ bool WRLand::OwnLandMap()
 	return bOwn;
 }
 
+const FWRLandDef* WRLand::MapLand()
+{
+	const FString& Cur = CurrentMapRef();
+	if (Cur.IsEmpty()) return nullptr;
+	return Registry().FindByPredicate([&Cur](const FWRLandDef& D) { return !D.Map.IsEmpty() && D.Map == Cur && D.bHeightfield; });
+}
+
 bool WRLand::IsLive(const FWRLandDef& Def)
 {
 	// A land with its own map (the round island) is there and nowhere else; the Old Island's lands only on the island's
@@ -1435,6 +1444,38 @@ float WRLand::GroundZAt(const FVector& World, float Fallback)
 	return D->Origin.Z + D->Height(M) * 100.f;
 }
 
+bool WRLand::RayToGround(const FVector& From, const FVector& To, FVector& OutHit, float StepCm)
+{
+	const float Len = float(FVector::Dist(From, To));
+	const int32 N = FMath::Clamp(FMath::CeilToInt(Len / FMath::Max(10.f, StepCm)), 1, 4000);
+	constexpr float None = -1.0e9f;
+	// Height above the ground at a point along the ray (+ in the air), or None off every land.
+	const auto Above = [](const FVector& P) { const float G = GroundZAt(P, None); return G < None * 0.5f ? None : float(P.Z) - G; };
+	FVector Prev = From;
+	float PrevA = Above(From);
+	for (int32 i = 1; i <= N; ++i)
+	{
+		const FVector P = FMath::Lerp(From, To, float(i) / N);
+		const float A = Above(P);
+		if (A != None && PrevA != None && PrevA > 0.f && A <= 0.f)
+		{
+			// In between: halve the step a few times to the crossing.
+			FVector Lo = Prev, Hi = P;
+			for (int32 k = 0; k < 8; ++k)
+			{
+				const FVector Mid = (Lo + Hi) * 0.5f;
+				const float Am = Above(Mid);
+				if (Am != None && Am <= 0.f) Hi = Mid; else Lo = Mid;
+			}
+			OutHit = Hi;
+			return true;
+		}
+		Prev = P;
+		PrevA = A;
+	}
+	return false;
+}
+
 FName WRLand::ZoneAt(const FVector& World)
 {
 	const FWRLandDef* D = At(World);
@@ -1458,6 +1499,17 @@ const FWRLandCave* WRLand::FindCave(FName Id, const FWRLandDef** OutLand)
 	{
 		if (!D.bHeightfield || D.Caves.Num() == 0 || !IsLive(D)) continue;
 		for (const FWRLandCave& C : D.Caves) if (C.Id == Id) { if (OutLand) *OutLand = &D; return &C; }
+	}
+	return nullptr;
+}
+
+const FWRLandCave* WRLand::FindCaveBySite(FName Site, const FWRLandDef** OutLand)
+{
+	if (Site.IsNone()) return nullptr;
+	for (const FWRLandDef& D : All())
+	{
+		if (!D.bHeightfield || D.Caves.Num() == 0 || !IsLive(D)) continue;
+		for (const FWRLandCave& C : D.Caves) if (C.Site == Site) { if (OutLand) *OutLand = &D; return &C; }
 	}
 	return nullptr;
 }

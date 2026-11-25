@@ -254,6 +254,74 @@ alive-and-explorable pass, as slice 1.
 - **Dark ground stays dark:** `M_IslandGround` (`build_forest_ground.py --island`) takes nearly all of a dark ground's
   colour from the land, so pale textures can't lift basalt, obsidian or black sand to grey.
 
+## Slices 4 and 5: the Ancient forest and the Swamp (from 11-25)
+
+Raven 11-25: "start on any 2 slices that are above ground do them all the way through the same way we did the first
+couple ... Leave the creatures for after that is all done". The two lands either side of the finished Tundra, so the
+whole east side is done and the Forest + Tundra main road has both its lands. Each was a land of its own on the Old
+Island's continent with its own systems (the forest about 30k lines reading Data/forest.json, the swamp Data/swamp.json):
+those systems run on the round island too, from map files of their own; their creatures stay off until the creatures pass.
+
+- **The map** (`Tools/terrain/forest_swamp.mjs`): every old point goes to normalised terms (u in from its coast, 0..1 to
+  the old land's inner edge, line by line from its zone grid; v across between its edges) and lands at the same (u, v)
+  of its wedge (u over DEPTH m in from the coast, v across the wedge's span at that radius from its outline). A turn, no
+  mirror, so every place keeps its relation to its own landforms.
+  - Forest: its east coast to the coast, the Spine's foot inland; north (the Streams and Falls) on the Desert side,
+    south (the Grovekin villages, the crystal roots) on the Tundra side, by the Severance. Across between fixed edges
+    (y 2,380..4,720: the neck to the Old Island is left out; per line both ways its map folded at the Spine's slant).
+  - Swamp: turned a quarter. Its north estuary to the coast (the delta), its south inland; its west (the Crown's cliff
+    foot) on the Frozen tundra's side, each depth line's own edges on the borders, so the cliff foot lands at the foot of
+    the Weeping Wall; its old reed-flat coast along the Ocean shore's border.
+  - New ground past the old inner edge: F6 the Wood Pasture (falling from the Elder Canopy to the meadow), S6 the
+    Willow Carr (rising from the swamp to the meadow).
+- **The ground** (`round_ground.mjs` `landF`, `landS`): the forest samples its old heightfield (Data/lands/forest_ground
+  .bin) through the map, its big rise halved (`RISE` 0.5) and its local shapes kept (`LOCAL` 0.85: the Great Falls' step,
+  the hills, the river channels, the ravine). The swamp's landscape isn't kept, so its old ground is made again on its own
+  frame (forest_swamp.mjs: hummocks, its water's floors from its 8 m water grid, domes, bone mounds, the five pools, the
+  Ossuary, the Mother's Throat, the causeways). The swamp's water is its own (surface +0.6 m, drawn by the swamp): past its
+  first ~100 m in from the coast none of it is sea. The **Weeping Wall**: along the Tundra border the swamp's ground
+  climbs to the Tundra's own over 70 m (the two lands aren't blended there), a scarp with the old land's five falls on it
+  (found on each fall's line, a plunge pool at each foot; `Saved/RoundIsland/forest_swamp_features.json`).
+- **Sub-zones:** F1-F6 letters o-t, S1-S6 letters u, v, w, x, z, 0 (no other letter is free of case clashes).
+- **Their data** (`Tools/terrain/forest_swamp_content.mjs`, after round_ground.mjs): Data/wildreach_forest.json and
+  Data/wildreach_swamp.json, the old schemas, every point moved, yaws turned, heights kept over the ground; fallen giants
+  keep their length; boardwalk planks laid again every 2.4 m; the Coven's rooms move whole; zone and water grids made again
+  from the round island's zones and ground; the camps the round island's.
+- **Their dressing** (`Tools/terrain/forest_swamp_dressing.mjs`, after fire_frost_dressing.mjs): the forest_* and swamp_*
+  kinds moved into Data/wildreach_dressing.json, density kept where the map stretches or squeezes, kept off roads,
+  routes, places, steep ground and the wall; F6 and S6 their own; the forest's ground layer into
+  Data/wildreach_forest_ground.json.
+- **The Great Falls** (round_ground.mjs `GREAT_FALLS`): the old 4 m ground smeared its 45 m step into a 50 m ramp, and
+  the map put the old lip at the ramp's foot (9 m of drop). The lip is now where the Alder's moved line leaves the scarp's
+  plateau (walking up the river from its end, the first point 12 m over the end where the climb stops); the falls face
+  the way the river was going there. A squared-off bowl (a superellipse in the falls' own frame, 24 m out and 32 m
+  across, its back wall straight across the lip for ~25 m each side, falling over 7.5 m from 3.5 m behind the lip) is cut
+  into the scarp: a plunge pool deep under the jet (3.5 m under the pool's surface), a beach round it just over the
+  water, basalt walls, and an outlet channel to the lower Alder's head. 35 m of drop. Written to
+  forest_swamp_features.json `greatFalls`; the content turns the falls' own things about the old lip onto the new one
+  (fading out from 45 to 150 old m), ends the upper Alder on the lip, starts the lower in the pool (its first widths the
+  pool's), and stands the landmark on the pool, the Grovekin platform in the pool's edge and the Falls Shrine on it.
+- **Caves underground** (round_ground.mjs, after the Volcanic's and the Tundra's): the forest's four (the Root-Mine, the
+  Badger Sett, the Alder Grotto, the Foxfire Cellar; the Sinkroot's comes with the Sinkroot) and the swamp's four
+  (Reedmouth, the Eel Hole, the Peat Cellar, the Gullet) laid by cave_layout.mjs like theirs: near the moved site, on
+  ground 10 m up (forest) or dry ground (swamp, a hummock raised over the network), only walkable layouts kept. The Alder
+  Grotto opens at the bowl wall's foot beside the curtain, into the plateau; the Gullet beside the Weeping Wall's third
+  fall, into the wall; the Eel Hole low by the estuary (its tide fills its hall, AWRSwampCaveTide). island.json `caves`
+  rows carry `site` and `theme`; `WRLand::FindCaveBySite` lets the forest's and the swamp's own spawns stand their
+  AWRCave underground on the hall (`bUnderground`, `CaveId`), and the content stands each cave site on its mouth
+  facing out (the mouths' dressings: WRForestSceneryVillages `MouthXOf`, WRSwampScenery's karst mouth). Their rock
+  (WRLandCaves): the forest's brown sandstone and packed earth with roots hanging through the roof (`root`) and foxfire
+  on rotten roots (`foxfire`, green lights); the swamp's wet grey karst limestone, dripstone, black water standing in
+  the hall and a sump in the deep chamber, a blue-green glow. No lava flow lines, no gas. The Peat Cellar's wall of cut
+  peat closes its crawl into the pocket (the sealed gallery's cache behind it).
+- **The far canopy** (`Tools/terrain/far_canopy.mjs`, `AWRFarCanopy`, `M_FarCanopy`): the trees cull at ~650-750 m,
+  past which the forest was open grass from the meadow, the sea and the peaks. An 8 m grid of the crowns' tops of the
+  very trees the dressing places (each a dome of its drawn height and crown; lone trees dropped, one-cell gaps filled),
+  drawn on clients in 512 m tiles with a skirt to the ground, faded in with distance (`canopy.fadeStart` 500 m over
+  `canopy.fadeLength` 150 m, dithered). No collision, no shadow.
+- **Run order now:** `round_island.mjs` (layout changes only), `fire_frost.mjs`, `forest_swamp.mjs`, `round_ground.mjs`,
+  `fire_frost_dressing.mjs`, `forest_swamp_content.mjs`, `forest_swamp_dressing.mjs`, `hearthmoot.mjs`, `far_canopy.mjs`.
+
 ## How it is built (from slice 1, 11-19)
 
 - **Its own map:** `L_Wildreach` (sky, sun, fog and clouds only; everything else is built by code at runtime). The Old

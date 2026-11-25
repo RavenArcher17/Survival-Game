@@ -745,6 +745,16 @@ the fused calls and the cook's 70 BPM cues are the audio cook's), the beds and t
   4000 characters) for signed-in players only, and the game isn't signed in. The full report and picture are in
   `Saved/Reports` on the tester's PC (and the host's). Text fields (chat, names, the report note) need a keyboard.
 
+## The round island (L_Wildreach), slice by slice
+
+The new map is built a land at a time; `Docs/design/round-island.md` is the reference (layout, run order of the
+Tools/terrain scripts, how each slice was built). Done and pushed: Hearthmoot and the meadow, the Volcanic, the Frozen
+tundra. In progress (11-25, local, Raven's plan: finish to the first slices' quality, then clean up and optimise,
+creatures last with Raven): the Ancient forest and the Swamp ("Slices 4 and 5" there). Scripts after `round_ground.mjs`:
+`fire_frost_dressing.mjs`, `forest_swamp_content.mjs`, `forest_swamp_dressing.mjs`, `hearthmoot.mjs`, `far_canopy.mjs`.
+Their creatures are held off by tuning `roundIsland.landCreatures` 0; the Hollow Root and the Sinkroot by
+`roundIsland.forestHollow` 0 until the map's ground is carved for them.
+
 ## Two people, one repo
 
 The repo is https://github.com/RavenArcher17/Survival-Game (public). Everyone works on `master`.

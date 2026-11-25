@@ -13,6 +13,7 @@
 #include "WRCreature.h"
 #include "WRFarm.h"
 #include "WRFarmLook.h"
+#include "WRLand.h"
 #include "WRFx.h"
 #include "WRGameState.h"
 #include "WRGameplayTags.h"
@@ -1756,6 +1757,8 @@ void AWRSwampCoven::SpawnServerThings()
 void AWRSwampCoven::StepCreatures()
 {
 	using namespace WRSwampSys;
+	// (Held off where the Swamp comes by a map's own file: WRBiome::CreaturesHeld.)
+	if (WRBiome::CreaturesHeld(TEXT("swamp"))) return;
 	UWorld* World = GetWorld();
 	const double HoursNow = Hours(this);
 	// Respawn only while no survivor is down here (nothing pops in behind you), coven.respawnHours after a death.
@@ -2030,7 +2033,9 @@ void UWRSwampSystems::OnWorldBeginPlay(UWorld& InWorld)
 	using namespace WRSwampSys;
 	Super::OnWorldBeginPlay(InWorld);
 	const FString Map = UWorld::RemovePIEPrefix(InWorld.GetMapName());
-	if (Map != FWRTuning::Get().Str(TEXT("swampHazards.map"), TEXT("L_Island")) || !WRSwamp::IsLive()) return;
+	// The island's map, or a map that brings the Swamp by its own file (WRBiome::LandHere).
+	if (Map != FWRTuning::Get().Str(TEXT("swampHazards.map"), TEXT("L_Island")) && !WRBiome::FromMapFile(TEXT("swamp"))) return;
+	if (!WRBiome::LandHere(TEXT("swamp"), Map, TEXT("swampHazards.map")) || !WRSwamp::IsLive()) return;
 	bActive = true;
 	bServer = InWorld.GetNetMode() != NM_Client;
 	BuildLocal();

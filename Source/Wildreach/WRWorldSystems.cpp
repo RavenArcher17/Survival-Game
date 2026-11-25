@@ -163,32 +163,54 @@ namespace WRWorldImpl
 	}
 
 	/** This map's own biome row (the round island's: Data/<map>_world.json "biomes", e.g. the Volcanic's centre for its
-	 *  Eruption), else world.json's. */
+	 *  Eruption), else world.json's. On a map with a land of its own only its own (world.json's centres are the Old
+	 *  Island's; the forest and the Swamp are live there by their map files, WRBiome::FromMapFile, so their rows must be
+	 *  the map's). */
 	TSharedPtr<FJsonObject> WHereBiome(FName Biome)
 	{
 		if (const TSharedPtr<FJsonObject> Own = WOwnWorld(); Own.IsValid())
 		{
 			if (const TSharedPtr<FJsonObject> B = WChild(WChild(Own, TEXT("biomes")), Biome.ToString()); B.IsValid()) return B;
 		}
+		if (WRLand::OwnLandMap()) return nullptr;
 		return WRWorld::Biome(Biome);
 	}
 
 	/** Is a biome's world content (its events, its bosses' stones) here: live on the Old Island, or given by this map's own
-	 *  world file (the round island's Volcanic and Tundra). */
+	 *  world file (the round island's Volcanic and Tundra, and the forest and the Swamp brought by their map files). */
 	bool WBiomeHere(FName Biome)
 	{
-		if (WRBiome::IsLive(Biome)) return true;
+		if (!WRLand::OwnLandMap() && WRBiome::IsLive(Biome)) return true;
 		const TSharedPtr<FJsonObject> Own = WOwnWorld();
 		return Own.IsValid() && WChild(WChild(Own, TEXT("biomes")), Biome.ToString()).IsValid() && WRBiome::IsContentLive(Biome);
 	}
 
 	/** Is a world row live on this map: one with "map" only on that map (and its biome's content live), the rest as
-	 *  WRBiome::IsLive (the Old Island's, on the Old Island). */
+	 *  WRBiome::IsLive (the Old Island's, on the Old Island). On a map with a land of its own a row without "map" is the
+	 *  Old Island's: live there only when it belongs to no land (its spots are the Old Island's, even for the lands the
+	 *  map brings by their own files). */
 	bool WRowLive(const TSharedPtr<FJsonObject>& Row, FName Biome)
 	{
 		FString Map;
 		if (Row.IsValid() && Row->TryGetStringField(TEXT("map"), Map)) return Map == WRLand::CurrentMap() && WRBiome::IsContentLive(Biome);
+		if (WRLand::OwnLandMap()) return Biome.IsNone() || Biome == TEXT("any");
 		return WRBiome::IsLive(Biome);
+	}
+
+	/** This map's own row for a world.json master (Data/<map>_world.json "masters", same id, "map" this map), or null. */
+	TSharedPtr<FJsonObject> WOwnMaster(const FString& Id)
+	{
+		const TSharedPtr<FJsonObject> Own = WOwnWorld();
+		if (const TArray<TSharedPtr<FJsonValue>>* A = Own.IsValid() ? WArr(Own, TEXT("masters")) : nullptr)
+		{
+			for (const TSharedPtr<FJsonValue>& V : *A)
+			{
+				const TSharedPtr<FJsonObject> O = V.IsValid() ? V->AsObject() : nullptr;
+				FString RowId, Map;
+				if (O.IsValid() && O->TryGetStringField(TEXT("id"), RowId) && RowId == Id && O->TryGetStringField(TEXT("map"), Map) && Map == WRLand::CurrentMap()) return O;
+			}
+		}
+		return nullptr;
 	}
 
 	/** A point on land: traced down; in the sea it steps toward the island's middle until it isn't. */
@@ -977,7 +999,8 @@ bool UWRWorldSystems::TryPlace()
 		for (const TSharedPtr<FJsonValue>& V : *Cs)
 		{
 			const TSharedPtr<FJsonObject> Row = V->AsObject();
-			if (!WRBiome::IsLive(FName(*WStrOf(Row, TEXT("biome"))))) continue;
+			// (The Old Island's: their stops are its camps and passes. WRowLive keeps them off a map with a land of its own.)
+			if (!WRowLive(Row, FName(*WStrOf(Row, TEXT("biome"))))) continue;
 			FCaravan C;
 			C.Id = FName(*WStrOf(Row, TEXT("id")));
 			C.DeadUntilHours = WNumOf(WChild(Loaded, TEXT("caravans")), C.Id.ToString(), -1.f);
@@ -1125,23 +1148,51 @@ void UWRWorldSystems::PlaceMasters()
 	if (!List) return;
 	for (const TSharedPtr<FJsonValue>& V : *List)
 	{
-		const TSharedPtr<FJsonObject> Row = V->AsObject();
+		TSharedPtr<FJsonObject> Row = V->AsObject();
 		// A master lives in their village beside its Great Shrine, or (no village: Vesna Groza at her climbers' camp in
 		// Strikerock's split) at the row's own spot ("at", metres) and facing ("yaw").
 		const FName OwnBiome(*WStrOf(Row, TEXT("biome")));
-		if (!OwnBiome.IsNone() && !WRBiome::IsLive(OwnBiome)) continue;
+		if (WRLand::OwnLandMap())
+		{
+			// On a map with a land of its own a master stands only where that map's own world file has a row for them
+			// ("masters": same id, "map"): its fields over world.json's, whose spot ("at", "yaw", "land", "floor") is the
+			// Old Island's. Everything else (the look, the lines, swampDay) stays world.json's.
+			const TSharedPtr<FJsonObject> Mine = WOwnMaster(WStrOf(Row, TEXT("id")));
+			if (!Mine.IsValid()) continue;
+			const TSharedPtr<FJsonObject> Merged = MakeShared<FJsonObject>();
+			for (const TPair<FString, TSharedPtr<FJsonValue>>& KV : Row->Values)
+			{
+				if (KV.Key != TEXT("at") && KV.Key != TEXT("yaw") && KV.Key != TEXT("land") && KV.Key != TEXT("floor")) Merged->SetField(KV.Key, KV.Value);
+			}
+			for (const TPair<FString, TSharedPtr<FJsonValue>>& KV : Mine->Values) Merged->SetField(KV.Key, KV.Value);
+			Row = Merged;
+			if (!WRowLive(Row, OwnBiome)) continue;
+		}
+		else if (!OwnBiome.IsNone() && !WRBiome::IsLive(OwnBiome)) continue;
 		const TWeakObjectPtr<AWRVillage>* Vg = Villages.Find(FName(*WStrOf(Row, TEXT("village"))));
 		const AWRVillage* Village = Vg && Vg->IsValid() ? Vg->Get() : nullptr;
 		FVector SwampSpot = FVector::ZeroVector;
 		float SwampYaw = 0.f;
 		// Ruslana (swampDay / swampNight): her day place at the Tithe Mound; WRSwampSystems moves her at dusk and dawn.
 		const bool bSwampPlace = WRSwamp::MasterPlace(Row, SwampSpot, SwampYaw);
-		if (!Village && !Row->HasField(TEXT("at")) && !bSwampPlace) continue;
+		// Rowan with no spot of his own on a map that brings the forest by its own file: his day spot at the Grove Circle
+		// (UWRForestWorld moves him from there).
+		FVector ForestSpot = FVector::ZeroVector;
+		FRotator ForestFace = FRotator::ZeroRotator;
+		const bool bForestPlace = WRLand::OwnLandMap() && !Village && !Row->HasField(TEXT("at")) && WStrOf(Row, TEXT("id")) == TEXT("rowan")
+			&& WRBiome::IsLive(TEXT("forest")) && WRForestShape::RowanDaySpot(World, ForestSpot, ForestFace);
+		if (!Village && !Row->HasField(TEXT("at")) && !bSwampPlace && !bForestPlace) continue;
 		FVector Spot;
 		FRotator Face;
 		const FName OnLand(*WStrOf(Row, TEXT("land")));
 		bool bLandPlace = false;
-		if (!OnLand.IsNone())
+		if (bForestPlace)
+		{
+			Spot = ForestSpot;
+			Face = ForestFace;
+			bLandPlace = true;
+		}
+		else if (!OnLand.IsNone())
 		{
 			// On a runtime land (Maren Vey at the Shrine of the Edge): the land's map metres on its height function.
 			const TArray<TSharedPtr<FJsonValue>>* AtArr = WArr(Row, TEXT("at"));
@@ -1953,7 +2004,8 @@ void UWRWorldSystems::StepStarfall(FEventRun& R, double Now)
 		--R.Meteors;
 		// A biome with someone in it, else any live one.
 		TArray<FName> Biomes;
-		if (const TSharedPtr<FJsonObject> B = WRWorld::Obj(TEXT("biomes"))) for (const auto& KV : B->Values) if (WRBiome::IsLive(FName(*KV.Key))) Biomes.Add(FName(*KV.Key));
+		// (The Old Island's frames: none on a map with a land of its own, the lands its map files bring included.)
+		if (const TSharedPtr<FJsonObject> B = WRWorld::Obj(TEXT("biomes")); B && !WRLand::OwnLandMap()) for (const auto& KV : B->Values) if (WRBiome::IsLive(FName(*KV.Key))) Biomes.Add(FName(*KV.Key));
 		if (Biomes.Num() == 0) return;
 		DropMeteor(Biomes[FMath::RandHelper(Biomes.Num())]);
 	}
@@ -2049,7 +2101,8 @@ bool UWRWorldSystems::StartInvasion(int32 PairIndex, bool bNow)
 	if (Inv.bOn || !Pairs || !Pairs->IsValidIndex(PairIndex)) return false;
 	const TSharedPtr<FJsonObject> Pair = (*Pairs)[PairIndex]->AsObject();
 	const FName From(*WStrOf(Pair, TEXT("from"))), To(*WStrOf(Pair, TEXT("to")));
-	if (!WRBiome::IsLive(From) || !WRBiome::IsLive(To)) return false;
+	// (Invaders are creatures: not from or into a land whose creatures are held off, WRBiome::CreaturesHeld.)
+	if (!WRBiome::CreaturesLive(From) || !WRBiome::CreaturesLive(To)) return false;
 	TArray<const FWRPoi*> Passes;
 	for (const FWRPoi& P : FWRPoi::All) if (P.Kind == TEXT("pass")) Passes.Add(&P);
 	if (Passes.Num() == 0) return false;
@@ -2141,8 +2194,8 @@ void UWRWorldSystems::StepInvasion(float Dt)
 		for (int32 i = 0; Pairs && i < Pairs->Num(); ++i)
 		{
 			const TSharedPtr<FJsonObject> Pair = (*Pairs)[i]->AsObject();
-			// Both lands must be in the game (the Storm <-> Swamp pair waits for the Swamp).
-			if (!WRBiome::IsLive(FName(*WStrOf(Pair, TEXT("from")))) || !WRBiome::IsLive(FName(*WStrOf(Pair, TEXT("to"))))) continue;
+			// Both lands must be in the game (the Storm <-> Swamp pair waits for the Swamp), their creatures not held off.
+			if (!WRBiome::CreaturesLive(FName(*WStrOf(Pair, TEXT("from")))) || !WRBiome::CreaturesLive(FName(*WStrOf(Pair, TEXT("to"))))) continue;
 			const FString Key = WStrOf(Pair, TEXT("from")) + TEXT(">") + WStrOf(Pair, TEXT("to"));
 			const double Every = 7.0 * 24.0 * 3600.0 / PerWeek;
 			double& Next = NextInvasionAt.FindOrAdd(Key, -1.0);

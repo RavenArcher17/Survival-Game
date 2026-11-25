@@ -1,8 +1,10 @@
 #include "WRRoundIsland.h"
 #include "WRLandCaves.h"
+#include "WRFarCanopy.h"
 #include "Wildreach.h"
 #include "WRBuildLook.h"
 #include "WRLand.h"
+#include "WRFarm.h"
 #include "WRSea.h"
 #include "WRTuning.h"
 #include "WRWater.h"
@@ -86,6 +88,13 @@ void AWRRoundIsland::BeginPlay()
 		FActorSpawnParameters P;
 		P.Owner = this;
 		GetWorld()->SpawnActor<AWRLandCaves>(AWRLandCaves::StaticClass(), FTransform::Identity, P);
+	}
+	// The woods' crowns as they read from past the trees' reach (clients: AWRFarCanopy, Tools/terrain/far_canopy.mjs).
+	if (GetNetMode() != NM_DedicatedServer)
+	{
+		FActorSpawnParameters P;
+		P.Owner = this;
+		GetWorld()->SpawnActor<AWRFarCanopy>(AWRFarCanopy::StaticClass(), FTransform::Identity, P);
 	}
 	if (HasAuthority()) PlaceLife();
 	if (GetNetMode() != NM_DedicatedServer)
@@ -1159,6 +1168,9 @@ void AWRRoundIsland::PlaceLife()
 	const FWRLandDef* D = MapLand();
 	if (!J.IsValid() || !D) return;
 	const auto Ground = [D](const FVector2D& M) { return D->GroundPoint(M); };
+	// The lands the map brings by their own files (the forest, the Swamp) keep their creatures off until
+	// roundIsland.landCreatures (WRBiome::CreaturesHeld): none of their kinds, nothing in their zones.
+	const auto Held = [D](const FWRCreatureDef* Def, const FVector& At) { return (Def && WRBiome::CreaturesHeld(Def->Biome)) || WRBiome::CreaturesHeld(D->BiomeAtMap(D->ToMap(At))); };
 	// The roaming minis' own loops here.
 	const TSharedPtr<FJsonObject>* Roam = nullptr;
 	int32 Loops = 0;
@@ -1172,6 +1184,7 @@ void AWRRoundIsland::PlaceLife()
 				const TArray<TSharedPtr<FJsonValue>>& A = P->AsArray();
 				if (A.Num() >= 2) Pts.Add(Ground(FVector2D(A[0]->AsNumber(), A[1]->AsNumber())));
 			}
+			if (Pts.Num() >= 2 && Held(FWRCreatureRegistry::Get().Find(FName(*KV.Key)), Pts[0])) continue;
 			if (Pts.Num() >= 2) { FWRCreatureRegistry::Get().SetMapRoam(FName(*KV.Key), Pts); ++Loops; }
 		}
 	}
@@ -1182,6 +1195,7 @@ void AWRRoundIsland::PlaceLife()
 	{
 		const FWRCreatureDef* Def = FWRCreatureRegistry::Get().Find(Kind);
 		if (!Def) { UE_LOG(LogWildreach, Warning, TEXT("ROUND life: no creature %s"), *Kind.ToString()); return; }
+		if (Held(Def, At)) return;
 		const FTransform T(At);
 		AWRCreatureSpawner* Sp = GetWorld()->SpawnActorDeferred<AWRCreatureSpawner>(AWRCreatureSpawner::StaticClass(), T, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
 		if (!Sp) return;
@@ -1228,6 +1242,7 @@ void AWRRoundIsland::PlaceLife()
 			const FName Id(*B->GetStringField(TEXT("id")));
 			if (!FWRCreatureRegistry::Get().Find(Id)) { UE_LOG(LogWildreach, Warning, TEXT("ROUND life: no boss %s"), *Id.ToString()); continue; }
 			const FVector G = Ground(FVector2D((*At)[0]->AsNumber(), (*At)[1]->AsNumber()));
+			if (Held(FWRCreatureRegistry::Get().Find(Id), G)) continue;
 			const FTransform T(FRotator(0.f, B->HasField(TEXT("yaw")) ? float(B->GetNumberField(TEXT("yaw"))) : 0.f, 0.f), G + FVector(0.f, 0.f, 150.f));
 			if (AWRCreatureSpawner* Sp = GetWorld()->SpawnActorDeferred<AWRCreatureSpawner>(AWRCreatureSpawner::StaticClass(), T, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn))
 			{

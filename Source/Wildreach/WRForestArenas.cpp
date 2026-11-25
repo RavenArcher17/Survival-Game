@@ -17,6 +17,8 @@
 
 #include "WRForestBosses.h"
 #include "WRForestTypes.h"
+#include "WRFarm.h"
+#include "WRLand.h"
 #include "WRForestWorld.h"
 #include "WRBoss.h"
 #include "WRAltar.h"
@@ -107,6 +109,8 @@ namespace WRForestArenaImpl
 			Out = Hit.ImpactPoint;
 			return true;
 		}
+		// (A map with a land of its own builds its collision only near players: its height where the trace finds none.)
+		if (const float Z = WRLand::OwnLandMap() ? WRLand::GroundZAt(At, -1.0e9f) : -1.0e9f; Z > -1.0e8f) { Out = FVector(At.X, At.Y, Z); return true; }
 		Out = At;
 		return false;
 	}
@@ -2111,19 +2115,22 @@ void UWRForestArenas::OnWorldBeginPlay(UWorld& InWorld)
 		TArray<FVector> P;
 		bAny |= FWRForestBoss::Arena(Id, C, R, P) && WRForest::Contains(C);
 	}
+	// The landmarks (the Four Hearts, the Clear-cut, the Paper Hollow, the Bower) always stand; their bosses are creatures,
+	// held off where the forest comes by a map's own file (WRBiome::CreaturesHeld), and the fights' pieces with them.
 	bActive = D.bLoaded && bAny;
+	bBosses = !WRBiome::CreaturesHeld(TEXT("forest"));
 	if (!bActive)
 	{
 		return;
 	}
-	if (InWorld.GetNetMode() != NM_Client)
+	if (InWorld.GetNetMode() != NM_Client && bBosses)
 	{
 		FActorSpawnParameters Params;
 		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 		State = InWorld.SpawnActor<AWRForestArenaState>(AWRForestArenaState::StaticClass(), FVector::ZeroVector, FRotator::ZeroRotator, Params);
 		BlightHandle = UWRForestWorld::OnBlightLanded().AddUObject(this, &UWRForestArenas::OnBlight);
 	}
-	UE_LOG(LogWildreach, Log, TEXT("FOREST arenas active (%s)"), InWorld.GetNetMode() == NM_Client ? TEXT("client") : TEXT("server"));
+	UE_LOG(LogWildreach, Log, TEXT("FOREST arenas active (%s)%s"), InWorld.GetNetMode() == NM_Client ? TEXT("client") : TEXT("server"), bBosses ? TEXT("") : TEXT(": landmarks only, bosses held"));
 }
 
 void UWRForestArenas::Deinitialize()
@@ -2398,7 +2405,7 @@ void UWRForestArenas::Tick(float DeltaTime)
 	{
 		PlaceClock = 0.f;
 		if (!bScenery) BuildScenery();
-		if (World->GetNetMode() != NM_Client)
+		if (World->GetNetMode() != NM_Client && bBosses)
 		{
 			StepPlace();
 			const double Hours = WRForestArenaImpl::FaHours(World);

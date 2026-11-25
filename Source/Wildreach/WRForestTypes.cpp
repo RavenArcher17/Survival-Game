@@ -85,28 +85,23 @@ namespace WRForestTypesImpl
 		}
 	}
 
-	/** Canopy cover by sub-zone letter (forest.json "canopy") and the light gaps cut round the places (cm: x, y, r). */
-	struct FCanopy
-	{
-		TMap<TCHAR, float> ByLetter;
-		TArray<FVector> Gaps;
-	};
-	FCanopy& CanopyData()
-	{
-		static FCanopy C;
-		return C;
-	}
-
 	bool Live()
 	{
 		static const FName Forest(TEXT("forest"));
 		return WRBiome::IsLive(Forest);
 	}
 
-	/** In the frame, south of the island's landscape edge (the strip under the island's south shore is the island's). */
+	/** In the frame, south of the island's landscape edge (the strip under the island's south shore is the island's). On a
+	 *  map that brings the forest by its own file (the round island) the land's own zones say where it is: biome "forest". */
 	bool InLand(const FWRForestData& D, const FVector& Pos)
 	{
-		return D.bLoaded && D.InFrame(Pos) && Pos.Y >= WRTune(TEXT("world.islandSouthEdge"), 201600.f);
+		if (!D.bLoaded || !D.InFrame(Pos)) return false;
+		if (D.bMapFile)
+		{
+			static const FName Forest(TEXT("forest"));
+			return WRLand::BiomeAt(Pos) == Forest;
+		}
+		return Pos.Y >= WRTune(TEXT("world.islandSouthEdge"), 201600.f);
 	}
 }
 
@@ -115,16 +110,26 @@ namespace WRForestTypesImpl
 const FWRForestData& FWRForestData::Get()
 {
 	using namespace WRForestTypesImpl;
-	static FWRForestData D;
-	static bool bTried = false;
-	if (bTried) return D;
-	bTried = true;
-	const TSharedPtr<FJsonObject> J = FWRTuning::LoadDataFile(TEXT("forest.json"));
+	// One parse per file: the Old Island's forest.json, or the map's own (WRBiome::DataFile) where a map brings the forest.
+	// Asked often (every Contains), so the map's answer is kept until the map changes.
+	static TMap<FString, FWRForestData*> ByFile;
+	static FString ForMap;
+	static FWRForestData* Cur = nullptr;
+	if (Cur && ForMap == WRLand::CurrentMap()) return *Cur;
+	ForMap = WRLand::CurrentMap();
+	const FString File = WRBiome::DataFile(TEXT("forest"), TEXT("forest.json"));
+	if (FWRForestData** Found = ByFile.Find(File)) { Cur = *Found; return *Cur; }
+	FWRForestData& D = *ByFile.Add(File, new FWRForestData());
+	Cur = &D;
+	D.File = File;
+	D.bMapFile = File != TEXT("forest.json");
+	const TSharedPtr<FJsonObject> J = FWRTuning::LoadDataFile(File);
 	if (!J.IsValid())
 	{
-		UE_LOG(LogWildreach, Warning, TEXT("FOREST Data/forest.json is missing (node Tools/terrain/forest.mjs): the forest has no land"));
+		UE_LOG(LogWildreach, Warning, TEXT("FOREST Data/%s is missing (node Tools/terrain/forest.mjs): the forest has no land"), *File);
 		return D;
 	}
+	D.Root = J;
 	const TSharedPtr<FJsonObject>* F = nullptr;
 	if (J->TryGetObjectField(TEXT("frame"), F))
 	{
@@ -140,11 +145,17 @@ const FWRForestData& FWRForestData::Get()
 		D.ZoneW = int32(Num(*F, TEXT("width"), 0.f));
 		for (const TSharedPtr<FJsonValue>& V : Arr(*F, TEXT("rows"))) D.ZoneRows.Add(V->AsString());
 		D.ZoneH = D.ZoneRows.Num();
+		// A map's file with no frame of its own: the zone grid's box is the forest's frame.
+		if (!J->HasField(TEXT("frame")) && D.ZoneW > 0)
+		{
+			D.FrameMin = D.ZoneOrigin;
+			D.FrameMax = D.ZoneOrigin + FVector2D(D.ZoneW, D.ZoneH) * D.ZoneCell;
+		}
 	}
-	FCanopy& Cn = WRForestTypesImpl::CanopyData();
+	FWRForestData& Cn = D;
 	if (J->TryGetObjectField(TEXT("canopy"), F))
 	{
-		for (const TPair<FString, TSharedPtr<FJsonValue>>& KV : (*F)->Values) if (KV.Key.Len()) Cn.ByLetter.Add(KV.Key[0], float(KV.Value->AsNumber()));
+		for (const TPair<FString, TSharedPtr<FJsonValue>>& KV : (*F)->Values) if (KV.Key.Len()) Cn.CanopyByLetter.Add(KV.Key[0], float(KV.Value->AsNumber()));
 	}
 	for (const TSharedPtr<FJsonValue>& V : Arr(J, TEXT("sites"))) ReadSite(V->AsObject(), D.Sites.AddDefaulted_GetRef());
 	for (const TSharedPtr<FJsonValue>& V : Arr(J, TEXT("kit"))) ReadSite(V->AsObject(), D.Kit.AddDefaulted_GetRef());
@@ -256,18 +267,18 @@ const FWRForestData& FWRForestData::Get()
 	}
 	// The light gaps (cooks/biome-forest.md 2.1: every POI sits in a light gap): each place, each fallen giant's length,
 	// the arenas' clearings and the village's terrace open the canopy over them.
-	for (const FSite& S : D.Sites) Cn.Gaps.Add(FVector(S.At.X, S.At.Y, S.bLandmark ? 4000.f : 2800.f));
-	for (const FSite& S : D.Shrines) Cn.Gaps.Add(FVector(S.At.X, S.At.Y, 2500.f));
+	for (const FSite& S : D.Sites) Cn.CanopyGaps.Add(FVector(S.At.X, S.At.Y, S.bLandmark ? 4000.f : 2800.f));
+	for (const FSite& S : D.Shrines) Cn.CanopyGaps.Add(FVector(S.At.X, S.At.Y, 2500.f));
 	for (const FLog& L : D.Fallen)
 	{
 		for (int32 k = 0; k <= 4; ++k)
 		{
 			const FVector P = FMath::Lerp(L.A, L.B, k / 4.f);
-			Cn.Gaps.Add(FVector(P.X, P.Y, 1800.f));
+			Cn.CanopyGaps.Add(FVector(P.X, P.Y, 1800.f));
 		}
 	}
-	for (const TPair<FName, FArena>& A : D.Arenas) Cn.Gaps.Add(FVector(A.Value.Centre.X, A.Value.Centre.Y, A.Value.Radius));
-	Cn.Gaps.Add(FVector(D.Village.X, D.Village.Y, D.VillageRadius));
+	for (const TPair<FName, FArena>& A : D.Arenas) Cn.CanopyGaps.Add(FVector(A.Value.Centre.X, A.Value.Centre.Y, A.Value.Radius));
+	Cn.CanopyGaps.Add(FVector(D.Village.X, D.Village.Y, D.VillageRadius));
 	D.bLoaded = D.ZoneRows.Num() > 0 && D.FrameMax.X > D.FrameMin.X;
 	UE_LOG(LogWildreach, Log, TEXT("FOREST data: %d sites, %d kit, %d giants, %d fallen, %d brakes, %d spots, %d rooms"),
 		D.Sites.Num(), D.Kit.Num(), D.Giants.Num(), D.Fallen.Num(), D.Brakes.Num(), D.Spots.Num(), D.Hollow.Num());
@@ -297,8 +308,8 @@ bool WRForest::Contains(const FVector& Pos)
 	const FWRForestData& D = FWRForestData::Get();
 	if (!InLand(D, Pos)) return false;
 	// Where another live land's ground is the ground (the Graveyard over the Spine's west face, the Rootgrave pass it
-	// opens), that land's biome is the place, not the forest's.
-	if (const FWRLandDef* L = WRLand::At(Pos); L && L->Biome != FName(TEXT("forest"))) return false;
+	// opens), that land's biome is the place, not the forest's. (On a map that brings the forest, InLand asked its land.)
+	if (const FWRLandDef* L = D.bMapFile ? nullptr : WRLand::At(Pos); L && L->Biome != FName(TEXT("forest"))) return false;
 	const TCHAR Z = D.ZoneAt(Pos);
 	return Z != 0 && Z != TEXT('~');
 }
@@ -319,6 +330,13 @@ FName WRForest::Band(const FVector& Pos)
 {
 	// cooks/biome-forest.md 2.1: the forest is wider than the band rule, so the bands are fixed lines of x.
 	static const FName Lowland(TEXT("lowland")), Midland(TEXT("midland")), Highland(TEXT("highland"));
+	if (FWRForestData::Get().bMapFile)
+	{
+		// Moved onto another map the lines of x mean nothing: the sub-zone says it (the coast's meadows and streams low,
+		// the villages mid, the old growth, the Elder Canopy and the Hollow Root high).
+		const TCHAR Z = WRForest::ZoneAt(nullptr, Pos);
+		return Z == TEXT('1') || Z == TEXT('2') ? Lowland : Z == TEXT('3') || Z == 0 ? Midland : Highland;
+	}
 	const float XM = float(Pos.X) / 100.f;
 	if (XM > WRTune(TEXT("forest.bands.lowlandFrom"), 450.f)) return Lowland;
 	if (XM < WRTune(TEXT("forest.bands.highlandTo"), -400.f)) return Highland;
@@ -334,10 +352,10 @@ float WRForest::Canopy(const FVector& Pos)
 	if (!Live()) return 0.f;
 	const FWRForestData& D = FWRForestData::Get();
 	if (!InLand(D, Pos)) return 0.f;
-	const FCanopy& Cn = WRForestTypesImpl::CanopyData();
+	const FWRForestData& Cn = D;
 	if (WRForestHollowContains(Pos))
 	{
-		const float* H = Cn.ByLetter.Find(TEXT('h'));
+		const float* H = Cn.CanopyByLetter.Find(TEXT('h'));
 		return H ? *H : 0.95f;
 	}
 	const float R = WRTune(TEXT("forest.canopy.blendRadius"), 4500.f);
@@ -346,7 +364,7 @@ float WRForest::Canopy(const FVector& Pos)
 	{
 		const FVector P = k == 0 ? Pos : Pos + FVector(FMath::Cos(k * PI / 4.f), FMath::Sin(k * PI / 4.f), 0.f) * R;
 		const TCHAR L = D.ZoneAt(P);
-		const float* V = L ? Cn.ByLetter.Find(L) : nullptr;
+		const float* V = L ? Cn.CanopyByLetter.Find(L) : nullptr;
 		const float W = k == 0 ? 2.f : 1.f;
 		Sum += (V ? *V : 0.f) * W;
 		WSum += W;
@@ -355,7 +373,7 @@ float WRForest::Canopy(const FVector& Pos)
 	// The light gaps: full open over the place's middle, closing over 15 m past its radius.
 	const float Open = WRTune(TEXT("forest.canopy.gapOpen"), 0.6f);
 	float Gap = 0.f;
-	for (const FVector& G : Cn.Gaps)
+	for (const FVector& G : Cn.CanopyGaps)
 	{
 		const float Dist = FVector::Dist2D(Pos, FVector(G.X, G.Y, 0.f));
 		if (Dist > G.Z + 1500.f) continue;

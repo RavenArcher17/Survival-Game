@@ -174,6 +174,116 @@
     "map": "L_Wildreach",
     "land": "island",
     "yaw": 101
+   },
+   {
+    "id": "tithe_mound",
+    "name": "Great Shrine of the Tithe Mound",
+    "biome": "swamp",
+    "great": true,
+    "swamp": true,
+    "_why": "Low bone mound, a stone tithe basin, a ring of 7 fetish posts; the brazier a bronze bowl of bloodmoss oil burning low and dark red. Placed from Data/swamp.json shrines (WRSwampSystems).",
+    "map": "L_Wildreach"
+   },
+   {
+    "id": "salt_cross",
+    "name": "Salt Cross Shrine",
+    "biome": "swamp",
+    "swamp": true,
+    "guards": {
+     "bogsnout": 3,
+     "gorgeleech": 2
+    },
+    "_why": "A cross of salt-crusted driftwood on a reed island (M1).",
+    "map": "L_Wildreach"
+   },
+   {
+    "id": "root_shrine",
+    "name": "Root Shrine",
+    "biome": "swamp",
+    "swamp": true,
+    "guards": {
+     "murkjaw": 1,
+     "hexcrow": 3
+    },
+    "_why": "A root-altar at the channel crossroads under the Mangrove Cathedral (M2).",
+    "map": "L_Wildreach"
+   },
+   {
+    "id": "cage_shrine",
+    "name": "Cage Shrine",
+    "biome": "swamp",
+    "swamp": true,
+    "guards": {
+     "bogstalker": 2
+    },
+    "_why": "A brazier inside an iron cage at the Hanging Cypress's foot (M4).",
+    "map": "L_Wildreach"
+   },
+   {
+    "id": "falls_shrine",
+    "name": "Falls Shrine",
+    "biome": "swamp",
+    "swamp": true,
+    "guards": {
+     "gorgeleech": 4,
+     "hexcrow": 2
+    },
+    "_why": "A bone brazier under the spray of the Weeping Wall's middle fall (M5).",
+    "map": "L_Wildreach"
+   },
+   {
+    "id": "grove_circle",
+    "name": "Great Shrine of the Grove Circle",
+    "biome": "forest",
+    "great": true,
+    "forest": true,
+    "_why": "cooks/biome-forest.md 2.11: nine pleached limes round a stone bowl on a living root pedestal, inside the Grovekin Long-hall; the brazier burns heartwood resin with an amber smoke. Placed from Data/forest.json shrines (WRForestShape::ShrineSpot); its footing is WRForestSceneryKit ShrineGroveCircle. Rowan Ashby works here by day.",
+    "map": "L_Wildreach"
+   },
+   {
+    "id": "hedge",
+    "name": "Hedge Shrine",
+    "biome": "forest",
+    "forest": true,
+    "guards": {
+     "truffler": 2
+    },
+    "_why": "A stone niche in an ancient hedgerow with a carved hulder face in its lintel (F1, the meadows). A sounder of Trufflers roots round it.",
+    "map": "L_Wildreach"
+   },
+   {
+    "id": "falls",
+    "name": "Falls Shrine",
+    "biome": "forest",
+    "forest": true,
+    "guards": {
+     "rootcoil": 1
+    },
+    "_why": "On the Grovekin fishing platform in the Great Falls' pool, in the spray (F2): it stands on the platform's deck (ShrineSpot), a young Rootcoil in the shallows.",
+    "map": "L_Wildreach"
+   },
+   {
+    "id": "nurse",
+    "name": "Nurse Shrine",
+    "biome": "forest",
+    "forest": true,
+    "guards": {
+     "thornlynx": 2
+    },
+    "_why": "A brazier in the hollow of the Nurse Log's broken end (F4), soot-black inside, amber resin on the lip. Two Thornlynx lie up on the log.",
+    "map": "L_Wildreach"
+   },
+   {
+    "id": "canopy",
+    "name": "Canopy Shrine",
+    "biome": "forest",
+    "forest": true,
+    "guards": {
+     "thornlynx": 1,
+     "bramblewasp": 2
+    },
+    "_why": "A brazier on a walkway platform 30 m up a giant (F5), reached by the Canopy Lift and its walkways; it stands on the deck (ShrineSpot: forest.json deck 30 m).",
+    "map": "L_Wildreach"
    }
   ]
  },
@@ -397,6 +507,81 @@
     200,
     255
    ]
+  },
+  "forest": {
+   "name": "Ancient forest",
+   "path": "nature",
+   "signature": "heartwood",
+   "essence": "verdant_essence",
+   "faction": "",
+   "centre": [
+    2532.2,
+    -2374.2
+   ],
+   "waymark": "trail_tree",
+   "rock": [
+    138,
+    132,
+    120
+   ],
+   "rockAlt": [
+    78,
+    107,
+    42
+   ],
+   "accent": [
+    94,
+    140,
+    49
+   ],
+   "glow": [
+    208,
+    138,
+    30
+   ],
+   "_why": "cooks/biome-forest.md 2.1-2.2, cooks/build-biome-forest.md 2.12: rock = old stone #8A8478 under moss #4E6B2A, accent = moss green #5E8C31, glow = the Four Hearts' amber sap #D08A1E; centre = the old growth's middle (the Bloom and the starfall settle round it)."
+  },
+  "swamp": {
+   "name": "Swamp",
+   "path": "blood",
+   "signature": "bloodmoss",
+   "essence": "blood_essence",
+   "faction": "",
+   "centre": [
+    2940.9,
+    2238.2
+   ],
+   "waymark": "fetish",
+   "rock": [
+    58,
+    52,
+    44
+   ],
+   "rockAlt": [
+    96,
+    84,
+    66
+   ],
+   "accent": [
+    122,
+    10,
+    20
+   ],
+   "glow": [
+    138,
+    59,
+    30
+   ]
   }
- }
+ },
+ "masters": [
+  {
+   "id": "rowan",
+   "map": "L_Wildreach"
+  },
+  {
+   "id": "ruslana",
+   "map": "L_Wildreach"
+  }
+ ]
 }

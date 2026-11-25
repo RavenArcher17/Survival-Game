@@ -831,3 +831,33 @@ return col * saturate((U - 0.015) / 0.14);
     mel.recompile_material(mat)
     eal.save_loaded_asset(mat)
     unreal.log(f"[Wildreach] built {mat.get_name()} ({col[0]} expressions)")
+
+if want("farcanopy"):
+    # The far canopy (AWRFarCanopy, Tools/terrain/far_canopy.mjs): the woods' crowns as a blanket, seen only from past
+    # the trees' own reach. Its colour is the mesh's (the canopy kind's, shaded per vertex), mottled at two scales as
+    # crowns and gaps read from far off; it fades in with distance (dithered: FadeStart cm, over FadeLength cm), so
+    # near you the real trees stand and the blanket isn't there. Two-sided: seen from a peak, from under its skirt.
+    begin("/Game/Terrain/M_FarCanopy")
+    mat.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
+    mat.set_editor_property("two_sided", True)
+    wp, uv_top, _ = world_uvs(1000.0)
+    vc = expr(unreal.MaterialExpressionVertexColor)
+    crowns = mask(sample("Extra/TEX_MWAM_Variation_msk", mul(uv_top, k=1.6)), "r")
+    clumps = mask(sample("Extra/TEX_MWAM_Variation_msk", mul(uv_top, k=0.35)), "g")
+    shade = op(unreal.MaterialExpressionAdd, mul(crowns, k=0.55), mul(clumps, k=0.35), const_a=0.0)
+    base = mul(mask(vc, "r", "g", "b"), op(unreal.MaterialExpressionAdd, shade, None, const_b=0.62))
+    cam = expr(unreal.MaterialExpressionCameraPositionWS)
+    dist = expr(unreal.MaterialExpressionDistance)
+    link(wp, dist, "A")
+    link(cam, dist, "B")
+    start = expr(unreal.MaterialExpressionScalarParameter, parameter_name="FadeStart", default_value=50000.0)
+    length = expr(unreal.MaterialExpressionScalarParameter, parameter_name="FadeLength", default_value=15000.0)
+    fade = sat(op(unreal.MaterialExpressionDivide, op(unreal.MaterialExpressionSubtract, dist, start), length))
+    # (the engine's DitherTemporalAA function: the fade as a dither the temporal AA smooths)
+    dither = expr(unreal.MaterialExpressionMaterialFunctionCall)
+    dither.set_material_function(unreal.load_asset("/Engine/Functions/Engine_MaterialFunctions02/Utility/DitherTemporalAA"))
+    if not any(mel.connect_material_expressions(fade, "", dither, p) for p in ("Alpha Threshold", "AlphaThreshold", "Alpha")):
+        unreal.log_error("[Wildreach] farcanopy: DitherTemporalAA input not connected")
+    mel.connect_material_property(dither, "", unreal.MaterialProperty.MP_OPACITY_MASK)
+    flat = const3((0.0, 0.0, 1.0))
+    finish(base, flat, expr(unreal.MaterialExpressionConstant, r=0.92), specular=expr(unreal.MaterialExpressionConstant, r=0.25))

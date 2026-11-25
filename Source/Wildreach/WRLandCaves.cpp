@@ -496,7 +496,9 @@ void AWRLandCaves::ComputeCube(const FWRLandDef* L, const FIntVector& Key, float
 	const bool bSlots = LcSlotsNear(L, FBox(O - FVector(Cell * 2.f), O + FVector(S + Cell * 2.f)));
 	if (Caves.Num() == 0 && !Wl.bAny && !bSlots) { Out.Mesh.bSkipped = true; return; }
 	Out.Biome = Caves.Num() > 0 ? L->Caves[Caves[0]].Biome : L->BiomeAtMap(L->ToMap(O + FVector(S * 0.5f)));
-	if (Out.Biome != TEXT("volcanic")) Out.Biome = TEXT("tundra");
+	// (rock looks: the Volcanic's basalt, the forest's earth and root, the swamp's karst limestone; else the ice)
+	const bool bOwnRock = Caves.Num() > 0 && (Out.Biome == TEXT("forest") || Out.Biome == TEXT("swamp"));
+	if (Out.Biome != TEXT("volcanic") && !bOwnRock) Out.Biome = TEXT("tundra");
 	const bool bIce = Out.Biome == TEXT("tundra");
 	const int32 NS = Cells + 3, NC = Cells + 2;
 	TArray<float> Ground;
@@ -702,11 +704,28 @@ void AWRLandCaves::ComputeCube(const FWRLandDef* L, const FIntVector& Key, float
 				// Basalt: dark, rusty where the iron weathered, glazed (darker, glossy) up the walls and over the roof where
 				// the flow ran, dustier and rougher on the floor.
 				const float N1 = LcN3(P / 520.f), N2 = LcN3(P / 170.f + FVector(7.f, 3.f, 1.f));
+				const bool bEarth = Out.Biome == TEXT("forest"), bKarst = Out.Biome == TEXT("swamp");
 				FLinearColor B = FMath::Lerp(LcLin(46, 43, 41), LcLin(64, 60, 56), LcSm(-0.4f, 0.6f, N2));
 				B = FMath::Lerp(B, LcLin(86, 54, 36), 0.7f * LcSm(0.35f, 0.75f, N1));
-				const float OnFloor = LcSm(0.55f, 0.85f, Nrm.Z), Glaze = LcSm(0.9f, 2.2f, Above) * (1.f - OnFloor);
+				const float OnFloor = LcSm(0.55f, 0.85f, Nrm.Z), Glaze = (bEarth || bKarst) ? 0.f : LcSm(0.9f, 2.2f, Above) * (1.f - OnFloor);
 				B = FMath::Lerp(B, LcLin(34, 34, 38), 0.7f * Glaze);
 				B = FMath::Lerp(B, LcLin(72, 66, 60), 0.6f * OnFloor);
+				if (bEarth)
+				{
+					// The forest's: brown sandstone and packed earth under the trees, darker where the roots' water stains it,
+					// the floor loose soil and leaf-mould blown in.
+					B = FMath::Lerp(LcLin(84, 68, 50), LcLin(108, 90, 66), LcSm(-0.4f, 0.6f, N2));
+					B = FMath::Lerp(B, LcLin(54, 42, 30), 0.6f * LcSm(0.2f, 0.7f, N1));
+					B = FMath::Lerp(B, LcLin(66, 52, 38), 0.7f * OnFloor);
+				}
+				else if (bKarst)
+				{
+					// The swamp's: pale grey limestone, wet, the flowstone over it streaked green-grey and darker down the
+					// walls where the water runs; mud on the floor.
+					B = FMath::Lerp(LcLin(118, 116, 104), LcLin(148, 144, 130), LcSm(-0.4f, 0.6f, N2));
+					B = FMath::Lerp(B, LcLin(74, 80, 68), 0.55f * LcSm(0.15f, 0.7f, N1 + 0.4f * LcN3(P / 60.f + FVector(2.f, 9.f, 4.f))));
+					B = FMath::Lerp(B, LcLin(70, 64, 52), 0.75f * OnFloor);
+				}
 				B = FMath::Lerp(B, FMath::Lerp(LcLin(38, 52, 22), LcLin(58, 66, 30), LcSm(-0.3f, 0.5f, LcN3(P / 45.f))), 0.85f * Moss);
 				// Seep water: a puddle stands level in the floor's hollows (its waterline from cave_layout: the floor's lowest
 				// 40% under its footprint), the rock round it damp and darker. UV1.y = how far under the waterline, +0.3 (m,
@@ -753,8 +772,9 @@ void AWRLandCaves::ComputeCube(const FWRLandDef* L, const FIntVector& Key, float
 				B = FMath::Lerp(B, FMath::Lerp(LcLin(170, 146, 52), LcLin(178, 172, 150), LcSm(-0.2f, 0.5f, LcN3(P / 25.f + FVector(3.f, 1.f, 0.f)))), 0.8f * Sulf);
 				B *= 1.f - 0.45f * Damp;
 				Rc = FMath::Lerp(B, C, Lip);
-				RRough = FMath::Lerp(FMath::Lerp(FMath::Lerp(FMath::Lerp(FMath::Lerp(0.78f, 0.36f, Glaze), 0.92f, OnFloor), 0.97f, Moss), 0.5f, Heat), 1.f - C.A, Lip);
-				U1 = FVector2D(Above, Water * (1.f - Lip));
+				RRough = FMath::Lerp(FMath::Lerp(FMath::Lerp(FMath::Lerp(FMath::Lerp(bKarst ? 0.5f : bEarth ? 0.9f : 0.78f, 0.36f, Glaze), 0.92f, OnFloor), 0.97f, Moss), 0.5f, Heat), 1.f - C.A, Lip);
+				// (UV1.x: the lava's flow lines along a tube's walls, none in the forest's or the swamp's)
+				U1 = FVector2D((bEarth || bKarst) ? 0.f : Above, Water * (1.f - Lip));
 				U2 = FVector2D(Heat * (1.f - Lip), FMath::Clamp(Seam, -1.f, 1.f));
 			}
 			Out.RockColours.Add(FWRToolMesh::Pack(Rc, RRough));
@@ -1040,7 +1060,11 @@ void AWRLandCaves::BuildFormations()
 		UMaterialInterface* RockMat = FormationMaterial(Cave.Biome);
 		FLcGrown& G = Grown[bIce ? 1 : 0];
 		// Their surface: the basalt's glazed dark (no flow lines: UV1.x 0); the ice clear (UV1.x 1, not thin, not dark).
-		const FColor Col = bIce ? FWRToolMesh::Pack(FLinearColor(0.75f, 0.82f, 0.9f), 0.2f) : FWRToolMesh::Pack(LcLin(38, 36, 38), 0.45f);
+		const bool bEarth = Cave.Biome == TEXT("forest"), bKarst = Cave.Biome == TEXT("swamp");
+		const FColor Col = bIce ? FWRToolMesh::Pack(FLinearColor(0.75f, 0.82f, 0.9f), 0.2f) : bEarth ? FWRToolMesh::Pack(LcLin(78, 64, 48), 0.85f)
+			: bKarst ? FWRToolMesh::Pack(LcLin(132, 128, 114), 0.4f) : FWRToolMesh::Pack(LcLin(38, 36, 38), 0.45f);
+		const FColor RootCol = FWRToolMesh::Pack(LcLin(56, 40, 27), 0.9f);
+		const FSurf Foxfire = FSurf::Lit(FLinearColor(0.32f, 0.95f, 0.42f) * 0.35f, 1.4f), Cap = FSurf::Stone(FLinearColor(0.42f, 0.36f, 0.26f), 0.8f);
 		const FVector2D U1 = bIce ? FVector2D(1.f, 0.f) : FVector2D(0.f, 0.f), U2 = bIce ? FVector2D(0.f, 1.f) : FVector2D(0.f, 0.f);
 		const FSurf Ice = FSurf::Glass(FLinearColor(0.62f, 0.8f, 0.95f), 0.06f), DeepIce = FSurf::Glass(FLinearColor(0.42f, 0.65f, 0.9f), 0.1f);
 		const FSurf Sulfur = FSurf::Stone(FLinearColor(0.5f, 0.44f, 0.16f), 0.6f);
@@ -1051,7 +1075,7 @@ void AWRLandCaves::BuildFormations()
 			++Seed;
 			const FName Kd = F.Kind;
 			const bool bOnFloor = Kd == TEXT("rock") || Kd == TEXT("pebble") || Kd == TEXT("puddle") || Kd == TEXT("mite") || Kd == TEXT("icemite")
-				|| Kd == TEXT("column") || Kd == TEXT("icecolumn") || Kd == TEXT("crack") || Kd == TEXT("sulfur") || Kd == TEXT("bench") || Kd == TEXT("fern");
+				|| Kd == TEXT("column") || Kd == TEXT("icecolumn") || Kd == TEXT("crack") || Kd == TEXT("sulfur") || Kd == TEXT("bench") || Kd == TEXT("fern") || Kd == TEXT("foxfire");
 			const FVector At0 = Land->ToWorld(FVector2D(F.At), F.At.Z) - GetActorLocation();
 			const FVector At = bOnFloor ? FloorAt(At0) : At0;
 			const float A = F.A * 100.f, B = F.B * 100.f;
@@ -1080,6 +1104,40 @@ void AWRLandCaves::BuildFormations()
 							return FMath::Max(U > 0.97f ? 0.f : 1.5f, R0 * (0.12f + 0.88f * Taper) * Rings2);
 						}, 10, bIce ? 9 : 7, S0 + n * 31, Len * 0.06f, bIce ? 0.06f : 0.2f, Col, U1, U2);
 					}
+				}
+			}
+			else if (Kd == TEXT("root"))
+			{
+				// The forest's: roots down through the roof from the trees over it, a few strands from one place, thin,
+				// wandering as they hang (the lathe's sway), their ends frayed fine.
+				if (bDraw)
+				{
+					const int32 Many = 2 + int32(LcHash(S0, 1, 5) * 3.f);
+					for (int32 n = 0; n < Many; ++n)
+					{
+						const float Sc = n == 0 ? 1.f : 0.45f + 0.45f * LcHash(S0, n, 6);
+						const FVector P = At + FRotator(0.f, 360.f * LcHash(S0, n, 7), 0.f).Vector() * (n == 0 ? 0.f : 12.f + 30.f * LcHash(S0, n, 8));
+						const float Len = 60.f + (A - 60.f) * Sc, R0 = B * (0.7f + 0.5f * Sc);
+						LcLathe(G, P, -FVector::UpVector, Len, [R0, Len](float T)
+						{
+							const float D = T * Len;
+							if (D < 60.f) return R0 * 1.2f;                                  // in the rock
+							const float U = (D - 60.f) / FMath::Max(1.f, Len - 60.f);
+							return FMath::Max(U > 0.96f ? 0.f : 0.6f, R0 * (1.f - 0.85f * U));
+						}, 12, 6, S0 + n * 37, Len * 0.12f, 0.25f, RootCol, U1, U2);
+					}
+				}
+			}
+			else if (Kd == TEXT("foxfire") && bDraw)
+			{
+				// Foxfire: honey fungus glowing on a rotten root lying on the floor: the log, and a scatter of small caps
+				// along it lit their faint green.
+				const FRotator R(0.f, F.Yaw, 0.f);
+				K.Rod(Cap, At + R.Vector() * -A * 0.6f + FVector(0.f, 0.f, 8.f), At + R.Vector() * A * 0.6f + FVector(0.f, 0.f, 12.f), 9.f);
+				for (int32 k = 0; k < 14; ++k)
+				{
+					const float Al = (LcHash(S0, k, 30) - 0.5f) * A * 1.2f, Ac = (LcHash(S0, k, 31) - 0.5f) * 50.f, Sz = 3.f + 4.f * LcHash(S0, k, 32);
+					K.Add(Foxfire, FVector(Sz, Sz, Sz * 0.45f), At + R.RotateVector(FVector(Al, Ac, 14.f + 6.f * LcHash(S0, k, 33))), R, EWRLookMesh::Cylinder);
 				}
 			}
 			else if (Kd == TEXT("mite") || Kd == TEXT("icemite"))

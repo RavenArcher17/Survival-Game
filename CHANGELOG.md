@@ -2,6 +2,32 @@
 
 ## Unreleased
 
+### Round island: the Ancient forest and the Swamp, first stage (11-25)
+
+Raven: "start on any 2 slices that are above ground do them all the way through the same way we did the first couple
+... Leave the creatures for after". The two lands either side of the Tundra, so the whole east side is built. Not
+finished yet: their look rounds come next (the Swamp's trees, water and props, the forest's giants and thorn brakes,
+the Great Falls' water, the Hollow Root and the Sinkroot underground). Their creatures stay off until the creatures
+pass (tuning roundIsland.landCreatures).
+- **Both lands on the island:** the old continent's forest and swamp mapped into their wedges (every place keeps its
+  place among its own landforms), the forest's own ground (its big rise halved, its hills, rivers and ravine kept),
+  the swamp's made again from its old zones and water (hummocks, domes, bone mounds, pools, causeways), the Wood
+  Pasture and the Willow Carr new between them and the meadow. Along the Tundra the swamp ends at the **Weeping Wall**,
+  a scarp with the old land's five rust-red falls on it.
+- **Their content and dressing:** both lands' own data files for the round island (sites, villages, shrines, rivers,
+  boardwalks, the Coven, routes, nodes, events), their trees, ferns, reeds and ground layer, and the forest's and the
+  swamp's systems running on the round island from those files.
+- **The Great Falls:** 35 m off a basalt scarp into a round plunge pool cut back into the plateau, the Alder ending on
+  the lip and leaving the pool down an outlet (it had been a 9 m step down a ramp). The fishing platform and the Falls
+  Shrine stand in its pool.
+- **Eight caves that go into the ground:** the forest's four (earth and sandstone, roots hanging through the roof,
+  foxfire glowing on rotten roots) and the swamp's four (wet karst limestone, dripstone, black water in the halls).
+  The Alder Grotto opens beside the Great Falls' curtain; the Gullet beside the Weeping Wall's third fall; the Eel
+  Hole's hall floods with the tide; the Peat Cellar's pocket is sealed behind its wall of cut peat; the Badger Sett has
+  its spoil heaps of yellow sand. No swamp mist inside the caves.
+- **The forest from far off:** its trees are drawn to about 650 m, so from the meadow, the sea and the peaks it was
+  open grass. A canopy over the very trees' crowns now stands in past their reach, fading in with distance.
+
 ### Round island: the first two slices cleaned up and made faster (11-24)
 
 Raven: "If you think these 2 slices are perfect then clean up any dead code and optimize what's there and once

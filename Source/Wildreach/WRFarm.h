@@ -29,6 +29,23 @@ namespace WRBiome
 	/** The same list without the map: a biome's content (its recipes, crops, dishes, factions) is in the game even where
 	 *  its land isn't (IsLive is also false on a map with a land of its own, WRLand::OwnLandMap). */
 	WILDREACH_API bool IsContentLive(FName Biome);
+	/** On a map with a land of its own (the round island): this biome's land is brought here by the map's own copy of its
+	 *  data file, Data/<map>_<biome>.json (wildreach_forest.json, wildreach_swamp.json), in that map's metres. Then IsLive
+	 *  is true for it there and its systems run from that file as they run on the Old Island from theirs. Only the lands
+	 *  whose systems read the map's file can be brought (the Ancient forest and the Swamp). */
+	WILDREACH_API bool FromMapFile(FName Biome);
+	/** The data file a land's systems read on this map: Data/<map>_<biome>.json when FromMapFile, else Base (the Old
+	 *  Island's forest.json, swamp.json). */
+	WILDREACH_API FString DataFile(FName Biome, const TCHAR* Base);
+	/** A land's systems run in this world: on the map its tuning names (MapKey, e.g. forestWorld.map, default "L_Island"),
+	 *  or on a map with a land of its own that brings it (FromMapFile), and only while it is live. Map: the world's map
+	 *  name without its PIE or streaming prefix. */
+	WILDREACH_API bool LandHere(FName Biome, const FString& Map, const TCHAR* MapKey);
+	/** A land brought by its map file keeps its creatures off (its wildlife, boss arenas, living-world beats, shrine
+	 *  guards, nest swarms, invasions) until tuning roundIsland.landCreatures is on. Always false on the Old Island. */
+	WILDREACH_API bool CreaturesHeld(FName Biome);
+	/** The land's creature systems run here: IsLive and not CreaturesHeld. */
+	WILDREACH_API bool CreaturesLive(FName Biome);
 	/** "the volcanic slopes", "the frozen tundra"... (farming.json biomeNames). */
 	WILDREACH_API FString Name(FName Biome);
 }

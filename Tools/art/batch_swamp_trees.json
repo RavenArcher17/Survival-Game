@@ -1,0 +1,11 @@
+{
+  "_comment": "The Swamp's trees for the round island (slice 5; cooks/biome-swamp.md 2.1-2.2: bald cypress hung with grey Spanish moss on flared buttresses, red mangrove on arching prop roots, dead cypress weathered grey). Static props, no rig: concept_batch.py -> build3d_batch.py -> the props import. They replace the swamp kinds' primitive shapes (parasol crowns) in WRWorldDressing.",
+  "template": "3d game asset of {p}, one single isolated tree, entire tree visible from the base of the trunk to the top, centered, realistic, detailed, studio product shot, isolated on plain white background, no ground, soft even lighting",
+  "negative": "cropped, cut off, forest, multiple trees, other trees, background trees, water, ground, grass, scenery, landscape, text, watermark, frame, cartoon, blurry, palm tree",
+  "creatures": [
+    { "id": "swamp_cypress", "prompt": "an old bald cypress tree from a swamp, wide flared buttressed base, tall straight grey-brown trunk, flat layered feathery green crown, long grey Spanish moss hanging from the branches" },
+    { "id": "swamp_cypress2", "prompt": "a gnarled swamp cypress tree, fluted flaring trunk base, leaning grey trunk, sparse tiered olive-green foliage, curtains of grey hanging moss" },
+    { "id": "swamp_mangrove", "prompt": "a red mangrove tree standing on many tall arching stilt prop roots, dense round dark green leafy crown, reddish-brown bark" },
+    { "id": "swamp_deadcypress", "prompt": "a dead bald cypress tree snag, bleached silver-grey weathered wood, broken top, a few bare snapped branches reaching up, flared base, no leaves" }
+  ]
+}

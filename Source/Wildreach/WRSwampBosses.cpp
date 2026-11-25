@@ -5,6 +5,7 @@
 #include "WRSwampBosses.h"
 #include "WRSwampBossDetail.h"
 #include "WRSwampTypes.h"
+#include "WRFarm.h"
 #include "WRSwampSystems.h"
 #include "WRSwampCreatures.h"
 #include "WRStormTypes.h"
@@ -4129,7 +4130,8 @@ bool UWRSwampArenas::ShouldCreateSubsystem(UObject* Outer) const
 void UWRSwampArenas::OnWorldBeginPlay(UWorld& InWorld)
 {
 	Super::OnWorldBeginPlay(InWorld);
-	if (InWorld.GetNetMode() == NM_Client || !WRSwamp::IsLive() || FWRSwampData::Get().Arenas.Num() == 0)
+	// (Bosses are creatures: held off where the Swamp comes by a map's own file, WRBiome::CreaturesHeld.)
+	if (InWorld.GetNetMode() == NM_Client || !WRSwamp::IsLive() || FWRSwampData::Get().Arenas.Num() == 0 || WRBiome::CreaturesHeld(TEXT("swamp")))
 	{
 		return;
 	}

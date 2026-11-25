@@ -215,7 +215,7 @@ export function addSkylight(c, H, seed, chance) {
 /** Formations, lights and the contents' spots, from the final ground. */
 export function dressCave(c, H, biome, seed) {
 	const R = rng(seed ^ 0x5bd1), rr = (a, b) => a + (b - a) * R();
-	const ice = biome === "tundra";
+	const ice = biome === "tundra", forest = biome === "forest", swamp = biome === "swamp";
 	const feats = [], lights = [], spots = { ore: [] };
 	const halls = c.shapes.filter((s) => s.k === "hall"), tubes = c.shapes.filter((s) => s.k === "tube");
 	const role = (r) => halls.find((h) => h.role === r);
@@ -252,11 +252,14 @@ export function dressCave(c, H, biome, seed) {
 	// big ones, rubble against the walls.
 	for (const h of halls) {
 		const area = Math.PI * h.r[0] * h.r[1], f = h.c[2];
-		for (let k = Math.round(area * (ice ? 0.06 : 0.045)); k > 0; k--) {
+		for (let k = Math.round(area * (ice ? 0.06 : swamp ? 0.075 : forest ? 0.05 : 0.045)); k > 0; k--) {
 			// (Not under a skylight: there the air runs on up out of the ground, and a drip hung from it stood over the hole.)
+			// The forest's caves are earth and root under the trees: roots hang through their roofs (longer, thin, in
+			// tangles); the swamp's are karst, limestone, its drips many and long.
 			const [x, y] = inHall(h, 0, 0.85), top = airTop(c, x, y, f);
 			if (!(top > -Infinity) || top - f < 3 || top > H(x, y) - 1.5) continue;
-			const L = ice ? rr(0.6, Math.min(2.2, (top - f) * 0.35)) : rr(0.3, Math.min(1.2, (top - f) * 0.25));
+			if (forest) { feat("root", x, y, top + 0.6, rr(0.8, Math.min(3.2, (top - f) * 0.55)) + 0.6, rr(0.03, 0.07), R() * 360); continue; }
+			const L = ice ? rr(0.6, Math.min(2.2, (top - f) * 0.35)) : swamp ? rr(0.4, Math.min(1.8, (top - f) * 0.3)) : rr(0.3, Math.min(1.2, (top - f) * 0.25));
 			feat(ice ? "icicle" : "drip", x, y, top + 0.9, L + 0.9, ice ? rr(0.12, 0.3) : rr(0.08, 0.2));
 		}
 		for (let k = Math.round(area * 0.012) + (h.role === "pocket" ? 1 : 0); k > 0; k--) {
@@ -283,7 +286,41 @@ export function dressCave(c, H, biome, seed) {
 	const nearCone = (x, y) => !!shaftSky && Math.hypot(x - shaftSky.c[0], y - shaftSky.c[1]) < shaftSky.talus[2] + 1.2;
 	if (c.kind !== "room") {
 		const B = role("hall"), Dp = role("deep");
-		if (!ice) {
+		if (forest) {
+			// The forest's: a curtain of roots down one wall of the hall where a great tree stands over it (a dense row,
+			// longer than the rest), foxfire (glowing fungus) on the rotting wood and the walls of the hall and the deep
+			// chamber, each patch with its faint green light; the pocket lit by a patch of its own.
+			const a0 = R() * Math.PI * 2;
+			for (let k = 0; k < 18; k++) {
+				const a = a0 + k * 0.07, [x, y] = at(B, Math.cos(a) * B.r[0] * rr(0.72, 0.88), Math.sin(a) * B.r[1] * rr(0.72, 0.88)), top = airTop(c, x, y, B.c[2]);
+				if (top > -Infinity && top - B.c[2] > 2.5 && top < H(x, y) - 1.5) feat("root", x, y, top + 0.6, rr(0.5, 0.85) * (top - B.c[2]) + 0.6, rr(0.04, 0.09), R() * 360);
+			}
+			for (const h of [B, Dp, Dp, pocket]) {
+				const p = spot(h, h === pocket ? 0.1 : 0.55, h === pocket ? 0.5 : 0.9, 1.6, 1.0);
+				if (!p) continue;
+				feat("foxfire", p[0], p[1], p[2], rr(0.5, 0.9), 0, R() * 360);
+				light(p[0], p[1], p[2] + 0.7, [0.42, 1, 0.5], h === pocket ? 260 : 420, 7);
+			}
+		} else if (swamp) {
+			// The swamp's: black water standing in the hall and a sump in the deep chamber (the floor itself wet: puddles,
+			// big ones), dripstone down to it; a faint blue-green glow off the wet roof (the glow-worms of the karst).
+			for (const [h, n, s0, s1] of [[B, 2, 1.6, 3.0], [Dp, 1, 2.4, 3.4]]) for (let q = n; q > 0; q--) {
+				const p = spot(h, 0.2, 0.75, 2.2, s1 + 0.6);
+				if (!p) continue;
+				const A = rr(s0, s1), Bq = A * rr(0.6, 0.85), yaw = R() * 360, ya = yaw * Math.PI / 180, fl = [];
+				for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) {
+					const u = i / 3, v = j / 3;
+					if (u * u + v * v > 1) continue;
+					const z = caveFloorAt(c, p[0] + Math.cos(ya) * u * A - Math.sin(ya) * v * Bq, p[1] + Math.sin(ya) * u * A + Math.cos(ya) * v * Bq, h.c[2]);
+					if (!isNaN(z)) fl.push(z);
+				}
+				fl.sort((a, b) => a - b);
+				feat("puddle", p[0], p[1], fl.length ? fl[Math.floor(fl.length * 0.6)] + 0.02 : h.c[2], A, Bq, yaw);
+			}
+			light(B.c[0], B.c[1], B.c[2] + Math.min(4, B.h * 0.7), [0.35, 0.78, 0.72], 900, 12);
+			light(Dp.c[0], Dp.c[1], Dp.c[2] + Math.min(3.5, Dp.h * 0.7), [0.35, 0.78, 0.72], 700, 10);
+			light(pocket.c[0], pocket.c[1], pocket.c[2] + 1.2, [0.35, 0.78, 0.72], 300, 5);
+		} else if (!ice) {
 			// The Volcanic's: cracks still glowing in the hall and the deep chamber (a zig-zag of short lit seams and an
 			// ember light), a lava bench along one of the hall's walls, sulfur crusting round the gas.
 			for (const h of [B, Dp]) for (let n = h === B ? 2 : 1; n > 0; n--) {
@@ -325,7 +362,7 @@ export function dressCave(c, H, biome, seed) {
 		}
 	} else {
 		const room = role("room");
-		light(room.c[0], room.c[1], room.c[2] + 3, ice ? [0.4, 0.65, 1] : [1, 0.45, 0.15], 5000, 18);
+		light(room.c[0], room.c[1], room.c[2] + 3, ice ? [0.4, 0.65, 1] : forest ? [0.42, 1, 0.5] : swamp ? [0.35, 0.78, 0.72] : [1, 0.45, 0.15], 5000, 18);
 	}
 	// Breakdown: blocks fallen from the roof lying in the big chambers (solid, off the ways); gravel over every floor and
 	// along the passages' sides (no collision: small enough to walk over); in the lava tubes a puddle or two where

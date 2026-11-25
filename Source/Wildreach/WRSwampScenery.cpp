@@ -10,6 +10,7 @@
 #include "WRFx.h"
 #include "WRSwampSystems.h"
 #include "WRTuning.h"
+#include "WRLand.h"
 #include "Components/BoxComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
@@ -106,6 +107,12 @@ struct FWRSwampBuild
 	float G(float X, float Y) const
 	{
 		const FVector W = T.TransformPosition(FVector(X, Y, 0.f));
+		// A map that brings the Swamp by its own file (the round island): the land's height (collision only near players).
+		if (FWRSwampData::Get().bMapFile)
+		{
+			const float Z = WRLand::GroundZAt(W, -1.0e9f);
+			return Z < -1.0e8f ? 0.f : float(T.InverseTransformPosition(FVector(W.X, W.Y, Z)).Z);
+		}
 		FHitResult Hit;
 		FCollisionQueryParams Q(SCENE_QUERY_STAT(WRSwampGround), false, Act);
 		if (Act->GetWorld()->LineTraceSingleByChannel(Hit, W + FVector(0, 0, 4000), W - FVector(0, 0, 8000), ECC_WorldStatic, Q) && !Cast<APawn>(Hit.GetActor()))
@@ -879,42 +886,62 @@ void AWRSwampScenery::BuildFalls(FWRSwampBuild& B)
 	for (const FWRSwampData::FFall& F : D.Falls)
 	{
 		const bool bThin = FallIdx == ThinIdx;
+		// The way the water falls out from its cliff: east on the Old Island (the Weeping Wall is the Crown's east face);
+		// on a map that brings the Swamp by its own file, from the lip toward its plunge pool (else down the land's slope
+		// at the lip), the cliff found on the land's height (its collision is built only near players).
+		const FVector Out = D.FallOut(F);
+		const FVector Side(-Out.Y, Out.X, 0.f);
+		// The thin fall's sets are turned to face out (their Y across the fall), so the world's narrowing (its relative Y
+		// scale) narrows the fall: unturned on the Old Island, where out is east.
+		const FQuat Turn = D.bMapFile ? FRotator(0.f, Out.Rotation().Yaw, 0.f).Quaternion() : FQuat::Identity;
 		TArray<FWRLookBlock> ThinN, ThinT;
 		FTransform ThinT0 = B.T;
 		FVector Pivot = FVector::ZeroVector;
 		if (bThin) Pivot = B.ToLocal(FVector(F.Top.X, F.Top.Y, (F.Top.Z + F.Bottom) * 0.5f));
-		ThinT0 = FTransform(Pivot) * B.T;
+		ThinT0 = FTransform(Turn, Pivot) * B.T;
 		WRLookKit::FKit KThinN(ThinT0, ThinN), KThinT(ThinT0, ThinT);
+		KThinN.Frame = KThinT.Frame = FTransform(Turn.Inverse());
 		WRLookKit::FKit& RibN = bThin ? KThinN : KN;
 		WRLookKit::FKit& RibT = bThin ? KThinT : KT;
 		const FVector Off = bThin ? Pivot : FVector::ZeroVector;
 		const float Top = F.Top.Z, Bottom = F.Bottom;
 		const int32 N = FMath::Clamp(FMath::CeilToInt((Top - Bottom) / Step), 2, 60);
 		TArray<FVector> Line;
+		const float StandOff = WRTune(TEXT("swampWorld.fallStandOff"), 180.f);
 		float LastX = F.Top.X;
+		float LastOut = 0.f;
 		for (int32 i = 0; i <= N; ++i)
 		{
 			const float Z = FMath::Lerp(Top, Bottom, float(i) / N);
+			if (D.bMapFile)
+			{
+				const FVector Lip(F.Top.X, F.Top.Y, Z);
+				FVector Rock;
+				if (WRLand::RayToGround(Lip + Out * WRTune(TEXT("swampWorld.fallProbeOut"), 6000.f), Lip - Out * 3000.f, Rock, 50.f)) LastOut = float(FVector::DotProduct(Rock - Lip, Out)) + StandOff;
+				Line.Add(B.ToLocal(Lip + Out * LastOut));
+				continue;
+			}
 			FHitResult Hit;
 			FCollisionQueryParams Q(SCENE_QUERY_STAT(WRSwampFall), false, this);
 			const FVector From(F.Top.X + 60000.f, F.Top.Y, Z), To(F.Top.X - 30000.f, F.Top.Y, Z);
-			if (GetWorld()->LineTraceSingleByChannel(Hit, From, To, ECC_WorldStatic, Q)) LastX = Hit.ImpactPoint.X + WRTune(TEXT("swampWorld.fallStandOff"), 180.f);
+			if (GetWorld()->LineTraceSingleByChannel(Hit, From, To, ECC_WorldStatic, Q)) LastX = Hit.ImpactPoint.X + StandOff;
 			Line.Add(B.ToLocal(FVector(LastX, F.Top.Y, Z)));
 		}
 		for (int32 i = 0; i < N; ++i)
 		{
 			const FVector P0 = Line[i], P1 = Line[i + 1];
 			const FVector Mid = (P0 + P1) * 0.5f, Dir = (P1 - P0).GetSafeNormal();
-			const FRotator R = FRotationMatrix::MakeFromZX(Dir, FVector::ForwardVector).Rotator();
+			const FRotator R = FRotationMatrix::MakeFromZX(Dir, Out).Rotator();
 			const float L = (P1 - P0).Size() + 40.f;
 			// The ribbon narrows where it leaves the lip and spreads toward the foot; a second, thinner sheet in front.
 			const float W = F.Width * FMath::Lerp(0.7f, 1.15f, float(i) / N);
+			const FVector Front = Out * 40.f + Side * (W * 0.1f * FMath::Sin(i * 1.3f));
 			RibN.Add(Water.Dim(0.9f + 0.2f * KN.Rand(Mid, i)), FVector(30.f, W, L), Mid - Off, R);
-			RibN.Add(Water.Dim(1.15f), FVector(10.f, W * 0.55f, L), Mid - Off + FVector(40.f, W * 0.1f * FMath::Sin(i * 1.3f), 0.f), R);
+			RibN.Add(Water.Dim(1.15f), FVector(10.f, W * 0.55f, L), Mid - Off + Front, R);
 			RibT.Add(TideWater.Dim(0.9f + 0.2f * KT.Rand(Mid, i)), FVector(30.f, W, L), Mid - Off, R);
-			RibT.Add(TideWater.Dim(1.1f), FVector(10.f, W * 0.55f, L), Mid - Off + FVector(40.f, W * 0.1f * FMath::Sin(i * 1.3f), 0.f), R);
+			RibT.Add(TideWater.Dim(1.1f), FVector(10.f, W * 0.55f, L), Mid - Off + Front, R);
 			// The cliff either side stained rust where the spray dries.
-			for (const float Sd : { -1.f, 1.f }) KS.Add(Stained.Dim(0.8f + 0.4f * KS.Rand(Mid, i + 7)), FVector(16.f, W * 0.8f, L), Mid + FVector(-30.f, Sd * W * 0.85f, 0.f), R);
+			for (const float Sd : { -1.f, 1.f }) KS.Add(Stained.Dim(0.8f + 0.4f * KS.Rand(Mid, i + 7)), FVector(16.f, W * 0.8f, L), Mid - Out * 30.f + Side * (Sd * W * 0.85f), R);
 			if (i % FMath::Max(1, N / 6) == 0)
 			{
 				B.Fx(TEXT("swamp.fall"), Mid, F.Width / 1800.f, FRotator::ZeroRotator, FallsNormal);
@@ -923,8 +950,8 @@ void AWRSwampScenery::BuildFalls(FWRSwampBuild& B)
 		}
 		// The plunge pool's foot: spray, pink mist rising, the faint glow the Falls Shrine's braziers give the mist.
 		const FVector Foot = Line.Last();
-		B.Fx(TEXT("swamp.plunge"), Foot + FVector(600.f, 0, 0), 1.2f);
-		B.Light(Foot + FVector(800.f, 0, 600.f), FLinearColor(0.9f, 0.45f, 0.45f), WRTune(TEXT("swampWorld.mistNight"), 2500.f), 5000.f, true);
+		B.Fx(TEXT("swamp.plunge"), Foot + Out * 600.f, 1.2f);
+		B.Light(Foot + Out * 800.f + FVector(0, 0, 600.f), FLinearColor(0.9f, 0.45f, 0.45f), WRTune(TEXT("swampWorld.mistNight"), 2500.f), 5000.f, true);
 		if (bThin)
 		{
 			for (int32 k = 0; k < 2; ++k)
@@ -933,6 +960,7 @@ void AWRSwampScenery::BuildFalls(FWRSwampBuild& B)
 				Th->SetMobility(EComponentMobility::Movable);
 				Th->SetupAttachment(k == 0 ? FallsNormal.Get() : FallsTide.Get());
 				Th->SetRelativeLocation(Pivot);
+				if (!Turn.IsIdentity()) Th->SetRelativeRotation(Turn);
 				Th->RegisterComponent();
 				FWRBuildLook::Spawn(this, Th, k == 0 ? ThinN : ThinT, FLinearColor::Black, false);
 				FallThin.Add(Th);
@@ -2027,14 +2055,19 @@ void AWRSwampScenery::BuildSite(FWRSwampBuild& B)
 	if (Kd == TEXT("cave") || Kd == TEXT("cave_mouth"))
 	{
 		// A karst cave's mouth (cook 2.6): wet limestone blocks round it, moss curtains dripping from the lintel, black
-		// water lying in the entry. The cave itself is the server's AWRCave.
+		// water lying in the entry. The cave itself is the server's AWRCave. (The round island's caves are underground,
+		// WRLandCaves: the site stands on the mouth facing out, the lintel its crag's brow 3.4 m up; the entry's water is
+		// its floor's own puddles.)
+		const bool bUnderCave = WRLand::FindCaveBySite(Id) != nullptr;
+		const float Xm = bUnderCave ? 0.f : 2000.f, Lintel = bUnderCave ? 360.f : 820.f;
 		for (int32 i = 0; i < 6; ++i)
 		{
-			const FVector P = B.At(1700.f + 180.f * (i % 3), i < 3 ? -700.f - 100.f * i : 700.f + 100.f * (i - 3));
+			const FVector P = B.At(Xm - 300.f + 180.f * (i % 3), i < 3 ? -700.f - 100.f * i : 700.f + 100.f * (i - 3));
 			B.Rock(B.Seed + i, FVector(420.f, 360.f, 340.f + 60.f * (i % 2)), P, FRotator(0.f, 40.f * i, 6.f), Lime, true, 60.f);
 		}
-		for (int32 m = 0; m < 12; ++m) K.Add(MossS(), FVector(6.f, 30.f, 80.f + 60.f * B.Rand(m)), FVector(2150.f, -260.f + 48.f * m, 860.f - 40.f - 40.f * B.Rand(m)), FRotator(0.f, 90.f, 0.f));
-		if (!B.bServer)
+		// (the shell's lintel only: over an underground mouth its crag's brow, the strips stood up off its top as posts)
+		if (!bUnderCave) for (int32 m = 0; m < 12; ++m) K.Add(MossS(), FVector(6.f, 30.f, 80.f + 60.f * B.Rand(m)), FVector(Xm + 150.f, -260.f + 48.f * m, Lintel - 40.f * B.Rand(m)), FRotator(0.f, 90.f, 0.f));
+		if (!B.bServer && !bUnderCave)
 		{
 			if (UMaterialInterface* Lake = LoadObject<UMaterialInterface>(nullptr, *FWRTuning::Get().Str(TEXT("swampWorld.waterMaterial"), TEXT("/Game/WaterMaterials/Materials/M_Lake.M_Lake"))))
 			{
@@ -2053,6 +2086,7 @@ void AWRSwampScenery::BuildSite(FWRSwampBuild& B)
 			}
 			B.Fx(TEXT("swamp.drip"), FVector(2100.f, 0.f, 820.f), 0.6f);
 		}
+		if (!B.bServer && bUnderCave) B.Fx(TEXT("swamp.drip"), FVector(Xm + 30.f, 0.f, Lintel), 0.6f);
 		return;
 	}
 	if (WRSwampFootSites::Build(*this, B)) return;
@@ -3168,26 +3202,42 @@ void AWRSwampScenery::BuildFallLedge(FWRSwampBuild& B)
 	const float Rise = WRTune(TEXT("swampWorld.ledgeRise"), 26.f), Run = WRTune(TEXT("swampWorld.ledgeRun"), 34.f), StepW = WRTune(TEXT("swampWorld.ledgeWidth"), 140.f);
 	const float Z0 = D.SeaZ + 20.f, Z1 = Gullet->At.Z;
 	const float FlightRun = FMath::Min(Third->Width * 0.8f, WRTune(TEXT("swampWorld.ledgeFlight"), 1600.f));
-	const float Yc = Third->Top.Y;
+	// The cliff's frame at the third fall: X out from the cliff, Y along it. On the Old Island they are the world's X and Y
+	// (the wall faces east); on a map that brings the Swamp by its own file, X is the fall's way out (FallOut) and Y across
+	// it, measured from its lip, the rock found on the land's height (its collision is built only near players).
+	const bool bMap = D.bMapFile;
+	const FVector U = D.FallOut(*Third), V(-U.Y, U.X, 0.f);
+	const FVector2D O = bMap ? FVector2D(Third->Top) : FVector2D::ZeroVector;
+	const FRotator Turn = bMap ? FRotator(0.f, U.Rotation().Yaw, 0.f) : FRotator::ZeroRotator;
+	const auto W = [&](float X, float Y, float Z) { return bMap ? FVector(O + FVector2D(U) * X + FVector2D(V) * Y, Z) : FVector(X, Y, Z); };
+	const auto R = [&](const FVector& Local) { return bMap ? Turn.RotateVector(Local) : Local; };
+	const float Yc = bMap ? 0.f : Third->Top.Y;
 	const FCollisionQueryParams Q(SCENE_QUERY_STAT(WRSwampLedge), false, this);
 	const auto CliffX = [&](float Y, float Z, float Fallback)
 	{
+		if (bMap)
+		{
+			FVector Rock;
+			const float Probe = WRTune(TEXT("swampWorld.fallProbeOut"), 6000.f);
+			if (WRLand::RayToGround(W(Probe, Y, Z + 60.f), W(-Probe * 0.5f, Y, Z + 60.f), Rock, 25.f)) return float(FVector2D::DotProduct(FVector2D(Rock) - O, FVector2D(U)));
+			return Fallback;
+		}
 		FHitResult Hit;
 		const FVector From(Third->Top.X + 30000.f, Y, Z + 60.f), To(Third->Top.X - 20000.f, Y, Z + 60.f);
 		if (GetWorld()->LineTraceSingleByChannel(Hit, From, To, ECC_WorldStatic, Q) && !Cast<APawn>(Hit.GetActor())) return float(Hit.ImpactPoint.X);
 		return Fallback;
 	};
-	float Z = Z0, Y = Yc + FlightRun * 0.5f, Dir = -1.f, LastX = Gullet->At.X;
+	float Z = Z0, Y = Yc + FlightRun * 0.5f, Dir = -1.f, LastX = bMap ? float(FVector2D::DotProduct(FVector2D(Gullet->At) - O, FVector2D(U))) : float(Gullet->At.X);
 	int32 Steps = 0;
 	while (Z < Z1 - 1.f && Steps < 400)
 	{
 		const float X = CliffX(Y, Z, LastX) + StepW * 0.5f - 10.f;
 		LastX = X - StepW * 0.5f + 10.f;
-		const FVector P = B.ToLocal(FVector(X, Y, Z + Rise * 0.5f));
+		const FVector P = B.ToLocal(W(X, Y, Z + Rise * 0.5f));
 		// A cut step: the tread, a rust-red seep along its nose.
-		K.Add(FSurf::Stone(Slate * 0.55f * (0.8f + 0.3f * B.Rand(Steps)), 0.55f), FVector(StepW, Run + 4.f, Rise), P);
-		K.Add(FSurf::Glaze(Rust * 0.3f, 0.25f), FVector(StepW - 20.f, 4.f, 3.f), P + FVector(0, -Dir * Run * 0.5f, Rise * 0.5f));
-		B.Block(P, FVector(StepW * 0.5f, Run * 0.5f + 2.f, Rise * 0.5f));
+		K.Add(FSurf::Stone(Slate * 0.55f * (0.8f + 0.3f * B.Rand(Steps)), 0.55f), FVector(StepW, Run + 4.f, Rise), P, Turn);
+		K.Add(FSurf::Glaze(Rust * 0.3f, 0.25f), FVector(StepW - 20.f, 4.f, 3.f), P + R(FVector(0, -Dir * Run * 0.5f, Rise * 0.5f)), Turn);
+		B.Block(P, FVector(StepW * 0.5f, Run * 0.5f + 2.f, Rise * 0.5f), Turn);
 		Z += Rise;
 		Y += Dir * Run;
 		++Steps;
@@ -3195,12 +3245,12 @@ void AWRSwampScenery::BuildFallLedge(FWRSwampBuild& B)
 		{
 			// A landing, then the next flight back the other way.
 			const float LX = CliffX(Y, Z, LastX) + StepW * 0.5f - 10.f;
-			const FVector Lp = B.ToLocal(FVector(LX, Y + Dir * StepW * 0.5f, Z));
-			K.Add(FSurf::Stone(Slate * 0.5f, 0.6f), FVector(StepW, StepW + 20.f, 24.f), Lp - FVector(0, 0, 12.f));
-			B.Block(Lp - FVector(0, 0, 12.f), FVector(StepW * 0.5f, StepW * 0.5f + 10.f, 12.f));
+			const FVector Lp = B.ToLocal(W(LX, Y + Dir * StepW * 0.5f, Z));
+			K.Add(FSurf::Stone(Slate * 0.5f, 0.6f), FVector(StepW, StepW + 20.f, 24.f), Lp - FVector(0, 0, 12.f), Turn);
+			B.Block(Lp - FVector(0, 0, 12.f), FVector(StepW * 0.5f, StepW * 0.5f + 10.f, 12.f), Turn);
 			// A Coven iron ring hammered into the rock at the turn, a rope rotted on it.
-			K.Disc(IronS(), Lp + FVector(-StepW * 0.5f + 6.f, 0, 90.f), FVector::ForwardVector, 16.f, 3.f);
-			K.Rod(Cord(), Lp + FVector(-StepW * 0.5f + 8.f, 0, 82.f), Lp + FVector(-StepW * 0.5f + 20.f, Dir * 60.f, 10.f), 2.f);
+			K.Disc(IronS(), Lp + R(FVector(-StepW * 0.5f + 6.f, 0, 90.f)), R(FVector::ForwardVector), 16.f, 3.f);
+			K.Rod(Cord(), Lp + R(FVector(-StepW * 0.5f + 8.f, 0, 82.f)), Lp + R(FVector(-StepW * 0.5f + 20.f, Dir * 60.f, 10.f)), 2.f);
 			Dir = -Dir;
 			Y += Dir * StepW;
 		}

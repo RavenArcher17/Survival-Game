@@ -77,7 +77,19 @@ struct WILDREACH_API FWRForestData
 	TArray<FRoom> Hollow;       // the Hollow Root's rooms in route order
 	FVector Village = FVector::ZeroVector;
 	float VillageRadius = 12000.f;
+	/** Canopy cover by sub-zone letter (the file's "canopy") and the light gaps cut round the places (cm: x, y, radius). */
+	TMap<TCHAR, float> CanopyByLetter;
+	TArray<FVector> CanopyGaps;
+	/** The file it was read from (forest.json, or the map's own: WRBiome::DataFile) and its root, for the rows the parts
+	 *  read themselves ("deck", the Hollow Root's, the hazards'). */
+	FString File;
+	TSharedPtr<class FJsonObject> Root;
+	/** Read from a map's own file (the round island's wildreach_forest.json): its land is that map's heightfield land, its
+	 *  ground the land's height, where it is the land's zones of biome "forest" say. */
+	bool bMapFile = false;
 
+	/** The forest of the map being played: Data/forest.json on the Old Island, the map's own file on a map that brings it
+	 *  (WRBiome::FromMapFile). Each file is parsed once. */
 	static const FWRForestData& Get();
 	/** '1' Meadows and Farmland, '2' Streams and Falls, '3' Grovekin Villages, '4' Old-Growth Groves, '5' Elder
 	 *  Canopy, 's' the Spine's face (unwalkable), 'h' the Hollow Root, '~' sea; 0 outside the grid. */

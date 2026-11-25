@@ -12,6 +12,7 @@
 #include "WRSwampTypes.h"
 #include "WRWorldDressing.h"
 #include "WRLand.h"
+#include "WRFarm.h"
 #include "WRSkyIsleTypes.h"
 #include "WRSkyWorld.h"
 #include "GameFramework/GameStateBase.h"
@@ -490,6 +491,13 @@ void UWRAudioDirector::UpdateAmbient(float DeltaTime)
 				if (Z == TEXT("V6") || Z == TEXT("V7")) Z = TEXT("V1");
 				else if (Z == TEXT("T6") || Z == TEXT("T7")) Z = TEXT("T1");
 				IsleZone = FName(*Z);
+				LandBiome = NAME_None;
+				LandZone = NAME_None;
+			}
+			// The forest and the Swamp brought by their map files (WRBiome::FromMapFile) sound with their own beds
+			// (UpdateForest, UpdateSwamp: WRForest/WRSwamp::Contains ask the land's zones), none of the land's.
+			else if ((B == TEXT("forest") || B == TEXT("swamp")) && WRBiome::FromMapFile(B))
+			{
 				LandBiome = NAME_None;
 				LandZone = NAME_None;
 			}
@@ -1149,7 +1157,9 @@ void UWRAudioDirector::UpdateForest(float DeltaTime)
 	{
 		if (!Great || FVector::Dist2D(F.Top, GreatAt) < FVector::Dist2D(Great->Top, GreatAt)) Great = &F;
 	}
-	if (Great && FVector::Dist2D(Great->Top, GreatAt) < 20000.f)
+	// (A map's own file puts the Great Falls elsewhere: its fall row "great_falls".)
+	if (D.bMapFile) Great = D.Falls.FindByPredicate([](const FWRForestData::FFall& F) { return F.Id == TEXT("great_falls"); });
+	if (Great && (D.bMapFile || FVector::Dist2D(Great->Top, GreatAt) < 20000.f))
 	{
 		Dist = FVector::Dist(Listener, FMath::ClosestPointOnSegment(Listener, Great->Top, Great->Bottom));
 	}

@@ -11,6 +11,7 @@
 // boss machine's own keys); moves: Data/attacks.json bosses.vharra.
 #include "WRSwampBosses.h"
 #include "WRSwampTypes.h"
+#include "WRLand.h"
 #include "WRSwampSystems.h"
 #include "WRStormTypes.h"
 #include "WRLightningPath.h"
@@ -92,6 +93,8 @@ namespace WRSwampVharraLocal
 		for (TActorIterator<AWRCharacterBase> It(World); It; ++It) if (FVector::Dist2D(It->GetActorLocation(), At) < 4000.f) Q.AddIgnoredActor(*It);
 		FHitResult Hit;
 		bOk = World->LineTraceSingleByChannel(Hit, At + FVector(0.f, 0.f, Up), At - FVector(0.f, 0.f, Down), ECC_WorldStatic, Q);
+		// (A map with a land of its own builds its collision only near players: its height where the trace finds none.)
+		if (!bOk && WRLand::OwnLandMap()) { const float Z = WRLand::GroundZAt(At, -1.0e9f); bOk = Z > -1.0e8f; return bOk ? FVector(At.X, At.Y, Z) : At; }
 		return bOk ? FVector(Hit.ImpactPoint) : At;
 	}
 

@@ -4,6 +4,8 @@
 #include "WRSwampCreatures.h"
 #include "GameFramework/PlayerState.h"
 #include "WRSwampTypes.h"
+#include "WRFarm.h"
+#include "WRLand.h"
 #include "WRSwampSystems.h"
 #include "WRBloodPath.h"
 #include "WRCreature.h"
@@ -132,6 +134,8 @@ namespace WRSwampCreaturesLocal
 		FHitResult Hit;
 		FCollisionQueryParams Q(SCENE_QUERY_STAT(WRSwampCreatureGround), false, Ignore);
 		bOk = World && World->LineTraceSingleByChannel(Hit, At + FVector(0.f, 0.f, 3000.f), At - FVector(0.f, 0.f, 6000.f), ECC_WorldStatic, Q);
+		// (A map with a land of its own builds its collision only near players: its height where the trace finds none.)
+		if (!bOk && WRLand::OwnLandMap()) { const float Z = WRLand::GroundZAt(At, -1.0e9f); bOk = Z > -1.0e8f; return bOk ? FVector(At.X, At.Y, Z) : At; }
 		return bOk ? FVector(Hit.ImpactPoint) : At;
 	}
 
@@ -2848,7 +2852,8 @@ void FWRSwampAI::SetHexed(AActor* Creature, float Seconds)
 
 int32 FWRSwampAI::SpawnLeechSwarm(AWRCharacterBase* Onto, int32 Count)
 {
-	if (!Onto || !Onto->HasAuthority() || !Onto->IsAlive() || !FWRCreatureRegistry::Get().Find(TEXT("latch_leech")))
+	// (Held off where the Swamp comes by a map's own file: WRBiome::CreaturesHeld.)
+	if (!Onto || !Onto->HasAuthority() || !Onto->IsAlive() || !FWRCreatureRegistry::Get().Find(TEXT("latch_leech")) || WRBiome::CreaturesHeld(TEXT("swamp")))
 	{
 		return 0;
 	}
@@ -3038,7 +3043,8 @@ void UWRSwampLife::OnSpitGone(AActor* Glob)
 void UWRSwampLife::Step()
 {
 	UWorld* World = GetWorld();
-	if (!World || !WRSwamp::IsLive())
+	// (Its beats are creatures': held off where the Swamp comes by a map's own file, WRBiome::CreaturesHeld.)
+	if (!World || !WRSwamp::IsLive() || WRBiome::CreaturesHeld(TEXT("swamp")))
 	{
 		return;
 	}

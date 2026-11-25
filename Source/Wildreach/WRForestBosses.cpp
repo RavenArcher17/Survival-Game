@@ -7,6 +7,8 @@
 // Unblockable moves (grabs, the Uprooting, the root hand) wind up 0.9 s or more with a crimson glint.
 #include "WRForestBosses.h"
 #include "WRForestTypes.h"
+#include "WRFarm.h"
+#include "WRLand.h"
 #include "WRForestCreatures.h"
 #include "WRForestHazards.h"
 #include "WRBoss.h"
@@ -182,6 +184,8 @@ namespace WRForestBossImpl
 			Out = Hit.ImpactPoint;
 			return true;
 		}
+		// (A map with a land of its own builds its collision only near players: its height where the trace finds none.)
+		if (const float Z = WRLand::OwnLandMap() ? WRLand::GroundZAt(At, -1.0e9f) : -1.0e9f; Z > -1.0e8f) { Out = FVector(At.X, At.Y, Z); return true; }
 		Out = At;
 		return false;
 	}
@@ -529,6 +533,8 @@ namespace WRForestBossImpl
 
 void WRForest::StartWildHunt(UWorld* World, bool bStart)
 {
+	// (Not where the forest's creatures are held off: WRBiome::CreaturesHeld.)
+	if (bStart && WRBiome::CreaturesHeld(TEXT("forest"))) return;
 	FWRForestBoss::SetWildHunt(World, bStart);
 }
 
@@ -541,7 +547,7 @@ bool WRForest::WildHuntActive(const UObject* WorldContext)
 void WRForest::SummonMatronToBell(UWorld* World, const FVector& Bell)
 {
 	// Only at night (F-S5): by day the bell rings for the finches (WRForestHazards' own answer).
-	if (World && AWRGameState::IsNightIn(World))
+	if (World && AWRGameState::IsNightIn(World) && !WRBiome::CreaturesHeld(TEXT("forest")))
 	{
 		FWRForestBoss::MatronToBell(World, Bell);
 	}

@@ -651,7 +651,9 @@ void AWRDressing::Build(const TSharedPtr<FJsonObject>& Instances)
 	// machine in the same order, so a ledger key means the same decoration everywhere.
 	Harvestables.Reset();
 	// The forest's land is built at runtime (WRLand) only while it's live (world.liveBiomes): until then its trees would
-	// stand over the sea, so none of its kinds are built or gatherable (their kinds still hold their ledger slots).
+	// stand over the sea, so none of its kinds are built or gatherable (their kinds still hold their ledger slots). On a
+	// map that brings the forest by its own file (the round island) its kinds come in that map's own dressing file
+	// (Data/wildreach_dressing.json, Tools/terrain/forest_swamp_dressing.mjs).
 	const bool bForestLive = WRBiome::IsLive(TEXT("forest"));
 	for (const FWRHarvestSpec& Spec : HarvestSpecs)
 	{
@@ -1090,7 +1092,9 @@ void AWRDressing::BuildForestGround()
 	{
 		return;
 	}
-	const TSharedPtr<FJsonObject> File = FWRTuning::LoadDataFile(TEXT("forest_ground.json"));
+	// (A map that brings the forest by its own file has its own floor beside it: Data/wildreach_forest_ground.json.)
+	const FString GroundFile = WRBiome::FromMapFile(TEXT("forest")) ? WRBiome::DataFile(TEXT("forest"), TEXT("forest.json")).Replace(TEXT(".json"), TEXT("_ground.json")) : FString(TEXT("forest_ground.json"));
+	const TSharedPtr<FJsonObject> File = FWRTuning::LoadDataFile(GroundFile);
 	const TSharedPtr<FJsonObject>* Kinds = nullptr;
 	if (!File.IsValid() || !File->TryGetObjectField(TEXT("kinds"), Kinds))
 	{
@@ -1843,7 +1847,10 @@ void AWRCave::BuildShell()
 		}
 	}
 	// The forest's caves glow foxfire green (the mycelium on the walls; the Alder Grotto's glowworms read the same).
-	Glow->SetLightColor(Biome == TEXT("forest") ? FLinearColor(FColor(127, 224, 122)) : Biome == TEXT("swamp") ? FLinearColor(0.75f, 0.85f, 0.25f) : Biome == TEXT("storm_peaks") ? FLinearColor(0.62f, 0.55f, 1.f) : bFrost ? FLinearColor(0.5f, 0.7f, 1.f) : FLinearColor(1.f, 0.45f, 0.15f));
+	// (Underground, the forest's and the swamp's chamber light is a pale one: their caves' own lights carry the colour,
+	// the foxfire's green and the karst's blue-green; at full green the whole chamber read as lit through a bottle.)
+	Glow->SetLightColor(bUnderground && Biome == TEXT("forest") ? FLinearColor(0.85f, 0.9f, 0.75f) : bUnderground && Biome == TEXT("swamp") ? FLinearColor(0.75f, 0.85f, 0.85f)
+		: Biome == TEXT("forest") ? FLinearColor(FColor(127, 224, 122)) : Biome == TEXT("swamp") ? FLinearColor(0.75f, 0.85f, 0.25f) : Biome == TEXT("storm_peaks") ? FLinearColor(0.62f, 0.55f, 1.f) : bFrost ? FLinearColor(0.5f, 0.7f, 1.f) : FLinearColor(1.f, 0.45f, 0.15f));
 	// Enough light in the chamber to find the ore by (it was black inside: 1200 over a 16 m reach).
 	Glow->SetIntensity(WRTune(TEXT("caves.glowIntensity"), 8000.f));
 	Glow->SetAttenuationRadius(WRTune(TEXT("caves.glowRadius"), 2400.f) * GetActorScale3D().X);
@@ -1852,7 +1859,7 @@ void AWRCave::BuildShell()
 	// sulfur gas breathes from vents in the floor where the hazard is (SpawnContents: to one side of the hall).
 	if (bUnderground)
 	{
-		if (!bFrost && GetNetMode() != NM_DedicatedServer)
+		if (Biome == TEXT("volcanic") && GetNetMode() != NM_DedicatedServer)
 		{
 			// At the layout's hazard spot when the land cave has one (its sulfur crust is there too: WRLandCaves).
 			const FWRLandDef* CaveLand = nullptr;
@@ -2071,6 +2078,8 @@ void AWRCave::SpawnContents()
 		else if (Theme == TEXT("peat_cellar")) Pack = { { TEXT("bogstalker"), 2 }, { TEXT("gorgeleech"), 2 } };
 		else if (Theme == TEXT("gullet")) Pack = { { TEXT("gorgeleech"), 4 }, { TEXT("murkjaw"), 1 } };
 		else Pack = { { TEXT("lanterntoad"), 4 }, { TEXT("slimeshell"), 3 } };
+		// (Held off where the Swamp comes by a map's own file: WRBiome::CreaturesHeld.)
+		if (WRBiome::CreaturesHeld(Biome)) Pack.Reset();
 		for (int32 p = 0; p < Pack.Num(); ++p)
 		{
 			const FTransform PackAt(FRotator::ZeroRotator, Floor(FVector(-300.f + 500.f * p, p % 2 ? 300.f : -200.f, 0.f)));
@@ -2097,6 +2106,8 @@ void AWRCave::SpawnContents()
 		else if (Theme == TEXT("root_mine")) ForestPack = { { TEXT("mossmaul"), 1 } };
 		else if (Theme == TEXT("foxfire_cellar")) ForestPack = { { TEXT("rootcoil"), 2 } };
 		else ForestPack = { { TEXT("mossmaul"), 1 }, { TEXT("rootcoil"), 2 } };
+		// (Held off where the forest comes by a map's own file: WRBiome::CreaturesHeld.)
+		if (WRBiome::CreaturesHeld(Biome)) ForestPack.Reset();
 		for (int32 p = 0; p < ForestPack.Num(); ++p)
 		{
 			const FTransform PackAt(FRotator::ZeroRotator, Floor(FVector(-350.f + 450.f * p, p % 2 ? 320.f : -260.f, 0.f)));

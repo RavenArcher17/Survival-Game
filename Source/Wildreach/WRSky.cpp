@@ -47,6 +47,8 @@ namespace WRSwampSky
 	float Air = -1.f;
 	float Raise = 0.f;
 	float Miasma = 0.f;
+	/** The round island: the knee fog holds the second fog layer (the weather's when it blows). */
+	bool bKnee = false;
 
 	/** 0..1: the share of the camera's spot and a ring round it inside the swamp. */
 	float Share(const FVector& View, float Ring)
@@ -609,15 +611,17 @@ void AWRSky::ApplyAtmosphere(float DeltaSeconds, float Daylight)
 	const float StormTarget = bRoundIsland ? 0.f : FMath::SmoothStep(0.f, 1.f, float((T.Num(TEXT("world.islandNorthEdge"), -201600.f) + T.Num(TEXT("sky.stormBlendFrom"), 15000.f) - View.Y) / T.Num(TEXT("sky.stormBlendWidth"), 40000.f)));
 	StormAir = StormAir < 0.f ? StormTarget : FMath::FInterpTo(StormAir, StormTarget, DeltaSeconds, 1.5f);
 	const float SA = StormAir;
-	// The Swamp blends over Storm peaks' air where it lies (its frame is inside the north lands).
-	const float SwampTarget = bRoundIsland ? 0.f : WRSwampSky::Share(View, T.Num(TEXT("swampWorld.sky.blendRing"), 6000.f));
+	// The Swamp blends over Storm peaks' air where it lies (its frame is inside the north lands); on the round island where
+	// its map file brings it (WRSwamp::Contains asks the land's zones there).
+	const float SwampTarget = WRSwampSky::Share(View, T.Num(TEXT("swampWorld.sky.blendRing"), 6000.f));
 	WRSwampSky::Air = WRSwampSky::Air < 0.f ? SwampTarget : FMath::FInterpTo(WRSwampSky::Air, SwampTarget, DeltaSeconds, 1.2f);
 	const float SW = WRSwampSky::Air;
 	// The Ancient forest's air south of the island (cooks/biome-forest.md 2.1; build plan 2.4): green-gold light and a
 	// soft haze on its own ground, and under the trees the canopy closes the light down (0 at the coast, 0.4 in the
 	// streams and the villages, 0.75 in the old growth, 0.9 in the Elder Canopy: green dusk at noon), eased so a step
 	// into a clearing opens the light over a second or two instead of snapping.
-	const float ForestTarget = !bRoundIsland && WRForest::Contains(View) ? 1.f : 0.f;
+	// (On the round island where its map file brings it: WRForest::Contains asks the land's zones there; not in its caves.)
+	const float ForestTarget = WRForest::Contains(View) && !(bRoundIsland && WRLand::InLandCave(View)) ? 1.f : 0.f;
 	ForestAir = ForestAir < 0.f ? ForestTarget : FMath::FInterpTo(ForestAir, ForestTarget, DeltaSeconds, T.Num(TEXT("sky.forestBlendSpeed"), 0.7f));
 	ForestCanopy = FMath::FInterpTo(ForestCanopy, ForestTarget > 0.f ? WRForest::Canopy(View) : 0.f, DeltaSeconds, T.Num(TEXT("sky.forestCanopySpeed"), 1.2f));
 	const float FA = ForestAir, CN = ForestCanopy * ForestAir;
@@ -799,15 +803,30 @@ void AWRSky::ApplyAtmosphere(float DeltaSeconds, float Daylight)
 			const FLinearColor Weather = FMath::Lerp(SwampHaze, WeatherFogColor * FMath::Lerp(T.Num(TEXT("sky.weatherNightFog"), 0.06f), T.Num(TEXT("sky.fogBrightness"), 1.f), Daylight), WeatherAmount * (1.f - WRSwampSky::Miasma));
 			F->SetFogInscatteringColor(FMath::Lerp(FMath::Lerp(Haze, Storm, WeatherAmount), Weather, SW));
 			const float SwampDensity = T.Num(TEXT("swampWorld.sky.fogDensity"), 0.03f);
-			F->SetFogDensity(FMath::Lerp(FMath::Lerp(BaseDensity, FMath::Max(BaseDensity, WeatherFogDensity), WeatherAmount), FMath::Max(SwampDensity, WeatherFogDensity * WeatherAmount), SW));
+			// (The round island's haze keeps its own density: sky.roundAir.swamp is the Swamp's there.)
+			if (!bRoundIsland) F->SetFogDensity(FMath::Lerp(FMath::Lerp(BaseDensity, FMath::Max(BaseDensity, WeatherFogDensity), WeatherAmount), FMath::Max(SwampDensity, WeatherFogDensity * WeatherAmount), SW));
 			// Knee fog: the second layer, its floor at the water, thick under kneeTop and gone by a man's chest; Fog and
-			// Miasma lift its top to raisedTop. Off outside the swamp (density 0).
+			// Miasma lift its top to raisedTop. Off outside the swamp (density 0). On the round island the second layer is
+			// the weather's while it blows: the knee fog takes it only in the Swamp with no weather layer up, and gives it
+			// back (density 0) once, on the way out.
 			const float Water = FWRSwampData::Get().SeaZ;
 			const float Top = FMath::Lerp(T.Num(TEXT("swampWorld.sky.kneeTop"), 250.f), T.Num(TEXT("swampWorld.sky.raisedTop"), 2500.f), WRSwampSky::Raise);
-			F->SetSecondFogHeightOffset(Water + Top * 0.35f - F->GetComponentLocation().Z);
-			F->SetSecondFogHeightFalloff(T.Num(TEXT("swampWorld.sky.kneeFalloff"), 2.6f) * 250.f / FMath::Max(50.f, Top));
 			const float Calm = FMath::Lerp(T.Num(TEXT("swampWorld.sky.kneeNight"), 0.6f), 1.f, Daylight);
-			F->SetSecondFogDensity(SW * Calm * T.Num(TEXT("swampWorld.sky.kneeDensity"), 0.35f) * (1.f + WRSwampSky::Raise * T.Num(TEXT("swampWorld.sky.raisedMult"), 1.5f)));
+			// (none in the land's caves: their halls lie under the water's level, and the knee fog filled them)
+			const float Knee = SW * Calm * T.Num(TEXT("swampWorld.sky.kneeDensity"), 0.35f) * (1.f + WRSwampSky::Raise * T.Num(TEXT("swampWorld.sky.raisedMult"), 1.5f))
+				* (bRoundIsland ? 1.f - CrystalCave : 1.f);
+			if (!bRoundIsland || (!bWeatherLayerSet && SW > 0.001f))
+			{
+				F->SetSecondFogHeightOffset(Water + Top * 0.35f - F->GetComponentLocation().Z);
+				F->SetSecondFogHeightFalloff(T.Num(TEXT("swampWorld.sky.kneeFalloff"), 2.6f) * 250.f / FMath::Max(50.f, Top));
+				F->SetSecondFogDensity(Knee);
+				WRSwampSky::bKnee = bRoundIsland;
+			}
+			else if (WRSwampSky::bKnee)
+			{
+				if (!bWeatherLayerSet) F->SetSecondFogDensity(0.f);
+				WRSwampSky::bKnee = false;
+			}
 		}
 		if (FA > 0.001f)
 		{
@@ -818,7 +837,9 @@ void AWRSky::ApplyAtmosphere(float DeltaSeconds, float Daylight)
 			const FLinearColor ForestHaze = FMath::Lerp(FLinearColor(Night.X, Night.Y, Night.Z), ForestDay * T.Num(TEXT("sky.fogBrightness"), 1.f), Daylight);
 			F->SetFogInscatteringColor(FMath::Lerp(FMath::Lerp(Haze, Storm, WeatherAmount), FMath::Lerp(ForestHaze, Storm, WeatherAmount), FA));
 			const float ForestDensity = T.Num(TEXT("sky.forestFogDensity"), 0.02f) + CN * T.Num(TEXT("sky.forestCanopyFog"), 0.04f);
-			F->SetFogDensity(FMath::Lerp(FMath::Lerp(BaseDensity, FMath::Max(BaseDensity, WeatherFogDensity), WeatherAmount), FMath::Max(ForestDensity, WeatherFogDensity * WeatherAmount), FA));
+			// The round island's haze keeps its own density (sky.roundAir.forest), only thickened under the canopy.
+			if (bRoundIsland) F->SetFogDensity(F->FogDensity * (1.f + CN * T.Num(TEXT("sky.roundCanopyFog"), 1.f)));
+			else F->SetFogDensity(FMath::Lerp(FMath::Lerp(BaseDensity, FMath::Max(BaseDensity, WeatherFogDensity), WeatherAmount), FMath::Max(ForestDensity, WeatherFogDensity * WeatherAmount), FA));
 		}
 		if (GA > 0.001f)
 		{

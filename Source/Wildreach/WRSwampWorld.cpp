@@ -23,6 +23,8 @@
 #include "WRSound.h"
 #include "WRSwampSystems.h"
 #include "WRTuning.h"
+#include "WRFarm.h"
+#include "WRLand.h"
 #include "WRWorldDressing.h"
 #include "WRWorldSystems.h"
 #include "AbilitySystemComponent.h"
@@ -80,6 +82,8 @@ namespace WRSwampWorldLocal
 	/** Ground under a point (any static world), or the fallback height. */
 	float SwwGroundZ(UWorld* World, const FVector& At, float Fallback, const AActor* Ignore = nullptr)
 	{
+		// A map that brings the Swamp by its own file (the round island): the land's height (collision only near players).
+		if (FWRSwampData::Get().bMapFile) return WRLand::GroundZAt(At, Fallback);
 		FHitResult Hit;
 		FCollisionQueryParams Q(SCENE_QUERY_STAT(WRSwampWorldGround), false, Ignore);
 		if (World && World->LineTraceSingleByChannel(Hit, At + FVector(0, 0, 3000.f), At - FVector(0, 0, 6000.f), ECC_WorldStatic, Q) && !Cast<APawn>(Hit.GetActor())) return float(Hit.ImpactPoint.Z);
@@ -956,7 +960,9 @@ void UWRSwampWorld::OnWorldBeginPlay(UWorld& InWorld)
 {
 	Super::OnWorldBeginPlay(InWorld);
 	const FString Map = UWorld::RemovePIEPrefix(InWorld.GetMapName());
-	if (Map != FWRTuning::Get().Str(TEXT("swampWorld.map"), TEXT("L_Island")) || !WRSwamp::IsLive()) return;
+	// The island's map, or a map that brings the Swamp by its own file (WRBiome::LandHere).
+	if (Map != FWRTuning::Get().Str(TEXT("swampWorld.map"), TEXT("L_Island")) && !WRBiome::FromMapFile(TEXT("swamp"))) return;
+	if (!WRBiome::LandHere(TEXT("swamp"), Map, TEXT("swampWorld.map")) || !WRSwamp::IsLive()) return;
 	bActive = true;
 	if (InWorld.GetNetMode() != NM_Client) AWRSwampState::GetOrSpawn(&InWorld);
 	WaitClock = 0.f;
@@ -968,6 +974,14 @@ bool UWRSwampWorld::GroundReady()
 	// The swamp's ground at the Walking House (the middle of the Mire) streamed in: the scenery's ground traces and the
 	// nodes' places are right from then on.
 	const FWRSwampData& D = FWRSwampData::Get();
+	if (D.bMapFile)
+	{
+		// A map that brings it by its own file: the ground is its land's height, there from the start; the land's first
+		// chunks in (its collision for anyone already there) is the same wait the island's streaming was.
+		const FWRLandDef* Own = WRLand::MapLand();
+		const AWRLand* L = Own ? UWRLandSubsystem::FindLand(GetWorld(), Own->Id) : nullptr;
+		return !Own || (L && L->IsGroundReady());
+	}
 	const FWRSwampData::FSite* Mid = D.FindSite(TEXT("walking_house"));
 	const FVector At = Mid ? Mid->At : (D.Camps.Num() ? D.Camps[0] : FVector::ZeroVector);
 	FHitResult Hit;
@@ -1164,8 +1178,9 @@ void UWRSwampWorld::StepPending(float Dt)
 		const float Dist = float(FVector::Dist(S.Probe, View));
 		if (Dist > S.Range) break;
 		const bool bCoven = S.Kind == TEXT("coven_room") || S.Kind == TEXT("coven_lane");
-		// Wait for the ground under it to stream in (its traces seat it), unless the viewer's right on top of it.
-		if (!bCoven && Dist > Near)
+		// Wait for the ground under it to stream in (its traces seat it), unless the viewer's right on top of it. (A map that
+		// brings the Swamp by its own file seats it on its land's height: nothing to wait for.)
+		if (!bCoven && Dist > Near && !FWRSwampData::Get().bMapFile)
 		{
 			FHitResult Hit;
 			if (!GetWorld()->LineTraceSingleByChannel(Hit, S.Probe + FVector(0, 0, 8000.f), S.Probe - FVector(0, 0, 8000.f), ECC_WorldStatic)) { ++i; continue; }
@@ -1274,13 +1289,53 @@ void UWRSwampWorld::SpawnCaves()
 		if (S.Kind != TEXT("cave")) continue;
 		FString Theme = S.Id.ToString();
 		if (S.Row.IsValid()) S.Row->TryGetStringField(TEXT("cave"), Theme);
-		const FTransform T(FRotator(0.f, S.Yaw, 0.f), S.At);
+		// (A map whose land lays the swamp's caves underground, the round island's: round_ground.mjs, FWRLandCave::Site. The
+		// cave stands on its big hall's floor, its +X toward the passage out (AWRCave's layout), with no shell, its contents at the layout's spots.)
+		const FWRLandDef* CaveLand = nullptr;
+		const FWRLandCave* LC = WRLand::FindCaveBySite(S.Id, &CaveLand);
+		const FTransform T = LC && CaveLand ? FTransform(FRotator(0.f, FMath::RadiansToDegrees(FMath::Atan2(-LC->Dir.Y, -LC->Dir.X)), 0.f), CaveLand->ToWorld(FVector2D(LC->Hall), LC->Hall.Z))
+			: FTransform(FRotator(0.f, S.Yaw, 0.f), S.At);
 		AWRCave* Cave = World->SpawnActorDeferred<AWRCave>(AWRCave::StaticClass(), T, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
 		if (!Cave) continue;
 		Cave->Biome = TEXT("swamp");
 		Cave->Theme = FName(*Theme);
+		if (LC && CaveLand) { Cave->bUnderground = true; Cave->CaveId = LC->Id; }
 		Cave->FinishSpawning(T);
 		if (Theme != TEXT("peat_cellar")) continue;
+		if (LC && CaveLand)
+		{
+			// Underground: the wall of cut peat across the crawl where it opens into the pocket, its peat node in front of
+			// it and the sealed gallery's cache in the pocket behind it.
+			const FWRLandCaveShape* Crawl = LC->Shapes.FindByPredicate([](const FWRLandCaveShape& Q) { return Q.Kind == 0 && Q.Role == TEXT("crawl"); });
+			const FWRLandCaveShape* Pocket = LC->Shapes.FindByPredicate([](const FWRLandCaveShape& Q) { return Q.Kind == 1 && Q.Role == TEXT("pocket"); });
+			if (!Crawl || !Pocket || Crawl->P.Num() < 2) continue;
+			// (the crawl's point nearest the pocket, and the one before it: the wall stands 2 m back up the crawl)
+			const FVector2D PocketXY(Pocket->C.X, Pocket->C.Y);
+			const bool bEndAtPocket = FVector2D::Distance(FVector2D(Crawl->P.Last().X, Crawl->P.Last().Y), PocketXY) < FVector2D::Distance(FVector2D(Crawl->P[0].X, Crawl->P[0].Y), PocketXY);
+			const FVector4f Pe = bEndAtPocket ? Crawl->P.Last() : Crawl->P[0], Pb = bEndAtPocket ? Crawl->P[Crawl->P.Num() - 2] : Crawl->P[1];
+			const FVector2D Dir2 = (FVector2D(Pe.X, Pe.Y) - FVector2D(Pb.X, Pb.Y)).GetSafeNormal();
+			const FVector2D At2 = FVector2D(Pe.X, Pe.Y) - Dir2 * 2.f;
+			const float Floor = FMath::Lerp(float(Pb.Z), float(Pe.Z), 0.8f);
+			const FVector WallAt = CaveLand->ToWorld(At2, Floor) - FVector(0, 0, 20.f);
+			const float WYaw = FMath::RadiansToDegrees(FMath::Atan2(Dir2.Y, Dir2.X));
+			const FTransform WT(FRotator(0.f, WYaw, 0.f), WallAt);
+			AWRSwampPeatWall* Wall = World->SpawnActorDeferred<AWRSwampPeatWall>(AWRSwampPeatWall::StaticClass(), WT, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+			if (!Wall) continue;
+			Wall->WallHalf = FVector(WRTune(TEXT("swampWorld.peatWallThick"), 40.f), float(Pe.W) * 100.f + 60.f, float(Pe.W) * 100.f + 120.f);
+			Wall->FinishSpawning(WT);
+			AWRResourceNode* Node = SpawnNode(TEXT("peat"), CaveLand->ToWorld(At2 - Dir2 * 1.3f, Floor), (int32)WRTune(TEXT("swampWorld.peatWallHits"), 4.f), 2, WRTune(TEXT("swampWorld.peatWallDays"), 3.f));
+			FPeat Pt;
+			Pt.Node = Node;
+			Pt.Wall = Wall;
+			PeatWalls.Add(Pt);
+			TMap<FName, int32> Gem;
+			Gem.Add(TEXT("gem_ruby"), 1);
+			Gem.Add(TEXT("iron_ore"), 3);
+			const FVector2D PocketC(Pocket->C.X, Pocket->C.Y);
+			SpawnCache(CaveLand->ToWorld(PocketC + (FVector2D(Pe.X, Pe.Y) - PocketC).GetSafeNormal() * 1.5f, Pocket->C.Z) + FVector(0, 0, 30.f), WYaw + 180.f, TEXT("The sealed gallery"), Gem,
+				TEXT("Peat packed in by hand against the dark, and behind it what someone meant to come back for."));
+			continue;
+		}
 		const auto Floor = [&](float X, float Y)
 		{
 			const FVector P = T.TransformPosition(FVector(X, Y, 650.f));
@@ -1319,6 +1374,19 @@ void UWRSwampWorld::SpawnCaveTides()
 		if (S.Kind != TEXT("cave") || !S.Row.IsValid() || !S.Row->TryGetStringField(TEXT("cave"), Theme) || Theme != TEXT("eel_hole")) continue;
 		FActorSpawnParameters P;
 		P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		// Underground (the round island's land caves): the tide fills the big hall from its floor.
+		const FWRLandDef* CaveLand = nullptr;
+		if (const FWRLandCave* LC = WRLand::FindCaveBySite(S.Id, &CaveLand); LC && CaveLand)
+		{
+			const FWRLandCaveShape* Hall = LC->Shapes.FindByPredicate([](const FWRLandCaveShape& Q) { return Q.Kind == 1 && Q.Role == TEXT("hall"); });
+			if (!Hall) continue;
+			const FTransform HT(FRotator(0.f, Hall->Yaw, 0.f), CaveLand->ToWorld(FVector2D(Hall->C), Hall->C.Z));
+			AWRSwampCaveTide* Tide = World->SpawnActor<AWRSwampCaveTide>(AWRSwampCaveTide::StaticClass(), HT, P);
+			if (!Tide) continue;
+			Tide->Setup(HT, FVector(Hall->R.X * 100.f, Hall->R.Y * 100.f, 0.f), float(HT.GetLocation().Z) - WRTune(TEXT("swampWorld.eelTideBelow"), 60.f), WRTune(TEXT("swampWorld.eelTideDepth"), 260.f));
+			Tides.Add(Tide);
+			continue;
+		}
 		const FTransform Cave(FRotator(0.f, S.Yaw, 0.f), S.At);
 		// The chamber and its tunnel (AWRCave's layout: chamber -900..900, the tunnel out along +X to 2 km).
 		const FVector Mid = Cave.TransformPosition(FVector(WRTune(TEXT("swampWorld.eelTideCentreX"), 500.f), 0.f, 0.f));

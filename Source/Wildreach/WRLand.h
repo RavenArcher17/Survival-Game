@@ -141,6 +141,9 @@ struct WILDREACH_API FWRLandCave
 	FName Id;
 	FName Biome;
 	FString Name;
+	/** The land's own cave this one is (land file "site", "theme": the forest's and the swamp's, e.g. the Badger Sett):
+	 *  its site in that land's data file, and its AWRCave theme. */
+	FName Site, Theme;
 	/** A hidden tube's room (<tube>_r<room>): its contents are the tube's. */
 	bool bRoom = false;
 	FVector2D Dir = FVector2D(1.f, 0.f);
@@ -355,6 +358,9 @@ namespace WRLand
 	/** The map being played has a land of its own (the round island, L_Wildreach): the Old Island's lands and everything
 	 *  placed on them (their tides, hazards, bosses, shrines, scenery, creatures) stay off it. */
 	WILDREACH_API bool OwnLandMap();
+	/** That map's own heightfield land (the round island's "island"), or null on every other map. The lands it brings from
+	 *  their map files (WRBiome::FromMapFile: the forest, the Swamp) stand on its ground and are its zones' biomes. */
+	WILDREACH_API const FWRLandDef* MapLand();
 	WILDREACH_API const FWRLandDef* Find(FName Id);
 	/** The live land containing a game point (its coast box + 300 m), or null. */
 	WILDREACH_API const FWRLandDef* At(const FVector& World);
@@ -366,6 +372,10 @@ namespace WRLand
 	/** A live land's ground under one of its map points (metres), in game cm: rows placed on a land ("land" + "at" in
 	 *  its map metres: shrines, masters, dens) stand on the height function, never a trace (chunks may still be building). */
 	WILDREACH_API bool PlaceOn(FName LandId, const FVector2D& MapM, FVector& OutWorld);
+	/** A ray (game cm) against the live lands' ground heights instead of their collision (built only near players on the
+	 *  round island): where it first passes from the air into the ground, sampled every StepCm and refined. A ray that
+	 *  starts under the ground counts from where it first comes out. False: it never enters the ground. */
+	WILDREACH_API bool RayToGround(const FVector& From, const FVector& To, FVector& OutHit, float StepCm = 100.f);
 	/** The ground height (game cm) under a game point inside a live land (outside every land, or over a hole: Fallback). */
 	WILDREACH_API float GroundZAt(const FVector& World, float Fallback);
 	/** A live heightfield land's own ground height (game cm) under a point (built or not: the samples); false outside
@@ -373,6 +383,8 @@ namespace WRLand
 	WILDREACH_API bool GroundUnder(const FVector& World, float& OutZ);
 	/** A live land's underground cave by id (a hidden tube's room: <tube>_r<room>), or null. */
 	WILDREACH_API const FWRLandCave* FindCave(FName Id, const FWRLandDef** OutLand = nullptr);
+	/** The live land cave made for a land's own cave site (FWRLandCave::Site), or null. */
+	WILDREACH_API const FWRLandCave* FindCaveBySite(FName Site, const FWRLandDef** OutLand = nullptr);
 	/** In one of a live land's underground caves, more than Depth cm under its ground (the sky's light fades there). */
 	WILDREACH_API bool InLandCave(const FVector& World, float Depth = 150.f);
 	/** In a land cave near one of its skylights: 1 within 6 m of the hole's edge, easing to 0 by 20 m (0 outside caves). */

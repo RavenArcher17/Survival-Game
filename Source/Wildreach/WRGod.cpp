@@ -22,6 +22,7 @@
 #include "WRWorldDressing.h"
 #include "WRPortals.h"
 #include "WRFarm.h"
+#include "WRLand.h"
 #include "WRInventory.h"
 #include "WRCrafting.h"
 #include "WRBuilding.h"
@@ -109,8 +110,9 @@ namespace WRGodImpl
 			P.Where = Where;
 			P.Land = Land.IsNone() ? WRBiome::At(World, Where) : Land;
 		};
-		// Every land in the game (world.json biomes, the live ones): its middle.
-		if (const TSharedPtr<FJsonObject> Biomes = WRWorld::Obj(TEXT("biomes")))
+		// Every land in the game (world.json biomes, the live ones): its middle. (Those middles are the Old Island's: none on
+		// a map with a land of its own, the lands its map files bring included.)
+		if (const TSharedPtr<FJsonObject> Biomes = WRLand::OwnLandMap() ? nullptr : WRWorld::Obj(TEXT("biomes")))
 		{
 			for (const TPair<FString, TSharedPtr<FJsonValue>>& KV : Biomes->Values)
 			{

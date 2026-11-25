@@ -281,12 +281,15 @@ float WRForestShape::RowDeck(FName RowId)
 {
 	// forest.json's shrine, kit and site rows may say how far above their ground point they stand ("deck", metres): the
 	// generator set it where the walkways meet them. Read once (FWRForestData doesn't carry it).
-	static TMap<FName, float> Decks;
-	static bool bRead = false;
-	if (!bRead)
+	// (Per file: the Old Island's forest.json or the map's own, FWRForestData::Get's.)
+	static TMap<FString, TMap<FName, float>> DecksByFile;
+	const FWRForestData& FD = FWRForestData::Get();
+	TMap<FName, float>* Have = DecksByFile.Find(FD.File);
+	if (!Have)
 	{
-		bRead = true;
-		const TSharedPtr<FJsonObject> Root = FWRTuning::LoadDataFile(TEXT("forest.json"));
+		TMap<FName, float>& Decks = DecksByFile.Add(FD.File);
+		Have = &Decks;
+		const TSharedPtr<FJsonObject> Root = FD.Root;
 		for (const TCHAR* ListName : { TEXT("shrines"), TEXT("kit"), TEXT("sites") })
 		{
 			const TArray<TSharedPtr<FJsonValue>>* List = nullptr;
@@ -300,7 +303,7 @@ float WRForestShape::RowDeck(FName RowId)
 			}
 		}
 	}
-	const float* Found = RowId.IsNone() ? nullptr : Decks.Find(RowId);
+	const float* Found = RowId.IsNone() ? nullptr : Have->Find(RowId);
 	return Found ? *Found : 0.f;
 }
 
@@ -322,8 +325,14 @@ float WRForestShape::LiftTopZ(const FVector& Trunk, float TrunkR, float FootZ)
 
 AWRLand* WRForestShape::Land(const UWorld* World)
 {
-	// The forest's land file is the one whose biome is the forest (Tools/terrain/forest.mjs -> Data/lands/).
+	// The forest's land file is the one whose biome is the forest (Tools/terrain/forest.mjs -> Data/lands/); on a map that
+	// brings the forest by its own file (the round island), that map's own land, whose zones hold it.
 	if (!World) return nullptr;
+	if (FWRForestData::Get().bMapFile)
+	{
+		const FWRLandDef* Own = WRLand::MapLand();
+		return Own ? UWRLandSubsystem::FindLand(World, Own->Id) : nullptr;
+	}
 	for (const FWRLandDef& Def : WRLand::All())
 	{
 		if (Def.Biome == WRForestWorldImpl::ForestBiome()) return UWRLandSubsystem::FindLand(World, Def.Id);
@@ -333,7 +342,7 @@ AWRLand* WRForestShape::Land(const UWorld* World)
 
 bool WRForestShape::GroundReady(const UWorld* World)
 {
-	bool bHasLandFile = false;
+	bool bHasLandFile = FWRForestData::Get().bMapFile;
 	for (const FWRLandDef& Def : WRLand::All()) bHasLandFile |= Def.Biome == WRForestWorldImpl::ForestBiome();
 	if (!bHasLandFile) return true;            // a landscape map: its ground is there from the start
 	const AWRLand* L = Land(World);
@@ -343,6 +352,25 @@ bool WRForestShape::GroundReady(const UWorld* World)
 float WRForestShape::GroundZ(const UWorld* World, const FVector& At, float Up, float Down, float Fallback, bool bOnScenery, const AActor* Ignore)
 {
 	if (!World) return Fallback;
+	if (FWRForestData::Get().bMapFile)
+	{
+		// A map that brings the forest (the round island): its land's collision is built only near players, so the land's
+		// height is the ground. The forest's own pieces (a log's back, a deck) have collision everywhere: traced for when
+		// asked, and taken only over that ground.
+		const float Ground = WRLand::GroundZAt(At, Fallback);
+		if (!bOnScenery) return Ground;
+		FCollisionQueryParams QS(SCENE_QUERY_STAT(WRForestGround), false, Ignore);
+		for (int32 Try = 0; Try < 8; ++Try)
+		{
+			FHitResult Hit;
+			if (!World->LineTraceSingleByChannel(Hit, At + FVector(0, 0, Up), At - FVector(0, 0, Down), ECC_WorldStatic, QS)) break;
+			const AActor* A = Hit.GetActor();
+			if (!A || A->IsA<AWRLand>() || float(Hit.ImpactPoint.Z) < Ground - 30.f) break;
+			if (A->IsA<AWRForestScenery>()) return float(Hit.ImpactPoint.Z);
+			QS.AddIgnoredActor(A);
+		}
+		return Ground;
+	}
 	const AWRLand* L = Land(World);
 	FCollisionQueryParams Q(SCENE_QUERY_STAT(WRForestGround), false, Ignore);
 	// Look through anything that isn't the ground (or, asked for, the forest's own built pieces): a few tries.
@@ -857,14 +885,15 @@ bool UWRForestWorld::ShouldCreateSubsystem(UObject* Outer) const
 void UWRForestWorld::OnWorldBeginPlay(UWorld& InWorld)
 {
 	Super::OnWorldBeginPlay(InWorld);
-	// Only the island's world holds the forest (test arenas and stages don't), and only once the forest is live.
+	// Only the island's world holds the forest (test arenas and stages don't), and only once the forest is live; or a map
+	// that brings it by its own file (the round island's Data/wildreach_forest.json: WRBiome::FromMapFile).
 	FString Map = UWorld::RemovePIEPrefix(InWorld.GetMapName());
 	Map.RemoveFromStart(InWorld.StreamingLevelsPrefix);
-	if (!Map.EndsWith(FWRTuning::Get().Str(TEXT("forestWorld.map"), TEXT("L_Island"))) || !WRBiome::IsLive(WRForestWorldImpl::ForestBiome())) return;
+	if (!WRBiome::LandHere(WRForestWorldImpl::ForestBiome(), Map, TEXT("forestWorld.map"))) return;
 	const FWRForestData& D = FWRForestData::Get();
 	if (!D.bLoaded)
 	{
-		UE_LOG(LogWildreach, Warning, TEXT("FOREST is live but Data/forest.json didn't load: nothing of the forest is built"));
+		UE_LOG(LogWildreach, Warning, TEXT("FOREST is live but Data/%s didn't load: nothing of the forest is built"), *D.File);
 		return;
 	}
 	// Live: Tick waits for the land's ground (WRLand builds its chunks a few a frame on every machine), then queues the
@@ -1187,14 +1216,23 @@ void UWRForestWorld::SpawnServerActors()
 	}
 
 	// Caves (DC 2.6): AWRCave with the forest's look and its theme's ore and creatures (WRWorldDressing.cpp).
+	// (A map whose land lays the forest's caves underground, the round island's: round_ground.mjs, FWRLandCave::Site. The
+	// cave stands on its big hall's floor, its +X toward the passage out (AWRCave's layout), with no shell, its contents at the layout's spots; the site is its
+	// mouth.)
 	for (const FWRForestData::FSite& S : D.Sites)
 	{
 		if (S.Cave.IsNone()) continue;
-		const FTransform Tr(FRotator(0.f, S.Yaw, 0.f), S.At);
+		// (the Sinkroot's cave waits with the Sinkroot where the map's ground isn't carved for it: roundIsland.forestHollow)
+		if (S.Cave == TEXT("sinkroot") && D.bMapFile && WRTune(TEXT("roundIsland.forestHollow"), 0.f) <= 0.f) continue;
+		const FWRLandDef* CaveLand = nullptr;
+		const FWRLandCave* LC = WRLand::FindCaveBySite(S.Id, &CaveLand);
+		const FTransform Tr = LC && CaveLand ? FTransform(FRotator(0.f, FMath::RadiansToDegrees(FMath::Atan2(-LC->Dir.Y, -LC->Dir.X)), 0.f), CaveLand->ToWorld(FVector2D(LC->Hall), LC->Hall.Z))
+			: FTransform(FRotator(0.f, S.Yaw, 0.f), S.At);
 		AWRCave* Cave = World->SpawnActorDeferred<AWRCave>(AWRCave::StaticClass(), Tr, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
 		if (!Cave) continue;
 		Cave->Biome = ForestBiome();
 		Cave->Theme = S.Cave;
+		if (LC && CaveLand) { Cave->bUnderground = true; Cave->CaveId = LC->Id; }
 		Cave->FinishSpawning(Tr);
 		// The Foxfire Cellar's ceiling is a mat of foxfire with bootlace rhizomorph hanging from it (x2).
 		if (S.Cave == TEXT("foxfire_cellar"))
@@ -1411,7 +1449,7 @@ void UWRForestWorld::StepRowan(float Dt)
 	}
 	else
 	{
-		for (const FWRForestData::FSite& S : D.Shrines) if (S.Id == TEXT("grove_circle")) { Spot = WRForestWorldImpl::Earth(World, S.At + FRotator(0.f, S.Yaw, 0.f).RotateVector(FVector(250.f, 520.f, 0))); Face = FRotator(0.f, S.Yaw - 90.f, 0.f); }
+		WRForestShape::RowanDaySpot(World, Spot, Face);
 	}
 	if (Spot.IsZero()) return;
 	RowanNight = Night;
@@ -1420,6 +1458,20 @@ void UWRForestWorld::StepRowan(float Dt)
 	Rowan->WorkAt = Spot;
 	Rowan->WorkFacing = Face;
 	UE_LOG(LogWildreach, Log, TEXT("FOREST Rowan goes to %s"), Night ? TEXT("the Hermit's Oak") : TEXT("the Grove Circle"));
+}
+
+bool WRForestShape::RowanDaySpot(const UWorld* World, FVector& OutAt, FRotator& OutFace)
+{
+	// Beside the Grove Circle's bowl, 2.5 m along and 5.2 m across its row's facing (world.json's "at" for him on the Old
+	// Island is the same spot), facing the limes.
+	for (const FWRForestData::FSite& S : FWRForestData::Get().Shrines)
+	{
+		if (S.Id != TEXT("grove_circle")) continue;
+		OutAt = WRForestWorldImpl::Earth(World, S.At + FRotator(0.f, S.Yaw, 0.f).RotateVector(FVector(250.f, 520.f, 0)));
+		OutFace = FRotator(0.f, S.Yaw - 90.f, 0.f);
+		return true;
+	}
+	return false;
 }
 
 // ---------------------------------------------------------------- interactions

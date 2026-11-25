@@ -511,6 +511,8 @@ private:
 	void OnBlight(UWorld* World, const FVector& At, AActor* Thrower);
 	void StepButts(float Dt);
 	bool bActive = false;
+	/** The bosses and their fights' pieces (off while the forest's creatures are held: WRBiome::CreaturesHeld). */
+	bool bBosses = true;
 	bool bScenery = false;
 	bool bPieces = false;
 	TSet<FName> Placed;

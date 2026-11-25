@@ -7,6 +7,7 @@
 // the site's yaw.
 
 #include "WRForestSceneryKit.h"
+#include "WRLand.h"
 
 namespace WRForestLmImpl
 {
@@ -341,7 +342,11 @@ void WRForestLook::FBuild::Fall()
 		FHitResult Hit;
 		FCollisionQueryParams Q(SCENE_QUERY_STAT(WRForestFall), false, Act);
 		const FVector Probe = T.TransformPosition(FVector(Lip.X, Lip.Y, Z));
-		if (Act->GetWorld()->LineTraceSingleByChannel(Hit, Probe + FlowW * 6000.f, Probe - FlowW * 2000.f, ECC_WorldStatic, Q))
+		// (On a map with a land of its own the rock is the land's height: its collision is built only near players.)
+		const bool bRock = WRLand::OwnLandMap()
+			? WRLand::RayToGround(Probe + FlowW * 6000.f, Probe - FlowW * 2000.f, Hit.ImpactPoint, 50.f)
+			: Act->GetWorld()->LineTraceSingleByChannel(Hit, Probe + FlowW * 6000.f, Probe - FlowW * 2000.f, ECC_WorldStatic, Q);
+		if (bRock)
 		{
 			const float RockOut = float(FVector::DotProduct(Local(Hit.ImpactPoint) - Lip, Flow));
 			Out = FMath::Max(Out, RockOut + StandOff);

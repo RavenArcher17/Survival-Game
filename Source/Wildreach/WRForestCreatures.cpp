@@ -12,6 +12,7 @@
 #include "WRBoss.h"
 #include "WRBuilding.h"
 #include "WRFarm.h"
+#include "WRLand.h"
 #include "WRAttackRows.h"
 #include "WRAttributeSet.h"
 #include "WRCharacter.h"
@@ -144,6 +145,8 @@ namespace WRForestCrImpl
 		FHitResult Hit;
 		FCollisionQueryParams Q(SCENE_QUERY_STAT(WRForestCreatureGround), false, Ignore);
 		bOk = World && World->LineTraceSingleByChannel(Hit, At + FVector(0.f, 0.f, 3000.f), At - FVector(0.f, 0.f, 6000.f), ECC_WorldStatic, Q);
+		// (A map with a land of its own builds its collision only near players: its height where the trace finds none.)
+		if (!bOk && WRLand::OwnLandMap()) { const float Z = WRLand::GroundZAt(At, -1.0e9f); bOk = Z > -1.0e8f; return bOk ? FVector(At.X, At.Y, Z) : At; }
 		return bOk ? FVector(Hit.ImpactPoint) : At;
 	}
 
@@ -2037,7 +2040,7 @@ void WRForest::ClearWaspMark(AActor* Who)
 
 void WRForest::WaspRaid(UWorld* World, const FVector& From, const FVector& To, int32 Count)
 {
-	if (!World || World->GetNetMode() == NM_Client || Count <= 0 || !FWRCreatureRegistry::Get().Find(TEXT("bramblewasp")))
+	if (!World || World->GetNetMode() == NM_Client || Count <= 0 || !FWRCreatureRegistry::Get().Find(TEXT("bramblewasp")) || WRBiome::CreaturesHeld(TEXT("forest")))
 	{
 		return;
 	}
@@ -4117,7 +4120,8 @@ namespace WRForestCrImpl
 void UWRForestLife::Step()
 {
 	UWorld* World = GetWorld();
-	if (!World || !WRBiome::IsLive(TEXT("forest")))
+	// (Its beats are creatures': held off where the forest comes by a map's own file, WRBiome::CreaturesHeld.)
+	if (!World || !WRBiome::CreaturesLive(TEXT("forest")))
 	{
 		return;
 	}

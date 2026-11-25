@@ -550,7 +550,8 @@ console.log("dressing:", Object.entries(counts).map(([k, n]) => k + " " + n).joi
 	// their rock). Each AWRCave stands on its hall's floor, its +X toward the passage and the mouth (AWRCave's chamber
 	// layout: the ore, the hazard, the burrowers and the glow are placed from it), underground: no sculpted shell.
 	const caves = [], cavePois = [];
-	(LAND.caves || []).filter((c) => !c.room).forEach((c, index) => {
+	// (a land's own caves, "site": the forest's and the swamp's, are their lands' to stand: WRForestWorld, WRSwampWorld)
+	(LAND.caves || []).filter((c) => !c.room && !c.site).forEach((c, index) => {
 		const [hx, hy, hf] = c.hall, [dx, dy] = c.dir;
 		caves.push({ biome: c.biome, cave: c.id, x: Math.round(hx * 100), y: Math.round(hy * 100), z: Math.round(hf * 100), yaw: +(Math.atan2(-dy, -dx) * 180 / Math.PI).toFixed(2), variant: -1, scale: 1, underground: true });
 		cavePois.push({ name: c.name ? c.name.replace(/^the /, "The ") : `${c.biome === "volcanic" ? "Volcanic" : "Tundra"} cave ${index % 3 + 1}`, kind: "cave", x: Math.round(c.mouth[0] * 100), y: Math.round(c.mouth[1] * 100), z: Math.round(c.mouth[2] * 100), biome: c.biome });

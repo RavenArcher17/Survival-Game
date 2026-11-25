@@ -11,6 +11,7 @@
 // (foxfire only); newcomer places are lived in and lit.
 
 #include "WRForestSceneryKit.h"
+#include "WRLand.h"
 
 namespace WRForestLook
 {
@@ -267,6 +268,9 @@ namespace WRForestLook
 
 		/** Where a cave mouth stands from the cave's origin (AWRCave: chamber +-900, tunnel out along +X). */
 		inline float MouthX() { return WRTune(TEXT("forestWorld.caveMouthX"), 1150.f); }
+		/** Where a site's cave mouth is along its +X: AWRCave's shell's tunnel end, or (the round island's land caves, laid
+		 *  underground: forest_swamp_content.mjs stands the site on the mouth, facing out) the site itself. */
+		inline float MouthXOf(FName SiteId) { return WRLand::FindCaveBySite(SiteId) ? 0.f : MouthX(); }
 
 		/** The dressing outside a cave's mouth (DC 2.6), the mouth at local (X0, 0) facing +X (AWRCave's tunnel runs out
 		 *  along +X from its chamber; the rock mound itself is AWRCave's). */
@@ -277,7 +281,10 @@ namespace WRForestLook
 				// C1, the newcomers' first cave: a sett dug into a meadow hill. The badgers' spoil heaps of yellow sand fan
 				// out from the entrance, raked with claw marks, old bedding (dry grass) dragged out to air, two side holes
 				// in the bank, rabbit bones. Dry and friendly: nothing here warns you.
-				for (int32 h = 0; h < 4; ++h)
+				// (An underground sett, the round island's: X0 0, the site on its mouth. Its spoil heaps and side holes are
+				// the ground's own there, round_ground.mjs; the shell's were flat discs of sand.)
+				const bool bLandCave = X0 == 0.f;
+				for (int32 h = 0; h < 4 && !bLandCave; ++h)
 				{
 					const FVector Hp = B.At(X0 + 250.f + 160.f * h, (h % 2 ? 1.f : -1.f) * (180.f + 90.f * h));
 					B.Ball(Hp, 160.f - 20.f * h, SandC(), 0.98f, 0.3f);
@@ -286,6 +293,7 @@ namespace WRForestLook
 				for (int32 s = 0; s < 6; ++s) B.K.Add(Straw(), FVector(40.f, 14.f, 4.f), B.At(X0 + 120.f + 50.f * s, -60.f + 25.f * s, 3.f), FRotator(0.f, 30.f * s, 0.f));
 				for (const float Y : { -650.f, 600.f })
 				{
+					if (bLandCave) break;
 					B.K.Disc(Black(0.4f), B.At(X0 - 150.f, Y, 40.f), FVector(1.f, Y > 0.f ? -0.3f : 0.3f, 0.2f), 60.f, 6.f);
 					B.Ball(B.At(X0 - 60.f, Y), 70.f, SandC() * 0.9f, 0.98f, 0.3f);
 				}
@@ -776,7 +784,7 @@ void WRForestLook::FBuild::RootMine()
 	// the origin and its mouth at MouthX: the root-timbered portal stands there. Without a cave, the portal stands at the
 	// origin, fallen in (the shaft is elsewhere): rubble plugs it.
 	const bool bCave = !Act->Theme.IsNone();
-	const float X0 = bCave ? MouthX() : 0.f;
+	const float X0 = bCave ? MouthXOf(Act->SiteId) : 0.f;
 	Mouth(*this, TEXT("root_mine"), X0);
 	if (!bCave)
 	{
@@ -1613,5 +1621,5 @@ void WRForestLook::FBuild::CaveMouth()
 	using namespace WRForestVillImpl;
 	// A cave of the forest (DC 2.6): AWRCave builds its mound and chamber here; this dresses the ground at its mouth by
 	// the cave's theme (badger_sett, alder_grotto, root_mine, foxfire_cellar, sinkroot).
-	Mouth(*this, Act->Theme, MouthX());
+	Mouth(*this, Act->Theme, MouthXOf(Act->SiteId));
 }

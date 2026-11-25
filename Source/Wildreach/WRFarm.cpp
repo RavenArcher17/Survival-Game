@@ -159,8 +159,54 @@ using namespace WRFarmDetail;
 bool WRBiome::IsLive(FName Biome)
 {
 	if (Biome.IsNone() || Biome == TEXT("any")) return true;
-	// The Old Island's lands aren't on the round island's map: nothing of theirs is placed there.
-	return !WRLand::OwnLandMap() && IsContentLive(Biome);
+	// The Old Island's lands aren't on the round island's map: nothing of theirs is placed there, unless the map brings
+	// the land with a data file of its own (FromMapFile: the forest and the Swamp from wildreach_forest/_swamp.json).
+	if (WRLand::OwnLandMap()) return IsContentLive(Biome) && FromMapFile(Biome);
+	return IsContentLive(Biome);
+}
+
+bool WRBiome::FromMapFile(FName Biome)
+{
+	// The lands whose every system picks the map's own data file (WRBiome::DataFile): the rest still read only the Old
+	// Island's file, so a map file of theirs would place the Old Island's spots on this map's ground.
+	static const FName Brought[] = { FName(TEXT("forest")), FName(TEXT("swamp")) };
+	bool bCan = false;
+	for (const FName& B : Brought) bCan |= B == Biome;
+	if (!bCan || !WRLand::OwnLandMap()) return false;
+	// Whether the file is there, once per map and land (the map changes only when a world begins).
+	static TMap<FString, bool> Seen;
+	const FString& Map = WRLand::CurrentMap();
+	const FString Key = Map + TEXT("|") + Biome.ToString();
+	if (const bool* Known = Seen.Find(Key)) return *Known;
+	const FString Short = Map.StartsWith(TEXT("L_")) ? Map.Mid(2).ToLower() : Map.ToLower();
+	const bool bHas = !Short.IsEmpty() && FPaths::FileExists(FPaths::Combine(FWRTuning::DataDir(), Short + TEXT("_") + Biome.ToString() + TEXT(".json")));
+	Seen.Add(Key, bHas);
+	UE_LOG(LogWildreach, Log, TEXT("BIOME %s on %s: %s"), *Biome.ToString(), *Map, bHas ? TEXT("brought by its map file") : TEXT("no map file, not here"));
+	return bHas;
+}
+
+FString WRBiome::DataFile(FName Biome, const TCHAR* Base)
+{
+	if (!FromMapFile(Biome)) return Base;
+	const FString& Map = WRLand::CurrentMap();
+	return (Map.StartsWith(TEXT("L_")) ? Map.Mid(2).ToLower() : Map.ToLower()) + TEXT("_") + Biome.ToString() + TEXT(".json");
+}
+
+bool WRBiome::LandHere(FName Biome, const FString& Map, const TCHAR* MapKey)
+{
+	if (!IsLive(Biome)) return false;
+	if (Map.EndsWith(FWRTuning::Get().Str(MapKey, TEXT("L_Island")))) return true;
+	return FromMapFile(Biome) && Map == WRLand::CurrentMap();
+}
+
+bool WRBiome::CreaturesHeld(FName Biome)
+{
+	return FromMapFile(Biome) && WRTune(TEXT("roundIsland.landCreatures"), 0.f) <= 0.f;
+}
+
+bool WRBiome::CreaturesLive(FName Biome)
+{
+	return IsLive(Biome) && !CreaturesHeld(Biome);
 }
 
 bool WRBiome::IsContentLive(FName Biome)

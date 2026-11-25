@@ -1,6 +1,7 @@
 #include "WRSwampTypes.h"
 
 #include "WRFarm.h"
+#include "WRLand.h"
 #include "WRTuning.h"
 #include "Dom/JsonObject.h"
 #include "Engine/World.h"
@@ -64,11 +65,20 @@ namespace WRSwampData
 const FWRSwampData& FWRSwampData::Get()
 {
 	using namespace WRSwampData;
-	static FWRSwampData D;
-	static bool bTried = false;
-	if (bTried) return D;
-	bTried = true;
-	const TSharedPtr<FJsonObject> Root = FWRTuning::LoadDataFile(TEXT("swamp.json"));
+	// One parse per file: the Old Island's swamp.json, or the map's own (WRBiome::DataFile) where a map brings the Swamp.
+	// Asked often (every Contains, every water lookup), so the map's answer is kept until the map changes.
+	static TMap<FString, FWRSwampData*> ByFile;
+	static FString ForMap;
+	static FWRSwampData* Cur = nullptr;
+	if (Cur && ForMap == WRLand::CurrentMap()) return *Cur;
+	ForMap = WRLand::CurrentMap();
+	const FString File = WRBiome::DataFile(TEXT("swamp"), TEXT("swamp.json"));
+	if (FWRSwampData** Found = ByFile.Find(File)) { Cur = *Found; return *Cur; }
+	FWRSwampData& D = *ByFile.Add(File, new FWRSwampData());
+	Cur = &D;
+	D.File = File;
+	D.bMapFile = File != TEXT("swamp.json");
+	const TSharedPtr<FJsonObject> Root = FWRTuning::LoadDataFile(File);
 	if (!Root.IsValid()) return D;
 	D.Root = Root;
 	D.bLoaded = true;
@@ -92,6 +102,12 @@ const FWRSwampData& FWRSwampData::Get()
 		D.Boundary.Sort([](const FVector2D& A, const FVector2D& B) { return A.X < B.X; });
 	}
 	if (Root->TryGetObjectField(TEXT("zones"), Obj)) ReadGrid(*Obj, D.ZoneOrigin, D.ZoneCell, D.ZoneW, D.ZoneH, D.ZoneRows, 32.0);
+	// A map's file with no frame of its own: the zone grid's box is the Swamp's frame.
+	if (!Root->HasField(TEXT("frame")) && D.ZoneW > 0 && D.ZoneH > 0)
+	{
+		D.FrameMin = D.ZoneOrigin;
+		D.FrameMax = D.ZoneOrigin + FVector2D(D.ZoneW, D.ZoneH) * D.ZoneCell;
+	}
 	if (Root->TryGetObjectField(TEXT("water"), Obj)) ReadGrid(*Obj, D.WaterOrigin, D.WaterCell, D.WaterW, D.WaterH, D.WaterRows, 8.0);
 
 	const auto ReadSites = [&](const TCHAR* Field, TArray<FSite>& Out)
@@ -185,6 +201,7 @@ const FWRSwampData& FWRSwampData::Get()
 			F.Top = FVector(Num(O, TEXT("x")) * 100.0, Num(O, TEXT("y")) * 100.0, Num(O, TEXT("top")) * 100.0);
 			F.Bottom = Num(O, TEXT("bottom")) * 100.0;
 			F.Width = Num(O, TEXT("width"), 20.0) * 100.0;
+			F.Pool = WRSwamp::Point(O, TEXT("pool"));
 			D.Falls.Add(F);
 		}
 	}
@@ -275,6 +292,19 @@ const FWRSwampData::FSite* FWRSwampData::FindSite(FName Id) const
 	return nullptr;
 }
 
+FVector FWRSwampData::FallOut(const FFall& F) const
+{
+	if (!bMapFile) return FVector::ForwardVector;
+	FVector2D O2 = FVector2D(F.Pool - F.Top);
+	if (F.Pool.IsZero() || O2.Size() < 100.f)
+	{
+		// No pool: down the land's slope over 10 m either side of the lip.
+		const auto Gz = [](float X, float Y) { return WRLand::GroundZAt(FVector(X, Y, 0.f), 0.f); };
+		O2 = FVector2D(Gz(F.Top.X - 1000.f, F.Top.Y) - Gz(F.Top.X + 1000.f, F.Top.Y), Gz(F.Top.X, F.Top.Y - 1000.f) - Gz(F.Top.X, F.Top.Y + 1000.f));
+	}
+	return O2.Normalize() ? FVector(O2, 0.f) : FVector::ForwardVector;
+}
+
 bool WRSwamp::IsLive()
 {
 	return FWRSwampData::Get().bLoaded && WRBiome::IsLive(TEXT("swamp"));
@@ -285,6 +315,12 @@ bool WRSwamp::Contains(const FVector& Pos)
 	if (!IsLive()) return false;
 	const FWRSwampData& D = FWRSwampData::Get();
 	if (!D.InFrame(Pos)) return false;
+	if (D.bMapFile)
+	{
+		// A map that brings the Swamp by its own file (the round island): its land's zones say where it is.
+		static const FName Swamp(TEXT("swamp"));
+		return WRLand::BiomeAt(Pos) == Swamp;
+	}
 	if (Pos.Y >= WRTune(TEXT("world.islandNorthEdge"), -201600.f))
 	{
 		// South of the island's frame edge only the frost-bog neck is the swamp's (it lies over the island's sea).
