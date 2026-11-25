@@ -1030,6 +1030,86 @@ const clearOfCaves = (x, y, r) => CAVES.every((c) => c.shapes.every((s) => s.k =
 		});
 	}
 }
+// The Hollow Root (the forest's hidden sub-biome, slice 4): its fourteen rooms under the Eldest and the ways between
+// them (forest.json "hollow" and its "hollow" routes) laid as one underground network like the caves: each room a
+// chamber at its old depth under the ground where it maps (its old size, turned with the map), the ways passages along
+// their routes, the door at the Eldest's foot the mouth. Every way kept walkable both ways: a stretch steeper than the
+// caves' grade is eased by moving the floors after it (the Glowworm Chasm's 25 m drop is a slope down now, and the climb
+// to the Heart Root comes up short of the clearing: it opens on its own skylight). The Hollow Root's actor dresses the
+// rooms (AWRHollowRoot: its roofs and walls are this rock now). island.json caves "hollow", site "hollow_root".
+{
+	const D = JSON.parse(fs.readFileSync(path.join(root, "Data/forest.json"), "utf8"));
+	const rooms = D.hollow || [], routes = (D.routes || []).filter((r) => r.kind === "hollow");
+	const toR = (p) => FS.toRound("forest", p);
+	const depthOld = (p, z) => FS.forestRawHeight(p) - z;
+	const GR = 0.3;
+	if (rooms.length && routes.length) {
+		const way = routes.find((r) => r.id === "hollow_way") || routes[0];
+		// the room at an old route point (its centre within 3 m)
+		const roomAt = (p) => rooms.find((r) => Math.hypot(r.x - p[0], r.y - p[1]) < 3);
+		const tubes = [], halls = new Map();
+		// a room's radius toward a point (its ellipse, turned)
+		const roomR = (q, toX, toY) => { const r = [Math.max(5, q.rm.hx * 0.75), Math.max(4.5, q.rm.hy * 0.75)], yaw = FS.yawToRound("forest", [q.rm.x, q.rm.y], q.rm.yaw || 0) * Math.PI / 180, a = Math.atan2(toY - q.Y, toX - q.X); return 1 / Math.hypot(Math.cos(a - yaw) / r[0], Math.sin(a - yaw) / r[1]); };
+		const layRoute = (rt, z0) => {
+			const P = rt.pts.map((p) => { const [X, Y] = toR([p[0], p[1]]); const rm = roomAt(p); return { X, Y, rm, z: sampleH(X, Y) - Math.max(rm ? 8 : 5, depthOld([p[0], p[1]], rm ? rm.z : p[2])) }; });
+			if (z0 !== undefined) P[0].z = z0;
+			else P[0].z = sampleH(P[0].X, P[0].Y) - 0.3;   // the door, at the ground
+			// each stretch's climb from wall to wall (a passage meets a room's floor at its wall, 2.5 m in: a passage still
+			// up off it there left a step), eased to the grade, the floors after it following
+			const wallIn = (q, o) => (q.rm ? roomR(q, o.X, o.Y) + 2.5 : 0);
+			// each point no higher than its cover allows under the lowest ground round it (a room its roof and 2.5 m of rock,
+			// a passage 6 m), then the floors eased to the grade both ways, only ever down (the map's valleys cross the old
+			// routes: kept at their old depth the ways ran out under a valley's floor and needed a hill 20 m high over them)
+			const cap = [0];
+			for (let i = 1; i < P.length; i++) { const L = Math.hypot(P[i].X - P[i - 1].X, P[i].Y - P[i - 1].Y); cap.push(GR * Math.max(1, L - wallIn(P[i - 1], P[i]) - wallIn(P[i], P[i - 1]))); }
+			const lowGround = (q, r) => { let m = Infinity; for (let u = -r; u <= r; u += 4) for (let v = -r; v <= r; v += 4) if (u * u + v * v <= r * r) m = Math.min(m, sampleH(q.X + u, q.Y + v)); return m; };
+			const U = P.map((q, i) => (i === 0 && z0 === undefined ? q.z : lowGround(q, q.rm ? Math.max(q.rm.hx, q.rm.hy) * 0.8 : 6) - (q.rm ? Math.min(12, Math.max(5, (q.rm.roof - q.rm.z) * 0.6)) + 2.5 : 6)));
+			for (let i = 0; i < P.length; i++) P[i].z = Math.min(P[i].z, U[i]);
+			for (let pass = 0; pass < 6; pass++) {
+				for (let i = 1; i < P.length; i++) if (P[i].z > P[i - 1].z + cap[i]) P[i].z = P[i - 1].z + cap[i];
+				for (let i = 1; i < P.length; i++) if (P[i].z < P[i - 1].z - cap[i]) { if (i - 1 === 0 && z0 === undefined) P[i].z = P[i - 1].z - cap[i]; else P[i - 1].z = P[i].z + cap[i]; }
+				for (let i = P.length - 1; i > 0; i--) if (P[i - 1].z > P[i].z + cap[i] && !(i - 1 === 0)) P[i - 1].z = P[i].z + cap[i];
+			}
+			const pts = [];
+			for (let i = 0; i < P.length; i++) {
+				const q = P[i];
+				pts.push([q.X, q.Y, q.z, 2.6, 3.6]);
+				if (i + 1 < P.length) {
+					const n = P[i + 1], L = Math.hypot(n.X - q.X, n.Y - q.Y), ux = (n.X - q.X) / L, uy = (n.Y - q.Y) / L, a = wallIn(q, n), b = wallIn(n, q);
+					if (a > 0 && a < L) pts.push([q.X + ux * a, q.Y + uy * a, q.z, 2.6, 3.6]);
+					if (b > 0 && L - b > a) pts.push([n.X - ux * b, n.Y - uy * b, n.z, 2.6, 3.6]);
+				}
+			}
+			tubes.push({ k: "tube", role: rt.id === "hollow_way" ? "way" : "climb", p: pts });
+			for (const q of P) if (q.rm && !halls.has(q.rm.id)) {
+				const yaw = FS.yawToRound("forest", [q.rm.x, q.rm.y], q.rm.yaw || 0);
+				halls.set(q.rm.id, { k: "hall", role: q.rm.id, c: [q.X, q.Y, q.z], r: [Math.max(5, q.rm.hx * 0.75), Math.max(4.5, q.rm.hy * 0.75)], yaw, h: Math.min(12, Math.max(5, (q.rm.roof - q.rm.z) * 0.6)) });
+			}
+			return P;
+		};
+		const W = layRoute(way);
+		const last = W[W.length - 1];
+		for (const rt of routes) if (rt !== way) layRoute(rt, last.z);
+		const door = W[0], dx = W[1].X - door.X, dy = W[1].Y - door.Y, dl = Math.hypot(dx, dy) || 1;
+		const c = { kind: "hollow", id: "hollow", biome: "forest", name: "The Hollow Root", site: "hollow_root", theme: "hollow_root", seed: 4211,
+			mouth: [door.X, door.Y, tubes[0].p[0][2]], dir: [dx / dl, dy / dl], shapes: [...tubes, ...halls.values()] };
+		c.main = halls.get("root_hall") || [...halls.values()][0];
+		// The Heart Root opens on the clearing over it (nothing raised over it; a shaft of daylight down onto it, the
+		// rubble of the fallen ground its cone): only its room's roof the ground's, not a hill.
+		const heart = halls.get("heart_root");
+		if (heart) c.shapes = c.shapes.filter((s) => s !== heart);
+		if (process.env.HOLLOW_DEBUG) { const worst = coverNeeds(c, 7.5).map(([x, y, z]) => [x, y, z - sampleH(x, y)]).sort((p, q) => q[2] - p[2]).slice(0, 5); log("hollow cover short: " + worst.map((w) => w.map((v) => v.toFixed(0)).join("/")).join(" ")); }
+		const raised = raiseCave(c, 2, null);
+		if (heart) {
+			c.shapes.push(heart);
+			const g = sampleH(heart.c[0], heart.c[1]), top = heart.c[2] + heart.h * 0.85;
+			if (g - top > 1.5) c.shapes.push({ k: "shaft", role: "skylight", under: heart.role, c: [heart.c[0], heart.c[1]], r: Math.min(heart.r[0], heart.r[1]) * 0.7, z: [top - 1.5, g + 3], talus: [heart.c[2], 1.6, Math.min(heart.r[0], heart.r[1]) * 0.9] });
+		}
+		const bad = checkCave(c);
+		CAVES.push(c);
+		log(`the Hollow Root: ${halls.size} rooms, ${tubes.length} ways, mouth at ${c.mouth.map((v) => v.toFixed(0)).join(", ")}, floors ${Math.min(...[...halls.values()].map((h) => h.c[2])).toFixed(0)}..${Math.max(...[...halls.values()].map((h) => h.c[2])).toFixed(0)} m, raised ${raised.toFixed(1)} m${bad.length ? `; NOT WALKABLE: ${bad.slice(0, 4).join("; ")}` : ""}`);
+	}
+}
 // The places kit's small pingos (WRIslandPlacesKit SmallPingo: on the Old Island a stack of snow discs; here the ground
 // itself, the kit adding only its cracked blue top), their size by the kit's variant; raised after the roads' passes,
 // which would flatten them to a third near a road.
@@ -1202,7 +1282,8 @@ log("zone letters done");
 		// The Volcanic's are lava tubes: a bench (a shelf) along their walls where the flow's level stood, 1-1.4 m up.
 		if (c.biome === "volcanic") { const R = rng(c.seed ^ 0xbe7c); c.bench = [+(1.0 + 0.4 * R()).toFixed(2), +(0.3 + 0.12 * R()).toFixed(2)]; }
 		if (c.kind === "cave" && addSkylight(c, sampleH, c.seed, { volcanic: 0.85, tundra: 0.55, forest: 0.45, swamp: 0.3 }[c.biome] ?? 0.5)) skies++;
-		Object.assign(c, dressCave(c, sampleH, c.biome, c.seed));
+		// (the Hollow Root's rooms are dressed by its own actor, AWRHollowRoot)
+		Object.assign(c, c.kind === "hollow" ? { feats: [], lights: [], spots: { ore: [] } } : dressCave(c, sampleH, c.biome, c.seed));
 		if (c.kind === "cave") {
 			// The mouth opens into the slope under a crag: a rough mass of rock (a solid the cave's rock is drawn round,
 			// WRLandCaves) over the way in, its underside 3.4 m over it, its back in the hillside;
@@ -1316,8 +1397,9 @@ const ZONES = [
 	{ id: "F1", letter: "o", name: "the Meadows and Farmland", slopeRock: [96, 92, 84], ground: [127, 163, 74], groundAlt: [154, 165, 82], layers: { grass: 0.72, soil: 0.14, litter: 0.14 } },
 	{ id: "F2", letter: "p", name: "the Streams and Falls", slopeRock: [72, 76, 70], ground: [78, 122, 58], groundAlt: [91, 110, 66], layers: { moss: 0.5, litter: 0.28, soil: 0.14, stones: 0.08 } },
 	{ id: "F3", letter: "q", name: "the Grovekin Villages", slopeRock: [86, 84, 76], ground: [94, 140, 49], groundAlt: [138, 132, 120], layers: { grass: 0.34, soil: 0.36, litter: 0.3 } },
-	{ id: "F4", letter: "r", name: "the Old-Growth Groves", slopeRock: [70, 70, 64], ground: [74, 58, 42], groundAlt: [106, 80, 48], layers: { litter: 0.62, moss: 0.28, soil: 0.1 } },
-	{ id: "F5", letter: "s", name: "the Elder Canopy", slopeRock: [64, 62, 59], ground: [58, 82, 34], groundAlt: [90, 74, 58], layers: { moss: 0.55, litter: 0.35, soil: 0.1 } },
+	// (the look pass, 11-25: under the groves the litter read as pale sand in the dappled sun; more moss and soil, darker)
+	{ id: "F4", letter: "r", name: "the Old-Growth Groves", slopeRock: [70, 70, 64], ground: [62, 52, 38], groundAlt: [78, 64, 42], layers: { litter: 0.4, moss: 0.38, soil: 0.22 } },
+	{ id: "F5", letter: "s", name: "the Elder Canopy", slopeRock: [64, 62, 59], ground: [52, 70, 32], groundAlt: [70, 62, 46], layers: { moss: 0.58, litter: 0.27, soil: 0.15 } },
 	{ id: "F6", letter: "t", name: "the Wood Pasture", slopeRock: [92, 88, 80], ground: [104, 138, 62], groundAlt: [122, 140, 70], layers: { grass: 0.7, litter: 0.2, soil: 0.1 } },
 	// The Swamp (slice 5): its sub-zones; S6 the Willow Carr new, wet woodland rising to the meadow.
 	// (the look pass, 11-25: the reed flats and the carr read as mown lawn, the mangroves as bare soil; more moss,

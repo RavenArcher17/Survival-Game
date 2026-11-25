@@ -1223,7 +1223,7 @@ void UWRForestWorld::SpawnServerActors()
 	{
 		if (S.Cave.IsNone()) continue;
 		// (the Sinkroot's cave waits with the Sinkroot where the map's ground isn't carved for it: roundIsland.forestHollow)
-		if (S.Cave == TEXT("sinkroot") && D.bMapFile && WRTune(TEXT("roundIsland.forestHollow"), 0.f) <= 0.f) continue;
+		if (S.Cave == TEXT("sinkroot") && D.bMapFile && WRTune(TEXT("roundIsland.forestSinkroot"), 0.f) <= 0.f) continue;
 		const FWRLandDef* CaveLand = nullptr;
 		const FWRLandCave* LC = WRLand::FindCaveBySite(S.Id, &CaveLand);
 		const FTransform Tr = LC && CaveLand ? FTransform(FRotator(0.f, FMath::RadiansToDegrees(FMath::Atan2(-LC->Dir.Y, -LC->Dir.X)), 0.f), CaveLand->ToWorld(FVector2D(LC->Hall), LC->Hall.Z))

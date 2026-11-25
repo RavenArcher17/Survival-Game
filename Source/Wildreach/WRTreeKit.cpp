@@ -2151,10 +2151,12 @@ namespace WRTreeKitImpl
 			const bool bHeart = S == TEXT("heart"), bEldest = S == TEXT("eldest");
 			K.Barks.Add(bHeart ? MakeBark(0x5A4A3A, 0x2A2018, 0x3A5222, 0.92f, 0.8f, 1800.f, 0.45f, 26.f, 0.6f)
 				: bEldest ? MakeBark(0x4A4038, 0x221C16, 0x3A5222, 0.94f, 0.85f, 2000.f, 0.6f, 24.f, 0.65f)
-				: MakeBark(0x4A3A2A, 0x261C14, 0x4E6B2A, 0.92f, 0.8f, 1500.f, 0.45f, 22.f, 0.6f));
+				// (round island look pass: their trunks read as green plastic beside the scanned hornbeams, their moss a
+				// grass green over most of the bark; a duller, sparser moss and the hornbeams' deep leaf green)
+				: MakeBark(0x4A3C2E, 0x241A12, 0x3C4628, 0.94f, 0.5f, 900.f, 0.3f, 22.f, 0.62f));
 			if (bHeart) Leaves(LeafGiant, 0x2E4A20, 0x8A9A40, 0.68f);
 			else if (bEldest) Leaves(LeafGiant, 0x22381A, 0x4A6E32, 0.7f);
-			else Leaves(LeafGiant, 0x22381A, 0x4E7A3A, 0.7f);
+			else Leaves(LeafGiant, 0x1C2E16, 0x3C5A2A, 0.74f);
 			P.BoleTop = 0.58f; P.LeaderTop = 0.94f; P.CrownBase = 0.56f; P.CrownR = 0.2f; P.Shape = 5;
 			P.Branches = 18; P.BranchAngle = 62.f; P.Arch = 0.18f; P.TipDrop = 0.06f; P.Kink = 0.05f; P.BranchR = 0.3f; P.Secondaries = 3;
 			P.Flare = 1.8f; P.FlareH = 600.f / P.H; P.Fins = Rs.I(5, 7); P.TrunkSides = 30.f; P.LimbSides = 9.f; P.TwigSides = 6.f; P.Rings = 22;

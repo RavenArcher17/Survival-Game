@@ -166,6 +166,19 @@ const frame = () => ({ x0: HF.x0, y0: HF.y0, step: HF.step, samples: HF.samples,
 		return { ...f, a: end(f.a, MX - ex, MY - ey), b: end(f.b, MX + ex, MY + ey) };
 	});
 	onCaveMouths(out.sites);
+	// The Hollow Root's rooms and ways where round_ground.mjs laid them underground (island.json cave "hollow": a room
+	// its chamber, a way its passage's points; the door its mouth, the Heart Root's spot its room)
+	{
+		const H = (LAND.caves || []).find((c) => c.id === "hollow");
+		if (H) {
+			const hall = (id) => H.shapes.find((s) => s.k === "hall" && s.role === id);
+			out.hollow = out.hollow.map((r) => { const s = hall(r.id); return s ? { ...r, x: r1(s.c[0]), y: r1(s.c[1]), z: r2(s.c[2]), entry: r2(s.c[2]), roof: r2(s.c[2] + s.h), hx: r1(s.r[0]), hy: r1(s.r[1]), yaw: Math.round(s.yaw) } : r; });
+			const way = H.shapes.find((s) => s.k === "tube" && s.role === "way"), climb = H.shapes.find((s) => s.k === "tube" && s.role === "climb");
+			out.routes = out.routes.map((rt) => rt.id === "hollow_way" && way ? { ...rt, pts: way.p.map((p) => [r1(p[0]), r1(p[1]), r2(p[2])]) } : rt.id === "heart_root" && climb ? { ...rt, pts: climb.p.map((p) => [r1(p[0]), r1(p[1]), r2(p[2])]) } : rt);
+			const heart = hall("heart_root");
+			out.spots = out.spots.map((s) => s.kind === "hollow_door" ? { ...s, x: r1(H.mouth[0]), y: r1(H.mouth[1]), z: r2(H.mouth[2]) } : s.kind === "hollow_heart" && heart ? { ...s, x: r1(heart.c[0]), y: r1(heart.c[1]), z: r2(heart.c[2]) } : s);
+		}
+	}
 	// The falls' own places on the new falls (the turn about the lip stretches with the map: the landmark ended 85 m off
 	// up on the plateau, past the scenery's reach of its falls row): the landmark on the pool; the Grovekin fishing
 	// platform in the pool's edge beside the jet, its duckboards (its -X) out to the beach; the Falls Shrine on it.

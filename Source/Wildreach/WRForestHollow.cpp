@@ -904,10 +904,21 @@ void AWRHollowRoot::Build()
 	if (!GroundZ(GetWorld(), D.Rooms[0].C + FVector2D(D.Rooms[0].Hx + 800.f, 0.f), D.Rooms[0].Roof, Z) && BuildTries > 0) return;
 	bBuilt = true;
 	const bool bDraw = GetNetMode() != NM_DedicatedServer;
-	BuildRoofs(bDraw);
+	// (The round island lays the Hollow Root underground as a land cave, its rock WRLandCaves': the rooms are dressed here,
+	// their roofs, passages and ways in are that rock.)
+	const bool bLandRock = WRLand::FindCaveBySite(TEXT("hollow_root")) != nullptr;
+	if (bLandRock)
+	{
+		Roofs.Init(0.f, D.Rooms.Num());
+		for (int32 i = 0; i < D.Rooms.Num(); ++i) Roofs[i] = D.Rooms[i].Roof;
+	}
+	else BuildRoofs(bDraw);
 	for (int32 i = 0; i < D.Rooms.Num(); ++i) BuildRoom(i, bDraw);
-	BuildPassages(bDraw);
-	BuildWaysIn(bDraw);
+	if (!bLandRock)
+	{
+		BuildPassages(bDraw);
+		BuildWaysIn(bDraw);
+	}
 	BuildGlows(bDraw);
 	UE_LOG(LogWildreach, Log, TEXT("FOREST hollow root built: %d rooms, %d roof slabs, %d lights, %d glowworm curtains"), D.Rooms.Num(), Slabs.Num(), Lights.Num(), Curtains.Num());
 }

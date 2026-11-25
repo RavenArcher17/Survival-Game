@@ -924,6 +924,21 @@ void AWRDressing::Build(const TSharedPtr<FJsonObject>& Instances)
 							{
 								if (UMaterialInterface* MI = LoadObject<UMaterialInterface>(nullptr, *Mat.Value)) Part->SetMaterial(Mat.Key, MI);
 							}
+							// (the round island: the leaves a little brighter and letting more light through, as Hearthmoot's
+							// hornbeams: in the open sun every crown read near-black, WRRoundIsland BuildPlants)
+							if (WRLand::OwnLandMap())
+							{
+								for (int32 Slot = 0; Slot < Part->GetNumMaterials(); ++Slot)
+								{
+									UMaterialInterface* Mi = Part->GetMaterial(Slot);
+									if (!Mi || !Mi->GetPathName().Contains(TEXT("TwoSided"))) continue;
+									UMaterialInstanceDynamic* Lm = UMaterialInstanceDynamic::Create(Mi, this);
+									const float Bl = WRTune(TEXT("roundIsland.leafBright"), 1.45f);
+									Lm->SetVectorParameterValue(TEXT("Albedo Tint Leaves"), FLinearColor(Bl, Bl, Bl * 0.92f));
+									Lm->SetScalarParameterValue(TEXT("LightInfluence Subsurface Strength"), WRTune(TEXT("roundIsland.leafSubsurface"), 0.55f));
+									Part->SetMaterial(Slot, Lm);
+								}
+							}
 							Part->SetCastShadow(Scan->bShadow);
 							Part->AddInstances(Drawn, false, true);
 						}
@@ -1148,6 +1163,19 @@ void AWRDressing::BuildForestGround()
 			for (const TPair<int32, FString>& Mat : M.Materials)
 			{
 				if (UMaterialInterface* MI = LoadObject<UMaterialInterface>(nullptr, *Mat.Value)) Part->SetMaterial(Mat.Key, MI);
+			}
+			// (the round island: the fallen leaves' scans drew near black on the grass and the litter; brighter there)
+			if (WRLand::OwnLandMap() && KV.Key == TEXT("forest_leaves"))
+			{
+				for (int32 Slot = 0; Slot < Part->GetNumMaterials(); ++Slot)
+				{
+					if (UMaterialInterface* Mi = Part->GetMaterial(Slot))
+					{
+						UMaterialInstanceDynamic* Lm = UMaterialInstanceDynamic::Create(Mi, this);
+						Lm->SetVectorParameterValue(TEXT("Albedo Controls"), FLinearColor(WRTune(TEXT("roundIsland.leafLitterBright"), 1.9f), 1.f, 1.f));
+						Part->SetMaterial(Slot, Lm);
+					}
+				}
 			}
 			Part->SetCastShadow(Art->bShadow);
 			Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);

@@ -100,6 +100,20 @@ struct FWRSwampBuild
 	/** The landmark cypress' leafy tiers where the Electric Dreams hornbeams are installed (the look pass): each a
 	 *  hornbeam sapling scan in the swamp's leaves (actor-local), drawn after the blocks; else the tiers are discs. */
 	TArray<FTransform> Pads;
+	/** A leafy crown of radius R (cm) at At (actor-local): scanned saplings spread over it where the kit is installed
+	 *  (a few, each up to 4x, more for a wide crown), else the flat disc of leaves as before. */
+	void Leafy(WRLookKit::FKit& Kt, const FSurf& S, const FVector& At, const FVector& Up, float R, float Thick, int32 Salt)
+	{
+		if (!PadScans() || bServer) { Kt.Disc(S, At, Up, R, Thick); return; }
+		const float Sc = FMath::Clamp(R / 160.f, 1.f, 4.f), Reach = FMath::Max(0.f, R - Sc * 100.f);
+		const int32 N = FMath::Clamp(FMath::RoundToInt(FMath::Square(R / (Sc * 110.f))), 1, 12);
+		for (int32 i = 0; i < N; ++i)
+		{
+			const float A = 2.399963f * (i + Salt), Dd = N == 1 ? 0.f : Reach * FMath::Sqrt((i + 0.5f) / N);
+			const FVector P = At + FVector(FMath::Cos(A) * Dd, FMath::Sin(A) * Dd, 0.f) - FVector(0, 0, Sc * 90.f);
+			Pads.Emplace(FRotator(0.f, FMath::RadiansToDegrees(A) * 1.7f, 0.f), P, FVector(Sc * (0.85f + 0.3f * FMath::Frac(A * 3.1f))));
+		}
+	}
 	static bool PadScans()
 	{
 		static int32 Has = -1;
@@ -379,7 +393,7 @@ struct FWRSwampBuild
 			}
 			Tips.Add(Tip);
 		}
-		if (!bDead) Kt.Disc(LeafS(0.8f), Base + Axis * H * 0.99f, FVector::UpVector, H * 0.22f, 70.f);   // the flat crown
+		if (!bDead) Leafy(Kt, LeafS(0.8f), Base + Axis * H * 0.99f, FVector::UpVector, H * 0.22f, 70.f, Sd);   // the flat crown
 		return Tips;
 	}
 
@@ -725,7 +739,7 @@ struct FWRSwampBuild
 				Prev = Pt;
 			}
 		}
-		for (int32 c = 0; c < 4; ++c) K.Disc(LeafS(0.9f), Base + FVector(FMath::Cos(c * 1.57f) * H * 0.18f, FMath::Sin(c * 1.57f) * H * 0.18f, H * (0.75f + 0.06f * c)), FVector::UpVector, H * 0.42f, H * 0.12f);
+		for (int32 c = 0; c < 4; ++c) Leafy(K, LeafS(0.9f), Base + FVector(FMath::Cos(c * 1.57f) * H * 0.18f, FMath::Sin(c * 1.57f) * H * 0.18f, H * (0.75f + 0.06f * c)), FVector::UpVector, H * 0.42f, H * 0.12f, c * 7);
 	}
 
 	/** A turf stack: cut peat bricks laid in crossed courses to dry. */
@@ -1472,7 +1486,7 @@ void AWRSwampScenery::BuildLandmark(FWRSwampBuild& B)
 		{
 			const FVector Cc = Base + FVector(FMath::Cos(c * 0.63f) * 900.f, FMath::Sin(c * 0.63f) * 900.f, H * (0.82f + 0.08f * (c % 3)));
 			K.Rod(RootS(), Base + FVector(0, 0, H * 0.75f), Cc, 50.f);
-			K.Disc(LeafS(0.85f + 0.1f * (c % 3)), Cc + FVector(0, 0, 60.f), FVector::UpVector, 1300.f, 260.f);
+			B.Leafy(K, LeafS(0.85f + 0.1f * (c % 3)), Cc + FVector(0, 0, 60.f), FVector::UpVector, 1300.f, 260.f, c * 5);
 			for (int32 a = 0; a < 4; ++a)
 			{
 				const FVector Drop = Cc + FVector(FMath::Cos(a * 1.57f) * 300.f, FMath::Sin(a * 1.57f) * 300.f, 0.f);
