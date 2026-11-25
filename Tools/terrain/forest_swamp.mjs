@@ -236,6 +236,37 @@ export const forestRawHeight = ([x, y]) => bil(FH, x, y);
 export const forestOldSurface = ([x, y]) => { const i = Math.round(clamp((x - FHF.x0) / FHF.step, 0, FN - 1)), j = Math.round(clamp((y - FHF.y0) / FHF.step, 0, FN - 1)); return FSURF[j * FN + i]; };
 export const SWAMP_SEA_Z = OLD.swamp.seaZ;
 
+/** A forest river's line on the round island (round_ground.mjs cuts its bed along it, forest_swamp_content.mjs lays its
+ *  water on it): its points the map places where they were (where it squeezes the old coast a stream's lower half came out
+ *  up to 90 m from its valley: the longest run of placed points), from its high point at each end down to its lowest
+ *  ground, the level never rising on the way (the old data lists some streams mouth first, and the map lays others over
+ *  a rise). ground(X, Y): the round ground; lift(p): the water's height over it at an old point; keepEnds: every point
+ *  and the last the lowest (the Alder: the Great Falls' lip and pool count along it); lipIndex: the upper Alder's lip
+ *  (its line starts from its own high point before it). Returns { P: [{ i, X, Y, g }], Z: [level], lipAt }. */
+export function forestRiverLine(rv, ground, { lift = () => 0, keepEnds = false, lipIndex = -1 } = {}) {
+	const all = rv.pts.map((p, i) => {
+		const [X, Y] = toRound("forest", [p[0], p[1]]), back = fromRound("forest", [X, Y]).at;
+		return { i, X, Y, ok: Math.hypot(back[0] - p[0], back[1] - p[1]) < 8, g: ground(X, Y) + lift(p) };
+	});
+	let runA = 0, runB = -1;
+	for (let s = 0; s < all.length;) { if (!all[s].ok) { s++; continue; } let e = s; while (e + 1 < all.length && all[e + 1].ok) e++; if (e - s > runB - runA) { runA = s; runB = e; } s = e + 1; }
+	let P = keepEnds ? all : all.slice(runA, runB + 1);
+	let sink = P.length - 1;
+	if (!keepEnds) {
+		let lo = Infinity; P.forEach((q, i) => { if (q.g < lo) { lo = q.g; sink = i; } });
+		let hiA = 0, hiB = P.length - 1;
+		for (let i = 0; i <= sink; i++) if (P[i].g > P[hiA].g) hiA = i;
+		for (let i = sink; i < P.length; i++) if (P[i].g > P[hiB].g) hiB = i;
+		if (sink - hiA >= 2 || hiB - sink >= 2) { P = P.slice(hiA, hiB + 1); sink -= hiA; }
+	}
+	let lipAt = lipIndex;
+	if (lipIndex >= 0) { let hi = 0; for (let i = 0; i <= Math.min(lipIndex, P.length - 1); i++) if (P[i].g > P[hi].g) hi = i; P = P.slice(hi); lipAt -= hi; sink = P.length - 1; }
+	const Z = P.map((q) => q.g);
+	for (let i = 1; i <= sink; i++) Z[i] = Math.min(Z[i - 1], Z[i]);
+	for (let i = P.length - 2; i >= sink; i--) Z[i] = Math.min(Z[i + 1], Z[i]);
+	return { P, Z, lipAt };
+}
+
 // ---- the swamp's old ground, made again on its own frame (its landscape's heightfield isn't kept; Tools/terrain/
 // swamp.mjs needed the Storm peaks' cliff to run). The same rules, in the old map's metres, from Data/swamp.json: dry
 // ground +1.1..+2.1 m in low hummocks, the water's floors where its 8 m water grid says water (the surface draws at seaZ,

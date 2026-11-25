@@ -228,9 +228,10 @@ namespace WRForestLook
 		/** Ground torn apart by roots (the Sinkroot, DC 2.4 #35): sods levered up round a hole of Radius at Centre (the
 		 *  cave's shaft or the terrain's pit below), the great roots that did it arching across and gripping both lips, and
 		 *  a rope someone tied off to a root and went down on. */
-		inline void Tear(FBuild& B, const FVector& Centre, float Radius)
+		inline void Tear(FBuild& B, const FVector& Centre, float Radius, bool bSods = true)
 		{
-			const int32 Sods = FMath::Max(18, FMath::RoundToInt32(2.f * PI * Radius / 190.f));
+			// (no sods where the land's own rock draws the torn lip: lumps of turf and earth read as pebbles on its rim)
+			const int32 Sods = bSods ? FMath::Max(18, FMath::RoundToInt32(2.f * PI * Radius / 190.f)) : 0;
 			for (int32 s = 0; s < Sods; ++s)
 			{
 				const float Ang = 360.f * s / Sods + 7.f * B.Rand(s);
@@ -1321,7 +1322,7 @@ void WRForestLook::FBuild::Sinkroot()
 	{
 		for (const FWRLandCaveShape& S : Shaft->Shapes) if (S.Kind == 2) { Radius = float(S.R.X) * 100.f + 40.f; FloorZ = Land->Origin.Z + S.Z0 * 100.f; break; }
 	}
-	Tear(*this, Hole, Radius);
+	Tear(*this, Hole, Radius, FloorZ == 0.f);
 	// A young beech slid in and wedged, roots in the air; ferns hanging over the lip; bones of something that fell.
 	Limb(Hole + FVector(-Radius * 0.9f, 80.f, 20.f), Hole + FVector(-Radius * 0.2f, 40.f, -260.f), 16.f, 8.f, BeechC(), 7);
 	Ball(Hole + FVector(-Radius * 1.0f, 90.f, 50.f), 60.f, Rgb(74, 56, 40) * 0.42f, 0.95f, 0.8f);

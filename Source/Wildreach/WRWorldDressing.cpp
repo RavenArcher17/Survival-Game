@@ -1227,7 +1227,7 @@ void AWRDressing::GiantCrowns(UHierarchicalInstancedStaticMeshComponent* Part, c
 	const float FarTint = WRTune(TEXT("forestWorld.giantFarTint"), 0.72f);
 	FarMi->SetVectorParameterValue(TEXT("Tint"), FLinearColor(FarTint, FarTint * 0.95f, FarTint * 0.92f));   // (toned to the scanned crowns near you)
 	Part->SetMaterial(1, FarMi);   // the kit's leaf section (WRTreeKit SLeaf)
-	UMaterialInterface* Deep = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Megascans/3D_Plants/EuropeanHornbeam/Materials/SimpleWind/MI_EuropeanHornbeam_TwoSided_ColorVar_05.MI_EuropeanHornbeam_TwoSided_ColorVar_05"));
+	UMaterialInterface* Deep = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Megascans/3D_Plants/EuropeanHornbeam/Materials/SimpleWind/MI_EuropeanHornbeam_TwoSided_ColorVar_04.MI_EuropeanHornbeam_TwoSided_ColorVar_04"));   // (the beeches' leaves: colour variant 05 carries a dark red health overlay and a blue-green tint, and drew the crowns near-black)
 	TArray<TArray<FTransform>> Placed;
 	Placed.SetNum(Chunks.Num());
 	// The dome: one mass over the leader, a ring round it and a wider, lower ring under (fraction of the crown's radius
@@ -1271,9 +1271,6 @@ void AWRDressing::GiantCrowns(UHierarchicalInstancedStaticMeshComponent* Part, c
 			Lm->SetVectorParameterValue(TEXT("Albedo Tint Leaves"), FLinearColor(Bl, Bl, Bl * 0.92f));
 			Lm->SetScalarParameterValue(TEXT("LightInfluence Subsurface Strength"), WRTune(TEXT("roundIsland.leafSubsurface"), 0.55f));
 			Lm->SetScalarParameterValue(TEXT("Specular Leaves"), WRTune(TEXT("roundIsland.leafSpecular"), 0.8f));
-			// (a deep, warm green: the colour variant's own blue-green tint drew the giants' crowns near-black and bluish)
-			Lm->SetVectorParameterValue(TEXT("Albedo Tint"), FLinearColor(0.55f, 0.76f, 0.4f));
-			Lm->SetVectorParameterValue(TEXT("Translucency Tint"), FLinearColor(0.55f, 0.76f, 0.4f));
 			// (the crowns heaped ten deep shade their own leaves: brighter, and duller still in the specular, than the lone trees)
 			Lm->SetVectorParameterValue(TEXT("Albedo Tint Leaves"), FLinearColor(Bl * 1.25f, Bl * 1.25f, Bl * 1.15f));
 			Lm->SetScalarParameterValue(TEXT("Specular Leaves"), WRTune(TEXT("forestWorld.giantLeafSpecular"), 0.5f));

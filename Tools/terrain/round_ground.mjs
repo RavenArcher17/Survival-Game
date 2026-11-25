@@ -1347,6 +1347,65 @@ for (let gj = 0; gj < GW; gj++) {
 }
 log("zone letters done");
 
+// (round 7) The lower Alder's first run after the Great Falls' outlet climbed over the pool's level for ~50 m (its
+// water lay up to 3.4 m under the ground there, the ground lifted after the falls were cut): its channel cut through its
+// first 300 m from the pool's level, easing down at 1 in 100, wherever the ground stands over it. Last, after the pads,
+// the roads and the caves, before the caves are dressed from the final ground.
+if (GREAT_FALLS) {
+	const D = JSON.parse(fs.readFileSync(path.join(root, "Data/forest.json"), "utf8")), dn = D.rivers.find((r) => r.id === "alder_lower");
+	const line = dn.pts.map((p) => FS.toRound("forest", [p[0], p[1]]));
+	let lv = GREAT_FALLS.poolZ - 1.2, run = 0, cutRun = 0;
+	for (let n = 1; n < line.length && run < 300; n++) {
+		const [ax, ay] = line[n - 1], [bx, by] = line[n], L = Math.hypot(bx - ax, by - ay) || 1;
+		lv -= 0.01 * L; run += L;
+		if (sampleH(bx, by) < lv + 0.4 && sampleH(ax, ay) < lv + 0.4) continue;
+		for (let j = Math.floor((Math.min(ay, by) - 14 + HALF) / STEP); j <= Math.ceil((Math.max(ay, by) + 14 + HALF) / STEP); j++)
+			for (let i = Math.floor((Math.min(ax, bx) - 14 + HALF) / STEP); i <= Math.ceil((Math.max(ax, bx) + 14 + HALF) / STEP); i++) {
+				const k = j * N + i, x = -HALF + i * STEP, y = -HALF + j * STEP;
+				const u = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / (L * L))), d = Math.hypot(x - ax - (bx - ax) * u, y - ay - (by - ay) * u);
+				if (d > 14) continue;
+				const want = d < 4 ? lv - 0.6 : lv - 0.6 + (d - 4) * 0.45;
+				if (want < H[k] - 0.05) { H[k] = want; cutRun++; if (d < 4) S[k] = SURF.bed; else if (d < 6) S[k] = SURF.bank; }
+			}
+	}
+	log(`the lower Alder's channel cut on from the outlet: ${cutRun} samples`);
+}
+// (round 9) The forest's streams in beds of their own: their water lay on the ground as a sheet over the grass (the old
+// land's channels went with its 4 m resampling, or the map moved them off their lines). Along each stream's line
+// (FS.forestRiverLine, as the content lays its water) its bed cut 0.7 m under a level just under the ground, its banks
+// sloping out at 1 in 1.7; the Alder's falls stretch left to the falls (the upper Alder to its lip, the lower from
+// 320 m past its head, its first run cut above).
+{
+	const D = JSON.parse(fs.readFileSync(path.join(root, "Data/forest.json"), "utf8"));
+	let cutN = 0, deepest = 0, deepAt = "";
+	for (const rv of D.rivers || []) {
+		if (rv.kind === "pool") continue;   // (the Drowned Root's pool is the Hollow Root's, underground)
+		const upper = rv.id === "alder_upper", lower = rv.id === "alder_lower";
+		const { P, Z, lipAt } = FS.forestRiverLine(rv, sampleH, { keepEnds: !!GREAT_FALLS && (upper || lower), lipIndex: GREAT_FALLS && upper ? GREAT_FALLS.lipIndex : -1 });
+		const end = upper && GREAT_FALLS ? Math.min(P.length - 1, lipAt - 1) : P.length - 1;
+		let along = 0;
+		for (let n = 1; n <= end; n++) {
+			const a = P[n - 1], b = P[n], L = Math.hypot(b.X - a.X, b.Y - a.Y) || 1;
+			along += L;
+			if (lower && along < 320) continue;
+			const half = Math.max(1.5, ((rv.widths && rv.widths[Math.min(rv.widths.length - 1, b.i)]) || 4) / 2);
+			const wa = Z[n - 1] - 0.3, wb = Z[n] - 0.3, R = half + 6;
+			for (let j = Math.floor((Math.min(a.Y, b.Y) - R + HALF) / STEP); j <= Math.ceil((Math.max(a.Y, b.Y) + R + HALF) / STEP); j++)
+				for (let i = Math.floor((Math.min(a.X, b.X) - R + HALF) / STEP); i <= Math.ceil((Math.max(a.X, b.X) + R + HALF) / STEP); i++) {
+					const k = j * N + i, x = -HALF + i * STEP, y = -HALF + j * STEP;
+					const u = Math.max(0, Math.min(1, ((x - a.X) * (b.X - a.X) + (y - a.Y) * (b.Y - a.Y)) / (L * L))), d = Math.hypot(x - a.X - (b.X - a.X) * u, y - a.Y - (b.Y - a.Y) * u);
+					if (d > R) continue;
+					const wl = wa + (wb - wa) * u, want = d < half ? wl - 0.7 : wl - 0.7 + (d - half) * 0.6;
+					if (want < H[k] - 0.05) {
+						if (H[k] - want > deepest) { deepest = H[k] - want; deepAt = `${rv.id} at ${x.toFixed(0)}, ${y.toFixed(0)} (point ${b.i})`; }
+						H[k] = want; cutN++;
+						if (d < half) S[k] = SURF.bed; else if (d < half + 2 && S[k] !== SURF.basalt) S[k] = SURF.bank;
+					}
+				}
+		}
+	}
+	log(`the forest's stream beds cut: ${cutN} samples, deepest ${deepest.toFixed(1)} m (${deepAt})`);
+}
 // The caves' skylights (a collapsed roof over the big hall where its fall is under 13 m: the Volcanic's lava tubes
 // often, the Tundra's less), their formations, lights and contents' spots, all from the final ground; then the hole at
 // each mouth and skylight: every sample whose ground the cave's air reaches (or comes within 1.2 m of, the rock's noise
@@ -1582,7 +1641,8 @@ const land = {
 		// (slices 4-5: the forest's roads and trails, packed earth under leaves; blended over a third of the ring, as wide as
 		// they are: over the whole ring a 6 m road was a pale band 20 m across)
 		{ id: "trail", class: SURF.trail, soft: 0.35, color: [60, 50, 34], rough: 0.92, layers: { soil: 0.62, litter: 0.38 } },
-		{ id: "mud", class: SURF.mud, soft: 1, color: [52, 48, 36], rough: 0.4, layers: { soil: 0.9, litter: 0.1 } },
+		// (round 9: glossy brown, it took the sky's colour and read purple across the swamp from afar)
+		{ id: "mud", class: SURF.mud, soft: 1, color: [56, 62, 38], rough: 0.78, layers: { soil: 0.6, moss: 0.25, litter: 0.15 } },
 		{ id: "quag", class: SURF.quag, soft: 1, color: [96, 96, 88], rough: 0.18, layers: { soil: 0.8, sand: 0.2 } },
 		{ id: "steppe", class: SURF.steppe, soft: 1, color: [168, 148, 96], rough: 0.92, layers: { grass: 0.75, soil: 0.25 } },
 		{ id: "ash_pale", class: SURF.ash_pale, soft: 1, color: [118, 118, 122], rough: 0.95, layers: { soil: 0.5, stones: 0.25, sand: 0.25 } },

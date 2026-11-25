@@ -122,16 +122,16 @@ const frame = () => ({ x0: HF.x0, y0: HF.y0, step: HF.step, samples: HF.samples,
 	{
 		const minNear = (h, x, y) => { let m = Infinity; for (let a = -6; a <= 6; a += 3) for (let b = -6; b <= 6; b += 3) m = Math.min(m, h(x + a, y + b)); return m; };
 		out.rivers = D.rivers.map((rv) => {
-			let last = Infinity;
-			let pts = rv.pts.map((p) => {
-				const [X, Y] = FS.toRound("forest", [p[0], p[1]]), depth = Math.max(0.3, Math.min(0.9, p[2] - minNear((a, b) => FS.forestRawHeight([a, b]), p[0], p[1])));
-				const z = Math.min(last, hAt(X, Y) + depth);
-				last = z;
-				return [r1(X), r1(Y), r2(z)];
-			});
+			// (round 7: the line and its level, FS.forestRiverLine: only the points the map places, down from both ends to its
+			// lowest ground, never rising; round_ground.mjs cut its bed along the same line)
+			const keepEnds = GF && (rv.id === "alder_lower" || rv.id === "alder_upper");
+			const { P, Z, lipAt } = FS.forestRiverLine(rv, hAt, { keepEnds, lipIndex: GF && rv.id === "alder_upper" ? GF.lipIndex : -1,
+				lift: (p) => Math.max(0.3, Math.min(0.9, p[2] - minNear((a, b) => FS.forestRawHeight([a, b]), p[0], p[1]))) });
+			let pts = P.map((q, i) => [r1(q.X), r1(q.Y), r2(Z[i])]);
+			if (rv.widths && P.length !== rv.pts.length) rv = { ...rv, widths: P.map((q) => rv.widths[Math.min(rv.widths.length - 1, q.i)]) };
 			let widths = rv.widths;
 			if (GF && rv.id === "alder_upper") {
-				pts = pts.slice(0, GF.lipIndex + 1);
+				pts = pts.slice(0, lipAt + 1);
 				pts[pts.length - 1][2] = pts[pts.length - 2][2];
 				if (widths) widths = widths.slice(0, pts.length);
 			}
@@ -166,6 +166,20 @@ const frame = () => ({ x0: HF.x0, y0: HF.y0, step: HF.step, samples: HF.samples,
 		return { ...f, a: end(f.a, MX - ex, MY - ey), b: end(f.b, MX + ex, MY + ey) };
 	});
 	onCaveMouths(out.sites);
+	// The Otter Steps on their own stream (the map moved the site and the stream apart: it stood on the bank 19 m off and
+	// 14 m over the water, its falls on dry grass): on the stream's nearest point, at its water, turned downstream.
+	{
+		const s = out.sites.find((q) => q.id === "otter_steps"), rv = (out.rivers || []).find((r) => r.id === "otter_steps");
+		if (s && rv && rv.pts.length > 1) {
+			let best = null;
+			for (let i = 1; i < rv.pts.length; i++) {
+				const [ax, ay, az] = rv.pts[i - 1], [bx, by, bz] = rv.pts[i], dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy || 1;
+				const u = Math.max(0, Math.min(1, ((s.x - ax) * dx + (s.y - ay) * dy) / L2)), x = ax + dx * u, y = ay + dy * u, d = Math.hypot(s.x - x, s.y - y);
+				if (!best || d < best.d) best = { d, x, y, z: az + (bz - az) * u, yaw: Math.atan2(dy, dx) / RAD + (bz > az ? 180 : 0) };
+			}
+			s.x = r1(best.x); s.y = r1(best.y); s.z = r2(best.z); s.yaw = Math.round(best.yaw);
+		}
+	}
 	// The Sinkroot is the land's own hole (round_ground.mjs, island.json cave "forest_sinkroot"): its site (the torn lip) on
 	// the shaft's middle at the ground, its data the hole's rim and floor.
 	{
@@ -182,6 +196,13 @@ const frame = () => ({ x0: HF.x0, y0: HF.y0, step: HF.step, samples: HF.samples,
 		if (H) {
 			const hall = (id) => H.shapes.find((s) => s.k === "hall" && s.role === id);
 			out.hollow = out.hollow.map((r) => { const s = hall(r.id); return s ? { ...r, x: r1(s.c[0]), y: r1(s.c[1]), z: r2(s.c[2]), entry: r2(s.c[2]), roof: r2(s.c[2] + s.h), hx: r1(s.r[0]), hy: r1(s.r[1]), yaw: Math.round(s.yaw) } : r; });
+			// (a pool in a room, the Drowned Root's, at its old depth over the room's floor: kept as a height over the ground like
+			// the streams, it stood 3 m over the room's roof)
+			for (const rv of out.rivers || []) {
+				if (rv.kind !== "pool") continue;
+				const room = out.hollow.find((r) => r.id === rv.id), old = (D.hollow || []).find((r) => r.id === rv.id), oldRv = D.rivers.find((r) => r.id === rv.id);
+				if (room && old && oldRv) { const z = r2(room.z + (oldRv.pts[0][2] - old.z)); rv.pts = rv.pts.map((p) => [p[0], p[1], z]); }
+			}
 			const way = H.shapes.find((s) => s.k === "tube" && s.role === "way"), climb = H.shapes.find((s) => s.k === "tube" && s.role === "climb");
 			out.routes = out.routes.map((rt) => rt.id === "hollow_way" && way ? { ...rt, pts: way.p.map((p) => [r1(p[0]), r1(p[1]), r2(p[2])]) } : rt.id === "heart_root" && climb ? { ...rt, pts: climb.p.map((p) => [r1(p[0]), r1(p[1]), r2(p[2])]) } : rt);
 			const heart = hall("heart_root");
@@ -281,6 +302,24 @@ const frame = () => ({ x0: HF.x0, y0: HF.y0, step: HF.step, samples: HF.samples,
 				row += c; counts[c] = (counts[c] || 0) + 1;
 			}
 			rows.push(row);
+		}
+		// (round 10: the old grid's kinds sampled through the map came out in stripes a row wide where it stretches, rows of
+		// blue and black across the swamp from afar: each water cell takes the commonest kind of the water round it, 5 x 5)
+		{
+			const src = rows.map((r) => r.split(""));
+			for (let j = 0; j < h; j++) {
+				const row = src[j].slice();
+				for (let i = 0; i < w; i++) {
+					const c0 = src[j][i];
+					if (c0 === "." || c0 === "q") continue;
+					const n = {};
+					for (let b = -2; b <= 2; b++) for (let a2 = -2; a2 <= 2; a2++) { const c = (src[j + b] || [])[i + a2]; if (c && c !== "." && c !== "q") n[c] = (n[c] || 0) + 1; }
+					let best = c0, bn = 0;
+					for (const [k, v] of Object.entries(n)) if (v > bn) { bn = v; best = k; }
+					row[i] = best;
+				}
+				rows[j] = row.join("");
+			}
 		}
 		out.water = { cell, x0, y0, width: w, height: h, rows };
 		console.log(`swamp water: ${Object.entries(counts).map(([k, v]) => `${k} ${(v * cell * cell / 1e6).toFixed(2)} km2`).join(", ")}`);

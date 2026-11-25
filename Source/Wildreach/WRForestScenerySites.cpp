@@ -853,7 +853,7 @@ void WRForestLook::FBuild::OtterSteps()
 		{
 			const float Y = -300.f + 120.f * b;
 			K.Add(Basalt(1.6f + 0.2f * Rand(s * 9 + b)), FVector(90.f, 118.f, 70.f), FVector(X, Y, Gz + 10.f), FRotator(4.f * (Rand(b) - 0.5f), 3.f * b, 0.f));
-			K.Add(b == 2 || b == 3 ? DeepMoss(0.7f) : Moss(1.f), FVector(70.f, 110.f, 4.f), FVector(X - 10.f, Y, Gz + 46.f));
+			K.Add(b == 2 || b == 3 ? DeepMoss(0.5f) : DeepMoss(0.75f), FVector(62.f, 104.f, 3.f), FVector(X - 10.f, Y, Gz + 45.f));   // (dark wet moss: the bright moss read as green tiles under the water)
 		}
 		Box(FVector(X, 0.f, Gz + 10.f), FVector(45.f, 360.f, 35.f));
 		// The water over the lip: a curling sheet, white where it breaks at the foot.
