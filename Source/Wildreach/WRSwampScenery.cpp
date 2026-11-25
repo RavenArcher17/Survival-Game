@@ -1325,34 +1325,34 @@ void AWRSwampScenery::BuildLandmark(FWRSwampBuild& B)
 			// The drumstick: a heavy rounded thigh under the hut (an egg of black wood, feathered round its foot with carved
 			// plumes) tapering in three bends down and back to the hock (cylinder blocks read as a stool's legs).
 			const FVector ThighDir = (Ankle - Hip).GetSafeNormal();
-			K.Add(Leg, FVector(200.f, 180.f, 300.f), Hip + ThighDir * 90.f, FRotationMatrix::MakeFromZ(ThighDir).Rotator(), EWRLookMesh::Sphere);
+			K.Add(Leg, FVector(330.f, 300.f, 440.f), Hip + ThighDir * 175.f, FRotationMatrix::MakeFromZ(ThighDir).Rotator(), EWRLookMesh::Sphere);
 			for (int32 p = 0; p < 9; ++p)
 			{
 				const FVector Out = FRotator(0.f, 40.f * p, 0.f).Vector();
-				const FVector Root = Hip + ThighDir * 200.f + Out * 70.f;
-				K.Add(Carve, FVector(26.f, 70.f, 130.f), Root + (Out * 0.4f + ThighDir * 0.9f).GetSafeNormal() * 50.f, FRotationMatrix::MakeFromZX((Out * 0.5f + ThighDir).GetSafeNormal(), Out).Rotator(), EWRLookMesh::Sphere);
+				const FVector Root = Hip + ThighDir * 300.f + Out * 110.f;
+				K.Add(Carve, FVector(34.f, 100.f, 190.f), Root + (Out * 0.4f + ThighDir * 0.9f).GetSafeNormal() * 70.f, FRotationMatrix::MakeFromZX((Out * 0.5f + ThighDir).GetSafeNormal(), Out).Rotator(), EWRLookMesh::Sphere);
 			}
 			const FVector Bend = FMath::Lerp(Hip, Ankle, 0.5f) + FVector(-40.f, Sd * 30.f, 0.f);
-			K.Rod(Leg, Hip + ThighDir * 150.f, Bend, 74.f);
-			K.Add(Leg, FVector(80.f, 80.f, 80.f), Bend, FRotator::ZeroRotator, EWRLookMesh::Sphere);
-			K.Rod(Leg, Bend, Ankle, 62.f);
-			K.Add(Leg, FVector(104.f, 96.f, 110.f), Ankle, FRotator::ZeroRotator, EWRLookMesh::Sphere);                          // the hock
+			K.Rod(Leg, Hip + ThighDir * 220.f, Bend, 124.f);   // (round 12: thick as a hen's drumstick to the hut: at 74 cm the legs read as two sticks from 50 m)
+			K.Add(Leg, FVector(136.f, 136.f, 136.f), Bend, FRotator::ZeroRotator, EWRLookMesh::Sphere);
+			K.Rod(Leg, Bend, Ankle, 104.f);
+			K.Add(Leg, FVector(150.f, 140.f, 160.f), Ankle, FRotator::ZeroRotator, EWRLookMesh::Sphere);                          // the hock
 			K.Add(Carve, FVector(40.f, 40.f, 60.f), Ankle + (Ankle - Foot).GetSafeNormal() * 10.f - ThighDir * 40.f, FRotator::ZeroRotator, EWRLookMesh::Cone);   // its spur
-			K.Rod(Leg, Ankle, FMath::Lerp(Ankle, Foot, 0.5f), 54.f);
-			K.Rod(Leg, FMath::Lerp(Ankle, Foot, 0.5f), Foot, 46.f);
-			K.Add(Leg, FVector(70.f, 70.f, 60.f), Foot, FRotator::ZeroRotator, EWRLookMesh::Sphere);
+			K.Rod(Leg, Ankle, FMath::Lerp(Ankle, Foot, 0.5f), 84.f);
+			K.Rod(Leg, FMath::Lerp(Ankle, Foot, 0.5f), Foot, 70.f);
+			K.Add(Leg, FVector(110.f, 110.f, 90.f), Foot, FRotator::ZeroRotator, EWRLookMesh::Sphere);
 			B.Bar(Hip, Ankle, 38.f);
 			B.Bar(Ankle, Foot, 28.f);
 			// Carved bands and scale rings down the shank.
-			for (int32 r = 1; r < 10; ++r) K.Disc(Carve, FMath::Lerp(Ankle, Foot, r / 10.f), (Foot - Ankle).GetSafeNormal(), 62.f, 6.f);
+			for (int32 r = 1; r < 10; ++r) K.Disc(Carve, FMath::Lerp(Ankle, Foot, r / 10.f), (Foot - Ankle).GetSafeNormal(), 96.f - 2.f * r, 7.f);
 			// Four toes: three forward, one back, two joints each and a hooked claw, sunk to the knuckle in the mud.
 			for (int32 t = 0; t < 4; ++t)
 			{
 				const float A = t < 3 ? -28.f + 28.f * t : 180.f;
 				const FVector Dir = FRotator(0.f, A, 0.f).Vector();
 				const FVector J0 = Foot - FVector(0, 0, 20.f), J1 = J0 + Dir * 160.f + FVector(0, 0, 20.f), J2 = J1 + Dir * 130.f - FVector(0, 0, 50.f);
-				K.Rod(Leg, J0, J1, 34.f);
-				K.Rod(Leg, J1, J2, 28.f);
+				K.Rod(Leg, J0, J1, 52.f);
+				K.Rod(Leg, J1, J2, 42.f);
 				K.Add(Carve, FVector(42.f, 40.f, 38.f), J1, FRotator::ZeroRotator, EWRLookMesh::Sphere);
 				K.Spike(BoneS(0.7f), J2, (Dir - FVector(0, 0, 0.8f)).GetSafeNormal(), 22.f, 70.f);
 			}

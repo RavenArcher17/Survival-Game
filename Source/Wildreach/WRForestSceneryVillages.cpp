@@ -259,10 +259,36 @@ namespace WRForestLook
 				const FVector G0(A0.X, A0.Y, B.G(float(A0.X), float(A0.Y), float(Centre.Z)));
 				const FVector G3(A3.X, A3.Y, B.G(float(A3.X), float(A3.Y), float(Centre.Z)));
 				const FVector A1 = FMath::Lerp(G0, G3, 0.3f) + FVector(0, 0, 70.f), A2 = FMath::Lerp(G0, G3, 0.7f) + FVector(0, 0, 40.f);
-				const float Rr = 55.f - 10.f * r;
-				B.Root({ G0 - FVector(0, 0, 40.f), A1, A2, G3 - FVector(0, 0, 60.f) }, Rr, Rr * 0.7f, RootC() * (0.9f + 0.1f * r), 9);
-				B.SegBox(A1, A2, Rr * 0.7f, Rr * 0.7f);
-				B.K.Add(Moss(), FVector((A2 - A1).Size() * 0.8f, Rr * 1.2f, 4.f), (A1 + A2) * 0.5f + FVector(0, 0, Rr * 0.85f), (A2 - A1).Rotation());
+				// (round 12: a root grown, not a pole: across a hole 22 m wide four points and one thickness read as a rail.
+				// Eight points wandering a metre either way and sagging between its holds, thick where it leaves the ground
+				// and where it grips the far lip, flared into the soil at both, a few hair roots hanging off it)
+				const float Rr = (55.f - 10.f * r) * FMath::Clamp(Radius / 520.f, 1.f, 2.f);
+				const FVector Across = FVector::CrossProduct((G3 - G0).GetSafeNormal(), FVector::UpVector);
+				TArray<FVector> Pts;
+				for (int32 q = 0; q <= 7; ++q)
+				{
+					const float U = q / 7.f, Wob = (q == 0 || q == 7) ? 0.f : (B.Rand(r * 31 + q) - 0.5f) * 220.f;
+					const float Lift = q == 0 ? -40.f : q == 7 ? -60.f : 70.f * FMath::Sin(U * PI) - 90.f * FMath::Sin(U * PI) * FMath::Sin(U * PI) * (Radius / 1200.f);
+					Pts.Add(FMath::Lerp(G0, G3, U) + Across * Wob + FVector(0, 0, Lift));
+				}
+				B.Root(Pts, Rr * 1.5f, Rr * 0.9f, RootC() * (0.9f + 0.1f * r), 10);
+				for (int32 q = 1; q < 7; ++q) B.SegBox(Pts[q - 1], Pts[q], Rr * 0.6f, Rr * 0.6f);
+				for (const int32 End : { 0, 7 })
+				{
+					const FVector E = Pts[End], Out = (End == 0 ? G0 - G3 : G3 - G0).GetSafeNormal2D();
+					for (int32 fl = 0; fl < 4; ++fl)
+					{
+						const FVector Fd = (Out + Across * (fl - 1.5f) * 0.6f).GetSafeNormal();
+						const FVector Tip(E.X + Fd.X * Rr * 4.f, E.Y + Fd.Y * Rr * 4.f, B.G(float(E.X + Fd.X * Rr * 4.f), float(E.Y + Fd.Y * Rr * 4.f), float(E.Z)) - 20.f);
+						B.Root({ E + FVector(0, 0, 30.f), (E + Tip) * 0.5f + FVector(0, 0, 25.f), Tip }, Rr * 0.55f, Rr * 0.15f, RootC() * 0.92f, 7);
+					}
+				}
+				for (int32 h = 0; h < 5; ++h)
+				{
+					const FVector Hp = Pts[1 + h] + FVector(0, 0, -Rr * 0.8f);
+					B.Limb(Hp, Hp + FVector(30.f * (B.Rand(h + r * 9) - 0.5f), 30.f * (B.Rand(h + r * 9 + 3) - 0.5f), -150.f - 250.f * B.Rand(h + r * 9 + 5)), 4.f, 1.f, RootC(), 4);
+				}
+				for (int32 q = 2; q < 6; ++q) B.K.Add(Moss(), FVector(Rr * 2.2f, Rr * 1.6f, Rr * 0.5f), Pts[q] + FVector(0, 0, Rr * 0.55f), (Pts[q + 1] - Pts[q - 1]).Rotation(), EWRLookMesh::Sphere);
 			}
 			// The rope: tied off round the first root, hanging down the hole. Someone went down. It's frayed at the lip.
 			const FVector Tie = Centre + FVector(0, 0, 60.f) - FRotator(0.f, 40.f, 0.f).Vector() * Radius * 0.55f;

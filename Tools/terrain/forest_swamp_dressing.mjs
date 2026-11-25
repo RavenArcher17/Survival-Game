@@ -54,7 +54,7 @@ for (const [id, file] of [["forest", "Data/wildreach_forest.json"], ["swamp", "D
 	for (const k of D.kit || []) CLEAR.push([k.x, k.y, 5]);
 	// (a camp: its fire and tents within 9 m, the starter stations 25 m inland; cleared 26 m all round, each stood on a bare
 	// lawn: its own ground comes up to the tents now)
-	for (const c of D.camps || []) { const l = Math.hypot(c.x, c.y) || 1; CLEAR.push([c.x, c.y, 14], [c.x - c.x / l * 25, c.y - c.y / l * 25, 12]); }
+	for (const c of D.camps || []) { const l = Math.hypot(c.x, c.y) || 1; CLEAR.push([c.x, c.y, 9.5], [c.x - c.x / l * 25, c.y - c.y / l * 25, 8]); }   // (round 12: at 14 m each camp still stood alone on a lawn)
 	if (D.village) CLEAR.push([D.village.x, D.village.y, 40]);
 }
 const CELL = 64, grid = new Map();

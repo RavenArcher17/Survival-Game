@@ -1797,9 +1797,9 @@ void AWRForestArenaScenery::BuildPaperHollow()
 			// the band's own shade (a load chewed from one tree), wavering a little round the nest; its lower edge lapped
 			// over the band under it
 			const float Hk = Hash(k, 0), Hi = Hash(k, i);
-			const float Shade = FMath::Lerp(0.82f, 1.12f, Hk) * FMath::Lerp(0.96f, 1.04f, Hi);
+			const float Shade = FMath::Lerp(0.82f, 1.12f, Hk) * FMath::Lerp(0.985f, 1.015f, Hi);
 			const FaSurf Paper = FaSurf::Cloth(FMath::Lerp(FaRgb(150, 140, 122), FaRgb(188, 176, 152), Hk) * 0.62f * Shade);
-			const float Belly = 8.f * Hi;
+			const float Belly = 3.f * Hi;   // (a panel proud by 8 cm caught the sun at its edge: a grid of tiles)
 			B.K.Add(Paper, FVector(12.f, W, (P1 - P0).Size() + 26.f), Mid + D * Belly - (P1 - P0).GetSafeNormal() * 10.f, Rot);
 			// (collision a box to every four panels: 768 boxes for the finer shell; the doorways' columns keep theirs open)
 			if (i % 2 == 0 && k % 2 == 0 && !Door(i + 1, k) && !Door(i, k + 1)) AddBox(Mid + D * 0.f + (P1 - P0) * 0.5f, FVector(10.f, W, (P1 - P0).Size() + 2.f), Rot);
