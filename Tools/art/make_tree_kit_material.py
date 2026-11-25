@@ -189,11 +189,23 @@ link(cam, dist, "B")
 start = expr(unreal.MaterialExpressionScalarParameter, parameter_name="FadeStart", default_value=16000.0)
 length = expr(unreal.MaterialExpressionScalarParameter, parameter_name="FadeLength", default_value=5000.0)
 fade = clamp(op(unreal.MaterialExpressionDivide, op(unreal.MaterialExpressionSubtract, dist, start), length), 0.0, 1.0)
-dither = expr(unreal.MaterialExpressionMaterialFunctionCall)
-dither.set_material_function(unreal.load_asset("/Engine/Functions/Engine_MaterialFunctions02/Utility/DitherTemporalAA"))
-if not any(mel.connect_material_expressions(fade, "", dither, p) for p in ("Alpha Threshold", "AlphaThreshold", "Alpha")):
-    raise RuntimeError("M_TreeKitLeafFar: DitherTemporalAA input not connected")
-mel.connect_material_property(dither, "", unreal.MaterialProperty.MP_OPACITY_MASK)
+# The fade dithered by hand: a pixel shows where the fade passes the noise at that screen pixel (64 px tiles), clip at
+# 0.5. (DitherTemporalAA, fed the fade, let about one card in six through at fade 0: the giants' low-poly leaves stood
+# all through their scanned crowns near you, near-black.)
+mat.set_editor_property("opacity_mask_clip_value", 0.5)
+spos = expr(unreal.MaterialExpressionScreenPosition)
+pix = expr(unreal.MaterialExpressionMultiply, const_b=1.0 / 64.0)
+link(spos, pix, "A", "PixelPosition")
+dn = noise(pix)
+dither = clamp(add(mul(op(unreal.MaterialExpressionSubtract, fade, dn), k=1000.0), k=0.5), 0.0, 1.0)
+# No shadow from these cards: in the shadow pass the camera is the light's, far off, so the fade let the whole kit crown
+# cast its shadow while hidden, and every scanned crown inside it stood in that shadow (navy, lit by the sky alone).
+# The scanned crowns near you cast the giants' shadows.
+# (the editor's Shadow Pass Switch: MaterialExpressionShadowReplace)
+shadow_sw = expr(unreal.MaterialExpressionShadowReplace)
+link(dither, shadow_sw, "Default")
+link(const(0.0), shadow_sw, "Shadow")
+mel.connect_material_property(shadow_sw, "", unreal.MaterialProperty.MP_OPACITY_MASK)
 # (Tint: the kit crown toned to the scanned crowns that stand in for it near you; its own greens read brighter)
 far_tint = expr(unreal.MaterialExpressionVectorParameter, parameter_name="Tint", default_value=unreal.LinearColor(1, 1, 1, 1))
 finish(mul(mul(rgb, shade), mask(far_tint, "r", "g", "b")), clamp(rough, 0.2, 1.0), specular=const(0.3))

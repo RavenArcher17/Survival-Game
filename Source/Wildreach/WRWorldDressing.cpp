@@ -1227,9 +1227,16 @@ void AWRDressing::GiantCrowns(UHierarchicalInstancedStaticMeshComponent* Part, c
 	const float FarTint = WRTune(TEXT("forestWorld.giantFarTint"), 0.72f);
 	FarMi->SetVectorParameterValue(TEXT("Tint"), FLinearColor(FarTint, FarTint * 0.95f, FarTint * 0.92f));   // (toned to the scanned crowns near you)
 	Part->SetMaterial(1, FarMi);   // the kit's leaf section (WRTreeKit SLeaf)
+	// (the kit giant's distance field holds its whole leafy dome as solid: the sun's far shadows and the sky's light, traced through
+	// it, left every scanned crown inside it near-black)
+	Part->bAffectDistanceFieldLighting = false;
+	Part->MarkRenderStateDirty();
 	UMaterialInterface* Deep = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Megascans/3D_Plants/EuropeanHornbeam/Materials/SimpleWind/MI_EuropeanHornbeam_TwoSided_ColorVar_04.MI_EuropeanHornbeam_TwoSided_ColorVar_04"));   // (the beeches' leaves: colour variant 05 carries a dark red health overlay and a blue-green tint, and drew the crowns near-black)
-	TArray<TArray<FTransform>> Placed;
+	// (per scan: the crown over the leader, which casts the giant's shadow, and the rest, which don't: ten crowns heaped in a
+	// dome shaded one another so deeply that from every side, sunlit or not, the giants' crowns were near-black)
+	TArray<TArray<FTransform>> Placed, Casters;
 	Placed.SetNum(Chunks.Num());
+	Casters.SetNum(Chunks.Num());
 	// The dome: one mass over the leader, a ring round it and a wider, lower ring under (fraction of the crown's radius
 	// out, of the tree's height up, of the radius wide).
 	struct FSlot { float Out, Up, Wide; };
@@ -1253,30 +1260,38 @@ void AWRDressing::GiantCrowns(UHierarchicalInstancedStaticMeshComponent* Part, c
 			const float Sc = S.Wide * R * 2.f / C.W * (0.9f + 0.2f * Jit);
 			// (the scan's leaves are its top two-thirds: their middle ~0.62 of its height over its foot)
 			const FVector Mid = Base + FVector(FMath::Cos(A) * S.Out * R, FMath::Sin(A) * S.Out * R, H * (S.Up + 0.04f * (Jit - 0.5f)));
-			Placed[(k + g) % Chunks.Num()].Emplace(FRotator(0.f, FMath::RadiansToDegrees(A) + 137.f * Jit, 0.f), Mid - FVector(0, 0, 0.62f * C.H * Sc), FVector(Sc));
+			(k == 0 ? Casters : Placed)[(k + g) % Chunks.Num()].Emplace(FRotator(0.f, FMath::RadiansToDegrees(A) + 137.f * Jit, 0.f), Mid - FVector(0, 0, 0.62f * C.H * Sc), FVector(Sc));
 		}
 	}
+	// The leaves as the forest's own scanned trees have them on the round island (their beech colour, brightened, the sun
+	// let through).
 	const float Bl = WRTune(TEXT("roundIsland.leafBright"), 1.45f);
+	UMaterialInstanceDynamic* Leaves = nullptr;
+	const float Cull = (FadeStart + FadeLen) / WRTune(TEXT("world.decorationDistanceScale"), 2.5f) + 2000.f;
 	for (int32 s = 0; s < Chunks.Num(); ++s)
 	{
-		if (Placed[s].Num() == 0) continue;
-		UHierarchicalInstancedStaticMeshComponent* H = MakeMeshPart(Chunks[s].Mesh, false, (FadeStart + FadeLen) / WRTune(TEXT("world.decorationDistanceScale"), 2.5f) + 2000.f);
-		H->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		H->SetCastShadow(true);
-		for (int32 Slot = 0; Slot < H->GetNumMaterials(); ++Slot)
+		for (const bool bCast : { true, false })
 		{
-			UMaterialInterface* Mi = H->GetMaterial(Slot);
-			if (!Mi || !Mi->GetPathName().Contains(TEXT("TwoSided"))) { H->SetMaterial(Slot, HiddenM); continue; }
-			UMaterialInstanceDynamic* Lm = UMaterialInstanceDynamic::Create(Deep ? Deep : Mi, this);
-			Lm->SetVectorParameterValue(TEXT("Albedo Tint Leaves"), FLinearColor(Bl, Bl, Bl * 0.92f));
-			Lm->SetScalarParameterValue(TEXT("LightInfluence Subsurface Strength"), WRTune(TEXT("roundIsland.leafSubsurface"), 0.55f));
-			Lm->SetScalarParameterValue(TEXT("Specular Leaves"), WRTune(TEXT("roundIsland.leafSpecular"), 0.8f));
-			// (the crowns heaped ten deep shade their own leaves: brighter, and duller still in the specular, than the lone trees)
-			Lm->SetVectorParameterValue(TEXT("Albedo Tint Leaves"), FLinearColor(Bl * 1.25f, Bl * 1.25f, Bl * 1.15f));
-			Lm->SetScalarParameterValue(TEXT("Specular Leaves"), WRTune(TEXT("forestWorld.giantLeafSpecular"), 0.5f));
-			H->SetMaterial(Slot, Lm);
+			const TArray<FTransform>& Set = bCast ? Casters[s] : Placed[s];
+			if (Set.Num() == 0) continue;
+			UHierarchicalInstancedStaticMeshComponent* H = MakeMeshPart(Chunks[s].Mesh, false, Cull);
+			H->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			H->SetCastShadow(bCast);
+			for (int32 Slot = 0; Slot < H->GetNumMaterials(); ++Slot)
+			{
+				UMaterialInterface* Mi = H->GetMaterial(Slot);
+				if (!Mi || !Mi->GetPathName().Contains(TEXT("TwoSided"))) { H->SetMaterial(Slot, HiddenM); continue; }
+				if (!Leaves)
+				{
+					Leaves = UMaterialInstanceDynamic::Create(Deep ? Deep : Mi, this);
+					Leaves->SetVectorParameterValue(TEXT("Albedo Tint Leaves"), FLinearColor(Bl, Bl, Bl * 0.92f));
+					Leaves->SetScalarParameterValue(TEXT("LightInfluence Subsurface Strength"), WRTune(TEXT("roundIsland.leafSubsurface"), 0.55f));
+					Leaves->SetScalarParameterValue(TEXT("Specular Leaves"), WRTune(TEXT("roundIsland.leafSpecular"), 0.8f));
+				}
+				H->SetMaterial(Slot, Leaves);
+			}
+			H->AddInstances(Set, false, true);
 		}
-		H->AddInstances(Placed[s], false, true);
 	}
 }
 
