@@ -1596,10 +1596,10 @@ const ZONES = [
 	// The Swamp (slice 5): its sub-zones; S6 the Willow Carr new, wet woodland rising to the meadow.
 	// (the look pass, 11-25: the reed flats and the carr read as mown lawn, the mangroves as bare soil; more moss,
 	// litter and mud through them)
-	{ id: "S1", letter: "u", name: "the Reed Flats", slopeRock: [96, 92, 80], ground: [118, 110, 68], groundAlt: [96, 98, 60], layers: { grass: 0.32, soil: 0.33, moss: 0.2, litter: 0.15 } },
+	{ id: "S1", letter: "u", name: "the Reed Flats", slopeRock: [96, 92, 80], ground: [98, 90, 58], groundAlt: [86, 88, 54], layers: { soil: 0.42, litter: 0.24, moss: 0.22, grass: 0.12 } },   // (round 11: a mown lawn from eye level; wet peat and dead stems)
 	{ id: "S2", letter: "v", name: "the Mangrove Thickets", slopeRock: [80, 78, 70], ground: [70, 72, 50], groundAlt: [84, 78, 56], layers: { moss: 0.4, soil: 0.35, litter: 0.25 } },
-	{ id: "S3", letter: "w", name: "the Rotting Boardwalks", slopeRock: [86, 80, 70], ground: [92, 86, 56], groundAlt: [78, 84, 50], layers: { moss: 0.5, soil: 0.35, litter: 0.15 } },
-	{ id: "S4", letter: "x", name: "the Murk Pools", slopeRock: [76, 76, 66], ground: [66, 80, 46], groundAlt: [80, 86, 52], layers: { moss: 0.5, litter: 0.3, soil: 0.2 } },
+	{ id: "S3", letter: "w", name: "the Rotting Boardwalks", slopeRock: [86, 80, 70], ground: [80, 74, 50], groundAlt: [70, 74, 46], layers: { soil: 0.42, moss: 0.36, litter: 0.22 } },
+	{ id: "S4", letter: "x", name: "the Murk Pools", slopeRock: [76, 76, 66], ground: [60, 68, 42], groundAlt: [70, 74, 46], layers: { moss: 0.42, litter: 0.3, soil: 0.28 } },
 	{ id: "S5", letter: "z", name: "the Bone Mounds", slopeRock: [104, 96, 84], ground: [112, 104, 86], groundAlt: [96, 92, 74], layers: { soil: 0.6, stones: 0.25, moss: 0.15 } },
 	{ id: "S6", letter: "0", name: "the Willow Carr", slopeRock: [90, 88, 76], ground: [62, 74, 42], groundAlt: [74, 80, 48], layers: { moss: 0.42, litter: 0.3, soil: 0.2, grass: 0.08 } },   // (round 5: still a mown lawn under the alders; wet wood floor)
 	{ id: "meadow", letter: "M", name: "Hearthmoot's meadow", ground: [92, 132, 62], groundAlt: [106, 140, 67], layers: { grass: 0.93, soil: 0.07 } },

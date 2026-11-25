@@ -1772,10 +1772,15 @@ void AWRForestArenaScenery::BuildPaperHollow()
 	AddTree(TEXT("dead_giant"), 1, FootW - FVector(0.f, 0.f, 30.f), OakH, 30.f);
 	// The shell: a ribbed lantern of grey paper, 16 ribs, banded in the strata the wasps chewed it in, widest a third of
 	// the way up and closing on the trunk at the top. Three doorways at the ground (where the earth floor is).
-	const int32 Ribs = 16, Rings = 12;
+	// (round 11: 32 x 24, each band a load of paper in its own shade of grey-tan, a little lapped over the one under it, the
+	// joins wavering; 16 x 12 bands of three strong shades read as a barrel's staves and hoops)
+	const int32 Ribs = 32, Rings = 24;
 	// (rounder than a drum: widest a third of the way up, drawn in a little at the foot)
-	const auto Radius = [&](float T) { return FMath::Lerp(ShellR, TrunkR + 60.f, FMath::SmoothStep(0.66f, 1.f, T)) * (0.82f + 0.26f * FMath::Sin(FMath::Min(1.f, T / 0.5f) * PI * 0.5f)); };   // (an egg: drawn in at the foot, fullest from halfway, the galleries' ring, 13 m, always inside)
-	const auto Door = [&](int32 Rib, int32 Ring) { return Ring < 2 && (Rib == 0 || Rib == 5 || Rib == 11); };
+	const auto Radius = [&](float T) { const float Foot = 0.74f + 0.26f * FMath::Sin(FMath::Min(1.f, T / 0.34f) * PI * 0.5f) + 0.05f * FMath::Sin(FMath::Clamp((T - 0.34f) / 0.38f, 0.f, 1.f) * PI); const float Top = FMath::Pow(FMath::Clamp(1.f - (T - 0.72f) / 0.28f, 0.f, 1.f), 0.6f); return FMath::Max(TrunkR + 60.f, ShellR * Foot * (T < 0.72f ? 1.f : Top)); };   // (round 11: a hanging nest, a rounded foot, full and a little bellied past the galleries (the top floor at 59% and its combs inside), tapering into the trunk; it was a squat drum)
+	// the doorways: three, at the ground, 3.5 m high (their ribs, the lips' below)
+	static const int32 DoorRibs[] = { 0, 1, 10, 11, 22, 23 };
+	const auto Door = [&](int32 Rib, int32 Ring) { if (Top * (Ring + 1) / Rings > 360.f) return false; for (const int32 D : DoorRibs) if (Rib == D) return true; return false; };
+	const auto Hash = [](int32 A, int32 Bv) { return FMath::Frac(FMath::Sin(float(A * 127 + Bv * 311) * 12.9898f) * 43758.5453f); };
 	for (int32 k = 0; k < Rings; ++k)
 	{
 		const float T0 = k / float(Rings), T1 = (k + 1) / float(Rings);
@@ -1789,14 +1794,18 @@ void AWRForestArenaScenery::BuildPaperHollow()
 			const float W = 2.f * PI * FMath::Max(R0, R1) / Ribs + 6.f;
 			const FVector Mid = (P0 + P1) * 0.5f;
 			const FRotator Rot = FRotationMatrix::MakeFromZX(P1 - P0, D).Rotator();
-			// banded by the ring (each a load of paper), a panel here and there bellied out; the ring's lip proud of it
-			const float Belly = 14.f * FMath::Frac(FMath::Sin(float(i * 7 + k * 13) * 12.9898f) * 43758.5453f);
-			B.K.Add(FaPaper(k * 2 + (k % 3 == 1 && i % 5 == 2 ? 1 : 0)), FVector(14.f, W, (P1 - P0).Size() + 4.f), Mid + D * Belly, Rot);
-			B.K.Add(FaPaper(k * 2 + 1), FVector(10.f, W + 4.f, 18.f), P1 + D * (Belly * 0.5f + 12.f) - FVector(0.f, 0.f, 6.f), Rot);
-			AddBox(Mid, FVector(10.f, W * 0.5f, (P1 - P0).Size() * 0.5f + 2.f), Rot);
+			// the band's own shade (a load chewed from one tree), wavering a little round the nest; its lower edge lapped
+			// over the band under it
+			const float Hk = Hash(k, 0), Hi = Hash(k, i);
+			const float Shade = FMath::Lerp(0.82f, 1.12f, Hk) * FMath::Lerp(0.96f, 1.04f, Hi);
+			const FaSurf Paper = FaSurf::Cloth(FMath::Lerp(FaRgb(150, 140, 122), FaRgb(188, 176, 152), Hk) * 0.62f * Shade);
+			const float Belly = 8.f * Hi;
+			B.K.Add(Paper, FVector(12.f, W, (P1 - P0).Size() + 26.f), Mid + D * Belly - (P1 - P0).GetSafeNormal() * 10.f, Rot);
+			// (collision a box to every four panels: 768 boxes for the finer shell; the doorways' columns keep theirs open)
+			if (i % 2 == 0 && k % 2 == 0 && !Door(i + 1, k) && !Door(i, k + 1)) AddBox(Mid + D * 0.f + (P1 - P0) * 0.5f, FVector(10.f, W, (P1 - P0).Size() + 2.f), Rot);
 		}
 	}
-	for (int32 i = 0; i < Ribs; ++i)
+	for (int32 i = 0; i < Ribs; i += 4)   // (a few raised seams, not a rib at every join)
 	{
 		const float Ang = 360.f * i / Ribs;
 		const FVector D = FRotator(0.f, Ang, 0.f).Vector();
@@ -1805,14 +1814,14 @@ void AWRForestArenaScenery::BuildPaperHollow()
 		B.M.Tube(Pts, 10.f, 6, FaPaperC() * 0.85f, 0.95f);
 	}
 	// The doorways' lips: thick chewed-paper rims round the three openings.
-	for (const int32 Rib : { 0, 5, 11 })
+	for (const int32 Rib : { 0, 10, 22 })
 	{
-		const float Ang = 360.f * (Rib + 0.5f) / Ribs;
+		const float Ang = 360.f * (Rib + 1.f) / Ribs;
 		const FVector D = FRotator(0.f, Ang, 0.f).Vector();
 		const FVector S = FVector::CrossProduct(D, FVector::UpVector);
-		const float Half = PI * ShellR / Ribs;
-		const float Rd = Radius(0.f);
-		B.M.Tube({ Foot + D * Rd - S * Half, Foot + D * Rd - S * Half + FVector(0.f, 0.f, Top * 2.f / Rings), Foot + D * Rd + S * Half + FVector(0.f, 0.f, Top * 2.f / Rings), Foot + D * Rd + S * Half }, 24.f, 6, FaPaperC() * 0.65f, 0.95f);
+		const float Half = 2.f * PI * ShellR / Ribs;
+		const float Rd = Radius(0.f), Dh = 360.f;
+		B.M.Tube({ Foot + D * Rd - S * Half, Foot + D * Rd - S * Half + FVector(0.f, 0.f, Dh), Foot + D * Rd + S * Half + FVector(0.f, 0.f, Dh), Foot + D * Rd + S * Half }, 24.f, 6, FaPaperC() * 0.65f, 0.95f);
 	}
 	// The two paper galleries (floor 2 and 3): rings of chewed paper from the open middle to the shell, a lip at the
 	// inner edge chewed through in places; each floor has a hole over the ramp that comes up to it.
