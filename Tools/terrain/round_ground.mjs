@@ -304,7 +304,23 @@ const WALL_W = 70;
 function landS(x, y, c) {
 	const o = FS.fromRound("swamp", [x, y]);
 	let h;
-	if (o.beyond <= 0) h = FS.swampOldHeight(o.at);
+	if (o.beyond <= 0) {
+		// (round 10: where the map squeezes the old land, along its coast up to 7 times, one point of the old ground per
+		// sample folded its pools and hummocks into stripes; there the old ground is averaged over the sample's footprint)
+		const ox = FS.fromRound("swamp", [x + STEP, y]).at, oy = FS.fromRound("swamp", [x, y + STEP]).at;
+		const jx = [ox[0] - o.at[0], ox[1] - o.at[1]], jy = [oy[0] - o.at[0], oy[1] - o.at[1]];
+		const sq = Math.max(Math.hypot(jx[0], jx[1]), Math.hypot(jy[0], jy[1])) / STEP;
+		if (sq > 1.3) {
+			const n = Math.min(6, Math.ceil(sq * 1.5));
+			let sum = 0;
+			for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) { const u = (a + 0.5) / n - 0.5, v = (b + 0.5) / n - 0.5; sum += FS.swampOldHeight([o.at[0] + jx[0] * u + jy[0] * v, o.at[1] + jx[1] * u + jy[1] * v]); }
+			h = sum / (n * n);
+			// (squeezed past 2 times, its hummocks and pools still came out as thin parallel bands, rows of stripes from
+			// afar: there the ground is a swamp's of its own, pools and hummocks round the water's level, in the island's metres)
+			const own = FS.SWAMP_SEA_Z - 0.05 + 0.95 * fbm(x / 48, y / 48, 1311, 3) + 0.3 * fbm(x / 16, y / 16, 1312, 2);
+			h = lerp(h, own, smooth(1.4, 2.6, sq));
+		} else h = FS.swampOldHeight(o.at);
+	}
 	else {
 		const he = Math.max(1.4, FS.swampOldHeight(o.edge)), rise = smooth(0, 800, o.beyond);
 		h = lerp(he, 9, rise) + 0.5 * fbm(x / 70, y / 70, 1301, 3) + 1.5 * fbm(x / 300, y / 300, 1302, 2) * rise;
@@ -442,6 +458,43 @@ for (const s of islets) {
 	}
 }
 log("shapes done");
+// (round 10) The swamp's low ground eased: its old ground, sampled through the map where it stretches, came out with a
+// fine moire right at the water's level, and its water planes cut by it drew rows of stripes across the swamp from afar.
+// Two passes of a 3 x 3 mean over the swamp's ground under 1.2 m over its water (its hummocks' tops, domes and causeways
+// stand over that and keep their shape).
+{
+	const SI = LANDS.findIndex((l) => l.id === "swamp"), top = FS.SWAMP_SEA_Z + 1.2;
+	for (let pass = 0; pass < 2; pass++) {
+		const src = H.slice();
+		for (let j = 1; j < N - 1; j++) for (let i = 1; i < N - 1; i++) {
+			const k = j * N + i;
+			if (OWN[k] !== SI || src[k] > top) continue;
+			let s = 0, n = 0;
+			for (let b = -1; b <= 1; b++) for (let a2 = -1; a2 <= 1; a2++) { const q = k + b * N + a2; if (OWN[q] === SI) { s += Math.min(src[q], top); n++; } }
+			H[k] = s / n;
+		}
+	}
+}
+// (round 10) The swamp's causeways (ridges +1.4 m over the old ground, bone ones +1.8) raised again along their lines on the
+// island: where the ground is the swamp's own (squeezed) the old ridges went with it, and a bone causeway's paving lay as a
+// yellow line at the water's edge.
+{
+	const SI = LANDS.findIndex((l) => l.id === "swamp"), SD = JSON.parse(fs.readFileSync(path.join(root, "Data/swamp.json"), "utf8"));
+	for (const r of SD.routes || []) {
+		if (!/^(causeway|bone|root)$/.test(r.kind)) continue;
+		const top = r.kind === "bone" ? 1.8 : 1.4, hw = (r.w || 4) / 2, P = r.pts.map((p) => FS.toRound("swamp", [p[0], p[1]]));
+		for (let q = 1; q < P.length; q++) {
+			const [ax, ay] = P[q - 1], [bx, by] = P[q], L = Math.hypot(bx - ax, by - ay) || 1;
+			for (let j = Math.floor((Math.min(ay, by) - hw - 4 + HALF) / STEP); j <= Math.ceil((Math.max(ay, by) + hw + 4 + HALF) / STEP); j++)
+				for (let i = Math.floor((Math.min(ax, bx) - hw - 4 + HALF) / STEP); i <= Math.ceil((Math.max(ax, bx) + hw + 4 + HALF) / STEP); i++) {
+					const k = j * N + i;
+					if (OWN[k] !== SI) continue;
+					const x = -HALF + i * STEP, y = -HALF + j * STEP, u = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / (L * L))), d = Math.hypot(x - ax - (bx - ax) * u, y - ay - (by - ay) * u);
+					if (d < hw + 4) H[k] = Math.max(H[k], d < hw ? top : lerp(top, H[k], smooth(hw, hw + 4, d)));
+				}
+		}
+	}
+}
 
 // ---- 2. rasterised lines: distance and position along every road and the stream ----------------------------------
 // For each polyline, the samples within `reach` of it learn their distance and how far along (metres) the line they are.
@@ -1389,7 +1442,12 @@ if (GREAT_FALLS) {
 			along += L;
 			if (lower && along < 320) continue;
 			const half = Math.max(1.5, ((rv.widths && rv.widths[Math.min(rv.widths.length - 1, b.i)]) || 4) / 2);
-			const wa = Z[n - 1] - 0.3, wb = Z[n] - 0.3, R = half + 6;
+			// (the banks run up to the ground however far that is: stopped 6 m out, a cut through a rise left a sheer step
+			// of 15-20 m, which the land drew as a hole)
+			const wa = Z[n - 1] - 0.3, wb = Z[n] - 0.3;
+			let over = 0;
+			for (let s = 0; s <= 4; s++) for (const o of [-1, 1]) { const u = s / 4, x = a.X + (b.X - a.X) * u - (b.Y - a.Y) / L * o * (half + 6), y = a.Y + (b.Y - a.Y) * u + (b.X - a.X) / L * o * (half + 6); over = Math.max(over, sampleH(x, y) - Math.min(wa, wb)); }
+			const R = half + Math.min(30, Math.max(6, (over + 0.7) / 0.6 + 3));
 			for (let j = Math.floor((Math.min(a.Y, b.Y) - R + HALF) / STEP); j <= Math.ceil((Math.max(a.Y, b.Y) + R + HALF) / STEP); j++)
 				for (let i = Math.floor((Math.min(a.X, b.X) - R + HALF) / STEP); i <= Math.ceil((Math.max(a.X, b.X) + R + HALF) / STEP); i++) {
 					const k = j * N + i, x = -HALF + i * STEP, y = -HALF + j * STEP;

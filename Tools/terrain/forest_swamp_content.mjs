@@ -292,7 +292,10 @@ const frame = () => ({ x0: HF.x0, y0: HF.y0, step: HF.step, samples: HF.samples,
 				const x = x0 + (i + 0.5) * cell, y = y0 + (j + 0.5) * cell;
 				let c = ".";
 				if (OWN.swamp[zoneLetter(x, y)]) {
-					const o = FS.fromRound("swamp", [x, y]), old = o.beyond > 0 ? "." : FS.swampOldWaterKind(o.at), g = hAt(x, y);
+					// (round 10: water where any of the cell is under the surface, the planes clipped by the ground: decided at the
+					// cell's middle, ground hovering at the water's level drew the water in diagonal stripes from afar)
+					const o = FS.fromRound("swamp", [x, y]), old = o.beyond > 0 ? "." : FS.swampOldWaterKind(o.at), h4 = cell * 0.5;
+					const g = Math.min(hAt(x, y), hAt(x - h4, y - h4), hAt(x + h4, y - h4), hAt(x - h4, y + h4), hAt(x + h4, y + h4));
 					// (new water, the look pass's pools and channels: murk, and in the Rotting Boardwalks and the Murk Pools a
 					// carpet of duckweed over some of it)
 					const weed = (zoneLetter(x, y) === "w" || zoneLetter(x, y) === "x") && Math.sin(x * 0.013) + Math.sin(y * 0.017 + 1.3) + Math.sin((x + y) * 0.009 + 0.7) > 0.8;

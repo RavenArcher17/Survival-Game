@@ -259,6 +259,13 @@ export function forestRiverLine(rv, ground, { lift = () => 0, keepEnds = false, 
 		for (let i = sink; i < P.length; i++) if (P[i].g > P[hiB].g) hiB = i;
 		if (sink - hiA >= 2 || hiB - sink >= 2) { P = P.slice(hiA, hiB + 1); sink -= hiA; }
 	}
+	// (an end stretch that runs through a ridge between its points is dropped: cut, it made a slot 29 m deep at the
+	// Otter Steps' head)
+	const ridge = (a, b) => { let m = -Infinity; const L = Math.hypot(b.X - a.X, b.Y - a.Y); for (let s = 1; s < Math.max(2, L / 4); s++) { const u = s / Math.max(2, L / 4); m = Math.max(m, ground(a.X + (b.X - a.X) * u, a.Y + (b.Y - a.Y) * u)); } return m - Math.max(a.g, b.g); };
+	if (!keepEnds) {
+		while (P.length > 3 && sink > 0 && ridge(P[0], P[1]) > 4) { P = P.slice(1); sink--; }
+		while (P.length > 3 && sink < P.length - 1 && ridge(P[P.length - 2], P[P.length - 1]) > 4) P = P.slice(0, -1);
+	}
 	let lipAt = lipIndex;
 	if (lipIndex >= 0) { let hi = 0; for (let i = 0; i <= Math.min(lipIndex, P.length - 1); i++) if (P[i].g > P[hi].g) hi = i; P = P.slice(hi); lipAt -= hi; sink = P.length - 1; }
 	const Z = P.map((q) => q.g);
@@ -314,7 +321,7 @@ const SW = (() => {
 		if (zone === "3" && wf < 0.5) { const dome = sstep(0.16, 0.4, fbm(x / 160 + 61, y / 160, 704, 3)); if (dome > 0) h = lerp(h, 1.4 + 3.0 * dome, sstep(0, 0.3, dome)); }
 		if (zone === "5" && wf < 0.5) { const mound = sstep(0.26, 0.6, fbm(x / 70 + 71, y / 70, 705, 3)); if (mound > 0) h = lerp(h, 1.6 + 9 * Math.pow(mound, 1.6), sstep(0, 0.3, mound)); }
 		if (zone === "4" && h > SWAMP_SEA_Z) h += 0.6 * Math.max(0, vn(x / 9, y / 9) - 0.55);
-		if (zone === "2" && h > SWAMP_SEA_Z) h += 0.15 * vn(x / 3, y / 3);
+		if (zone === "2" && h > SWAMP_SEA_Z) h += 0.15 * vn(x / 9, y / 9);   // (round 10: at 3 m, under the 4 m samples, it aliased into rows of stripes across the mangroves)
 		HF[j * NW + i] = h;
 	}
 	const around = (x, y, R, fn) => {

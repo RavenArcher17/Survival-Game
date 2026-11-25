@@ -111,6 +111,19 @@ namespace WRSwampWorldLocal
 			M->SetVectorParameterValue(TEXT("Colour"), Colour);
 			M->SetVectorParameterValue(TEXT("ColourDeep"), Deep);
 			M->SetScalarParameterValue(TEXT("Lake_Speed"), Speed);
+			// (still, murky water: the lake's ripples and fake glints, the same on every cell, read as rows of streaks across the
+			// swamp from afar)
+			M->SetScalarParameterValue(TEXT("NormalIntensity"), WRTune(TEXT("swampWorld.waterRipple"), 0.25f));
+			M->SetScalarParameterValue(TEXT("Master_Intensity"), WRTune(TEXT("swampWorld.waterRipple"), 0.25f));
+			M->SetScalarParameterValue(TEXT("FakeSpec_Intensity"), 0.f);
+			// (still water: every ripple and wave normal faint; at the lake's strength its ripple texture repeated in fine rows that
+			// swam across the swamp from afar)
+			for (const TCHAR* N : { TEXT("WaterNormal_Intensity"), TEXT("RoughNormal_Intensity"), TEXT("SubtleNormal_Intensity"), TEXT("Lake1_NormalIntensity"), TEXT("Lake2_NormalIntensity"),
+				TEXT("Lake1_Intensity"), TEXT("Lake2_Intensity"), TEXT("Intensity1"), TEXT("Intensity2"), TEXT("Intensity3") }) M->SetScalarParameterValue(N, WRTune(TEXT("swampWorld.waterNormals"), 0.08f));
+			// (and its variations by each piece's own place: drawn a square to a cell, every square took its own shade, light and
+			// dark bands across the swamp from afar)
+			for (const TCHAR* V : { TEXT("Lake_Variance"), TEXT("Lake1_Variation"), TEXT("Lake2_Variation"), TEXT("SubtleNoise_VariationIntensity"), TEXT("RoughNoise_VariationIntensity"),
+				TEXT("EdgeNormal_Intensity"), TEXT("EdgeNormal_Mask"), TEXT("EdgeNormal_Depth") }) M->SetScalarParameterValue(V, 0.f);   // (the edge ripples run along each piece's own edges: a grid of panels)
 			return M;
 		}
 		UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Building/M_BuildTinted.M_BuildTinted"));
@@ -865,6 +878,9 @@ void AWRSwampWaterMats::Rebuild(bool bTide)
 	const float Cull = WRTune(TEXT("swampWorld.matsCull"), 60000.f);
 	int32 Rects = 0;
 	TArray<uint8> Done;
+	// (round 10: one square per cell, not greedy runs: each run's plane took its water's ripples stretched along it, and from
+	// afar the swamp's water was rows of streaked strips)
+	const bool bCells = WRTune(TEXT("swampWorld.matsCells"), 1.f) > 0.f;
 	for (int32 cy = 0; cy < H; cy += Chunk)
 	{
 		for (int32 cx = 0; cx < W; cx += Chunk)
@@ -884,9 +900,9 @@ void AWRSwampWaterMats::Rebuild(bool bTide)
 						const int32 Li = (j - cy) * (X1 - cx) + (i - cx);
 						if (Done[Li] || Kinds[j * W + i] != L.Kind) continue;
 						int32 RunEnd = i;
-						while (RunEnd + 1 < X1 && !Done[(j - cy) * (X1 - cx) + (RunEnd + 1 - cx)] && Kinds[j * W + RunEnd + 1] == L.Kind) ++RunEnd;
+						while (!bCells && RunEnd + 1 < X1 && !Done[(j - cy) * (X1 - cx) + (RunEnd + 1 - cx)] && Kinds[j * W + RunEnd + 1] == L.Kind) ++RunEnd;
 						int32 Down = j;
-						bool bGrow = true;
+						bool bGrow = !bCells;
 						while (bGrow && Down + 1 < Y1)
 						{
 							for (int32 k = i; k <= RunEnd; ++k)
