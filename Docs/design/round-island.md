@@ -322,7 +322,7 @@ those systems run on the round island too, from map files of their own; their cr
   here and the squeeze climbs no steeper than the caves' grade. The `sinkroot` site (the torn lip, its three great roots
   across the hole, the young beech slid in) stands on the shaft's middle at the land shaft's radius; the cave mouth site
   has no dressing of its own (its mouth is the ledge's top). (`roundIsland.forestSinkroot` is gone.)
-- **The giants' crowns near you** (`AWRDressing::GiantCrowns`): within `forestWorld.giantCrownNear` (160 m) a giant's
+- **The giants' crowns near you** (`AWRDressing::GiantCrowns`): within `forestWorld.giantCrownNear` (110 m: further off the scanned crowns read near-black, whatever their tint; the kit's green crowns hold the skyline) a giant's
   crown is ten of the scanned hornbeams' leaf masses (their trunks hidden, M_Hidden) heaped into the kit crown's dome
   over its bare branches; the kit's own leaf cards draw only from there out (`M_TreeKitLeafFar`, faded in over
   `giantCrownFade` 50 m, dithered). The skyline keeps the kit's crowns.

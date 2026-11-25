@@ -1276,7 +1276,7 @@ void AWRDressing::GiantCrowns(UHierarchicalInstancedStaticMeshComponent* Part, c
 			if (Set.Num() == 0) continue;
 			UHierarchicalInstancedStaticMeshComponent* H = MakeMeshPart(Chunks[s].Mesh, false, Cull);
 			H->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-			H->SetCastShadow(bCast);
+			H->SetCastShadow(bCast && WRTune(TEXT("forestWorld.giantCrownShadow"), 1.f) > 0.f);
 			for (int32 Slot = 0; Slot < H->GetNumMaterials(); ++Slot)
 			{
 				UMaterialInterface* Mi = H->GetMaterial(Slot);
@@ -1287,6 +1287,9 @@ void AWRDressing::GiantCrowns(UHierarchicalInstancedStaticMeshComponent* Part, c
 					Leaves->SetVectorParameterValue(TEXT("Albedo Tint Leaves"), FLinearColor(Bl, Bl, Bl * 0.92f));
 					Leaves->SetScalarParameterValue(TEXT("LightInfluence Subsurface Strength"), WRTune(TEXT("roundIsland.leafSubsurface"), 0.55f));
 					Leaves->SetScalarParameterValue(TEXT("Specular Leaves"), WRTune(TEXT("roundIsland.leafSpecular"), 0.8f));
+					// (the scan's wind is in its own units: on a crown blown up 3-4 times it threw the leaves about edge-on into dark
+					// slivers; the giants' crowns sway little)
+					if (WRTune(TEXT("forestWorld.giantCrownWind"), 0.f) <= 0.f) for (const TCHAR* Wn : { TEXT("Wind Noise Strength"), TEXT("Wind Gust Strength"), TEXT("Wind Gust Noise Strength"), TEXT("Animation Gradient") }) Leaves->SetScalarParameterValue(Wn, 0.f);
 				}
 				H->SetMaterial(Slot, Leaves);
 			}
