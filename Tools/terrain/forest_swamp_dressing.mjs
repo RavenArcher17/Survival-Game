@@ -167,6 +167,26 @@ const NEW = {
 	for (const k of Object.keys(out)) counts[k] = out[k].length / 5;
 }
 
+// ---- reed beds along the swamp's water (round 11: at eye level its pools and channels met bare grass) ----------------
+// On a jittered 4 m grid: where the ground is within a hand's breadth under to half a metre over the water and open water
+// lies within 6 m, a clump of reeds, thick in the reed flats and the murk pools, thinner under the mangroves.
+{
+	const step = 3, before = (out.swamp_reeds || []).length / 5;
+	const near = (x, y) => { for (let a = 0; a < 8; a++) { const ang = a * Math.PI / 4; if (hAt(x + Math.cos(ang) * 6, y + Math.sin(ang) * 6) < SWAMP_Z - 0.15) return true; } return false; };
+	for (let gx = 0; gx < 6600; gx += step) for (let gy = -6600; gy < 6600; gy += step) {
+		const ci = Math.round(gx / step), cj = Math.round(gy / step);
+		const x = gx + step * rnd(ci, cj, 61), y = gy + step * rnd(ci, cj, 62);
+		if (landOf(x, y) !== "swamp") continue;
+		const above = hAt(x, y) - SWAMP_Z;
+		if (above < -0.25 || above > 0.5) continue;
+		const zw = { u: 0.95, x: 0.85, w: 0.75, z: 0.5, v: 0.35, 0: 0.65 }[zoneLetter(x, y)] ?? 0.4;
+		if (rnd(ci, cj, 63) > zw || !near(x, y) || !ok("swamp", "swamp_reeds", x, y, 0)) continue;
+		(out.swamp_reeds ||= []).push(Math.round(x * 100), Math.round(y * 100), Math.round(hAt(x, y) * 100), Math.round(360 * rnd(ci, cj, 64)), +(1.25 + 0.8 * rnd(ci, cj, 65)).toFixed(3));
+	}
+	counts.swamp_reeds = out.swamp_reeds.length / 5;
+	console.log(`reed beds: ${counts.swamp_reeds - before} clumps along the swamp's water`);
+}
+
 // ---- into the map's dressing file -----------------------------------------------------------------------------------------
 const W = read("Data/wildreach_dressing.json");
 // what the earlier pass laid on these lands that isn't theirs (the shore's pebbles, grass and wrack on the swamp's mud,
@@ -209,7 +229,7 @@ fs.writeFileSync(path.join(root, "Data/wildreach_dressing.json"), JSON.stringify
 		return (x, y) => { for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) for (const [tx, ty] of g.get((Math.floor(x / 16) + di) + "," + (Math.floor(y / 16) + dj)) || []) if (Math.hypot(x - tx, y - ty) < 7) return true; return false; };
 	})();
 	const add = (kind, x, y, z, s, q) => { const nm = normalAt(x, y); (kinds[kind] ||= []).push(Math.round(x * 100), Math.round(y * 100), Math.round(z * 100), Math.round(360 * rnd(q, 7, 41)), +s.toFixed(3), Math.round(nm[0] * 1000), Math.round(nm[1] * 1000)); gc[kind] = (gc[kind] || 0) + 1; };
-	const ST = 3;
+	const ST = 2.5;   // (round 11: at 3 m the swamp's sedge still read as tufts dotting a lawn)
 	for (let gx = 0; gx < 6600; gx += ST) for (let gy = -6600; gy < 6600; gy += ST) {
 		const ci = Math.round(gx / ST), cj = Math.round(gy / ST);
 		const x = gx + ST * rnd(ci, cj, 51), y = gy + ST * rnd(ci, cj, 52);

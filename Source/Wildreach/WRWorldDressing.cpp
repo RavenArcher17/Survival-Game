@@ -631,7 +631,7 @@ void AWRDressing::Build(const TSharedPtr<FJsonObject>& Instances)
 		// reeds (the shapes' yellow rods read as bamboo poles).
 		{ TEXT("swamp_reeds"), { { TEXT("/Game/MWLandscapeAutoMaterial/Meshes/Plants/SM_MWAM_GrassA.SM_MWAM_GrassA"), TEXT("/Game/MWLandscapeAutoMaterial/Meshes/Plants/SM_MWAM_GrassB.SM_MWAM_GrassB"),
 			TEXT("/Game/MWLandscapeAutoMaterial/Meshes/Plants/SM_MWAM_GrassC.SM_MWAM_GrassC"), TEXT("/Game/MWLandscapeAutoMaterial/Meshes/Plants/SM_MWAM_GrassD.SM_MWAM_GrassD") },
-			FVector(110, 110, 240), 6, false, 9000, FVector(5, 0, 5), false, nullptr, { { TEXT("MW_BaseColorCorrection"), FLinearColor(0.15f, 0.14f, 0.055f) } }, {} } },
+			FVector(210, 210, 250), 6, false, 14000, FVector(5, 0, 5), false, nullptr, { { TEXT("MW_BaseColorCorrection"), FLinearColor(0.15f, 0.14f, 0.055f) } }, {} } },   // (round 11: 1.1 m clumps read as single stems; a bed's clump 2 m across)
 		{ TEXT("swamp_cypress"), { { Prop(TEXT("PineB"), TEXT("pine_b_textured")), Prop(TEXT("FirA"), TEXT("fir_a_textured")), Prop(TEXT("PineC"), TEXT("pine_c_textured")) },
 			FVector(0, 0, 1500), 25, false, 30000, FVector::ZeroVector, true, nullptr, {}, {}, true } },
 		{ TEXT("swamp_shrub"), { Shrubs, FVector(0, 0, 220), 5, false, 12000, FVector::ZeroVector, true, nullptr,
