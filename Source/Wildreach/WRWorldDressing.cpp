@@ -3,6 +3,7 @@
 #include "WRFarm.h"
 #include "WRSurvival.h"
 #include "Algo/Sort.h"
+#include "Algo/Find.h"
 #include "WRLifeSkills.h"
 #include "Wildreach.h"
 #include "WRBoss.h"
@@ -351,6 +352,12 @@ static const FWRForestDressKind ForestDressKinds[] = {
 	{ TEXT("forest_fern"), TEXT("fern"), 0, 4, 4000.f, false, false }, { TEXT("forest_bramble"), TEXT("bramble"), 0, 4, 7000.f, false, false },
 	{ TEXT("forest_rock"), TEXT("boulder"), 0, 4, 16000.f, true, true },
 	{ TEXT("forest_giant"), TEXT("giant"), 0, 4, 0.f, true, true }, { TEXT("forest_dead"), TEXT("dead_giant"), 0, 4, 0.f, true, true },
+	// The Swamp's trees (round island slice 5): the scanned hornbeams in the swamp's leaves and bark (Data/forest_art.json,
+	// Tools/art/swamp_foliage.py) for bald cypress and mangrove; without the kit the tree kit's alder and holly. Where the
+	// forest is live these are drawn here, not by the shapes table (its parasol crowns and borrowed snowy pines).
+	{ TEXT("swamp_cypress"), TEXT("alder"), 0, 2, 30000.f, true, true }, { TEXT("swamp_mangrove"), TEXT("holly"), 0, 4, 24000.f, true, true },
+	// (the dead cypress: the same hornbeams bare, their leaves hidden and their bark bleached; the kit's dead giant without)
+	{ TEXT("swamp_deadcypress"), TEXT("alder"), 0, 2, 30000.f, true, true },
 };
 
 AWRDressing::AWRDressing()
@@ -620,6 +627,11 @@ void AWRDressing::Build(const TSharedPtr<FJsonObject>& Instances)
 			{ { TEXT("Amount Min"), 0.f }, { TEXT("Amount Max"), WRTune(TEXT("world.stormCoatMax"), 0.6f) } } } },
 		// The Swamp: the island's conifers stand in for bald cypress (a deciduous conifer; its moss is the shapes' above),
 		// the scrub coated moss grey-green.
+		// Reeds (round island look pass): the MW pack's grass clumps drawn tall and slim, olive-gold, as Hearthmoot's lake
+		// reeds (the shapes' yellow rods read as bamboo poles).
+		{ TEXT("swamp_reeds"), { { TEXT("/Game/MWLandscapeAutoMaterial/Meshes/Plants/SM_MWAM_GrassA.SM_MWAM_GrassA"), TEXT("/Game/MWLandscapeAutoMaterial/Meshes/Plants/SM_MWAM_GrassB.SM_MWAM_GrassB"),
+			TEXT("/Game/MWLandscapeAutoMaterial/Meshes/Plants/SM_MWAM_GrassC.SM_MWAM_GrassC"), TEXT("/Game/MWLandscapeAutoMaterial/Meshes/Plants/SM_MWAM_GrassD.SM_MWAM_GrassD") },
+			FVector(110, 110, 240), 6, false, 9000, FVector(5, 0, 5), false, nullptr, { { TEXT("MW_BaseColorCorrection"), FLinearColor(0.15f, 0.14f, 0.055f) } }, {} } },
 		{ TEXT("swamp_cypress"), { { Prop(TEXT("PineB"), TEXT("pine_b_textured")), Prop(TEXT("FirA"), TEXT("fir_a_textured")), Prop(TEXT("PineC"), TEXT("pine_c_textured")) },
 			FVector(0, 0, 1500), 25, false, 30000, FVector::ZeroVector, true, nullptr, {}, {}, true } },
 		{ TEXT("swamp_shrub"), { Shrubs, FVector(0, 0, 220), 5, false, 12000, FVector::ZeroVector, true, nullptr,
@@ -786,6 +798,8 @@ void AWRDressing::Build(const TSharedPtr<FJsonObject>& Instances)
 
 	for (const TPair<FString, TArray<FPart>>& Kind : Kinds)
 	{
+		// (the swamp's trees, where the forest's scans draw them: ForestDressKinds)
+		if (bForestLive && Algo::FindByPredicate(ForestDressKinds, [&Kind](const FWRForestDressKind& FK) { return Kind.Key == FK.Kind; })) continue;
 		const TArray<TSharedPtr<FJsonValue>>* Arr = nullptr;
 		if (!Instances->TryGetArrayField(Kind.Key, Arr) || Arr->Num() < 5)
 		{

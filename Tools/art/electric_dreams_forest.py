@@ -127,6 +127,17 @@ def leaf_slot(mesh_path):
     return -1
 
 
+def trunk_slots(mesh_path):
+    """The bark's slots (the trunk material instances, "Trunk" in their name)."""
+    mesh = EAL.load_asset(mesh_path)
+    out = []
+    for i, m in enumerate(mesh.get_editor_property("static_materials")):
+        mi = m.get_editor_property("material_interface")
+        if mi and "Trunk" in mi.get_name():
+            out.append(i)
+    return out
+
+
 def describe(mi_path):
     mi = EAL.load_asset(mi_path)
     if not mi:
@@ -166,17 +177,29 @@ def main():
         log("leaf colour var %d: %s" % (k, describe(HBM + "MI_EuropeanHornbeam_TwoSided_ColorVar_%02d" % k)))
     var = lambda k: HBM + "MI_EuropeanHornbeam_TwoSided_ColorVar_%02d.MI_EuropeanHornbeam_TwoSided_ColorVar_%02d" % (k, k)
 
-    def kind(meshes, cull, shadow, leaf_var=None, sink=0.0, fit="kit", max_fit=0.0):
+    def kind(meshes, cull, shadow, leaf_var=None, sink=0.0, fit="kit", max_fit=0.0, bark=None):
         row = {"meshes": meshes, "cull": cull, "shadow": shadow, "sink": sink, "fit": fit}
         if max_fit > 0:
             row["maxFit"] = max_fit
-        if leaf_var is not None:
-            # Each scan has its own slot order: the leaf card slot is looked up per mesh.
+        if leaf_var is not None or bark:
+            # Each scan has its own slot order: the leaf card slot is looked up per mesh. A leaf_var is a colour
+            # variation's number, or a material instance's name in the hornbeam's folder (the swamp's: swamp_foliage.py).
+            leaf = None
+            if isinstance(leaf_var, int):
+                leaf = var(leaf_var)
+            elif isinstance(leaf_var, str):
+                leaf = leaf_var + "." + leaf_var.split("/")[-1] if leaf_var.startswith("/Game/") else HBM + leaf_var + "." + leaf_var
             row["meshes"] = [dict(m) for m in meshes]
             for m in row["meshes"]:
+                mats = {}
                 slot = leaf_slot(m["path"].split(".")[0])
-                if slot >= 0:
-                    m["materials"] = {str(slot): var(leaf_var)}
+                if leaf and slot >= 0:
+                    mats[str(slot)] = leaf
+                if bark and EAL.does_asset_exist(HBM + bark):
+                    for s in trunk_slots(m["path"].split(".")[0]):
+                        mats[str(s)] = HBM + bark + "." + bark
+                if mats:
+                    m["materials"] = mats
         return row
 
     saplings = [measure(HB + "Sapling_%02d" % i) for i in range(1, 7)]
@@ -197,6 +220,14 @@ def main():
 
     # Fit caps: the hornbeams are 11-16 m scans; the generator asks 18-38 m of the canopy. Real hornbeams reach 25-30 m, so a
     # tree is scaled to its height up to 1.75x (leaves stay leaf-sized) and the canopy stands a little lower than the kit's.
+    def sedge_kind():
+        meshes = ok([measure("/Game/MWLandscapeAutoMaterial/Meshes/Plants/SM_MWAM_Grass%s" % c) for c in "ABCD"])
+        mi = EAL.load_asset("/Game/MWLandscapeAutoMaterial/Meshes/Plants/SM_MWAM_GrassA").get_material(0).get_path_name().rsplit("/", 1)[0] + "/MI_SwampSedge"
+        row = kind(meshes, 4500, False, None, 0.0, "native")
+        if EAL.does_asset_exist(mi):
+            row["meshes"] = [dict(m, materials={"0": mi + ".MI_SwampSedge"}) for m in meshes]
+        return row
+
     kinds = {
         # Leaf colour per "species" from the hornbeam's own colour variations (read from the material instances): oak the
         # deep green (var 5: albedo tint 0.14 / 0.35 / 0.26), beech the bright yellow-green (var 4: tint 1 / 1 / 0.61), lime
@@ -215,6 +246,21 @@ def main():
         # Wood anemone, herbs and young elder in the light: low plants at the gaps' rims and the meadows' edges.
         "forest_cover": kind(ok(cover) + ok(elder), 3500, False, None, 0.0, "native"),
         "forest_moss": kind(ok(moss), 3000, False, None, 0.0, "native"),
+        # The Swamp's trees on the round island (slice 5): the hornbeams standing in for bald cypress (the tall, narrow
+        # crowns, grey-olive leaves, grey bark) and red mangrove (the broad low ones, deep green, red-brown bark).
+        # Materials from Tools/art/swamp_foliage.py; the kinds' height from the kit species (WRWorldDressing ForestDressKinds).
+        "swamp_cypress": kind(pick(narrow + middle[:2]), 30000, True, "MI_EuropeanHornbeam_TwoSided_Swamp", 0.01, "kit", 1.75, "MI_EuropeanHornbeam_Trunk_Swamp"),
+        "swamp_mangrove": kind(pick(broad), 24000, True, "MI_EuropeanHornbeam_TwoSided_Mangrove", 0.01, "kit", 1.2, "MI_EuropeanHornbeam_Trunk_Mangrove"),
+        # The dead cypress: the hornbeams bare (their leaf cards hidden, /Game/Terrain/M_Hidden) and bleached silver.
+        "swamp_deadcypress": kind(pick(narrow + middle[:2]), 30000, True, "/Game/Terrain/M_Hidden", 0.01, "kit", 1.75, "MI_EuropeanHornbeam_Trunk_Dead"),
+        # The forest's understory and stream trees (the tree kit's low-poly looks till now): alder the middle hornbeams in
+        # the bright yellow-green, holly the saplings in the deep green, hazel the elderberries.
+        "forest_alder": kind(pick(middle), 26000, True, 4, 0.01, "kit", 1.75),
+        "forest_alder_lean": kind(pick(middle), 26000, True, 4, 0.01, "kit", 1.75),
+        "forest_holly": kind(ok(saplings), 14000, True, 5, 0.0, "kit", 2.4),
+        "forest_hazel": kind(ok(elder), 14000, True, None, 0.0, "kit", 2.4),
+        # The swamp's ground layer: sedge tussocks, the MW pack's grass clumps in the swamp's sedge colour (swamp_foliage.py).
+        "swamp_sedge": sedge_kind(),
     }
     out = {
         "_comment": "Generated by Tools/art/electric_dreams_forest.py (edit the script, not this file; cooks/wild-answers-1116.md 4.1). "

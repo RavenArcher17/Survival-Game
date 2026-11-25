@@ -250,7 +250,10 @@ const frame = () => ({ x0: HF.x0, y0: HF.y0, step: HF.step, samples: HF.samples,
 				let c = ".";
 				if (OWN.swamp[zoneLetter(x, y)]) {
 					const o = FS.fromRound("swamp", [x, y]), old = o.beyond > 0 ? "." : FS.swampOldWaterKind(o.at), g = hAt(x, y);
-					if (g < D.seaZ - 0.05) c = old !== "." && old !== "q" ? old : "m";
+					// (new water, the look pass's pools and channels: murk, and in the Rotting Boardwalks and the Murk Pools a
+					// carpet of duckweed over some of it)
+					const weed = (zoneLetter(x, y) === "w" || zoneLetter(x, y) === "x") && Math.sin(x * 0.013) + Math.sin(y * 0.017 + 1.3) + Math.sin((x + y) * 0.009 + 0.7) > 0.8;
+					if (g < D.seaZ - 0.05) c = old !== "." && old !== "q" ? old : weed ? "k" : "m";
 					else if (old === "q" && g < D.seaZ + 0.6) c = "q";
 				}
 				row += c; counts[c] = (counts[c] || 0) + 1;

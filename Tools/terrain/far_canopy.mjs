@@ -20,8 +20,9 @@ const DRESS = read("Data/wildreach_dressing.json").instances, ART = read("Data/f
 const CELL = 8, UNITS = 16, OFFSET = 2048;
 
 // Each tree kind: its look's drawn height (m) and crown radius (m) from the instance's scale, and its canopy kind.
-// (The forest's scans as WRForestArt::Place fits them: scale x the tree kit's species height over the scan's own,
-// at most maxFit x the scan; the crown the scan's width at that fit. The swamp's: WRWorldDressing's shapes.)
+// (The scans as WRForestArt::Place fits them: scale x the tree kit's species height over the scan's own, at most
+// maxFit x the scan; the crown the scan's width at that fit. The swamp's trees are the same scans: cypress as alder,
+// mangrove as holly, WRWorldDressing ForestDressKinds.)
 const KIT_H = { oak: 22, beech: 28, lime: 30, alder: 18, ash: 26, holly: 9 };
 const scan = (kind, species) => (S, i) => {
 	const A = ART[kind], M = A.meshes[i % A.meshes.length], mh = M.height / 100, mw = M.width / 100;
@@ -31,9 +32,9 @@ const scan = (kind, species) => (S, i) => {
 const TREES = {
 	forest_oak: [scan("forest_oak", "oak"), 1], forest_beech: [scan("forest_beech", "beech"), 1], forest_lime: [scan("forest_lime", "lime"), 1],
 	forest_ash: [scan("forest_ash", "ash"), 1],
-	forest_alder: [(S) => [18 * S, 4.2 * S], 2], forest_alder_lean: [(S) => [18 * S, 4.2 * S], 2],
-	forest_holly: [(S) => [9 * S, 2.6 * S], 3],
-	swamp_cypress: [(S) => [16.5 * S, 5.5 * S], 4], swamp_mangrove: [(S) => [9.6 * S, 4.2 * S], 5],
+	forest_alder: [scan("forest_alder", "alder"), 2], forest_alder_lean: [scan("forest_alder_lean", "alder"), 2],
+	forest_holly: [scan("forest_holly", "holly"), 3],
+	swamp_cypress: [scan("swamp_cypress", "alder"), 4], swamp_mangrove: [scan("swamp_mangrove", "holly"), 5],
 };
 
 // The grid over the forest's and the swamp's wedges.
@@ -62,28 +63,36 @@ for (const [kind, [size, k]] of Object.entries(TREES)) {
 		}
 	}
 }
-// Lone trees and small clumps read as nothing at that range (and a cell alone would be a pillar): keep a cell where at
-// least 3 of its 8 neighbours are crowned too; then fill one-cell gaps inside the woods.
-const keep = new Uint8Array(W * H);
+// Woods, not trees: a cell is canopy where the crowns cover at least 40% of the 7 x 7 cells round it (lone trees and
+// small clumps read as nothing at that range; a cell alone drew a pointed cone, a clump a heap of them), and a gap
+// inside the woods (covered round it at 60%) closes over with its neighbours' tops. Then the tops eased with their
+// neighbours' (crowns read as rounded masses from far off, not as peaks).
+const R3 = 3, has = (c) => TOP[c] !== -Infinity;
+const cover = new Float32Array(W * H);
+for (let j = R3; j < H - R3; j++) for (let i = R3; i < W - R3; i++) {
+	let n = 0;
+	for (let b = -R3; b <= R3; b++) for (let a = -R3; a <= R3; a++) if (has((j + b) * W + i + a)) n++;
+	cover[j * W + i] = n / ((2 * R3 + 1) * (2 * R3 + 1));
+}
+const top = new Float32Array(W * H).fill(-Infinity), kinds = new Uint8Array(W * H);
 for (let j = 1; j < H - 1; j++) for (let i = 1; i < W - 1; i++) {
 	const c = j * W + i;
-	if (TOP[c] === -Infinity) continue;
-	let n = 0;
-	for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) if ((a || b) && TOP[c + b * W + a] !== -Infinity) n++;
-	keep[c] = n >= 3 ? 1 : 0;
+	if (has(c) && cover[c] >= 0.4) { top[c] = TOP[c]; kinds[c] = KIND[c]; continue; }
+	if (!has(c) && cover[c] >= 0.6) {
+		let s = 0, w = 0, k = 0;
+		for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const q = c + b * W + a; if (has(q)) { s += TOP[q]; w++; k = KIND[q]; } }
+		if (w) { top[c] = s / w - 1; kinds[c] = k; }
+	}
 }
-const out = new Uint16Array(W * H), kinds = new Uint8Array(W * H);
+const out = new Uint16Array(W * H);
 let cells = 0;
 for (let j = 1; j < H - 1; j++) for (let i = 1; i < W - 1; i++) {
 	const c = j * W + i;
-	if (keep[c]) { out[c] = Math.max(1, Math.round((TOP[c] + OFFSET) * UNITS)); kinds[c] = KIND[c]; cells++; continue; }
-	// a gap with crowns on both sides (across or along) takes their lower top
-	const pairs = [[1, -1], [W, -W], [W + 1, -W - 1], [W - 1, -W + 1]];
-	for (const [p, q] of pairs) if (keep[c + p] && keep[c + q]) {
-		const t = Math.min(TOP[c + p], TOP[c + q]);
-		out[c] = Math.round((t + OFFSET) * UNITS); kinds[c] = KIND[c + p]; cells++;
-		break;
-	}
+	if (top[c] === -Infinity) continue;
+	let s = 0, w = 0;
+	for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const q = c + b * W + a; if (top[q] !== -Infinity) { const k = a || b ? 1 : 2; s += top[q] * k; w += k; } }
+	out[c] = Math.max(1, Math.round((s / w + OFFSET) * UNITS));
+	cells++;
 }
 const bin = zlib.deflateSync(Buffer.concat([Buffer.from(out.buffer), Buffer.from(kinds.buffer)]), { level: 9 });
 fs.writeFileSync(path.join(root, "Data/lands/island_canopy.bin"), bin);

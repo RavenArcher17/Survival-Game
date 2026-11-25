@@ -163,6 +163,8 @@ namespace WRLandCavesImpl
 		TArray<FVector2f> Out;
 		float MinZ = 0.f, MaxZ = 0.f;   // the ground's lowest and highest sample over the footprint (m)
 		bool bAny = false;
+		/** A wall over the footprint is basalt (FWRLandDef::RockWallBasalt): the cube takes the Volcanic's rock. */
+		bool bBasalt = false;
 		bool Valid(int32 I, int32 J) const { return I >= 0 && J >= 0 && I < W && J < H; }
 	};
 	// (set on the game thread before any cube is queued; the workers only read them)
@@ -176,12 +178,14 @@ namespace WRLandCavesImpl
 	float LcWallWeight0(const FWRLandDef* L, int32 I, int32 J, float From, float To)
 	{
 		const uint8 Cls = L->HfSurfaceAt(I, J);
-		if (Cls == FWRLandDef::HfHidden || !L->SlopeIceClasses.Contains(Cls)) return 0.f;
+		const bool bIce = L->SlopeIceClasses.Contains(Cls), bRock = !bIce && (L->RockWallClasses.Contains(Cls) || L->RockWallClasses.Contains(uint8(255)));
+		if (Cls == FWRLandDef::HfHidden || (!bIce && !bRock)) return 0.f;
 		const float Gx = (L->HfSample(I + 1, J) - L->HfSample(I - 1, J)) / (2.f * L->HfStep);
 		const float Gy = (L->HfSample(I, J + 1) - L->HfSample(I, J - 1)) / (2.f * L->HfStep);
 		const float Slope = FMath::RadiansToDegrees(FMath::Atan(FMath::Sqrt(Gx * Gx + Gy * Gy)));
 		if (Slope < From) return 0.f;
-		return L->BiomeAtMap(L->HfOrigin + FVector2D(float(I), float(J)) * L->HfStep) == TEXT("tundra") ? LcSm(From, To, Slope) : 0.f;
+		const FName B = L->BiomeAtMap(L->HfOrigin + FVector2D(float(I), float(J)) * L->HfStep);
+		return (bIce ? B == TEXT("tundra") : B == L->RockWallBiome) ? LcSm(From, To, Slope) : 0.f;
 	}
 	/** The walls over a map box (metres). */
 	void LcBuildWalls(const FWRLandDef* L, const FVector2D& Lo, const FVector2D& Hi, FLcWalls& Out)
@@ -200,6 +204,7 @@ namespace WRLandCavesImpl
 		{
 			const int32 I = Out.I0 - 1 + i, J = Out.J0 - 1 + j;
 			W0[j * W2 + i] = LcWallWeight0(L, I, J, From, To);
+			if (W0[j * W2 + i] > 0.f && L->RockWallBasalt.Contains(L->HfSurfaceAt(I, J))) Out.bBasalt = true;
 			const float Z = L->HfSample(I, J);
 			Out.MinZ = FMath::Min(Out.MinZ, Z);
 			Out.MaxZ = FMath::Max(Out.MaxZ, Z);
@@ -497,8 +502,11 @@ void AWRLandCaves::ComputeCube(const FWRLandDef* L, const FIntVector& Key, float
 	if (Caves.Num() == 0 && !Wl.bAny && !bSlots) { Out.Mesh.bSkipped = true; return; }
 	Out.Biome = Caves.Num() > 0 ? L->Caves[Caves[0]].Biome : L->BiomeAtMap(L->ToMap(O + FVector(S * 0.5f)));
 	// (rock looks: the Volcanic's basalt, the forest's earth and root, the swamp's karst limestone; else the ice)
-	const bool bOwnRock = Caves.Num() > 0 && (Out.Biome == TEXT("forest") || Out.Biome == TEXT("swamp"));
-	if (Out.Biome != TEXT("volcanic") && !bOwnRock) Out.Biome = TEXT("tundra");
+	// (the forest's steep ground grown as walls: its earth and sandstone, or where it is basalt, the Great Falls' bowl,
+	// the Volcanic's dark basalt)
+	const bool bOwnRock = (Caves.Num() > 0 || (Wl.bAny && L->RockWallBiome == Out.Biome)) && (Out.Biome == TEXT("forest") || Out.Biome == TEXT("swamp"));
+	if (Wl.bAny && Wl.bBasalt && L->RockWallBiome == Out.Biome) Out.Biome = TEXT("volcanic");
+	else if (Out.Biome != TEXT("volcanic") && !bOwnRock) Out.Biome = TEXT("tundra");
 	const bool bIce = Out.Biome == TEXT("tundra");
 	const int32 NS = Cells + 3, NC = Cells + 2;
 	TArray<float> Ground;

@@ -569,6 +569,14 @@ bool FWRLandDef::Parse(const TSharedPtr<FJsonObject>& J)
 			SlopeIce = WRLand::Colour(*N, TEXT("ice"), FColor(172, 198, 222));
 			for (const TSharedPtr<FJsonValue>& V : *IceC) SlopeIceClasses.Add(uint8(V->AsNumber()));
 		}
+		const TArray<TSharedPtr<FJsonValue>>* RockC = nullptr;
+		FString RockB;
+		if ((*N)->TryGetArrayField(TEXT("rockWallClasses"), RockC) && (*N)->TryGetStringField(TEXT("rockWallBiome"), RockB))
+		{
+			for (const TSharedPtr<FJsonValue>& V : *RockC) RockWallClasses.Add(uint8(V->AsNumber()));
+			RockWallBiome = FName(*RockB);
+			if ((*N)->TryGetArrayField(TEXT("rockWallBasalt"), RockC)) for (const TSharedPtr<FJsonValue>& V : *RockC) RockWallBasalt.Add(uint8(V->AsNumber()));
+		}
 	}
 	if (J->TryGetArrayField(TEXT("zones"), A))
 	{

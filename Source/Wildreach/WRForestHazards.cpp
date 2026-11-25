@@ -598,6 +598,26 @@ void AWRThornbrake::BuildLook()
 		H->RegisterComponent();
 		Parts.Add(H);
 	}
+	// The thicket's body (round island look pass): dense leafy shrubs (the GV pack's, where it's installed) with the bramble
+	// canes arching through and over them; the kit's canes alone read as sticks with paper leaves. Each shrub part is fitted
+	// to the brake's height by its mesh's own.
+	TArray<float> ShrubH;
+	for (const TCHAR* L : { TEXT("A"), TEXT("B"), TEXT("D"), TEXT("E") })
+	{
+		UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/GV_FreeShrubsPack/Meshes/Shrubs/Wind/Shrub_%s/GV_Vol7_Shrub_%s_full_type1.GV_Vol7_Shrub_%s_full_type1"), L, L, L));
+		if (!Mesh) continue;
+		UHierarchicalInstancedStaticMeshComponent* H = NewObject<UHierarchicalInstancedStaticMeshComponent>(this);
+		H->SetupAttachment(RootComponent);
+		H->SetStaticMesh(Mesh);
+		H->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		H->SetCanEverAffectNavigation(false);
+		const int32 Cull = int32(WRForestHzImpl::Tn(TEXT("thornbrake.cull"), 15000.f));
+		H->SetCullDistances(Cull - 2000, Cull);
+		H->RegisterComponent();
+		Parts.Add(H);
+		ShrubH.Add(FMath::Max(50.f, float(Mesh->GetBounds().BoxExtent.Z * 2.0)));
+	}
+	const float ShrubShare = ShrubH.Num() ? WRForestHzImpl::Tn(TEXT("thornbrake.shrubShare"), 0.75f) : 0.f;
 	const FVector C = GetActorLocation();
 	FRandomStream R(int32(GetTypeHash(C.ToCompactString()) & 0x7fffffff));
 	const float Spacing = WRForestHzImpl::Tn(TEXT("thornbrake.spacing"), 140.f);
@@ -647,14 +667,17 @@ void AWRThornbrake::BuildLook()
 		if (bGap) continue;
 		FVector G;
 		if (!WRForestHzImpl::Ground(GetWorld(), W, G, 800.f, 1600.f, this)) G = W;
-		const float S = Height / RefH * R.FRandRange(0.7f, 1.15f);
+		const bool bShrub = R.FRand() < ShrubShare;
+		const int32 ShrubPart = bShrub ? R.RandRange(0, ShrubH.Num() - 1) : 0;
+		// (a cane no more than ~1.2x the kit's own: blown up to the brake's height its leaves were paper sheets a metre across)
+		const float S = (bShrub ? Height / ShrubH[ShrubPart] * R.FRandRange(0.75f, 1.1f) : FMath::Min(Height / RefH, WRForestHzImpl::Tn(TEXT("thornbrake.caneMaxScale"), 1.2f)) * R.FRandRange(0.7f, 1.15f));
 		// A clump leans a little outward (they arch away from what they grew round), turned any way.
 		const FVector Out = bRing ? FVector(L.X, L.Y, 0.f).GetSafeNormal() : FVector(0.f, FMath::Sign(L.Y), 0.f);
 		const FQuat Lean = FQuat(FVector::CrossProduct(FVector::UpVector, T.TransformVectorNoScale(Out)).GetSafeNormal(), FMath::DegreesToRadians(R.FRandRange(0.f, 9.f)));
 		const FQuat Yaw(FVector::UpVector, R.FRand() * 2.f * PI);
 		const FVector LG = T.InverseTransformPositionNoScale(G - FVector(0, 0, 8.f));
 		FCane Cn;
-		Cn.Part = R.RandRange(0, 3);
+		Cn.Part = bShrub ? 4 + ShrubPart : R.RandRange(0, 3);
 		Cn.Base = FTransform(T.GetRotation().Inverse() * (Lean * Yaw), LG, FVector(S));
 		Cn.Index = Parts[Cn.Part]->AddInstance(Cn.Base, false);
 		Canes.Add(Cn);

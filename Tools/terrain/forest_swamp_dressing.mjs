@@ -52,7 +52,7 @@ for (const [id, file] of [["forest", "Data/wildreach_forest.json"], ["swamp", "D
 	for (const s of D.sites || []) CLEAR.push([s.x, s.y, s.landmark ? 34 : 22]);
 	for (const s of D.shrines || []) CLEAR.push([s.x, s.y, 12]);
 	for (const k of D.kit || []) CLEAR.push([k.x, k.y, 5]);
-	for (const c of D.camps || []) CLEAR.push([c.x, c.y, 40]);
+	for (const c of D.camps || []) CLEAR.push([c.x, c.y, 26]);
 	if (D.village) CLEAR.push([D.village.x, D.village.y, 40]);
 }
 const CELL = 64, grid = new Map();
@@ -96,7 +96,9 @@ function moveKind(id, kind, arr, stride, extraFields) {
 		const b = q * stride, p = [arr[b] / 100, arr[b + 1] / 100], z = arr[b + 2] / 100, yaw = arr[b + 3], sc = arr[b + 4];
 		const o = FS.fromRound(id, FS.toRound(id, p));
 		if (!o.inside) continue;
-		const lift = Math.min(z - OLDG[id](p), 3);
+		// (the swamp's pieces stand on its ground: the old reeds and trees in its water stood at the water's level, over
+		// its bed, and floated a metre or two where the new ground there is dry)
+		const lift = id === "swamp" ? 0 : Math.min(z - OLDG[id](p), 3);
 		const A = areaScale(id, p), keep = Math.min(1, A), extra = Math.max(0, A - 1);
 		const nCopies = (rnd(q, 7, kind.length) < keep ? 1 : 0) + Math.floor(extra) + (rnd(q, 11, kind.length) < extra - Math.floor(extra) ? 1 : 0);
 		const [X, Y] = FS.toRound(id, p), Yaw = FS.yawToRound(id, p, yaw);
@@ -126,8 +128,17 @@ for (const [kind, arr] of Object.entries(OLD.instances)) {
 const NEW = {
 	t: [["forest_oak", 2.2, 0.9, 1.35, 0.3], ["forest_beech", 1.0, 0.9, 1.25, 0.3], ["forest_lime", 0.5, 0.9, 1.2, 0.3], ["forest_hazel", 3.5, 0.8, 1.2, 0.6], ["forest_holly", 1.6, 0.8, 1.15, 0.6],
 		["forest_bramble", 1.2, 0.8, 1.2, 0.7], ["forest_fern", 14, 0.7, 1.2, 0.8], ["forest_sapling", 1.2, 0.7, 1.1, 0.5], ["forest_rock", 0.6, 0.6, 1.4, 0.4], ["forest_stump", 0.25, 0.8, 1.2, 0.2]],
-	0: [["forest_alder", 7, 0.85, 1.25, 0.6], ["forest_alder_lean", 1.2, 0.85, 1.2, 0.6], ["forest_sapling", 4, 0.7, 1.1, 0.6], ["swamp_shrub", 9, 0.8, 1.3, 0.6],
-		["swamp_reeds", 22, 0.8, 1.3, 0.8], ["swamp_deadcypress", 0.5, 0.8, 1.2, 0.4], ["forest_fern", 6, 0.7, 1.1, 0.7]],
+	// (the look pass: the carr was a lawn with an alder here and there; a wet wood of alder and willow scrub now)
+	0: [["forest_alder", 22, 0.85, 1.25, 0.6], ["forest_alder_lean", 3, 0.85, 1.2, 0.6], ["forest_sapling", 8, 0.7, 1.1, 0.6], ["swamp_shrub", 22, 0.8, 1.3, 0.6],
+		["swamp_reeds", 22, 0.8, 1.3, 0.8], ["swamp_deadcypress", 0.6, 0.8, 1.2, 0.4], ["forest_fern", 10, 0.7, 1.1, 0.7], ["forest_hazel", 4, 0.8, 1.2, 0.6]],
+	// (the look pass, 11-25: the old swamp's trees and reeds moved over a land twice its size read as a park; each core
+	// sub-zone gets more of its own on top: the Reed Flats their reed beds, the Mangrove Thickets their mangroves and
+	// knees, the Boardwalks and the Murk Pools their cypress, the Bone Mounds their dead snags and bones)
+	u: [["swamp_reeds", 45, 0.8, 1.3, 0.8], ["swamp_shrub", 2, 0.8, 1.2, 0.6], ["swamp_deadcypress", 0.3, 0.8, 1.2, 0.5]],
+	v: [["swamp_mangrove", 18, 0.8, 1.25, 0.6], ["swamp_knees", 6, 0.8, 1.2, 0.7], ["swamp_reeds", 6, 0.8, 1.2, 0.8]],
+	w: [["swamp_cypress", 2.5, 0.85, 1.3, 0.5], ["swamp_deadcypress", 1.2, 0.8, 1.2, 0.5], ["swamp_reeds", 10, 0.8, 1.2, 0.8], ["swamp_shrub", 3, 0.8, 1.2, 0.6]],
+	x: [["swamp_cypress", 7, 0.85, 1.35, 0.5], ["swamp_knees", 12, 0.8, 1.2, 0.7], ["swamp_deadcypress", 0.8, 0.8, 1.2, 0.5], ["swamp_reeds", 8, 0.8, 1.2, 0.8]],
+	z: [["swamp_deadcypress", 1.5, 0.8, 1.2, 0.5], ["swamp_shrub", 3, 0.8, 1.2, 0.6], ["swamp_bones", 1.5, 0.8, 1.2, 0.6]],
 };
 {
 	const step = 25;   // a 25 m grid: each cell's expected count, its pieces placed at hashed spots
@@ -186,6 +197,31 @@ fs.writeFileSync(path.join(root, "Data/wildreach_dressing.json"), JSON.stringify
 {
 	const G = read("Data/forest_ground.json"), kinds = {}, gc = {};
 	for (const [kind, arr] of Object.entries(G.kinds)) { kinds[kind] = moveKind("forest", kind, arr, 7, true); gc[kind] = kinds[kind].length / 7; }
+	// The Swamp's ground layer (the look pass: its ground was bare between the trees): sedge tussocks thick along every
+	// water's edge and in the wet hollows, moss on the hummocks, dead leaves under its trees' crowns, a few herbs in the
+	// carr; on a jittered 3 m grid, none in the water but the sedge in its shallows. Drawn as the forest's ground layer.
+	const SED = SWAMP_Z, tree = (() => {
+		const g = new Map();
+		for (const k of ["swamp_cypress", "swamp_mangrove", "forest_alder"]) { const a = out[k] || []; for (let q = 0; q + 4 < a.length; q += 5) { const key = Math.floor(a[q] / 1600) + "," + Math.floor(a[q + 1] / 1600); (g.get(key) || g.set(key, []).get(key)).push([a[q] / 100, a[q + 1] / 100]); } }
+		return (x, y) => { for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) for (const [tx, ty] of g.get((Math.floor(x / 16) + di) + "," + (Math.floor(y / 16) + dj)) || []) if (Math.hypot(x - tx, y - ty) < 7) return true; return false; };
+	})();
+	const add = (kind, x, y, z, s, q) => { const nm = normalAt(x, y); (kinds[kind] ||= []).push(Math.round(x * 100), Math.round(y * 100), Math.round(z * 100), Math.round(360 * rnd(q, 7, 41)), +s.toFixed(3), Math.round(nm[0] * 1000), Math.round(nm[1] * 1000)); gc[kind] = (gc[kind] || 0) + 1; };
+	const ST = 3;
+	for (let gx = 0; gx < 6600; gx += ST) for (let gy = -6600; gy < 6600; gy += ST) {
+		const ci = Math.round(gx / ST), cj = Math.round(gy / ST);
+		const x = gx + ST * rnd(ci, cj, 51), y = gy + ST * rnd(ci, cj, 52);
+		if (landOf(x, y) !== "swamp") continue;
+		const z = zoneLetter(x, y), g = hAt(x, y), above = g - SED, r = rnd(ci, cj, 53);
+		if (above < -0.5 || meadow(x, y) || onPlace(x, y) || slopeDeg(x, y) > 30) continue;
+		if (FS.fromRound("swamp", [x, y]).toLo < 85) continue;
+		const edge = above < 1.1, zw = { u: 1, v: 0.8, w: 0.9, x: 1, z: 0.4, 0: 0.6 }[z] ?? 0.5;
+		if (above < 0.15) { if (r < 0.35 * zw) add("swamp_sedge", x, y, g, 0.9 + 0.6 * rnd(ci, cj, 54), ci * 7 + cj); continue; }
+		if (edge && r < 0.5 * zw) { add("swamp_sedge", x, y, g, 0.8 + 0.7 * rnd(ci, cj, 54), ci * 7 + cj); continue; }
+		if (tree(x, y) && r < 0.45) { add("forest_leaves", x, y, g, 0.9 + 0.4 * rnd(ci, cj, 55), ci * 7 + cj); continue; }
+		if (r < 0.1 + 0.12 * zw) { add("forest_moss", x, y, g, 1.2 + 1.2 * rnd(ci, cj, 56), ci * 7 + cj); continue; }
+		if (r < 0.24 + 0.1 * zw) { add("swamp_sedge", x, y, g, 0.7 + 0.5 * rnd(ci, cj, 54), ci * 7 + cj); continue; }
+		if (z === "0" && r < 0.3) add("forest_cover", x, y, g, 0.9 + 0.4 * rnd(ci, cj, 57), ci * 7 + cj);
+	}
 	fs.writeFileSync(path.join(root, "Data/wildreach_forest_ground.json"), JSON.stringify({ _comment: `Generated by Tools/terrain/forest_swamp_dressing.mjs from Data/forest_ground.json (edit the scripts, not this file): the Ancient forest's ground layer on the round island (L_Wildreach), the same rows. ${G._comment}`, counts: gc, kinds }));
 	console.log(`forest ground layer: ${Object.entries(gc).map(([k, v]) => `${k} ${v}`).join(", ")}`);
 }

@@ -272,8 +272,8 @@ void WRForestLook::FBuild::GreatFalls()
 
 	// The lip's overhang: a hard basalt cap the water has undercut (why falls retreat), jutting out over the grotto mouth.
 	const FVector Lip = Top + Flow * 40.f - FVector(0, 0, 90.f);
-	K.Add(Basalt(0.7f), FVector(520.f, W * 1.45f, 150.f), Lip - Flow * 120.f, FRotator(0.f, FlowYaw, 0.f));
-	K.Add(Moss(0.9f), FVector(400.f, W * 1.2f, 10.f), Lip - Flow * 160.f + FVector(0, 0, 78.f), FRotator(0.f, FlowYaw, 0.f));
+	// (a rough rock, not a slab: the box read as a concrete beam across the falls, its moss a green board on top)
+	Rock(901, FVector(560.f, W * 1.45f, 200.f), Lip - Flow * 140.f - FVector(0, 0, 130.f), FRotator(0.f, FlowYaw, 0.f), FLinearColor(0.06f, 0.06f, 0.062f), true, 0.f);
 	Box(Lip - Flow * 120.f, FVector(260.f, W * 0.72f, 75.f), FRotator(0.f, FlowYaw, 0.f));
 
 	// The glowworm curtain under the overhang (night only): hundreds of sticky silk threads, each with its blue-green
@@ -343,9 +343,13 @@ void WRForestLook::FBuild::Fall()
 		FCollisionQueryParams Q(SCENE_QUERY_STAT(WRForestFall), false, Act);
 		const FVector Probe = T.TransformPosition(FVector(Lip.X, Lip.Y, Z));
 		// (On a map with a land of its own the rock is the land's height: its collision is built only near players.)
+		// The face is looked for from a little way in front of the jet only (Reach): from 60 m out the trace met the
+		// plunge bowl's own floor and far walls, and the sheet's foot ran out level over the pool as a long slab.
+		const float Reach = WRTune(TEXT("forestWorld.fallFaceReach"), 1200.f);
+		const FVector From = Probe + FlowW * (Out + Reach);
 		const bool bRock = WRLand::OwnLandMap()
-			? WRLand::RayToGround(Probe + FlowW * 6000.f, Probe - FlowW * 2000.f, Hit.ImpactPoint, 50.f)
-			: Act->GetWorld()->LineTraceSingleByChannel(Hit, Probe + FlowW * 6000.f, Probe - FlowW * 2000.f, ECC_WorldStatic, Q);
+			? WRLand::RayToGround(From, Probe - FlowW * 2000.f, Hit.ImpactPoint, 50.f)
+			: Act->GetWorld()->LineTraceSingleByChannel(Hit, From, Probe - FlowW * 2000.f, ECC_WorldStatic, Q);
 		if (bRock)
 		{
 			const float RockOut = float(FVector::DotProduct(Local(Hit.ImpactPoint) - Lip, Flow));
@@ -385,6 +389,11 @@ void WRForestLook::FBuild::Fall()
 	TArray<FVector2D> UVs;
 	TArray<FColor> Cols;
 	const float UvScale = WRTune(TEXT("forestWorld.fallUvScale"), 600.f);
+	// The water pack's waterfall (MIC_Waterfall_Arc: white aerated water streaming down, its foam lines tiled for a ~20 m
+	// fall) runs along V, across U; the river material (the fallback) along U.
+	UMaterialInterface* FallMat = LoadObject<UMaterialInterface>(nullptr, *FWRTuning::Get().Str(TEXT("forestWorld.fallMaterial"), TEXT("/Game/WaterMaterials/Materials/MIC_Waterfall_Arc.MIC_Waterfall_Arc")));
+	const bool bFallMat = FallMat != nullptr;
+	const float FallUvLen = WRTune(TEXT("forestWorld.fallUvLength"), 2200.f);
 	const auto Sheet = [&](float Forward, float WidthK)
 	{
 		for (int32 Face = 0; Face < 2; ++Face)
@@ -405,7 +414,7 @@ void WRForestLook::FBuild::Fall()
 					const float Bow = c == 1 ? 25.f : 0.f;
 					Verts.Add(Prof[i] + Side * S + Nrm * (Forward + Bow));
 					Normals.Add(Face == 0 ? Nrm : -Nrm);
-					UVs.Add(FVector2D(Along / UvScale, c * 0.5f));
+					UVs.Add(bFallMat ? FVector2D(c * 0.5f, Along / FallUvLen) : FVector2D(Along / UvScale, c * 0.5f));
 					Cols.Add(FColor::White);
 				}
 			}
@@ -426,9 +435,19 @@ void WRForestLook::FBuild::Fall()
 	Water->SetupAttachment(Act->GetRootComponent());
 	Water->RegisterComponent();
 	Water->CreateMeshSection(0, Verts, Tris, Normals, UVs, Cols, TArray<FProcMeshTangent>(), false);
-	UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, *FWRTuning::Get().Str(TEXT("forestWorld.fallMaterial"), TEXT("/Game/WaterMaterials/Materials/M_River.M_River")));
+	UMaterialInterface* Base = FallMat ? FallMat : LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/WaterMaterials/Materials/M_River.M_River"));
 	if (!Base) Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/WaterMaterials/Materials/M_Lake.M_Lake"));
-	if (Base) Water->SetMaterial(0, UMaterialInstanceDynamic::Create(Base, Act));
+	if (Base)
+	{
+		UMaterialInstanceDynamic* Mi = UMaterialInstanceDynamic::Create(Base, Act);
+		if (bFallMat)
+		{
+			// (no vertex sway: the sheet is shaped to its rock; a little more body than the pack's thin arc)
+			Mi->SetScalarParameterValue(TEXT("WPO_Vertex_Intensity"), 0.f);
+			Mi->SetScalarParameterValue(TEXT("Opacity"), WRTune(TEXT("forestWorld.fallOpacity"), 0.5f));
+		}
+		Water->SetMaterial(0, Mi);
+	}
 	Water->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Water->SetCastShadow(false);
 	Water->SetCullDistance(0.f);

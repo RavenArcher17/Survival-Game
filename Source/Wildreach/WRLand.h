@@ -208,6 +208,13 @@ struct WILDREACH_API FWRLandDef
 	 *  (round 7: a glacier's knob in the Snow Flats read as grey rock with ice stuck on it). */
 	FLinearColor SlopeIce = FLinearColor::Transparent;
 	TArray<uint8> SlopeIceClasses;
+	/** Steep rock grown as walls like the ice (WRLandCaves): these surface classes, in RockWallBiome only (the forest's
+	 *  basalt, the Great Falls' bowl; land file slopeRock "rockWallClasses", "rockWallBiome"). */
+	TArray<uint8> RockWallClasses;
+	FName RockWallBiome;
+	/** Of those, the classes drawn as dark basalt (the Volcanic's look); the rest in the biome's own rock (slopeRock
+	 *  "rockWallBasalt"). A RockWallClasses of 255 takes every class. */
+	TArray<uint8> RockWallBasalt;
 	FBox2D MapBox = FBox2D(ForceInit);
 	TSharedPtr<FJsonObject> Json;
 

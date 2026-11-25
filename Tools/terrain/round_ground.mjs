@@ -958,6 +958,8 @@ const clearOfCaves = (x, y, r) => CAVES.every((c) => c.shapes.every((s) => s.k =
 	for (const L of FS_CAVE_LANDS) {
 		const D = JSON.parse(fs.readFileSync(path.join(root, L.data), "utf8")), li = LAND_INDEX[L.id];
 		const keep = D.sites.filter((s) => !L.pick(s)).map((s) => [...FS.toRound(L.id, [s.x, s.y]), s.landmark ? 70 : 40]);
+		// (and the forest's thorn brakes: a mouth inside one was walled in by it)
+		for (const b of D.brakes || []) keep.push([...FS.toRound(L.id, [b.x, b.y]), (b.ring ? b.r + b.depth : Math.max(b.length || 0, b.depth || 0) * 0.6) + 8]);
 		// well inside the land: its own ground 40 m round, no other land's
 		const inside = (x, y) => [[0, 0], [40, 0], [-40, 0], [0, 40], [0, -40]].every(([a, b]) => ownAt(x + a, y + b) === li);
 		const clearHere = (x, y, r) => keep.every(([px, py, pr]) => Math.hypot(x - px, y - py) > pr + r) && (!GREAT_FALLS || Math.hypot(x - GREAT_FALLS.bowl[0], y - GREAT_FALLS.bowl[1]) > 60 + r);
@@ -1318,12 +1320,14 @@ const ZONES = [
 	{ id: "F5", letter: "s", name: "the Elder Canopy", slopeRock: [64, 62, 59], ground: [58, 82, 34], groundAlt: [90, 74, 58], layers: { moss: 0.55, litter: 0.35, soil: 0.1 } },
 	{ id: "F6", letter: "t", name: "the Wood Pasture", slopeRock: [92, 88, 80], ground: [104, 138, 62], groundAlt: [122, 140, 70], layers: { grass: 0.7, litter: 0.2, soil: 0.1 } },
 	// The Swamp (slice 5): its sub-zones; S6 the Willow Carr new, wet woodland rising to the meadow.
-	{ id: "S1", letter: "u", name: "the Reed Flats", slopeRock: [96, 92, 80], ground: [126, 120, 74], groundAlt: [104, 106, 64], layers: { grass: 0.5, soil: 0.3, moss: 0.2 } },
-	{ id: "S2", letter: "v", name: "the Mangrove Thickets", slopeRock: [80, 78, 70], ground: [70, 72, 50], groundAlt: [84, 78, 56], layers: { soil: 0.55, moss: 0.3, litter: 0.15 } },
+	// (the look pass, 11-25: the reed flats and the carr read as mown lawn, the mangroves as bare soil; more moss,
+	// litter and mud through them)
+	{ id: "S1", letter: "u", name: "the Reed Flats", slopeRock: [96, 92, 80], ground: [118, 110, 68], groundAlt: [96, 98, 60], layers: { grass: 0.32, soil: 0.33, moss: 0.2, litter: 0.15 } },
+	{ id: "S2", letter: "v", name: "the Mangrove Thickets", slopeRock: [80, 78, 70], ground: [70, 72, 50], groundAlt: [84, 78, 56], layers: { moss: 0.4, soil: 0.35, litter: 0.25 } },
 	{ id: "S3", letter: "w", name: "the Rotting Boardwalks", slopeRock: [86, 80, 70], ground: [92, 86, 56], groundAlt: [78, 84, 50], layers: { moss: 0.5, soil: 0.35, litter: 0.15 } },
 	{ id: "S4", letter: "x", name: "the Murk Pools", slopeRock: [76, 76, 66], ground: [66, 80, 46], groundAlt: [80, 86, 52], layers: { moss: 0.5, litter: 0.3, soil: 0.2 } },
 	{ id: "S5", letter: "z", name: "the Bone Mounds", slopeRock: [104, 96, 84], ground: [112, 104, 86], groundAlt: [96, 92, 74], layers: { soil: 0.6, stones: 0.25, moss: 0.15 } },
-	{ id: "S6", letter: "0", name: "the Willow Carr", slopeRock: [90, 88, 76], ground: [88, 104, 60], groundAlt: [100, 110, 66], layers: { grass: 0.45, moss: 0.35, soil: 0.2 } },
+	{ id: "S6", letter: "0", name: "the Willow Carr", slopeRock: [90, 88, 76], ground: [78, 92, 54], groundAlt: [92, 98, 60], layers: { moss: 0.35, grass: 0.28, litter: 0.2, soil: 0.17 } },
 	{ id: "meadow", letter: "M", name: "Hearthmoot's meadow", ground: [92, 132, 62], groundAlt: [106, 140, 67], layers: { grass: 0.93, soil: 0.07 } },
 	{ id: "city", letter: "C", name: "Hearthmoot's walls", ground: [92, 130, 62], groundAlt: [104, 137, 65], layers: { grass: 0.9, soil: 0.1 } },
 	{ id: "yards", letter: "Y", name: "Hearthmoot's yards", ground: [90, 126, 62], groundAlt: [101, 132, 65], layers: { grass: 0.93, soil: 0.07 } },
@@ -1439,7 +1443,10 @@ const land = {
 	// (ice: the steep faces of these surfaces, glacier and ice, show ice not the zone's rock: WRLand SlopeIce; round 11 a
 	// little brighter, so the ground material keeps its snow and ice texture there: darker, the cirque's walls took the
 	// rock texture in dark smudges)
-	slopeRock: { color: [88, 84, 80], fromDeg: 33, toDeg: 47, ledge: [96, 112, 70], ice: [196, 218, 236], iceClasses: [SURF.lake_ice, SURF.glacier, SURF.crevasse, SURF.ice] },
+	slopeRock: { color: [88, 84, 80], fromDeg: 33, toDeg: 47, ledge: [96, 112, 70], ice: [196, 218, 236], iceClasses: [SURF.lake_ice, SURF.glacier, SURF.crevasse, SURF.ice],
+		// (the forest's steep ground grown as rock walls like the Tundra's ice, WRLandCaves: every surface there, 255; the
+		// basalt ones, the Great Falls' bowl, dark basalt, the rest its earth and sandstone)
+		rockWallClasses: [255], rockWallBasalt: [SURF.basalt], rockWallBiome: "forest" },
 	// The Volcanic's lava river (WRRoundIsland draws it, molten): its points with the surface level (m), and its width.
 	lava: { width: FF.LAVA_WIDTH, river: lavaLine.filter((p) => Math.hypot(p[0], p[1]) < coastAt(bearingOf(p[0], p[1])) - 10).map((p) => [Math.round(p[0]), Math.round(p[1]), +p[2].toFixed(2)]) },
 	lake: { level: LAKE_LEVEL, at: RI.lakeAt.map(Math.round), outline: lakeOutline.map((p) => p.map(Math.round)),

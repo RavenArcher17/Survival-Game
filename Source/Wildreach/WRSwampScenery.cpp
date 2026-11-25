@@ -13,12 +13,14 @@
 #include "WRLand.h"
 #include "Components/BoxComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
+#include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Dom/JsonObject.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "ProceduralMeshComponent.h"
 
 namespace WRSwampLook
 {
@@ -95,6 +97,15 @@ struct FWRSwampBuild
 	int32 Seed = 0;
 	float WaterZ = 0.f;
 	TArray<TUniquePtr<FGroup>> Groups;
+	/** The landmark cypress' leafy tiers where the Electric Dreams hornbeams are installed (the look pass): each a
+	 *  hornbeam sapling scan in the swamp's leaves (actor-local), drawn after the blocks; else the tiers are discs. */
+	TArray<FTransform> Pads;
+	static bool PadScans()
+	{
+		static int32 Has = -1;
+		if (Has < 0) Has = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Megascans/3D_Plants/EuropeanHornbeam/Geometry/SimpleWind/SM_EuropeanHornbeam_Sapling_01.SM_EuropeanHornbeam_Sapling_01")) ? 1 : 0;
+		return Has == 1;
+	}
 
 	explicit FWRSwampBuild(AWRSwampScenery* InA)
 		  : Act(InA), T(InA->GetActorTransform()), K(T, Blocks)
@@ -353,7 +364,10 @@ struct FWRSwampBuild
 				for (int32 p = 0; p < 3; ++p)
 				{
 					const FVector Pad = FMath::Lerp(Mid, Tip, 0.4f + 0.3f * p) + FVector(0, 0, 25.f);
-					Kt.Disc(LeafS(0.85f + 0.1f * p), Pad, FRotator(90.f - 6.f, A, 0.f).Vector(), Len * (0.55f - 0.1f * p), 45.f);
+					const float Rp = Len * (0.55f - 0.1f * p);
+					// (a scanned sapling's crown, its own trunk tucked into the limb, a ~2 m crown at scale 1)
+					if (PadScans() && !bServer) Pads.Emplace(FRotator(0.f, A + 70.f * p + 23.f * Sd, 0.f), Pad - FVector(0, 0, Rp * 0.45f), FVector(FMath::Clamp(Rp / 100.f, 1.f, 4.f)));
+					else Kt.Disc(LeafS(0.85f + 0.1f * p), Pad, FRotator(90.f - 6.f, A, 0.f).Vector(), Rp, 45.f);
 				}
 				// Spanish moss: grey-green beards hanging a metre or three under the limb.
 				for (int32 m = 0; m < 5; ++m)
@@ -832,6 +846,34 @@ void AWRSwampScenery::Build()
 	else BuildSite(B);
 	if (B.bServer) return;   // the server keeps the collision only
 	FWRBuildLook::Spawn(this, RootComponent, B.Blocks, FLinearColor(0.2f, 0.18f, 0.15f), false);
+	if (B.Pads.Num() > 0)
+	{
+		// The cypress' leafy tiers: the hornbeam saplings round-robin, in the swamp's grey-olive leaves and grey bark
+		// (Tools/art/swamp_foliage.py), no collision.
+		static const TCHAR* HBM = TEXT("/Game/Megascans/3D_Plants/EuropeanHornbeam/Materials/SimpleWind/");
+		UMaterialInterface* PadLeaf = LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("%sMI_EuropeanHornbeam_TwoSided_Swamp.MI_EuropeanHornbeam_TwoSided_Swamp"), HBM));
+		UMaterialInterface* BarkM = LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("%sMI_EuropeanHornbeam_Trunk_Swamp.MI_EuropeanHornbeam_Trunk_Swamp"), HBM));
+		TArray<UHierarchicalInstancedStaticMeshComponent*> Parts;
+		for (int32 i = 1; i <= 6; ++i)
+		{
+			UStaticMesh* M = LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Megascans/3D_Plants/EuropeanHornbeam/Geometry/SimpleWind/SM_EuropeanHornbeam_Sapling_%02d.SM_EuropeanHornbeam_Sapling_%02d"), i, i));
+			if (!M) continue;
+			UHierarchicalInstancedStaticMeshComponent* H = NewObject<UHierarchicalInstancedStaticMeshComponent>(this);
+			H->SetStaticMesh(M);
+			H->SetupAttachment(RootComponent);
+			H->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			H->SetCanEverAffectNavigation(false);
+			for (int32 s = 0; s < M->GetStaticMaterials().Num(); ++s)
+			{
+				const FString N = M->GetMaterial(s) ? M->GetMaterial(s)->GetName() : FString();
+				if (PadLeaf && N.Contains(TEXT("TwoSided"))) H->SetMaterial(s, PadLeaf);
+				else if (BarkM && N.Contains(TEXT("Trunk"))) H->SetMaterial(s, BarkM);
+			}
+			H->RegisterComponent();
+			Parts.Add(H);
+		}
+		for (int32 p = 0; p < B.Pads.Num() && Parts.Num(); ++p) Parts[p % Parts.Num()]->AddInstance(B.Pads[p], false);
+	}
 	for (TUniquePtr<FWRSwampBuild::FGroup>& Gp : B.Groups)
 	{
 		FWRBuildLook::Spawn(this, Gp->Comp, Gp->Blocks, FLinearColor(0.2f, 0.18f, 0.15f), false);
@@ -868,6 +910,62 @@ void AWRSwampScenery::BuildFalls(FWRSwampBuild& B)
 	Water.Glow = WRTune(TEXT("swampWorld.fallGlow"), 0.04f);
 	FSurf TideWater = FSurf::Glaze(Oxblood * 0.5f, 0.1f);
 	TideWater.Glow = Water.Glow;
+	// The water itself (round island look pass): the water pack's waterfall (white streaming water, its foam lines down
+	// V) tinted rust, and oxblood for the Red Tide, on a sheet down each fall's line (two faces, bowed in the middle).
+	// Without the pack, the ribbons of glazed blocks as before.
+	UMaterialInterface* FallMat = LoadObject<UMaterialInterface>(nullptr, *FWRTuning::Get().Str(TEXT("swampWorld.fallMaterial"), TEXT("/Game/WaterMaterials/Materials/MIC_Waterfall_Arc.MIC_Waterfall_Arc")));
+	UMaterialInstanceDynamic* SheetN = nullptr, *SheetT = nullptr;
+	if (FallMat)
+	{
+		SheetN = UMaterialInstanceDynamic::Create(FallMat, this);
+		SheetT = UMaterialInstanceDynamic::Create(FallMat, this);
+		for (UMaterialInstanceDynamic* M : { SheetN, SheetT })
+		{
+			M->SetScalarParameterValue(TEXT("WPO_Vertex_Intensity"), 0.f);
+			M->SetScalarParameterValue(TEXT("Opacity"), WRTune(TEXT("swampWorld.fallOpacity"), 0.55f));
+		}
+		SheetN->SetVectorParameterValue(TEXT("Colour"), FallRust * WRTune(TEXT("swampWorld.fallTint"), 1.4f));
+		SheetT->SetVectorParameterValue(TEXT("Colour"), Oxblood * WRTune(TEXT("swampWorld.fallTint"), 1.4f));
+	}
+	const float FallUvLen = WRTune(TEXT("swampWorld.fallUvLength"), 2200.f);
+	// One sheet down a fall's line (in Parent's space; Out and Side there too), widening toward the foot.
+	const auto Sheet = [this, FallUvLen](USceneComponent* Parent, const TArray<FVector>& Pts, const FVector& OutDir, const FVector& SideDir, float Width, UMaterialInterface* Mat)
+	{
+		TArray<FVector> V, Nm;
+		TArray<int32> Tr;
+		TArray<FVector2D> Uv;
+		TArray<FColor> Cl;
+		for (int32 Face = 0; Face < 2; ++Face)
+		{
+			const int32 Start = V.Num();
+			float Along = 0.f;
+			for (int32 i = 0; i < Pts.Num(); ++i)
+			{
+				if (i > 0) Along += FVector::Dist(Pts[i], Pts[i - 1]);
+				const float W = Width * FMath::Lerp(0.7f, 1.15f, float(i) / FMath::Max(1, Pts.Num() - 1));
+				for (int32 c = 0; c < 3; ++c)
+				{
+					V.Add(Pts[i] + SideDir * ((c - 1) * 0.5f * W) + OutDir * (40.f + (c == 1 ? 25.f : 0.f)));
+					Nm.Add(Face == 0 ? OutDir : -OutDir);
+					Uv.Add(FVector2D(c * 0.5f, Along / FallUvLen));
+					Cl.Add(FColor::White);
+				}
+			}
+			for (int32 i = 0; i + 1 < Pts.Num(); ++i) for (int32 c = 0; c < 2; ++c)
+			{
+				const int32 V0 = Start + i * 3 + c, V1 = V0 + 1, V2 = V0 + 3, V3 = V0 + 4;
+				if (Face == 0) Tr.Append({ V0, V2, V1, V1, V2, V3 });
+				else Tr.Append({ V0, V1, V2, V1, V3, V2 });
+			}
+		}
+		UProceduralMeshComponent* M = NewObject<UProceduralMeshComponent>(this);
+		M->SetupAttachment(Parent);
+		M->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		M->SetCastShadow(false);
+		M->RegisterComponent();
+		M->CreateMeshSection(0, V, Tr, Nm, Uv, Cl, TArray<FProcMeshTangent>(), false);
+		M->SetMaterial(0, Mat);
+	};
 	const FSurf Stained = FSurf::Stone(Rust * 0.22f, 0.7f);
 	const float Step = WRTune(TEXT("swampWorld.fallStep"), 2000.f);
 	int32 FallIdx = 0;
@@ -936,10 +1034,13 @@ void AWRSwampScenery::BuildFalls(FWRSwampBuild& B)
 			// The ribbon narrows where it leaves the lip and spreads toward the foot; a second, thinner sheet in front.
 			const float W = F.Width * FMath::Lerp(0.7f, 1.15f, float(i) / N);
 			const FVector Front = Out * 40.f + Side * (W * 0.1f * FMath::Sin(i * 1.3f));
-			RibN.Add(Water.Dim(0.9f + 0.2f * KN.Rand(Mid, i)), FVector(30.f, W, L), Mid - Off, R);
-			RibN.Add(Water.Dim(1.15f), FVector(10.f, W * 0.55f, L), Mid - Off + Front, R);
-			RibT.Add(TideWater.Dim(0.9f + 0.2f * KT.Rand(Mid, i)), FVector(30.f, W, L), Mid - Off, R);
-			RibT.Add(TideWater.Dim(1.1f), FVector(10.f, W * 0.55f, L), Mid - Off + Front, R);
+			if (!FallMat)
+			{
+				RibN.Add(Water.Dim(0.9f + 0.2f * KN.Rand(Mid, i)), FVector(30.f, W, L), Mid - Off, R);
+				RibN.Add(Water.Dim(1.15f), FVector(10.f, W * 0.55f, L), Mid - Off + Front, R);
+				RibT.Add(TideWater.Dim(0.9f + 0.2f * KT.Rand(Mid, i)), FVector(30.f, W, L), Mid - Off, R);
+				RibT.Add(TideWater.Dim(1.1f), FVector(10.f, W * 0.55f, L), Mid - Off + Front, R);
+			}
 			// The cliff either side stained rust where the spray dries.
 			for (const float Sd : { -1.f, 1.f }) KS.Add(Stained.Dim(0.8f + 0.4f * KS.Rand(Mid, i + 7)), FVector(16.f, W * 0.8f, L), Mid - Out * 30.f + Side * (Sd * W * 0.85f), R);
 			if (i % FMath::Max(1, N / 6) == 0)
@@ -947,6 +1048,11 @@ void AWRSwampScenery::BuildFalls(FWRSwampBuild& B)
 				B.Fx(TEXT("swamp.fall"), Mid, F.Width / 1800.f, FRotator::ZeroRotator, FallsNormal);
 				B.Fx(TEXT("swamp.fall_tide"), Mid, F.Width / 1800.f, FRotator::ZeroRotator, FallsTide);
 			}
+		}
+		if (FallMat && !bThin)
+		{
+			Sheet(FallsNormal, Line, Out, Side, F.Width, SheetN);
+			Sheet(FallsTide, Line, Out, Side, F.Width, SheetT);
 		}
 		// The plunge pool's foot: spray, pink mist rising, the faint glow the Falls Shrine's braziers give the mist.
 		const FVector Foot = Line.Last();
@@ -963,6 +1069,13 @@ void AWRSwampScenery::BuildFalls(FWRSwampBuild& B)
 				if (!Turn.IsIdentity()) Th->SetRelativeRotation(Turn);
 				Th->RegisterComponent();
 				FWRBuildLook::Spawn(this, Th, k == 0 ? ThinN : ThinT, FLinearColor::Black, false);
+				if (FallMat)
+				{
+					// (in the narrowing pivot's own space: turned to face out, its Y across the fall)
+					TArray<FVector> ThinLine;
+					for (const FVector& P : Line) ThinLine.Add(Turn.Inverse().RotateVector(P - Pivot));
+					Sheet(Th, ThinLine, Turn.Inverse().RotateVector(Out), Turn.Inverse().RotateVector(Side), F.Width, k == 0 ? SheetN : SheetT);
+				}
 				FallThin.Add(Th);
 			}
 		}
@@ -1052,7 +1165,10 @@ void AWRSwampScenery::BuildLandmark(FWRSwampBuild& B)
 			}
 			MistTide->SetVisibility(false, true);
 			MistGlow = B.Light(FVector(Centre.X, Centre.Y, Water + 300.f), FLinearColor(0.8f, 0.12f, 0.08f), WRTune(TEXT("swampWorld.mistGlow"), 60000.f), Pool * 3.f, false);
-			B.Light(FVector(Centre.X, Centre.Y, Water + ColH * 0.4f), FLinearColor(0.7f, 0.1f, 0.08f), WRTune(TEXT("swampWorld.mistGlowHigh"), 120000.f), ColH * 0.6f, true);
+			UPointLightComponent* High = B.Light(FVector(Centre.X, Centre.Y, Water + ColH * 0.4f), FLinearColor(0.7f, 0.1f, 0.08f), WRTune(TEXT("swampWorld.mistGlowHigh"), 120000.f), ColH * 0.6f, true);
+			// (In the swamp's haze their glow in the air drew a red ball 180 m across over the Throat, by day too; the
+			// column is the smoke's, lit by them.)
+			for (UPointLightComponent* L : { MistGlow.Get(), High }) if (L) L->SetVolumetricScatteringIntensity(WRTune(TEXT("swampWorld.mistGlowHaze"), 0.f));
 		}
 		return;
 	}

@@ -277,6 +277,16 @@ const SW = (() => {
 		if (zone === "1") floor = -1.5;
 		const wf = wetFrac(x, y);
 		h = lerp(h, floor, sstep(0.15, 0.85, wf));
+		// More standing water than the old grid had (the look pass: two thirds of the swamp read as a lawn): pools in
+		// blobs and, in the reed flats and the mangroves, winding channels, a share of each sub-zone's ground (ZW_*), the
+		// new water shallow (0.6-1.2 m: you wade it) where the old was deeper.
+		const zw = { "1": 0.3, "2": 0.45, "3": 0.42, "4": 0.48, "5": 0.16 }[zone] || 0;
+		if (zw > 0 && wf < 0.85) {
+			const blob = sstep(0.06, 0.16, fbm(x / 55, y / 55, 712, 3) - (0.2 - 0.42 * zw));
+			const chan = zone === "1" || zone === "2" ? sstep(0.045, 0.02, Math.abs(fbm(x / 130, y / 130, 711, 3))) : 0;
+			const extra = Math.max(blob, chan);
+			if (extra > 0) h = Math.min(h, lerp(h, 0.0 - 0.6 * vn(x / 23, y / 23), extra));
+		}
 		if (wetAt(x, y) === "q") h = 0.75 + 0.15 * fbm(x / 20, y / 20, 703, 2);
 		if (zone === "3" && wf < 0.5) { const dome = sstep(0.16, 0.4, fbm(x / 160 + 61, y / 160, 704, 3)); if (dome > 0) h = lerp(h, 1.4 + 3.0 * dome, sstep(0, 0.3, dome)); }
 		if (zone === "5" && wf < 0.5) { const mound = sstep(0.26, 0.6, fbm(x / 70 + 71, y / 70, 705, 3)); if (mound > 0) h = lerp(h, 1.6 + 9 * Math.pow(mound, 1.6), sstep(0, 0.3, mound)); }

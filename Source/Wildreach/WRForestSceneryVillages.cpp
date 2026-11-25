@@ -368,13 +368,17 @@ namespace WRForestLook
 					const FVector P0 = B.At(X0 - 100.f + 60.f * l, -300.f + 150.f * l, 10.f);
 					B.Log(TEXT("foxfire_log"), l % 4, P0, P0 + FRotator(0.f, 70.f + 40.f * l, 0.f).Vector() * (260.f + 50.f * l), 28.f + 6.f * (l % 2), l % 2 == 0);
 				}
-				for (int32 m = 0; m < 12; ++m)
+				// (shed bark curls and fungus on them, small and tipped every way: a metre-wide slab each lay on the ground as
+				// a row of paving stones)
+				for (int32 m = 0; m < 8; ++m)
 				{
-					const FVector Mp = B.At(X0 + 40.f + 60.f * (m % 4), -260.f + 47.f * m, 4.f);
-					B.K.Add(Bark(0.7f), FVector(110.f, 80.f, 8.f), Mp, FRotator(0.f, 30.f * m, 0.f));
-					B.N.Add(Foxfire(0.6f + 0.1f * (m % 3)), FVector(90.f, 60.f, 2.f), Mp + FVector(0, 0, 5.f), FRotator(0.f, 30.f * m, 0.f));
+					const FVector Mp = B.At(X0 + 60.f + 70.f * (m % 4) + 40.f * B.Rand(m + 40), -240.f + 60.f * m, 6.f);
+					const FRotator Tip(18.f * (B.Rand(m + 41) - 0.5f), 45.f * m + 60.f * B.Rand(m + 42), 25.f * (B.Rand(m + 43) - 0.5f));
+					B.K.Add(Bark(0.7f), FVector(55.f + 25.f * B.Rand(m + 44), 30.f + 15.f * B.Rand(m + 45), 5.f), Mp, Tip);
+					B.N.Add(Foxfire(0.6f + 0.1f * (m % 3)), FVector(30.f, 20.f, 2.f), Mp + FVector(0, 0, 4.f), Tip);
 				}
-				for (int32 r = 0; r < 9; ++r) B.Limb(FVector(X0 - 60.f + 10.f * r, -200.f + 50.f * r, Gz + 340.f), FVector(X0 - 40.f + 10.f * r, -205.f + 50.f * r, Gz + 220.f - 80.f * B.Rand(r)), 2.5f, 1.5f, BlackC(), 5);
+				// (the shell's lintel only: across an underground mouth, X0 0, the laces stood in a row like a cell's bars)
+				if (X0 != 0.f) for (int32 r = 0; r < 9; ++r) B.Limb(FVector(X0 - 60.f + 10.f * r, -200.f + 50.f * r, Gz + 340.f), FVector(X0 - 40.f + 10.f * r, -205.f + 50.f * r, Gz + 220.f - 80.f * B.Rand(r)), 2.5f, 1.5f, BlackC(), 5);
 				B.Lamp(FVector(X0 + 120.f, 0.f, Gz + 100.f), FoxfireLight(), 1400.f, 900.f);
 				return;
 			}
