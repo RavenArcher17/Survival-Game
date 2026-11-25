@@ -16,6 +16,8 @@
 #include "EngineUtils.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "ProceduralMeshComponent.h"
+#include "GameFramework/PlayerController.h"
+#include "Camera/PlayerCameraManager.h"
 
 namespace WRLandCavesImpl
 {
@@ -380,15 +382,37 @@ void AWRLandCaves::BeginPlay()
 	if (!Land) { SetActorTickEnabled(false); return; }
 	const float S = Cell * Cells;
 	TSet<FIntVector> Keys;
-	for (const FWRLandCave& C : Land->Caves)
+	// The caves' air and the ground round their mouths (the lips' skin), in game cm: each shape's own box (a passage's
+	// each stretch), not the cave's whole: the Hollow Root's box ran half a kilometre across and queued thousands of cubes
+	// with no air in them.
+	const auto AddBox = [&](const FBox& Bm)
 	{
-		// The cave's air and the ground round its mouth (the lip's skin), in game cm.
-		const FBox Bm = C.Bounds(9.f);
 		const FVector A = Land->ToWorld(FVector2D(Bm.Min), Bm.Min.Z), B = Land->ToWorld(FVector2D(Bm.Max), Bm.Max.Z + 3.f);
 		const FBox Bw(A.ComponentMin(B) - FVector(Cell * 2.f), A.ComponentMax(B) + FVector(Cell * 2.f));
 		const FIntVector Lo(FMath::FloorToInt(Bw.Min.X / S), FMath::FloorToInt(Bw.Min.Y / S), FMath::FloorToInt(Bw.Min.Z / S));
 		const FIntVector Hi(FMath::FloorToInt(Bw.Max.X / S), FMath::FloorToInt(Bw.Max.Y / S), FMath::FloorToInt(Bw.Max.Z / S));
 		for (int32 z = Lo.Z; z <= Hi.Z; ++z) for (int32 y = Lo.Y; y <= Hi.Y; ++y) for (int32 x = Lo.X; x <= Hi.X; ++x) Keys.Add(FIntVector(x, y, z));
+	};
+	for (const FWRLandCave& C : Land->Caves)
+	{
+		for (const FWRLandCaveShape& Sh : C.Shapes)
+		{
+			if (Sh.Kind != 0 || Sh.P.Num() < 2) { AddBox(Sh.Box.ExpandBy(9.f)); continue; }
+			for (int32 i = 1; i < Sh.P.Num(); ++i)
+			{
+				const FVector4f& P0 = Sh.P[i - 1];
+				const FVector4f& P1 = Sh.P[i];
+				const float Up = FMath::Max(Sh.PH.IsValidIndex(i - 1) ? Sh.PH[i - 1] : 4.f, Sh.PH.IsValidIndex(i) ? Sh.PH[i] : 4.f) + 0.5f;
+				FBox Seg(ForceInit);
+				Seg += FVector(P0.X - P0.W, P0.Y - P0.W, P0.Z - 0.5f);
+				Seg += FVector(P0.X + P0.W, P0.Y + P0.W, P0.Z + Up);
+				Seg += FVector(P1.X - P1.W, P1.Y - P1.W, P1.Z - 0.5f);
+				Seg += FVector(P1.X + P1.W, P1.Y + P1.W, P1.Z + Up);
+				AddBox(Seg.ExpandBy(9.f));
+			}
+		}
+		// (the crag over a mouth, as Bounds takes it in)
+		if (C.bHasBrow) { const float Rm = FMath::Max3(C.BrowR.X, C.BrowR.Y, C.BrowR.Z) + 9.6f; AddBox(FBox(C.BrowC - FVector(Rm), C.BrowC + FVector(Rm))); }
 	}
 	// The Tundra's ice walls (round 14): the cubes round its steep ice; built after every cube that stands in for ground
 	// the land doesn't draw (the caves' mouths, the crevasses: until theirs is built there is nothing to stand on there;
@@ -456,8 +480,26 @@ void AWRLandCaves::Tick(float DeltaSeconds)
 	}
 	const int32 MaxInFlight = FMath::Max(1, int32(WRTune(TEXT("landCaves.inFlight"), 4.f)));
 	const float GroundSkin = WRTune(TEXT("landCaves.groundSkin"), 120.f);
+	// (nearest the view first: the queue was in no order, and a player who came straight to a cave far from the start
+	// saw the ground cut round its mouth with no rock under it, white, for the best part of a minute)
+	FVector ViewAt = FVector::ZeroVector;
+	const APlayerController* ViewPC = GetWorld()->GetFirstPlayerController();
+	const bool bView = ViewPC && ViewPC->PlayerCameraManager;
+	if (bView) ViewAt = ViewPC->PlayerCameraManager->GetCameraLocation();
+	const float CubeSize = Cell * Cells;
 	while (Next < Queue.Num() && InFlight.Num() < MaxInFlight)
 	{
+		if (bView)
+		{
+			int32 Best = Next;
+			double BestD = TNumericLimits<double>::Max();
+			for (int32 q = Next; q < Queue.Num(); ++q)
+			{
+				const double D = FVector::DistSquared((FVector(Queue[q]) + FVector(0.5f)) * CubeSize, ViewAt);
+				if (D < BestD) { BestD = D; Best = q; }
+			}
+			Queue.Swap(Next, Best);
+		}
 		FCubePtr C = MakeShared<FCube, ESPMode::ThreadSafe>();
 		C->Mesh.Key = Queue[Next++];
 		const float Ce = Cell;

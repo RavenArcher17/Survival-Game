@@ -56,6 +56,9 @@ struct WILDREACH_API FWRLandSurface
 	/** "soft": an area (snow, moss, cinder), not a line (a road, a bed): blended over the land's surfaceBlend m round each
 	 *  sample, so its edge doesn't step along the 4 m grid (round 10: the snow's edge was a staircase). */
 	bool bSoft = false;
+	/** A soft surface's share of the land's surfaceBlend (land file "soft": 1 the whole ring; a trail's 0.35, so a road
+	 *  isn't a band three times its width). */
+	float SoftScale = 1.f;
 };
 
 /** A wash of colour over a band of the map (the frost on the tundra neck's ferns): y from Y0 to Y1 m, patchy by noise. */
@@ -396,6 +399,9 @@ namespace WRLand
 	WILDREACH_API bool InLandCave(const FVector& World, float Depth = 150.f);
 	/** In a land cave near one of its skylights: 1 within 6 m of the hole's edge, easing to 0 by 20 m (0 outside caves). */
 	WILDREACH_API float SkylightNear(const FVector& World);
+	/** How far (m) under the land's ground a point stands inside a big open hole (a shaft open to the sky at least 6 m
+	 *  across its radius, the Sinkroot's); 0 anywhere else. The sky's exposure opens up down it as under a roof. */
+	WILDREACH_API float OpenHoleDepth(const FVector& World);
 	/** The sub-zone at a game point (None outside every land). */
 	WILDREACH_API FName ZoneAt(const FVector& World);
 	/** sRGB array [r,g,b] -> linear. */

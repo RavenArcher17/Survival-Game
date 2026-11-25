@@ -41,7 +41,7 @@ const ZG = LAND.zoneGrid, zoneLetter = (x, y) => { const r = ZG.rows[Math.floor(
 // A land's own caves laid underground (round_ground.mjs: island.json caves with a "site"): the site stands on its mouth,
 // facing out (its scenery dresses the ground there: WRForestSceneryVillages Mouth, WRSwampScenery's karst mouth).
 const onCaveMouths = (sites) => { for (const c of LAND.caves || []) { const s = c.site && sites.find((q) => q.id === c.site); if (!s) continue;
-	s.x = r1(c.mouth[0]); s.y = r1(c.mouth[1]); s.z = r2(c.mouth[2]); s.yaw = Math.round(Math.atan2(-c.dir[1], -c.dir[0]) / RAD); s.landCave = c.id; } };
+	s.x = r1(c.mouth[0]); s.y = r1(c.mouth[1]); s.z = r2(c.mouth[2]); s.yaw = Math.round(Math.atan2(-c.dir[1], -c.dir[0]) / RAD); } };
 const OWN = { forest: { o: "1", p: "2", q: "3", r: "4", s: "5", t: "1" }, swamp: { u: "1", v: "2", w: "3", x: "4", z: "5", 0: "4" } };
 let FEAT = {};
 try { FEAT = read("Saved/RoundIsland/forest_swamp_features.json"); } catch { /* none yet */ }
@@ -166,6 +166,15 @@ const frame = () => ({ x0: HF.x0, y0: HF.y0, step: HF.step, samples: HF.samples,
 		return { ...f, a: end(f.a, MX - ex, MY - ey), b: end(f.b, MX + ex, MY + ey) };
 	});
 	onCaveMouths(out.sites);
+	// The Sinkroot is the land's own hole (round_ground.mjs, island.json cave "forest_sinkroot"): its site (the torn lip) on
+	// the shaft's middle at the ground, its data the hole's rim and floor.
+	{
+		const C = (LAND.caves || []).find((c) => c.id === "forest_sinkroot"), sh = C && C.shapes.find((q) => q.k === "shaft"), s = out.sites.find((q) => q.id === "sinkroot");
+		if (sh && s) {
+			s.x = r1(sh.c[0]); s.y = r1(sh.c[1]); s.z = r2(hAt(sh.c[0], sh.c[1]));
+			if (out.sinkroot) Object.assign(out.sinkroot, { x: s.x, y: s.y, rim: s.z, floor: r2(C.hall[2]), rFloor: r1(sh.r) });
+		}
+	}
 	// The Hollow Root's rooms and ways where round_ground.mjs laid them underground (island.json cave "hollow": a room
 	// its chamber, a way its passage's points; the door its mouth, the Heart Root's spot its room)
 	{

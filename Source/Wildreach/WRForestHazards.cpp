@@ -168,23 +168,6 @@ namespace WRForestHzImpl
 		return nullptr;
 	}
 
-	/** The site (landmark or hand site) by any of its ids or kinds; its cook spot (metres) if the data hasn't one. */
-	FVector SiteAt(UWorld* W, std::initializer_list<const TCHAR*> Ids, const FVector2D& CookMetres, float* OutYaw = nullptr)
-	{
-		const FWRForestData& D = FWRForestData::Get();
-		for (const TCHAR* Id : Ids)
-		{
-			for (const FWRForestData::FSite& S : D.Sites)
-			{
-				if (S.Id == FName(Id) || S.Kind == FName(Id)) { if (OutYaw) *OutYaw = S.Yaw; return S.At; }
-			}
-		}
-		if (OutYaw) *OutYaw = 0.f;
-		FVector G(CookMetres * 100.f, 0.f);
-		FVector Hit;
-		if (Ground(W, G + FVector(0, 0, 60000.f), Hit, 0.f, 120000.f)) G = Hit;
-		return G;
-	}
 }
 
 // ================================================================================================ the shared calls
@@ -336,32 +319,6 @@ bool WRForestHazards::HitThing(AActor* Thing, AWRCharacterBase* By, float Damage
 		// Any blow, even an arrow, and even at night: the nest wakes and pours out (smoke spares it).
 		if (!N->IsCalm()) N->Swarm(By);
 		WRFx::Broadcast(N, TEXT("forest.wasp_paper"), At, FRotator::ZeroRotator, 1.f, TEXT("forest.wasp_swarm"));
-		return true;
-	}
-	return false;
-}
-
-bool WRForestHazardsLeafPitNear(const FVector& At, float Range, FVector& OutPit)
-{
-	// Any world will do: find the pits through the world the caller's in (the creature track passes a position only).
-	for (const FWorldContext& Ctx : GEngine->GetWorldContexts())
-	{
-		UWorld* W = Ctx.World();
-		if (!W || !W->IsGameWorld() || W->GetNetMode() == NM_Client) continue;
-		const UWRForestHazards* H = UWRForestHazards::Get(W);
-		if (!H || !H->bActive) continue;
-		AWRLeafPit* Best = nullptr;
-		float BestD = Range;
-		for (const TWeakObjectPtr<AWRLeafPit>& P : H->Pits)
-		{
-			AWRLeafPit* Pit = P.Get();
-			if (!Pit || !Pit->IsWhole()) continue;
-			const float D = FVector::Dist(Pit->GetActorLocation(), At);
-			if (D < BestD) { BestD = D; Best = Pit; }
-		}
-		if (!Best) continue;
-		OutPit = Best->GetActorLocation();
-		Best->Reveal(WRForestHzImpl::Tn(TEXT("leafPit.revealSeconds"), 5.f));
 		return true;
 	}
 	return false;
@@ -2492,14 +2449,6 @@ void UWRForestHazards::BrakesNear(const FVector& At, float Range, TArray<AWRThor
 			}
 		}
 	}
-}
-
-AWRThornbrake* UWRForestHazards::BrakeAt(const FVector& Feet) const
-{
-	TArray<AWRThornbrake*> Near;
-	BrakesNear(Feet, 100.f, Near);
-	for (AWRThornbrake* T : Near) if (T->Contains(Feet, 0.f)) return T;
-	return nullptr;
 }
 
 bool UWRForestHazards::InRiver(const AActor* Who) const

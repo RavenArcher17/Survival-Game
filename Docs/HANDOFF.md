@@ -752,8 +752,11 @@ Tools/terrain scripts, how each slice was built). Done and pushed: Hearthmoot an
 tundra. In progress (11-25, local, Raven's plan: finish to the first slices' quality, then clean up and optimise,
 creatures last with Raven): the Ancient forest and the Swamp ("Slices 4 and 5" there). Scripts after `round_ground.mjs`:
 `fire_frost_dressing.mjs`, `forest_swamp_content.mjs`, `forest_swamp_dressing.mjs`, `hearthmoot.mjs`, `far_canopy.mjs`.
-Their creatures are held off by tuning `roundIsland.landCreatures` 0; the Hollow Root and the Sinkroot by
-`roundIsland.forestHollow` 0 until the map's ground is carved for them.
+Their creatures are held off by tuning `roundIsland.landCreatures` 0. The Hollow Root and the Sinkroot are the land's
+own caves now (island.json `hollow`, `forest_sinkroot`). On a PC with the Fab packs, run once
+`Tools/art/water_usage.py` (the swamp's water needs the instanced-mesh usage or it draws a grey checker) and
+`Tools/art/swamp_foliage.py` (the swamp trees' tinted leaves and bark, M_Hidden), then
+`Tools/art/electric_dreams_forest.py` for Data/forest_art.json.
 
 ## Two people, one repo
 

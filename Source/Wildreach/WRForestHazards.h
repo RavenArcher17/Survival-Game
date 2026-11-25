@@ -82,13 +82,6 @@ namespace WRForestHazards
 	WILDREACH_API void FireLanded(UWorld* World, const FVector& At);
 }
 
-/**
- * For the creature track's Truffler (cooks/biome-forest.md 2.8: "a Truffler snorts at pits within 10 m"): the nearest
- * leaf pit that hasn't collapsed within Range of At (OutPit: its centre), and its rim shows to everyone for 5 s.
- * Server. False: none near.
- */
-WILDREACH_API bool WRForestHazardsLeafPitNear(const FVector& At, float Range, FVector& OutPit);
-
 /** A burnt (or the generator's natural) gap in a thornbrake: a lane across its depth, centred on At. */
 USTRUCT()
 struct FWRBrakeGap
@@ -416,7 +409,6 @@ public:
 	/** Server: crack now. */
 	void Begin();
 	bool HasBegun() const { return StartAt >= 0.f; }
-	bool HasLanded() const { return bLanded; }
 
 private:
 	UFUNCTION() void OnRep_Start();
@@ -483,8 +475,6 @@ public:
 	/** Server: the cache behind a thornbrake wall (its Guards) and the brake. Opening it is Rowan's "Through the
 	 *  briars" (quest event forest_briar_cache). */
 	void AddGuardedCache(AWRWorldCache* Cache, FName Guards);
-	/** Server: is this pawn (its feet) inside some brake's brambles right now (not in a gap)? */
-	AWRThornbrake* BrakeAt(const FVector& Feet) const;
 	/** Server: spawn a thornbrake (rings and walls from the data, the guards the secrets need). GapWidth (cm): a ring's
 	 *  natural way in, centred on B.Yaw (the generator points it at the nearest way); 0 a closed ring; < 0 the old
 	 *  seeded roll (hazards.thornbrake.ringGapShare). A wall's gap (> 0) sits at its middle. */

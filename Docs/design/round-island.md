@@ -302,7 +302,7 @@ those systems run on the round island too, from map files of their own; their cr
   (fading out from 45 to 150 old m), ends the upper Alder on the lip, starts the lower in the pool (its first widths the
   pool's), and stands the landmark on the pool, the Grovekin platform in the pool's edge and the Falls Shrine on it.
 - **Caves underground** (round_ground.mjs, after the Volcanic's and the Tundra's): the forest's four (the Root-Mine, the
-  Badger Sett, the Alder Grotto, the Foxfire Cellar; the Sinkroot's comes with the Sinkroot) and the swamp's four
+  Badger Sett, the Alder Grotto, the Foxfire Cellar) and the swamp's four
   (Reedmouth, the Eel Hole, the Peat Cellar, the Gullet) laid by cave_layout.mjs like theirs: near the moved site, on
   ground 10 m up (forest) or dry ground (swamp, a hummock raised over the network), only walkable layouts kept. The Alder
   Grotto opens at the bowl wall's foot beside the curtain, into the plateau; the Gullet beside the Weeping Wall's third
@@ -314,6 +314,18 @@ those systems run on the round island too, from map files of their own; their cr
   on rotten roots (`foxfire`, green lights); the swamp's wet grey karst limestone, dripstone, black water standing in
   the hall and a sump in the deep chamber, a blue-green glow. No lava flow lines, no gas. The Peat Cellar's wall of cut
   peat closes its crawl into the pocket (the sealed gallery's cache behind it).
+- **The Sinkroot** (round_ground.mjs, after the Hollow Root; island.json cave `forest_sinkroot`, site `sinkroot_cave`):
+  the land's own hole, a shaft 22 m across open to the sky with a ledge cut into its wall spiralling 0.7 turns down to
+  the floor, the fallen ground's rubble heaped in the middle; a nook at the ledge's foot; the cave proper (the deep
+  chamber, the Mossmaul's den, a pocket off it) toward the Iron Seam and the squeeze (F-S3, 28 m, stooping) up into it:
+  one network with the Hollow Root. 26 m deep, not the old continent's 60: the Iron Seam lies ~15 m under the ground
+  here and the squeeze climbs no steeper than the caves' grade. The `sinkroot` site (the torn lip, its three great roots
+  across the hole, the young beech slid in) stands on the shaft's middle at the land shaft's radius; the cave mouth site
+  has no dressing of its own (its mouth is the ledge's top). (`roundIsland.forestSinkroot` is gone.)
+- **The giants' crowns near you** (`AWRDressing::GiantCrowns`): within `forestWorld.giantCrownNear` (160 m) a giant's
+  crown is ten of the scanned hornbeams' leaf masses (their trunks hidden, M_Hidden) heaped into the kit crown's dome
+  over its bare branches; the kit's own leaf cards draw only from there out (`M_TreeKitLeafFar`, faded in over
+  `giantCrownFade` 50 m, dithered). The skyline keeps the kit's crowns.
 - **The far canopy** (`Tools/terrain/far_canopy.mjs`, `AWRFarCanopy`, `M_FarCanopy`): the trees cull at ~650-750 m,
   past which the forest was open grass from the meadow, the sea and the peaks. An 8 m grid of the crowns' tops of the
   very trees the dressing places (each a dome of its drawn height and crown; lone trees dropped, one-cell gaps filled),

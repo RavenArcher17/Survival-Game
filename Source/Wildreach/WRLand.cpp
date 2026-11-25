@@ -254,6 +254,7 @@ namespace WRLandHfImpl
 				LSpeck(O, S.Speck, S.SpeckAmount, S.SpeckScale);
 				S.bLayers = LLayers(O, S.Layers);
 				S.bSoft = LNum(O, TEXT("soft"), 0.f) > 0.f;
+				S.SoftScale = FMath::Clamp(LNum(O, TEXT("soft"), 1.f), 0.05f, 1.f);
 			}
 			D.SurfaceIndex.Init(-1, 256);
 			for (int32 s = 0; s < D.Surfaces.Num(); ++s) if (D.SurfaceIndex[D.Surfaces[s].Class] < 0) D.SurfaceIndex[D.Surfaces[s].Class] = int16(s);
@@ -1232,13 +1233,14 @@ bool FWRLandDef::HfSoftRing(int32 I, int32 J, uint8 OutCls[9], float OutW[9]) co
 	const int32 Reach = FMath::CeilToInt(SurfaceBlend / HfStep);
 	const uint8 C0 = HfSurfaceAt(I, J);
 	bool bAnySoft = false, bSame = true;
+	float Scale = 1.f;   // (the narrowest soft surface's share of the ring within reach)
 	for (int32 dj = -Reach; dj <= Reach; ++dj)
 	{
 		for (int32 di = -Reach; di <= Reach; ++di)
 		{
 			const uint8 Cn = HfSurfaceAt(I + di, J + dj);
 			bSame &= Cn == C0;
-			if (!bAnySoft) { const FWRLandSurface* S = SurfaceOf(Cn); bAnySoft = S && S->bSoft; }
+			if (const FWRLandSurface* S = SurfaceOf(Cn)) if (S->bSoft) { bAnySoft = true; Scale = FMath::Min(Scale, S->SoftScale); }
 		}
 	}
 	if (!bAnySoft) return false;
@@ -1258,7 +1260,7 @@ bool FWRLandDef::HfSoftRing(int32 I, int32 J, uint8 OutCls[9], float OutW[9]) co
 			// each ring point out its own way, 0.5-1 x surfaceBlend (one noise and the golden ratio: nine noises a sample
 			// made a chunk's ground slow to build)
 			const float A = Turn + (n - 1) * (PI / 4.f);
-			const float R = SurfaceBlend * (0.5f + 0.5f * FMath::Frac(Spread + n * 0.618034f)) / HfStep;
+			const float R = SurfaceBlend * Scale * (0.5f + 0.5f * FMath::Frac(Spread + n * 0.618034f)) / HfStep;
 			SI = I + FMath::RoundToInt(FMath::Cos(A) * R);
 			SJ = J + FMath::RoundToInt(FMath::Sin(A) * R);
 			OutW[n] = 1.f;
@@ -1530,7 +1532,14 @@ bool WRLand::InLandCave(const FVector& World, float Depth)
 	const FVector Pm(M.X, M.Y, (World.Z - D->Origin.Z) / 100.f);
 	for (const FWRLandCave& C : D->Caves)
 	{
-		if (C.Air(Pm) < 0.5f) return D->Height(M) > Pm.Z + Depth / 100.f;
+		if (C.Air(Pm) >= 0.5f) continue;
+		// (an open hole, the Sinkroot's shaft and the ledge round its wall: under the sky, not in a cave, so the sky's light
+		// and the weather reach down it; a skylight's narrow shaft over a chamber still is a cave's)
+		for (const FWRLandCaveShape& S : C.Shapes)
+		{
+			if (S.Kind == 2 && S.R.X >= 6.f && S.Z1 >= D->Height(FVector2D(S.C)) && FVector2D::Distance(M, FVector2D(S.C)) < S.R.X + 3.5f) return false;
+		}
+		return D->Height(M) > Pm.Z + Depth / 100.f;
 	}
 	return false;
 }
@@ -1548,10 +1557,31 @@ float WRLand::SkylightNear(const FVector& World)
 		for (const FWRLandCaveShape& S : C.Shapes)
 		{
 			if (S.Kind != 2) continue;
+			// (a big open hole is open ground, not a cave's skylight: OpenHoleDepth)
+			if (S.R.X >= 6.f && S.Z1 >= D->Height(FVector2D(S.C))) { if (FVector2D::Distance(M, FVector2D(S.C)) < S.R.X + 3.5f) return 0.f; continue; }
 			const float Edge = float(FVector2D::Distance(M, FVector2D(S.C))) - float(S.R.X);
 			Best = FMath::Max(Best, 1.f - FMath::SmoothStep(6.f, 20.f, Edge));
 		}
 		return Best;
+	}
+	return 0.f;
+}
+
+float WRLand::OpenHoleDepth(const FVector& World)
+{
+	const FWRLandDef* D = At(World);
+	if (!D || D->Caves.Num() == 0) return 0.f;
+	const FVector2D M = D->ToMap(World);
+	const float Zm = float((World.Z - D->Origin.Z) / 100.0);
+	for (const FWRLandCave& C : D->Caves)
+	{
+		for (const FWRLandCaveShape& S : C.Shapes)
+		{
+			if (S.Kind != 2 || S.R.X < 6.f) continue;
+			const float Top = D->Height(FVector2D(S.C));
+			if (S.Z1 < Top || FVector2D::Distance(M, FVector2D(S.C)) > S.R.X + 3.5f) continue;
+			return FMath::Max(0.f, Top - Zm);
+		}
 	}
 	return 0.f;
 }

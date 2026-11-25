@@ -66,7 +66,6 @@ namespace WRSwampWorldLocal
 	FSurf SwwMossW(float K = 1.f) { return FSurf::Cloth(SwwRgb(138, 144, 120) * 0.5f * K); }
 	FSurf SwwRustW(float K = 1.f) { FSurf S = FSurf::Steel(SwwRgb(138, 59, 30) * 0.32f * K, 0.85f); S.Metal = 0.35f; S.Pattern = WRLookPattern::Mottle; return S; }
 	FSurf SwwSaltW(float K = 1.f) { return FSurf::Glaze(SwwRgb(230, 225, 211) * 0.8f * K, 0.55f); }
-	FSurf SwwClayW(float K = 1.f) { return FSurf::Stone(SwwRgb(150, 112, 82) * 0.5f * K, 0.8f); }
 	FSurf SwwWaterFilm(const FLinearColor& C) { return FSurf::Glaze(C, 0.1f); }
 
 	float SwwHash(int32 A, int32 B) { return FMath::Frac(FMath::Sin(float(A * 12.9898 + B * 78.233)) * 43758.5453f); }
@@ -1811,17 +1810,6 @@ AWRSwampBoardwalk* UWRSwampWorld::BoardwalkGapNear(const FVector& At, int32& Out
 		if (D <= BestD) { BestD = D; Best = *It; OutBay = G; }
 	}
 	return Best;
-}
-
-AWRSwampBoardwalk* UWRSwampWorld::BoardwalkAt(const FVector& At, int32& OutBay) const
-{
-	OutBay = INDEX_NONE;
-	for (TActorIterator<AWRSwampBoardwalk> It(GetWorld()); It; ++It)
-	{
-		const int32 B = It->BayAt(At);
-		if (B != INDEX_NONE) { OutBay = B; return *It; }
-	}
-	return nullptr;
 }
 
 namespace WRSwampWorldLocal

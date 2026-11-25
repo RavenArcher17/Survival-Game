@@ -456,6 +456,14 @@ void AWRSky::UpdateExposure(float DeltaSeconds, float Daylight)
 	const float OpenDayEV = FMath::Lerp(T.Num(TEXT("sky.dayMinEV100"), -2.f), T.Num(TEXT("sky.volcanicDayMinEV100"), -2.f), LavaGround);
 	float DayEV = FMath::Lerp(bSheltered ? T.Num(TEXT("sky.shelteredMinEV100"), -5.5f) : OpenDayEV,
 		T.Num(TEXT("sky.forestOvercastMinEV100"), 0.5f), ForestDark);
+	// Under the trees by day the eye opens up less far (the canopy's shade set the exposure, and the sunlit floor between
+	// its shadows blew out pale beige); down a big open hole (the Sinkroot) it opens up as under a roof, the walls seen.
+	if (bRoundIsland)
+	{
+		DayEV = FMath::Lerp(DayEV, FMath::Max(DayEV, T.Num(TEXT("sky.forestCanopyMinEV100"), -1.f)), FMath::Clamp(ForestCanopy * ForestAir, 0.f, 1.f));
+		FVector HoleView;
+		if (GetViewLocation(HoleView)) DayEV = FMath::Lerp(DayEV, T.Num(TEXT("sky.shelteredMinEV100"), -5.5f), FMath::SmoothStep(3.f, 14.f, WRLand::OpenHoleDepth(HoleView)));
+	}
 	// In a cave by a skylight the sunbeam on the floor holds the eye back: it doesn't open up as far as in the dark, so
 	// the sunlit floor keeps its stones and moss (opened all the way, it blew out to a flat white shape).
 	{

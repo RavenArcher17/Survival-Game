@@ -299,7 +299,6 @@ private:
 	void BuildBower();
 	USceneComponent* AddBlocks(const TArray<struct FWRLookBlock>& Blocks, bool bNight);
 	UStaticMeshComponent* AddTree(FName Species, int32 Variant, const FVector& Base, float Height, float Yaw);
-	void AddCapsule(const FVector& Base, float Radius, float Height);
 	void AddBox(const FVector& Centre, const FVector& Half, const FRotator& Rot);
 	UPROPERTY(Transient) TArray<TObjectPtr<USceneComponent>> LookComps;
 	UPROPERTY(Transient) TArray<TObjectPtr<UPointLightComponent>> NightLights;
@@ -505,7 +504,6 @@ public:
 
 private:
 	void BuildScenery();
-	void SpawnServerPieces();
 	void StepPlace();
 	bool Place(FName Arena);
 	void OnBlight(UWorld* World, const FVector& At, AActor* Thrower);
@@ -514,7 +512,6 @@ private:
 	/** The bosses and their fights' pieces (off while the forest's creatures are held: WRBiome::CreaturesHeld). */
 	bool bBosses = true;
 	bool bScenery = false;
-	bool bPieces = false;
 	TSet<FName> Placed;
 	/** The landmarks built on this machine (or with no arena to build). */
 	TSet<FName> Built;

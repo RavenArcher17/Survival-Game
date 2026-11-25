@@ -132,7 +132,6 @@ public:
 	/** Is anyone standing on this bay (the plank can't be laid under them). */
 	bool IsOccupied(int32 InBay) const;
 
-	int32 BayCount() const { return Bays.Num(); }
 	/** The deck's centre over bay i (world). */
 	FVector BayCentre(int32 i) const;
 	/** The nearest gap within Reach (INDEX_NONE if none): what a player standing there could mend. */
@@ -259,8 +258,6 @@ public:
 
 	/** The boardwalk whose gap a player could mend, for the interact prompt (and the server's command). */
 	AWRSwampBoardwalk* BoardwalkGapNear(const FVector& At, int32& OutBay) const;
-	/** The boardwalk bay under a point, for anything that breaks planks (Mother Maw's slams). */
-	AWRSwampBoardwalk* BoardwalkAt(const FVector& At, int32& OutBay) const;
 	/** Interact wiring (WRSwamp::Prompt / ClientInteract / Command call these): a gap in a boardwalk at your feet.
 	 *  PlankPrompt fills the prompt; PlankCommand is the server's "world swamp plank". */
 	static bool PlankPrompt(const AWRPlayerController* PC, FString& OutTarget, FString& OutVerb);

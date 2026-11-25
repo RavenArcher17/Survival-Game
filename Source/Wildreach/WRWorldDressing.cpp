@@ -936,6 +936,8 @@ void AWRDressing::Build(const TSharedPtr<FJsonObject>& Instances)
 									const float Bl = WRTune(TEXT("roundIsland.leafBright"), 1.45f);
 									Lm->SetVectorParameterValue(TEXT("Albedo Tint Leaves"), FLinearColor(Bl, Bl, Bl * 0.92f));
 									Lm->SetScalarParameterValue(TEXT("LightInfluence Subsurface Strength"), WRTune(TEXT("roundIsland.leafSubsurface"), 0.55f));
+									// (the pack's leaf specular, 1.8, laid a sky-blue sheen over every crown seen from below)
+									Lm->SetScalarParameterValue(TEXT("Specular Leaves"), WRTune(TEXT("roundIsland.leafSpecular"), 0.8f));
 									Part->SetMaterial(Slot, Lm);
 								}
 							}
@@ -1008,6 +1010,7 @@ void AWRDressing::Build(const TSharedPtr<FJsonObject>& Instances)
 						{
 							HK->Parts.Add({ Part, FK.Variants, v });
 						}
+						if (Species == TEXT("giant") && WRLand::OwnLandMap()) GiantCrowns(Part, Placed, WRTreeKit::ReferenceHeight(Species), Variant);
 					}
 				}
 				if (!FK.bCollide)
@@ -1164,15 +1167,24 @@ void AWRDressing::BuildForestGround()
 			{
 				if (UMaterialInterface* MI = LoadObject<UMaterialInterface>(nullptr, *Mat.Value)) Part->SetMaterial(Mat.Key, MI);
 			}
-			// (the round island: the fallen leaves' scans drew near black on the grass and the litter; brighter there)
-			if (WRLand::OwnLandMap() && KV.Key == TEXT("forest_leaves"))
+			// (the round island: the fallen leaves' scans drew near black on the grass and the litter; brighter there. Their
+			// pack material's specular is 5x, a mirror: in the shade they reflected the sky and lay as blue-black blobs, so
+			// the leaves and the moss get a dull leaf's specular and the litter a warm tint.)
+			const bool bLitter = KV.Key == TEXT("forest_leaves");
+			if (WRLand::OwnLandMap() && (bLitter || KV.Key == TEXT("forest_moss")))
 			{
 				for (int32 Slot = 0; Slot < Part->GetNumMaterials(); ++Slot)
 				{
 					if (UMaterialInterface* Mi = Part->GetMaterial(Slot))
 					{
 						UMaterialInstanceDynamic* Lm = UMaterialInstanceDynamic::Create(Mi, this);
-						Lm->SetVectorParameterValue(TEXT("Albedo Controls"), FLinearColor(WRTune(TEXT("roundIsland.leafLitterBright"), 1.9f), 1.f, 1.f));
+						if (bLitter)
+						{
+							Lm->SetVectorParameterValue(TEXT("Albedo Controls"), FLinearColor(WRTune(TEXT("roundIsland.leafLitterBright"), 1.9f), 1.f, 1.f));
+							Lm->SetVectorParameterValue(TEXT("Albedo Tint"), FLinearColor(1.08f, 0.92f, 0.74f));
+						}
+						Lm->SetScalarParameterValue(TEXT("Specular Intensity"), WRTune(TEXT("roundIsland.litterSpecular"), 0.7f));
+						Lm->SetScalarParameterValue(TEXT("Specular Max"), 0.3f);
 						Part->SetMaterial(Slot, Lm);
 					}
 				}
@@ -1184,6 +1196,91 @@ void AWRDressing::BuildForestGround()
 		}
 	}
 	UE_LOG(LogWildreach, Log, TEXT("DRESSING forest ground: %d litter, moss and ground-cover pieces"), Drawn);
+}
+
+void AWRDressing::GiantCrowns(UHierarchicalInstancedStaticMeshComponent* Part, const TArray<FTransform>& Giants, float KitH, int32 Variant)
+{
+	// The forest giants' crowns near you (the round island look pass): the kit's leaf cards read as low-poly paper beside
+	// the scanned hornbeams, so within reach a giant's crown is the scanned hornbeams' own leaf masses (their crowns with
+	// the trunk hidden, M_Hidden: leaves only) heaped into the kit crown's dome over its bare branches, deep green and
+	// brightened as the forest's scans; the kit's own leaves draw only from far off (M_TreeKitLeafFar, faded in with
+	// distance), the skyline. (Sapling crowns were tried first: too small, the giants read as dead.) Without the Electric
+	// Dreams kit, nothing changes.
+	struct FChunk { UStaticMesh* Mesh; float H, W; };
+	TArray<FChunk> Chunks;
+	for (const TCHAR* Name : { TEXT("Forest_02"), TEXT("Forest_08"), TEXT("Forest_01") })
+	{
+		const FString Path = FString::Printf(TEXT("/Game/Megascans/3D_Plants/EuropeanHornbeam/Geometry/SimpleWind/SM_EuropeanHornbeam_%s.SM_EuropeanHornbeam_%s"), Name, Name);
+		if (UStaticMesh* M = LoadObject<UStaticMesh>(nullptr, *Path))
+		{
+			const FBox B = M->GetBoundingBox();
+			Chunks.Add({ M, float(B.Max.Z - B.Min.Z), float(FMath::Max(B.Max.X - B.Min.X, B.Max.Y - B.Min.Y)) });
+		}
+	}
+	UMaterialInterface* Far = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Wildreach/Materials/M_TreeKitLeafFar.M_TreeKitLeafFar"));
+	UMaterialInterface* HiddenM = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Terrain/M_Hidden.M_Hidden"));
+	if (Chunks.Num() == 0 || !Far || !HiddenM || !Part) return;
+	const float FadeStart = WRTune(TEXT("forestWorld.giantCrownNear"), 160.f) * 100.f, FadeLen = WRTune(TEXT("forestWorld.giantCrownFade"), 50.f) * 100.f;
+	UMaterialInstanceDynamic* FarMi = UMaterialInstanceDynamic::Create(Far, this);
+	FarMi->SetScalarParameterValue(TEXT("FadeStart"), FadeStart);
+	FarMi->SetScalarParameterValue(TEXT("FadeLength"), FadeLen);
+	const float FarTint = WRTune(TEXT("forestWorld.giantFarTint"), 0.72f);
+	FarMi->SetVectorParameterValue(TEXT("Tint"), FLinearColor(FarTint, FarTint * 0.95f, FarTint * 0.92f));   // (toned to the scanned crowns near you)
+	Part->SetMaterial(1, FarMi);   // the kit's leaf section (WRTreeKit SLeaf)
+	UMaterialInterface* Deep = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Megascans/3D_Plants/EuropeanHornbeam/Materials/SimpleWind/MI_EuropeanHornbeam_TwoSided_ColorVar_05.MI_EuropeanHornbeam_TwoSided_ColorVar_05"));
+	TArray<TArray<FTransform>> Placed;
+	Placed.SetNum(Chunks.Num());
+	// The dome: one mass over the leader, a ring round it and a wider, lower ring under (fraction of the crown's radius
+	// out, of the tree's height up, of the radius wide).
+	struct FSlot { float Out, Up, Wide; };
+	static const FSlot Dome[] = { { 0.f, 0.84f, 0.95f }, { 0.5f, 0.76f, 0.85f }, { 0.5f, 0.76f, 0.85f }, { 0.5f, 0.76f, 0.85f }, { 0.5f, 0.76f, 0.85f }, { 0.5f, 0.76f, 0.85f },
+		{ 0.78f, 0.65f, 0.75f }, { 0.78f, 0.65f, 0.75f }, { 0.78f, 0.65f, 0.75f }, { 0.78f, 0.65f, 0.75f } };
+	const float CrownR = WRTune(TEXT("forestWorld.giantCrownRadius"), 0.2f);
+	for (int32 g = 0; g < Giants.Num(); ++g)
+	{
+		const FTransform& T = Giants[g];
+		const float H = KitH * float(T.GetScale3D().Z), R = CrownR * H;
+		const FVector Base = T.GetLocation();
+		const uint32 Seed = uint32(GetTypeHash(Base.GridSnap(100.f))) + uint32(Variant) * 7919u;
+		const float A0 = float(Seed % 360);
+		for (int32 k = 0; k < UE_ARRAY_COUNT(Dome); ++k)
+		{
+			const FSlot& S = Dome[k];
+			const int32 Ring = k == 0 ? 0 : k < 6 ? 1 : 2, InRing = k == 0 ? 0 : k < 6 ? k - 1 : k - 6, OfRing = Ring == 1 ? 5 : 4;
+			const float Jit = FMath::Frac(float(Seed % 1009) / 1009.f * (k + 1) * 3.17f);
+			const float A = FMath::DegreesToRadians(A0 + 360.f * InRing / OfRing + (Ring == 2 ? 45.f : 0.f) + 20.f * (Jit - 0.5f));
+			const FChunk& C = Chunks[(k + g) % Chunks.Num()];
+			const float Sc = S.Wide * R * 2.f / C.W * (0.9f + 0.2f * Jit);
+			// (the scan's leaves are its top two-thirds: their middle ~0.62 of its height over its foot)
+			const FVector Mid = Base + FVector(FMath::Cos(A) * S.Out * R, FMath::Sin(A) * S.Out * R, H * (S.Up + 0.04f * (Jit - 0.5f)));
+			Placed[(k + g) % Chunks.Num()].Emplace(FRotator(0.f, FMath::RadiansToDegrees(A) + 137.f * Jit, 0.f), Mid - FVector(0, 0, 0.62f * C.H * Sc), FVector(Sc));
+		}
+	}
+	const float Bl = WRTune(TEXT("roundIsland.leafBright"), 1.45f);
+	for (int32 s = 0; s < Chunks.Num(); ++s)
+	{
+		if (Placed[s].Num() == 0) continue;
+		UHierarchicalInstancedStaticMeshComponent* H = MakeMeshPart(Chunks[s].Mesh, false, (FadeStart + FadeLen) / WRTune(TEXT("world.decorationDistanceScale"), 2.5f) + 2000.f);
+		H->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		H->SetCastShadow(true);
+		for (int32 Slot = 0; Slot < H->GetNumMaterials(); ++Slot)
+		{
+			UMaterialInterface* Mi = H->GetMaterial(Slot);
+			if (!Mi || !Mi->GetPathName().Contains(TEXT("TwoSided"))) { H->SetMaterial(Slot, HiddenM); continue; }
+			UMaterialInstanceDynamic* Lm = UMaterialInstanceDynamic::Create(Deep ? Deep : Mi, this);
+			Lm->SetVectorParameterValue(TEXT("Albedo Tint Leaves"), FLinearColor(Bl, Bl, Bl * 0.92f));
+			Lm->SetScalarParameterValue(TEXT("LightInfluence Subsurface Strength"), WRTune(TEXT("roundIsland.leafSubsurface"), 0.55f));
+			Lm->SetScalarParameterValue(TEXT("Specular Leaves"), WRTune(TEXT("roundIsland.leafSpecular"), 0.8f));
+			// (a deep, warm green: the colour variant's own blue-green tint drew the giants' crowns near-black and bluish)
+			Lm->SetVectorParameterValue(TEXT("Albedo Tint"), FLinearColor(0.55f, 0.76f, 0.4f));
+			Lm->SetVectorParameterValue(TEXT("Translucency Tint"), FLinearColor(0.55f, 0.76f, 0.4f));
+			// (the crowns heaped ten deep shade their own leaves: brighter, and duller still in the specular, than the lone trees)
+			Lm->SetVectorParameterValue(TEXT("Albedo Tint Leaves"), FLinearColor(Bl * 1.25f, Bl * 1.25f, Bl * 1.15f));
+			Lm->SetScalarParameterValue(TEXT("Specular Leaves"), WRTune(TEXT("forestWorld.giantLeafSpecular"), 0.5f));
+			H->SetMaterial(Slot, Lm);
+		}
+		H->AddInstances(Placed[s], false, true);
+	}
 }
 
 void AWRDressing::BuildHazardVisuals()

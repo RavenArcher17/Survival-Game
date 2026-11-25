@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+### Round island: the Ancient forest and the Swamp, look rounds (11-25)
+
+The forest and the swamp surveyed from many spots and fixed, round after round (Raven: "Keep fixing everything you find
+until we can move onto the next biome").
+- **Waterfalls and rock:** the Great Falls and the Weeping Wall's falls drawn as streaming water (the swamp's rust-red);
+  the forest's steep ground grown as rock walls like the Tundra's ice, dark basalt in the Great Falls' bowl.
+- **The swamp's trees and ground:** bald cypress, mangrove and dead cypress on scanned trees in the swamp's own leaves
+  and bark (they were parasol shapes); a third of the swamp under water, duckweed in the still pools, reeds and sedge,
+  the carr a wet wood; its water no longer a grey checkerboard. The landmark cypresses reworked: heavy trunks with
+  flared roots, spreading limbs forking into feathery tiers hung with moss; the dead ones bare, broken-topped, twigged.
+  The causeways' edges bundles of bound reed, not rows of tan boxes.
+- **The Hollow Root underground:** its fourteen rooms and two ways one walkable network under the forest, the Heart
+  Root open on its clearing by a shaft of daylight.
+- **The Sinkroot:** a hole 22 m across where the roots tore the ground apart, a ledge spiralling down its wall to the
+  floor 26 m below, the cave off it, and the squeeze from it up into the Hollow Root's Iron Seam.
+- **The forest giants:** up close their crowns are heaps of scanned leaves over their branches (the low-poly leaf cards
+  only from far off); bark and leaves toned to the scans.
+- **The forest floor and roads:** the fallen leaves no longer mirror the sky (they lay as blue-black blobs in the
+  shade); the roads as wide as they are, packed earth under leaves (they were pale bands three times their width).
+- **The Paper Hollow:** the wasps' nest banded in tan and grey paper, rounder, its layers' lips standing proud (it was
+  a dark checkered drum).
+
 ### Round island: the Ancient forest and the Swamp, first stage (11-25)
 
 Raven: "start on any 2 slices that are above ground do them all the way through the same way we did the first couple

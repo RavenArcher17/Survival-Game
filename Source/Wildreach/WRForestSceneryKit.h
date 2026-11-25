@@ -13,6 +13,8 @@
 #include "WRFx.h"
 #include "WRToolMesh.h"
 #include "WRTreeKit.h"
+#include "WRForestArt.h"
+#include "WRLand.h"
 #include "WRTuning.h"
 #include "Components/BoxComponent.h"
 #include "Components/PointLightComponent.h"
@@ -161,6 +163,32 @@ namespace WRForestLook
 			const float H = CollideH < 0.f ? FMath::Min(Height * 0.45f, 2500.f) : CollideH;
 			if (H > 0.f && R > 4.f) Box(Base + Rot.RotateVector(FVector(0, 0, H * 0.5f)), FVector(R * 0.78f, R * 0.78f, H * 0.5f), Rot);
 			if (bServer) return nullptr;
+			// (the round island: a site's fern is one of the forest's scanned ferns, grown to the same height; the kit's
+			// low-poly fern stood out bright green among them)
+			if (Species == TEXT("fern") && WRLand::OwnLandMap())
+			{
+				if (const WRForestArt::FKind* Art = WRForestArt::Find(TEXT("forest_fern")); Art && Art->Meshes.Num() > 0)
+				{
+					const WRForestArt::FMesh& Fm = Art->Meshes[FMath::Abs(Var + int32(Base.X * 0.013f + Base.Y * 0.029f)) % Art->Meshes.Num()];
+					if (UStaticMesh* Scan = LoadObject<UStaticMesh>(nullptr, *Fm.Path))
+					{
+						UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(Act);
+						C->SetStaticMesh(Scan);
+						for (const TPair<int32, FString>& Mat : Fm.Materials) if (UMaterialInterface* Mi = LoadObject<UMaterialInterface>(nullptr, *Mat.Value)) C->SetMaterial(Mat.Key, Mi);
+						C->SetupAttachment(Act->GetRootComponent());
+						const float Fs = FMath::Clamp(Height / FMath::Max(10.f, Fm.Height), 0.6f, 2.2f);
+						C->SetRelativeLocation(Base - Rot.RotateVector(FVector(0, 0, Fm.MinZ * Fs)));
+						C->SetRelativeRotation(Rot);
+						C->SetRelativeScale3D(FVector(Fs));
+						C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+						C->SetCanEverAffectNavigation(false);
+						C->SetCastShadow(false);
+						C->SetCullDistance(Cull);
+						C->RegisterComponent();
+						return C;
+					}
+				}
+			}
 			UStaticMesh* Mesh = WRTreeKit::Mesh(GetTransientPackage(), Species, Var);
 			if (!Mesh) return nullptr;
 			UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(Act);

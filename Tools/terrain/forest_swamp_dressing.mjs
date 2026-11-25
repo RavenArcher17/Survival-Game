@@ -52,7 +52,9 @@ for (const [id, file] of [["forest", "Data/wildreach_forest.json"], ["swamp", "D
 	for (const s of D.sites || []) CLEAR.push([s.x, s.y, s.landmark ? 34 : 22]);
 	for (const s of D.shrines || []) CLEAR.push([s.x, s.y, 12]);
 	for (const k of D.kit || []) CLEAR.push([k.x, k.y, 5]);
-	for (const c of D.camps || []) CLEAR.push([c.x, c.y, 26]);
+	// (a camp: its fire and tents within 9 m, the starter stations 25 m inland; cleared 26 m all round, each stood on a bare
+	// lawn: its own ground comes up to the tents now)
+	for (const c of D.camps || []) { const l = Math.hypot(c.x, c.y) || 1; CLEAR.push([c.x, c.y, 14], [c.x - c.x / l * 25, c.y - c.y / l * 25, 12]); }
 	if (D.village) CLEAR.push([D.village.x, D.village.y, 40]);
 }
 const CELL = 64, grid = new Map();
@@ -129,8 +131,9 @@ const NEW = {
 	t: [["forest_oak", 2.2, 0.9, 1.35, 0.3], ["forest_beech", 1.0, 0.9, 1.25, 0.3], ["forest_lime", 0.5, 0.9, 1.2, 0.3], ["forest_hazel", 3.5, 0.8, 1.2, 0.6], ["forest_holly", 1.6, 0.8, 1.15, 0.6],
 		["forest_bramble", 1.2, 0.8, 1.2, 0.7], ["forest_fern", 14, 0.7, 1.2, 0.8], ["forest_sapling", 1.2, 0.7, 1.1, 0.5], ["forest_rock", 0.6, 0.6, 1.4, 0.4], ["forest_stump", 0.25, 0.8, 1.2, 0.2]],
 	// (the look pass: the carr was a lawn with an alder here and there; a wet wood of alder and willow scrub now)
-	0: [["forest_alder", 22, 0.85, 1.25, 0.6], ["forest_alder_lean", 3, 0.85, 1.2, 0.6], ["forest_sapling", 8, 0.7, 1.1, 0.6], ["swamp_shrub", 22, 0.8, 1.3, 0.6],
-		["swamp_reeds", 22, 0.8, 1.3, 0.8], ["swamp_deadcypress", 0.6, 0.8, 1.2, 0.4], ["forest_fern", 10, 0.7, 1.1, 0.7], ["forest_hazel", 4, 0.8, 1.2, 0.6]],
+	// (round 5: at 32 trees a hectare it still read as parkland from 12 m up; a wood is three times that)
+	0: [["forest_alder", 50, 0.85, 1.25, 0.6], ["forest_alder_lean", 8, 0.85, 1.2, 0.6], ["forest_sapling", 16, 0.7, 1.1, 0.6], ["swamp_shrub", 22, 0.8, 1.3, 0.6],
+		["swamp_reeds", 22, 0.8, 1.3, 0.8], ["swamp_deadcypress", 0.6, 0.8, 1.2, 0.4], ["forest_fern", 10, 0.7, 1.1, 0.7], ["forest_hazel", 7, 0.8, 1.2, 0.6]],
 	// (the look pass, 11-25: the old swamp's trees and reeds moved over a land twice its size read as a park; each core
 	// sub-zone gets more of its own on top: the Reed Flats their reed beds, the Mangrove Thickets their mangroves and
 	// knees, the Boardwalks and the Murk Pools their cypress, the Bone Mounds their dead snags and bones)

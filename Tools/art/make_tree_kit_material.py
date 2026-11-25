@@ -170,3 +170,30 @@ rgb, rough = vertex_surface()
 tint = expr(unreal.MaterialExpressionVectorParameter, parameter_name="Tint", default_value=unreal.LinearColor(1, 1, 1, 1))
 glow = expr(unreal.MaterialExpressionScalarParameter, parameter_name="Glow", default_value=2.0)
 finish(mul(rgb, k=0.4), clamp(rough, 0.2, 1.0), emissive=mul(mul(rgb, mask(tint, "r", "g", "b")), glow))
+
+# ---------------------------------------------------------------- leaves, seen from far off only
+# The forest giants' crowns on the round island (WRWorldDressing): near you they are scanned hornbeam crowns (the
+# kit's leaf cards read as low-poly paper there); this draws the kit's own crown from FadeStart cm on, faded in over
+# FadeLength cm by a dither, so the skyline stays. Masked; the same look as M_TreeKitLeaf.
+begin("/Game/Wildreach/Materials/M_TreeKitLeafFar")
+mat.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
+rgb, rough = vertex_surface()
+wp = expr(unreal.MaterialExpressionWorldPosition)
+mottle = noise(mul(mask(wp, "r", "g"), k=1.0 / 900.0))
+fine = noise(mul(mask(wp, "r", "b"), k=1.0 / 120.0))
+shade = add(lerp(const(0.82), const(1.12), mottle), mul(add(fine, k=-0.5), k=0.1))
+cam = expr(unreal.MaterialExpressionCameraPositionWS)
+dist = expr(unreal.MaterialExpressionDistance)
+link(wp, dist, "A")
+link(cam, dist, "B")
+start = expr(unreal.MaterialExpressionScalarParameter, parameter_name="FadeStart", default_value=16000.0)
+length = expr(unreal.MaterialExpressionScalarParameter, parameter_name="FadeLength", default_value=5000.0)
+fade = clamp(op(unreal.MaterialExpressionDivide, op(unreal.MaterialExpressionSubtract, dist, start), length), 0.0, 1.0)
+dither = expr(unreal.MaterialExpressionMaterialFunctionCall)
+dither.set_material_function(unreal.load_asset("/Engine/Functions/Engine_MaterialFunctions02/Utility/DitherTemporalAA"))
+if not any(mel.connect_material_expressions(fade, "", dither, p) for p in ("Alpha Threshold", "AlphaThreshold", "Alpha")):
+    raise RuntimeError("M_TreeKitLeafFar: DitherTemporalAA input not connected")
+mel.connect_material_property(dither, "", unreal.MaterialProperty.MP_OPACITY_MASK)
+# (Tint: the kit crown toned to the scanned crowns that stand in for it near you; its own greens read brighter)
+far_tint = expr(unreal.MaterialExpressionVectorParameter, parameter_name="Tint", default_value=unreal.LinearColor(1, 1, 1, 1))
+finish(mul(mul(rgb, shade), mask(far_tint, "r", "g", "b")), clamp(rough, 0.2, 1.0), specular=const(0.3))

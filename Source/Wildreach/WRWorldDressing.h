@@ -114,6 +114,8 @@ public:
 	 *  server; nothing without the kit. */
 	void BuildForestGround();
 	/** Lava and ice surfaces (clients only: the server just needs the cells). */
+	/** The forest giants' crowns near you on the round island: scanned hornbeam crowns over the kit crown, whose leaves fade in only from far off. */
+	void GiantCrowns(UHierarchicalInstancedStaticMeshComponent* Part, const TArray<FTransform>& Giants, float KitH, int32 Variant);
 	void BuildHazardVisuals();
 	/** The lava flow's surface: a sheet over the landscape from FWRBiomeHazards::Flow(), in chunks (each culls alone). */
 	void BuildLavaFlow();

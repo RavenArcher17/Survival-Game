@@ -70,7 +70,9 @@ namespace WRForestArenaImpl
 	FaSurf FaRope() { return FaSurf::Cloth(FaRgb(156, 132, 96) * 0.5f); }
 	FaSurf FaIron() { return FaSurf::Steel(FLinearColor(0.035f, 0.033f, 0.032f), 0.65f); }
 	FaSurf FaHide(float K = 1.f) { return FaSurf::Cloth(FaRgb(120, 86, 56) * 0.45f * K); }
-	FaSurf FaPaper(int32 Tone) { const FLinearColor C[3] = { FaRgb(142, 138, 132), FaRgb(162, 158, 150), FaRgb(110, 106, 100) }; return FaSurf::Cloth(C[((Tone % 3) + 3) % 3] * 0.5f); }
+	// (wasp paper: chewed wood, banded tan, grey and brown as each load was chewed from a different tree; the cold greys
+	// read as a dark barrel)
+	FaSurf FaPaper(int32 Tone) { const FLinearColor C[3] = { FaRgb(176, 164, 140), FaRgb(196, 186, 164), FaRgb(138, 124, 104) }; return FaSurf::Cloth(C[((Tone % 3) + 3) % 3] * 0.7f); }
 	FaSurf FaAmber(float Glow) { return FaSurf::Lit(FaRgb(208, 138, 30) * 0.6f, Glow); }
 	FaSurf FaGrub(float Glow) { return FaSurf::Lit(FaRgb(224, 160, 64) * 0.6f, Glow); }
 	FaSurf FaFoxfire(float Glow) { return FaSurf::Lit(FaRgb(127, 224, 122) * 0.55f, Glow); }
@@ -80,9 +82,7 @@ namespace WRForestArenaImpl
 	FaSurf FaWax() { return FaSurf::Glaze(FaRgb(200, 150, 60) * 0.5f, 0.35f); }
 
 	FLinearColor FaRootC() { return FaRgb(90, 74, 58) * 0.5f; }
-	FLinearColor FaMossC() { return FaRgb(94, 140, 49) * 0.42f; }
-	FLinearColor FaPaperC() { return FaRgb(142, 138, 132) * 0.5f; }
-	FLinearColor FaRopeC() { return FaRgb(156, 132, 96) * 0.5f; }
+	FLinearColor FaPaperC() { return FaRgb(168, 156, 134) * 0.55f; }
 	FLinearColor FaPodC() { return FaRgb(150, 96, 40) * 0.5f; }
 	FLinearColor FaDeadC() { return FaRgb(52, 44, 36) * 0.55f; }
 
@@ -170,21 +170,6 @@ namespace WRForestArenaImpl
 		L->SetCastShadows(false);
 		L->RegisterComponent();
 		return L;
-	}
-
-	/** Sets the build kit's glow (custom data 8) on every instance under Frame. */
-	void FaSetGlow(USceneComponent* Frame, float Glow)
-	{
-		if (!Frame) return;
-		TArray<USceneComponent*> Children;
-		Frame->GetChildrenComponents(true, Children);
-		for (USceneComponent* Ch : Children)
-		{
-			if (UInstancedStaticMeshComponent* ISM = Cast<UInstancedStaticMeshComponent>(Ch); ISM && ISM->NumCustomDataFloats >= 10)
-			{
-				for (int32 i = 0; i < ISM->GetInstanceCount(); ++i) ISM->SetCustomDataValue(i, 8, Glow, i == ISM->GetInstanceCount() - 1);
-			}
-		}
 	}
 
 	/** The rope / deck sag between two points (a parabola is close to a catenary at a walkway's sag). */
@@ -1503,17 +1488,6 @@ UStaticMeshComponent* AWRForestArenaScenery::AddTree(FName Species, int32 Varian
 	return C;
 }
 
-void AWRForestArenaScenery::AddCapsule(const FVector& Base, float Radius, float Height)
-{
-	UCapsuleComponent* C = NewObject<UCapsuleComponent>(this);
-	C->SetupAttachment(RootComponent);
-	C->SetCapsuleSize(Radius, FMath::Max(Radius, Height * 0.5f));
-	C->SetWorldLocation(Base + FVector(0.f, 0.f, Height * 0.5f));
-	C->SetCollisionProfileName(TEXT("BlockAll"));
-	C->SetCanEverAffectNavigation(false);
-	C->RegisterComponent();
-}
-
 void AWRForestArenaScenery::AddBox(const FVector& Centre, const FVector& Half, const FRotator& Rot)
 {
 	// Centre and Rot are local to the actor.
@@ -1799,7 +1773,8 @@ void AWRForestArenaScenery::BuildPaperHollow()
 	// The shell: a ribbed lantern of grey paper, 16 ribs, banded in the strata the wasps chewed it in, widest a third of
 	// the way up and closing on the trunk at the top. Three doorways at the ground (where the earth floor is).
 	const int32 Ribs = 16, Rings = 12;
-	const auto Radius = [&](float T) { return FMath::Lerp(ShellR, TrunkR + 60.f, FMath::SmoothStep(0.72f, 1.f, T)) * (1.f + 0.07f * FMath::Sin(T * PI * 1.2f)); };
+	// (rounder than a drum: widest a third of the way up, drawn in a little at the foot)
+	const auto Radius = [&](float T) { return FMath::Lerp(ShellR, TrunkR + 60.f, FMath::SmoothStep(0.66f, 1.f, T)) * (0.82f + 0.26f * FMath::Sin(FMath::Min(1.f, T / 0.5f) * PI * 0.5f)); };   // (an egg: drawn in at the foot, fullest from halfway, the galleries' ring, 13 m, always inside)
 	const auto Door = [&](int32 Rib, int32 Ring) { return Ring < 2 && (Rib == 0 || Rib == 5 || Rib == 11); };
 	for (int32 k = 0; k < Rings; ++k)
 	{
@@ -1814,7 +1789,10 @@ void AWRForestArenaScenery::BuildPaperHollow()
 			const float W = 2.f * PI * FMath::Max(R0, R1) / Ribs + 6.f;
 			const FVector Mid = (P0 + P1) * 0.5f;
 			const FRotator Rot = FRotationMatrix::MakeFromZX(P1 - P0, D).Rotator();
-			B.K.Add(FaPaper(k + (i % 2)), FVector(14.f, W, (P1 - P0).Size() + 4.f), Mid, Rot);
+			// banded by the ring (each a load of paper), a panel here and there bellied out; the ring's lip proud of it
+			const float Belly = 14.f * FMath::Frac(FMath::Sin(float(i * 7 + k * 13) * 12.9898f) * 43758.5453f);
+			B.K.Add(FaPaper(k * 2 + (k % 3 == 1 && i % 5 == 2 ? 1 : 0)), FVector(14.f, W, (P1 - P0).Size() + 4.f), Mid + D * Belly, Rot);
+			B.K.Add(FaPaper(k * 2 + 1), FVector(10.f, W + 4.f, 18.f), P1 + D * (Belly * 0.5f + 12.f) - FVector(0.f, 0.f, 6.f), Rot);
 			AddBox(Mid, FVector(10.f, W * 0.5f, (P1 - P0).Size() * 0.5f + 2.f), Rot);
 		}
 	}
@@ -1824,7 +1802,7 @@ void AWRForestArenaScenery::BuildPaperHollow()
 		const FVector D = FRotator(0.f, Ang, 0.f).Vector();
 		TArray<FVector> Pts;
 		for (int32 k = 0; k <= Rings; ++k) { const float T = k / float(Rings); Pts.Add(Foot + D * (Radius(T) + 10.f) + FVector(0.f, 0.f, Top * T)); }
-		B.M.Tube(Pts, 18.f, 6, FaPaperC() * 0.75f, 0.95f);
+		B.M.Tube(Pts, 10.f, 6, FaPaperC() * 0.85f, 0.95f);
 	}
 	// The doorways' lips: thick chewed-paper rims round the three openings.
 	for (const int32 Rib : { 0, 5, 11 })
@@ -1833,7 +1811,8 @@ void AWRForestArenaScenery::BuildPaperHollow()
 		const FVector D = FRotator(0.f, Ang, 0.f).Vector();
 		const FVector S = FVector::CrossProduct(D, FVector::UpVector);
 		const float Half = PI * ShellR / Ribs;
-		B.M.Tube({ Foot + D * ShellR - S * Half, Foot + D * ShellR - S * Half + FVector(0.f, 0.f, Top * 2.f / Rings), Foot + D * ShellR + S * Half + FVector(0.f, 0.f, Top * 2.f / Rings), Foot + D * ShellR + S * Half }, 24.f, 6, FaPaperC() * 0.65f, 0.95f);
+		const float Rd = Radius(0.f);
+		B.M.Tube({ Foot + D * Rd - S * Half, Foot + D * Rd - S * Half + FVector(0.f, 0.f, Top * 2.f / Rings), Foot + D * Rd + S * Half + FVector(0.f, 0.f, Top * 2.f / Rings), Foot + D * Rd + S * Half }, 24.f, 6, FaPaperC() * 0.65f, 0.95f);
 	}
 	// The two paper galleries (floor 2 and 3): rings of chewed paper from the open middle to the shell, a lip at the
 	// inner edge chewed through in places; each floor has a hole over the ramp that comes up to it.
@@ -2343,12 +2322,6 @@ bool UWRForestArenas::Place(FName Arena)
 	}
 	UE_LOG(LogWildreach, Log, TEXT("FOREST arena %s placed at %s"), *Arena.ToString(), *G.ToCompactString());
 	return true;
-}
-
-void UWRForestArenas::SpawnServerPieces()
-{
-	// (Everything is placed per arena in Place, once its ground is in and a survivor is near.)
-	bPieces = true;
 }
 
 void UWRForestArenas::StepPlace()

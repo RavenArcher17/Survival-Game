@@ -82,12 +82,6 @@ namespace WRSwampSys
 		return C->GetActorLocation() - FVector(0.f, 0.f, C->GetCapsuleComponent() ? C->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() : 90.f);
 	}
 	AWRCreature* MountOf(const AActor* Rider) { return Rider ? Cast<AWRCreature>(Rider->GetAttachParentActor()) : nullptr; }
-	bool MountResists(const AActor* Rider, FName What)
-	{
-		const AWRCreature* M = MountOf(Rider);
-		const FWRCreatureDef* D = M ? M->GetDef() : nullptr;
-		return D && D->Resists.Contains(What);
-	}
 	AWRPlayerState* StateNamed(UWorld* World, const FString& Name)
 	{
 		for (FConstPlayerControllerIterator It = World->GetPlayerControllerIterator(); It; ++It)
@@ -176,13 +170,6 @@ namespace WRSwampSys
 		L->SetCastShadows(false);
 		L->RegisterComponent();
 		return L;
-	}
-
-	/** A box seen and stood on: drawn into the kit, and (Collide) a box collider with the same frame. */
-	void Solid(AActor* Owner, FKit& K, const FSurf& S, const FVector& Size, const FVector& Centre, const FRotator& Rot, bool bCollide)
-	{
-		K.Add(S, Size, Centre, Rot);
-		if (bCollide) Block(Owner, Centre, Size * 0.5f, Rot);
 	}
 
 	/** A seated bog body (DC 2.5 gallery; 2.20): legs drawn up, hands round a bronze bowl, a braided cord at the neck,

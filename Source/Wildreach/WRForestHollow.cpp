@@ -143,7 +143,7 @@ namespace WRForestHollowImpl
 		// The Hollow Root's rooms and passages are carved into the forest's own ground (Data/lands/forest.json). On a map
 		// that brings the forest by its own file (the round island) they wait until that map's ground is carved for them
 		// (tuning roundIsland.forestHollow); the surface's secrets and the Lost Path are there either way.
-		const bool bRooms = !FD.bMapFile || WRTune(TEXT("roundIsland.forestHollow"), 0.f) > 0.f;
+		const bool bRooms = !FD.bMapFile || WRTune(TEXT("roundIsland.forestHollow"), 1.f) > 0.f;
 		const TArray<TSharedPtr<FJsonValue>>* Arr = nullptr;
 		if (bRooms && Root->TryGetArrayField(TEXT("hollow"), Arr))
 		{

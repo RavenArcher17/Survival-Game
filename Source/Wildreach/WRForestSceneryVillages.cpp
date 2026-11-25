@@ -211,6 +211,8 @@ namespace WRForestLook
 		/** A fern clump: arching fronds of flat leaf blades round a crown. */
 		inline void Fern(FBuild& B, const FVector& Base, float Scale, int32 Var)
 		{
+			// (the round island: the scanned fern, as FBuild::Tree grows it; the leaf boxes read as cut card there)
+			if (WRLand::OwnLandMap()) { B.Tree(TEXT("fern"), Var, Base, 95.f * Scale, FRotator(0.f, 17.f * Var, 0.f), 0.f); return; }
 			for (int32 f = 0; f < 7; ++f)
 			{
 				const float Ang = 360.f * f / 7.f + 17.f * Var;
@@ -228,7 +230,7 @@ namespace WRForestLook
 		 *  a rope someone tied off to a root and went down on. */
 		inline void Tear(FBuild& B, const FVector& Centre, float Radius)
 		{
-			const int32 Sods = 18;
+			const int32 Sods = FMath::Max(18, FMath::RoundToInt32(2.f * PI * Radius / 190.f));
 			for (int32 s = 0; s < Sods; ++s)
 			{
 				const float Ang = 360.f * s / Sods + 7.f * B.Rand(s);
@@ -238,8 +240,9 @@ namespace WRForestLook
 				// A slab of turf and soil levered up toward the hole, its torn earth face showing under the grass.
 				const float Lift = 25.f + 30.f * B.Rand(s + 3);
 				const FRotator Tilt(-Lift * 0.6f, Ang, 0.f);
-				B.K.Add(Turf(), FVector(150.f, 120.f, 10.f), FVector(Lip.X, Lip.Y, Gz + Lift + 20.f), Tilt);
-				B.K.Add(Earth(0.9f), FVector(150.f, 116.f, 40.f), FVector(Lip.X, Lip.Y, Gz + Lift - 8.f), Tilt);
+				// (lumps, not slabs: the boxes read as a ring of green tiles round the hole)
+				if (s % 3 == 0) B.K.Add(FSurf::Cloth(Rgb(58, 64, 36) * 0.3f), FVector(120.f, 96.f, 18.f), FVector(Lip.X, Lip.Y, Gz + Lift + 16.f), Tilt, EWRLookMesh::Sphere);   // (a little turf left on a third: green pancakes all round read as lily pads)
+				B.K.Add(Earth(0.9f), FVector(160.f, 124.f, 56.f), FVector(Lip.X, Lip.Y, Gz + Lift - 14.f), Tilt, EWRLookMesh::Sphere);
 				B.Box(FVector(Lip.X, Lip.Y, Gz + Lift), FVector(75.f, 60.f, 25.f), Tilt);
 				// Hair roots hanging out of the torn faces into the dark.
 				if (s % 2 == 0) B.Limb(FVector(Lip.X, Lip.Y, Gz - 10.f) - Dir * 60.f, FVector(Lip.X, Lip.Y, Gz - 180.f) - Dir * 90.f, 3.f, 0.8f, RootC(), 4);
@@ -384,6 +387,8 @@ namespace WRForestLook
 			}
 			if (Theme == TEXT("sinkroot"))
 			{
+				// (the land's own Sinkroot, X0 0: its torn lip is the sinkroot site's, round the shaft; its mouth is the ledge's top)
+				if (X0 == 0.f) return;
 				// C5 is a fall, not a walk-in: the ground torn open at its mouth.
 				Tear(B, B.At(X0, 0.f), WRTune(TEXT("forestWorld.sinkrootRadius"), 520.f));
 				B.Lamp(B.At(X0, 0.f, -300.f), FoxfireLight(), 700.f, 900.f);
@@ -1308,12 +1313,20 @@ void WRForestLook::FBuild::Sinkroot()
 	// this site is the cave's own (Theme set) the hole is at the cave's mouth; else at the origin over the terrain's pit.
 	const bool bCave = !Act->Theme.IsNone();
 	const FVector Hole = bCave ? At(MouthX(), 0.f) : At(0.f, 0.f);
-	const float Radius = WRTune(TEXT("forestWorld.sinkrootRadius"), 520.f);
+	float Radius = WRTune(TEXT("forestWorld.sinkrootRadius"), 520.f), FloorZ = 0.f;
+	// (the round island's Sinkroot is its land's own: a shaft round this site, round_ground.mjs; its lip torn at the shaft's radius)
+	const FWRLandDef* Land = nullptr;
+	const FWRLandCave* Shaft = WRLand::FindCaveBySite(TEXT("sinkroot_cave"), &Land);
+	if (Shaft && Land)
+	{
+		for (const FWRLandCaveShape& S : Shaft->Shapes) if (S.Kind == 2) { Radius = float(S.R.X) * 100.f + 40.f; FloorZ = Land->Origin.Z + S.Z0 * 100.f; break; }
+	}
 	Tear(*this, Hole, Radius);
 	// A young beech slid in and wedged, roots in the air; ferns hanging over the lip; bones of something that fell.
 	Limb(Hole + FVector(-Radius * 0.9f, 80.f, 20.f), Hole + FVector(-Radius * 0.2f, 40.f, -260.f), 16.f, 8.f, BeechC(), 7);
 	Ball(Hole + FVector(-Radius * 1.0f, 90.f, 50.f), 60.f, Rgb(74, 56, 40) * 0.42f, 0.95f, 0.8f);
-	for (int32 f = 0; f < 6; ++f)
+	// (ferns over the lip only where the land isn't the round island's: there its own scanned ferns and moss grow round it)
+	if (FloorZ == 0.f) for (int32 f = 0; f < 6; ++f)
 	{
 		const FVector Dir = FRotator(0.f, 60.f * f + 20.f, 0.f).Vector();
 		Fern(*this, At(float(Hole.X + Dir.X * (Radius + 150.f)), float(Hole.Y + Dir.Y * (Radius + 150.f))), 1.1f, f);
@@ -1326,7 +1339,8 @@ void WRForestLook::FBuild::Sinkroot()
 	K.Add(FSurf::Cloth(Rgb(160, 70, 40) * 0.5f), FVector(2.f, 16.f, 18.f), Cn + FVector(-28.f, 0, 50.f));
 	Box(Cn + FVector(0, 0, 45.f), FVector(30.f, 25.f, 45.f));
 	// Foxfire light up out of the hole at night: you see it from 30 m.
-	if (!bCave) Lamp(Hole - FVector(0, 0, 300.f), FoxfireLight(), 700.f, 900.f);
+	if (!bCave && FloorZ != 0.f) Lamp(FVector(Hole.X, Hole.Y, FloorZ + 300.f), FoxfireLight(), 1200.f, 2200.f);
+	else if (!bCave) Lamp(Hole - FVector(0, 0, 300.f), FoxfireLight(), 700.f, 900.f);
 }
 
 // ================================================================================================ camps, the village, caves

@@ -564,6 +564,7 @@ void AWRRoundIsland::BuildPlants(const TSharedPtr<FJsonObject>& J)
 			const float B = T.Num(TEXT("roundIsland.leafBright"), 1.45f);
 			L->SetVectorParameterValue(TEXT("Albedo Tint Leaves"), FLinearColor(B, B, B * 0.92f));
 			L->SetScalarParameterValue(TEXT("LightInfluence Subsurface Strength"), T.Num(TEXT("roundIsland.leafSubsurface"), 0.55f));
+			L->SetScalarParameterValue(TEXT("Specular Leaves"), T.Num(TEXT("roundIsland.leafSpecular"), 0.8f));   // (the pack's 1.8: a sky-blue sheen on the crowns)
 			H->SetMaterial(Slot, L);
 		}
 		H->RegisterComponent();

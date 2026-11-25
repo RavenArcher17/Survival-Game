@@ -16,7 +16,7 @@ import * as RI from "./round_island.mjs";
 import * as PLAN from "./hearthmoot_plan.mjs";
 import * as FF from "./fire_frost.mjs";
 import * as FS from "./forest_swamp.mjs";
-import { CAVE, caveAir } from "./cave_shape.mjs";
+import { caveAir } from "./cave_shape.mjs";
 import { layoutCave, coverNeeds, addSkylight, dressCave } from "./cave_layout.mjs";
 import { checkCave, checkMouth } from "./cave_check.mjs";
 
@@ -679,6 +679,19 @@ for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
 		}
 	}
 }
+// (slices 4-5 look pass) The forest's roads come over from the old land's surface grid three or more samples wide (12 m
+// and up for a 6 m road, then blended out): each band loses its edge sample on a side where it runs on two more samples
+// inward, so a road is one or two samples (4-8 m) and a village green keeps all but its rim; a two-sample band stays.
+{
+	const T = SURF.trail, drop = [];
+	for (let j = 3; j < N - 3; j++) for (let i = 3; i < N - 3; i++) {
+		const k = j * N + i;
+		if (S[k] !== T) continue;
+		for (const d of [1, -1, N, -N]) if (S[k - d] !== T && S[k + d] === T && S[k + 2 * d] === T) { drop.push(k); break; }
+	}
+	for (const k of drop) S[k] = 0;
+	log(`forest roads trimmed: ${drop.length} edge samples`);
+}
 // The landforms content may stand on (vents on the cones, a den in a pingo, the tube mouth at the lava head).
 fs.mkdirSync(path.join(root, "Saved/RoundIsland"), { recursive: true });
 fs.writeFileSync(path.join(root, "Saved/RoundIsland/fire_frost_features.json"), JSON.stringify({ cones: CONES.map((c) => ({ at: c.at.map(Math.round), r: Math.round(c.r), h: Math.round(c.h) })), maars: MAARS.map((m) => ({ at: m.at.map(Math.round), r: Math.round(m.r), depth: Math.round(m.depth) })), pingos: PINGOS.map((p) => ({ at: p.at.map(Math.round), r: Math.round(p.r), h: Math.round(p.h), fallen: !!p.cr })), lavaHead: LAVA_HEAD.map(Math.round), bowl: BOWL.map(Math.round), greatLake: GREAT_LAKE.map(Math.round), volcano: volcano.map(Math.round) }, null, 1));
@@ -948,7 +961,7 @@ const clearOfCaves = (x, y, r) => CAVES.every((c) => c.shapes.every((s) => s.k =
 // Cellar, the Gullet) laid underground the same way, each near its moved spot (the forest's on ground 10 m up or more,
 // the swamp's on its dry ground, a hummock raised over the network where the marsh is thin), clear of the land's own
 // sites. The Alder Grotto opens in the Great Falls' bowl wall beside the curtain and runs back under the plateau. (The
-// Sinkroot's cave comes with the Sinkroot, held for now: tuning roundIsland.forestHollow.)
+// Sinkroot's cave is its own hole, laid after the Hollow Root.)
 {
 	const FS_CAVE_LANDS = [
 		{ id: "forest", data: "Data/forest.json", pick: (s) => s.cave && s.cave !== "sinkroot", minZ: 10, prefix: "f" },
@@ -1108,6 +1121,68 @@ const clearOfCaves = (x, y, r) => CAVES.every((c) => c.shapes.every((s) => s.k =
 		const bad = checkCave(c);
 		CAVES.push(c);
 		log(`the Hollow Root: ${halls.size} rooms, ${tubes.length} ways, mouth at ${c.mouth.map((v) => v.toFixed(0)).join(", ")}, floors ${Math.min(...[...halls.values()].map((h) => h.c[2])).toFixed(0)}..${Math.max(...[...halls.values()].map((h) => h.c[2])).toFixed(0)} m, raised ${raised.toFixed(1)} m${bad.length ? `; NOT WALKABLE: ${bad.slice(0, 4).join("; ")}` : ""}`);
+	}
+}
+// The Sinkroot (DC 2.4 #35, C5; slice 4): the forest's deepest cave, a hole where the roots pulled the ground apart. A
+// shaft open to the sky with a ledge cut into its wall spiralling down to the floor (the caves' grade both ways: the old
+// land's 0.85 turns), the fallen ground's rubble heaped in the middle of the floor; a nook at the ledge's foot, and toward
+// the Iron Seam the cave proper (the deep chamber, the Mossmaul's den; a pocket off it) and from it the squeeze (F-S3: a
+// stooping crawl) up into the Hollow Root's Iron Seam: one network with it (the land's caves are drawn as one rock). On
+// the old continent it was 60 m deep; here the Iron Seam lies only ~15 m under the ground, and the squeeze can climb a
+// 30 m run's worth, so the shaft is as deep as that lets it be (~25 m). AWRCave (theme sinkroot) stands on the floor:
+// its site "sinkroot_cave"; the torn lip is the "sinkroot" site's (WRForestLook Sinkroot, at the shaft's middle).
+{
+	const D = JSON.parse(fs.readFileSync(path.join(root, "Data/forest.json"), "utf8"));
+	const sk = D.sinkroot, hollow = CAVES.find((c) => c.id === "hollow");
+	const iron = hollow && hollow.shapes.find((s) => s.k === "hall" && s.role === "iron_seam");
+	if (sk && iron) {
+		const [SX, SY] = FS.toRound("forest", [sk.x, sk.y]);
+		const RS = 11, RL = RS + 2.2, GRADE = 0.45, SQ = 0.28;
+		const ring = (r) => { let m = Infinity; for (let k = 0; k < 24; k++) m = Math.min(m, sampleH(SX + Math.cos(k * Math.PI / 12) * r, SY + Math.sin(k * Math.PI / 12) * r)); return m; };
+		const g = ring(RL + 3);
+		const ux0 = iron.c[0] - SX, uy0 = iron.c[1] - SY, dI = Math.hypot(ux0, uy0), ux = ux0 / dI, uy = uy0 / dI, px = -uy, py = ux;
+		// the Iron Seam's radius toward the shaft (its ellipse, turned)
+		const ya = iron.yaw * Math.PI / 180, aI = Math.atan2(-uy, -ux), rI = 1 / Math.hypot(Math.cos(aI - ya) / iron.r[0], Math.sin(aI - ya) / iron.r[1]);
+		// the deep chamber toward the seam, its far wall where the squeeze leaves; the squeeze's run wall to wall
+		const DR = [8, 6], dOff = Math.min(RS + 13, Math.max(RS + 6, dI - rI - 2.5 - DR[0] - 2.5 - 24));
+		const run = dI - dOff - DR[0] - 2.5 - (rI + 2.5);
+		const deepZ = iron.c[2] - SQ * Math.max(0, run), F = deepZ;   // (one floor: the chambers abut, a step between them was a ledge)
+		const hall = { k: "hall", role: "hall", c: [SX, SY, F], r: [RS + 1.5, RS + 1.5], yaw: 0, h: 9 };
+		const deep = { k: "hall", role: "deep", c: [SX + ux * dOff, SY + uy * dOff, deepZ], r: DR, yaw: Math.atan2(uy, ux) * 180 / Math.PI, h: 6 };
+		const pk = [deep.c[0] + px * (DR[1] + 4.5), deep.c[1] + py * (DR[1] + 4.5), deepZ];
+		const pocket = { k: "hall", role: "pocket", c: pk, r: [3.5, 3], yaw: deep.yaw + 90, h: 3.6 };
+		// the ledge: from the lip, down the wall, ending at the floor round from the deep chamber
+		const aE = Math.atan2(uy, ux) + 0.75 * Math.PI;
+		const lip = (a) => sampleH(SX + Math.cos(a) * RL, SY + Math.sin(a) * RL) - 0.3;
+		let turns = 0.6;
+		for (let k = 0; k < 6; k++) turns = (lip(aE - turns * 2 * Math.PI) - F) / (GRADE * 2 * Math.PI * RL);
+		const aS = aE - turns * 2 * Math.PI, z0 = lip(aS), n = Math.max(8, Math.ceil(turns * 36));
+		const ledge = { k: "tube", role: "ledge", p: [] };
+		for (let i = 0; i <= n; i++) { const t = i / n, a = aS + (aE - aS) * t; ledge.p.push([SX + Math.cos(a) * RL, SY + Math.sin(a) * RL, z0 + (F - z0) * t, 2.6, 3.8]); }
+		// (on to the floor's middle from the ledge's foot)
+		ledge.p.push([SX + Math.cos(aE) * (RS - 3), SY + Math.sin(aE) * (RS - 3), F, 2.6, 3.8]);
+		// (the nook round past the ledge's foot: over it, the ledge still a metre up came out over the nook's floor, a step)
+		const aN = aE + 0.9, entry = { k: "hall", role: "entry", c: [SX + Math.cos(aN) * (RS + 1), SY + Math.sin(aN) * (RS + 1), F], r: [5, 4], yaw: aN * 180 / Math.PI + 90, h: 5 };
+		const way = { k: "tube", role: "way", p: [[SX + ux * (RS - 3), SY + uy * (RS - 3), F, 2.6, 3.6], [SX + ux * (RS + 4), SY + uy * (RS + 4), F, 2.6, 3.6], [deep.c[0], deep.c[1], deepZ, 2.6, 3.6]] };
+		const nook = { k: "tube", role: "nook", p: [[...deep.c, 1.8, 3], [...pk, 1.8, 3]] };
+		// the squeeze: a stooping crawl, bending a little, climbing to the seam's floor
+		const sq = { k: "tube", role: "squeeze", p: [] };
+		const s0 = dOff + DR[0] + 2.5, s1 = dI - rI - 2.5;
+		sq.p.push([deep.c[0], deep.c[1], deepZ, 1.4, 2.5]);
+		for (let i = 0; i <= 4; i++) {
+			const t = i / 4, s = s0 + (s1 - s0) * t, w = Math.sin(t * Math.PI) * 3.5 * (i % 2 ? 1 : -0.6);
+			sq.p.push([SX + ux * s + px * w, SY + uy * s + py * w, deepZ + (iron.c[2] - deepZ) * t, 1.4, 2.5]);
+		}
+		sq.p.push([iron.c[0], iron.c[1], iron.c[2], 1.4, 2.5]);
+		const shaft = { k: "shaft", role: "sink", c: [SX, SY], r: RS, z: [F + 2, Math.max(g, ring(RS)) + 3], talus: [F, 1.8, RS * 0.7] };
+		const c = { kind: "sinkroot", id: "forest_sinkroot", biome: "forest", name: "The Sinkroot", site: "sinkroot_cave", theme: "sinkroot", seed: 5113,
+			mouth: ledge.p[0].slice(0, 3), dir: (() => { const [a, b] = ledge.p; const l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; })(),
+			shapes: [shaft, hall, entry, deep, pocket, ledge, way, nook, sq] };
+		c.main = hall;
+		const short = caveDeficit({ ...c, shapes: [deep, pocket, nook, sq] }, 2);
+		const bad = checkCave(c);
+		CAVES.push(c);
+		log(`the Sinkroot: ${(g - F).toFixed(1)} m deep (rim ${g.toFixed(1)}, floor ${F.toFixed(1)}), ledge ${turns.toFixed(2)} turns, deep chamber ${dOff.toFixed(0)} m off, squeeze ${run.toFixed(0)} m to the Iron Seam (${iron.c[2].toFixed(1)}), cover short ${short.toFixed(1)} m${bad.length ? `; NOT WALKABLE: ${bad.slice(0, 4).join("; ")}` : ""}`);
 	}
 }
 // The places kit's small pingos (WRIslandPlacesKit SmallPingo: on the Old Island a stack of snow discs; here the ground
@@ -1395,11 +1470,11 @@ const ZONES = [
 	{ id: "T7", letter: "n", name: "the Mammoth Steppe", slopeRock: [120, 110, 92], ground: [166, 148, 100], groundAlt: [150, 136, 96], layers: { grass: 0.7, soil: 0.3 } },
 	// The Ancient forest (slice 4): its old land's zone colours; F6 the Wood Pasture new, open grass under old oaks.
 	{ id: "F1", letter: "o", name: "the Meadows and Farmland", slopeRock: [96, 92, 84], ground: [127, 163, 74], groundAlt: [154, 165, 82], layers: { grass: 0.72, soil: 0.14, litter: 0.14 } },
-	{ id: "F2", letter: "p", name: "the Streams and Falls", slopeRock: [72, 76, 70], ground: [78, 122, 58], groundAlt: [91, 110, 66], layers: { moss: 0.5, litter: 0.28, soil: 0.14, stones: 0.08 } },
+	{ id: "F2", letter: "p", name: "the Streams and Falls", slopeRock: [72, 76, 70], ground: [62, 96, 44], groundAlt: [72, 86, 50], layers: { moss: 0.5, litter: 0.28, soil: 0.14, stones: 0.08 } },
 	{ id: "F3", letter: "q", name: "the Grovekin Villages", slopeRock: [86, 84, 76], ground: [94, 140, 49], groundAlt: [138, 132, 120], layers: { grass: 0.34, soil: 0.36, litter: 0.3 } },
 	// (the look pass, 11-25: under the groves the litter read as pale sand in the dappled sun; more moss and soil, darker)
-	{ id: "F4", letter: "r", name: "the Old-Growth Groves", slopeRock: [70, 70, 64], ground: [62, 52, 38], groundAlt: [78, 64, 42], layers: { litter: 0.4, moss: 0.38, soil: 0.22 } },
-	{ id: "F5", letter: "s", name: "the Elder Canopy", slopeRock: [64, 62, 59], ground: [52, 70, 32], groundAlt: [70, 62, 46], layers: { moss: 0.58, litter: 0.27, soil: 0.15 } },
+	{ id: "F4", letter: "r", name: "the Old-Growth Groves", slopeRock: [70, 70, 64], ground: [46, 38, 26], groundAlt: [56, 46, 30], layers: { litter: 0.4, moss: 0.38, soil: 0.22 } },
+	{ id: "F5", letter: "s", name: "the Elder Canopy", slopeRock: [64, 62, 59], ground: [38, 52, 24], groundAlt: [50, 46, 32], layers: { moss: 0.58, litter: 0.27, soil: 0.15 } },
 	{ id: "F6", letter: "t", name: "the Wood Pasture", slopeRock: [92, 88, 80], ground: [104, 138, 62], groundAlt: [122, 140, 70], layers: { grass: 0.7, litter: 0.2, soil: 0.1 } },
 	// The Swamp (slice 5): its sub-zones; S6 the Willow Carr new, wet woodland rising to the meadow.
 	// (the look pass, 11-25: the reed flats and the carr read as mown lawn, the mangroves as bare soil; more moss,
@@ -1409,7 +1484,7 @@ const ZONES = [
 	{ id: "S3", letter: "w", name: "the Rotting Boardwalks", slopeRock: [86, 80, 70], ground: [92, 86, 56], groundAlt: [78, 84, 50], layers: { moss: 0.5, soil: 0.35, litter: 0.15 } },
 	{ id: "S4", letter: "x", name: "the Murk Pools", slopeRock: [76, 76, 66], ground: [66, 80, 46], groundAlt: [80, 86, 52], layers: { moss: 0.5, litter: 0.3, soil: 0.2 } },
 	{ id: "S5", letter: "z", name: "the Bone Mounds", slopeRock: [104, 96, 84], ground: [112, 104, 86], groundAlt: [96, 92, 74], layers: { soil: 0.6, stones: 0.25, moss: 0.15 } },
-	{ id: "S6", letter: "0", name: "the Willow Carr", slopeRock: [90, 88, 76], ground: [78, 92, 54], groundAlt: [92, 98, 60], layers: { moss: 0.35, grass: 0.28, litter: 0.2, soil: 0.17 } },
+	{ id: "S6", letter: "0", name: "the Willow Carr", slopeRock: [90, 88, 76], ground: [62, 74, 42], groundAlt: [74, 80, 48], layers: { moss: 0.42, litter: 0.3, soil: 0.2, grass: 0.08 } },   // (round 5: still a mown lawn under the alders; wet wood floor)
 	{ id: "meadow", letter: "M", name: "Hearthmoot's meadow", ground: [92, 132, 62], groundAlt: [106, 140, 67], layers: { grass: 0.93, soil: 0.07 } },
 	{ id: "city", letter: "C", name: "Hearthmoot's walls", ground: [92, 130, 62], groundAlt: [104, 137, 65], layers: { grass: 0.9, soil: 0.1 } },
 	{ id: "yards", letter: "Y", name: "Hearthmoot's yards", ground: [90, 126, 62], groundAlt: [101, 132, 65], layers: { grass: 0.93, soil: 0.07 } },
@@ -1504,7 +1579,9 @@ const land = {
 		{ id: "ice", class: SURF.ice, soft: 1, color: [140, 184, 216], rough: 0.08, layers: { sand: 1 } },
 		{ id: "dune", class: SURF.dune, soft: 1, color: [190, 176, 128], rough: 0.88, layers: { sand: 0.85, grass: 0.15 } },
 		{ id: "marsh", class: SURF.marsh, soft: 1, color: [94, 104, 68], rough: 0.6, layers: { moss: 0.5, soil: 0.5 } },
-		{ id: "trail", class: SURF.trail, soft: 1, color: [94, 82, 56], rough: 0.92, layers: { soil: 0.82, litter: 0.18 } },
+		// (slices 4-5: the forest's roads and trails, packed earth under leaves; blended over a third of the ring, as wide as
+		// they are: over the whole ring a 6 m road was a pale band 20 m across)
+		{ id: "trail", class: SURF.trail, soft: 0.35, color: [60, 50, 34], rough: 0.92, layers: { soil: 0.62, litter: 0.38 } },
 		{ id: "mud", class: SURF.mud, soft: 1, color: [52, 48, 36], rough: 0.4, layers: { soil: 0.9, litter: 0.1 } },
 		{ id: "quag", class: SURF.quag, soft: 1, color: [96, 96, 88], rough: 0.18, layers: { soil: 0.8, sand: 0.2 } },
 		{ id: "steppe", class: SURF.steppe, soft: 1, color: [168, 148, 96], rough: 0.92, layers: { grass: 0.75, soil: 0.25 } },

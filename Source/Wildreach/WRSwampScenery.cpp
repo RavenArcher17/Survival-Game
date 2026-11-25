@@ -331,21 +331,27 @@ struct FWRSwampBuild
 		TArray<FVector> Tips;
 		const FVector Axis = FRotator(90.f - Lean, LeanYaw, 0.f).Vector();
 		const FSurf BarkS = bDead ? FSurf::Wood(C(120, 116, 108) * 0.42f) : Bark();
-		// The flared buttress: three shrinking drums and six fins, then the trunk tapering to the crown.
+		// The flared buttress: three shrinking drums and six flared roots (cones from the trunk out and down into the mud;
+		// flat boards read as fins), then the trunk tapering to the crown, heavy (a thin taper read as a pole).
 		const float D0 = FMath::Max(80.f, H * 0.075f);
 		for (int32 i = 0; i < 3; ++i) Kt.Rod(BarkS.Dim(0.95f), Base + Axis * (i * H * 0.03f - 40.f), Base + Axis * ((i + 1) * H * 0.03f), D0 * (1.f - 0.22f * i));
 		for (int32 f = 0; f < 6; ++f)
 		{
-			const float A = 60.f * f + 13.f * Sd;
+			const float A = 60.f * f + 13.f * Sd + 9.f * ((f * 7 + Sd) % 3);
 			const FVector Out = FRotator(0.f, A, 0.f).Vector();
-			Kt.Add(BarkS.Dim(0.9f), FVector(D0 * 0.9f, 14.f, H * 0.07f), Base + Out * D0 * 0.45f + FVector(0, 0, H * 0.03f), FRotator(-24.f, A, 0.f));
+			const float Hf = H * (0.045f + 0.012f * ((f + Sd) % 3));
+			const FVector From = Base + FVector(0, 0, Hf) + Out * D0 * 0.2f;
+			const FVector Dir = (Out * 0.78f - FVector(0, 0, 0.62f)).GetSafeNormal();
+			Kt.Spike(BarkS.Dim(0.9f), From, Dir, D0 * (0.42f + 0.08f * (f % 2)), Hf / 0.62f + 50.f);
 		}
 		const int32 Segs = 6;
+		const float TopA = bDead ? 0.86f + 0.08f * ((Sd * 3) % 3) / 2.f : 1.f;   // a dead one's top snapped off
 		for (int32 s = 0; s < Segs; ++s)
 		{
-			const float A0 = 0.09f + 0.91f * s / Segs, A1 = 0.09f + 0.91f * (s + 1) / Segs;
-			Kt.Rod(BarkS, Base + Axis * H * A0, Base + Axis * H * A1, FMath::Lerp(D0 * 0.5f, D0 * 0.12f, A1));
+			const float A0 = 0.09f + (TopA - 0.09f) * s / Segs, A1 = 0.09f + (TopA - 0.09f) * (s + 1) / Segs;
+			Kt.Rod(BarkS, Base + Axis * H * A0, Base + Axis * H * A1, FMath::Lerp(D0 * 0.56f, D0 * 0.17f, A1));
 		}
+		if (bDead) Kt.Spike(BarkS, Base + Axis * H * TopA, (Axis + FRotator(0.f, 60.f * Sd, 0.f).Vector() * 0.25f).GetSafeNormal(), D0 * 0.16f, H * 0.05f);   // the splintered stub
 		if (bCollide) Bar(Base + Axis * 40.f, Base + Axis * H * 0.6f, D0 * 0.3f);
 		// Knees: woody cones standing out of the mud round the foot.
 		for (int32 k = 0; k < 7; ++k)
@@ -355,32 +361,49 @@ struct FWRSwampBuild
 			const FVector P = FVector(Base.X, Base.Y, 0.f) + FRotator(0.f, A, 0.f).Vector() * R;
 			Kt.Spike(BarkS.Dim(0.85f), FVector(P.X, P.Y, G(P.X, P.Y) - 15.f), FVector::UpVector, 22.f + 10.f * (k % 3), 40.f + 25.f * ((k + Sd) % 3));
 		}
-		// Limbs: living ones reach out level with a feathery flat tier at the end; dead ones stab upward, snapped.
-		const int32 Limbs = bDead ? 7 : 9;
+		// Limbs: living ones (a bald cypress's spreading crown on its upper half) reach out and a little up, level off and
+		// droop at the tip, two side branches forking off each, a flat feathery tier along all three; dead ones stab
+		// upward, snapped, with a forked broken end and a couple of bare twigs.
+		const int32 Limbs = bDead ? 8 : 14;
 		for (int32 l = 0; l < Limbs; ++l)
 		{
-			const float Hh = FMath::Lerp(0.42f, 0.93f, float(l) / Limbs);
+			const float Hh = bDead ? FMath::Lerp(0.42f, 0.84f, float(l) / Limbs) : FMath::Lerp(0.4f, 0.95f, FMath::Pow(float(l) / Limbs, 0.8f));
 			const float A = l * 137.5f + Sd * 31.f;
 			const FVector From = Base + Axis * H * Hh;
-			const float Len = H * (bDead ? 0.12f : 0.17f) * (1.f - 0.4f * Hh) + 120.f;
-			const FVector Dir = FRotator(bDead ? 35.f + 15.f * (l % 3) : 4.f + 6.f * (l % 3), A, 0.f).Vector();
-			const FVector Mid = From + Dir * Len * 0.55f + FVector(0, 0, bDead ? 0.f : -Len * 0.05f);
-			const FVector Tip = From + Dir * Len;
-			Kt.Rod(BarkS.Dim(0.95f), From, Mid, FMath::Max(12.f, D0 * 0.12f));
-			Kt.Rod(BarkS.Dim(0.95f), Mid, Tip, FMath::Max(8.f, D0 * 0.07f));
+			const float Len = bDead ? H * 0.13f * (1.f - 0.4f * Hh) + 120.f : H * 0.23f * (1.f - 0.45f * Hh) + 150.f;
+			const FVector Dir = FRotator(bDead ? 35.f + 15.f * (l % 3) : 14.f + 6.f * (l % 3), A, 0.f).Vector();
+			const FVector Mid = From + Dir * Len * 0.5f;
+			const FVector Tip = bDead ? From + Dir * Len : Mid + FRotator(-4.f - 4.f * (l % 2), A + 8.f * ((l % 3) - 1), 0.f).Vector() * Len * 0.5f;
+			const float LimbD = bDead ? FMath::Max(12.f, D0 * 0.12f) : FMath::Max(16.f, D0 * 0.15f);
+			Kt.Rod(BarkS.Dim(0.95f), From, Mid, LimbD);
+			Kt.Rod(BarkS.Dim(0.95f), Mid, Tip, LimbD * 0.55f);
 			if (bDead)
 			{
-				// A forked, broken end.
+				// A forked, broken end, and bare twigs off the limb.
 				Kt.Rod(BarkS, Mid, Mid + FRotator(55.f, A + 40.f, 0.f).Vector() * Len * 0.3f, 7.f);
+				for (int32 w = 0; w < 2; ++w)
+				{
+					const FVector Wf = FMath::Lerp(From, Tip, 0.35f + 0.3f * w);
+					Kt.Rod(BarkS, Wf, Wf + FRotator(20.f + 25.f * w, A + (w ? 50.f : -45.f), 0.f).Vector() * Len * (0.28f - 0.06f * w), 4.f);
+				}
 			}
 			else
 			{
-				for (int32 p = 0; p < 3; ++p)
+				TArray<TPair<FVector, FVector>, TInlineAllocator<3>> Twigs;
+				Twigs.Emplace(Mid, Tip);
+				for (int32 b = 0; b < 2; ++b)
 				{
-					const FVector Pad = FMath::Lerp(Mid, Tip, 0.4f + 0.3f * p) + FVector(0, 0, 25.f);
-					const float Rp = Len * (0.55f - 0.1f * p);
+					const FVector Bf = FMath::Lerp(From, Mid, 0.7f);
+					const FVector Bt = Bf + FRotator(8.f + 6.f * b, A + (b ? 38.f : -38.f) + 10.f * ((l + b) % 3 - 1), 0.f).Vector() * Len * 0.42f;
+					Kt.Rod(BarkS.Dim(0.95f), Bf, Bt, LimbD * 0.38f);
+					Twigs.Emplace(Bf, Bt);
+				}
+				for (const TPair<FVector, FVector>& Tw : Twigs) for (int32 p = 0; p < 3; ++p)
+				{
+					const FVector Pad = FMath::Lerp(Tw.Key, Tw.Value, 0.35f + 0.3f * p) + FVector(0, 0, 25.f);
+					const float Rp = Len * (0.32f - 0.06f * p);
 					// (a scanned sapling's crown, its own trunk tucked into the limb, a ~2 m crown at scale 1)
-					if (PadScans() && !bServer) Pads.Emplace(FRotator(0.f, A + 70.f * p + 23.f * Sd, 0.f), Pad - FVector(0, 0, Rp * 0.45f), FVector(FMath::Clamp(Rp / 100.f, 1.f, 4.f)));
+					if (PadScans() && !bServer) Pads.Emplace(FRotator(0.f, A + 70.f * p + 23.f * Sd, 0.f), Pad - FVector(0, 0, Rp * 0.45f), FVector(FMath::Clamp(Rp / 100.f, 1.f, 5.f)));
 					else Kt.Disc(LeafS(0.85f + 0.1f * p), Pad, FRotator(90.f - 6.f, A, 0.f).Vector(), Rp, 45.f);
 				}
 				// Spanish moss: grey-green beards hanging a metre or three under the limb.
@@ -866,6 +889,8 @@ void AWRSwampScenery::Build()
 		// (Tools/art/swamp_foliage.py), no collision.
 		static const TCHAR* HBM = TEXT("/Game/Megascans/3D_Plants/EuropeanHornbeam/Materials/SimpleWind/");
 		UMaterialInterface* PadLeaf = LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("%sMI_EuropeanHornbeam_TwoSided_Swamp.MI_EuropeanHornbeam_TwoSided_Swamp"), HBM));
+		// (a duller leaf specular: the pack's 1.8 laid a sky-blue sheen over the tiers seen from below)
+		if (PadLeaf) { UMaterialInstanceDynamic* Dl = UMaterialInstanceDynamic::Create(PadLeaf, this); Dl->SetScalarParameterValue(TEXT("Specular Leaves"), WRTune(TEXT("roundIsland.leafSpecular"), 0.8f)); PadLeaf = Dl; }
 		UMaterialInterface* BarkM = LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("%sMI_EuropeanHornbeam_Trunk_Swamp.MI_EuropeanHornbeam_Trunk_Swamp"), HBM));
 		TArray<UHierarchicalInstancedStaticMeshComponent*> Parts;
 		for (int32 i = 1; i <= 6; ++i)
@@ -1297,15 +1322,29 @@ void AWRSwampScenery::BuildLandmark(FWRSwampBuild& B)
 			const FVector Hip(-40.f, Sd * 210.f, Floor - 60.f);
 			const FVector Ankle(-320.f, Sd * 250.f, B.G(-320.f, Sd * 250.f) + 720.f);
 			const FVector Foot = B.At(-60.f, Sd * 270.f, 40.f);
-			K.Add(Leg, FVector(130.f, 120.f, 160.f), Hip + FVector(0, 0, -20.f), FRotator::ZeroRotator, EWRLookMesh::Cylinder);     // the thigh's bulk
-			K.Rod(Leg, Hip, Ankle, 76.f);
-			K.Add(Leg, FVector(96.f, 96.f, 96.f), Ankle, FRotator::ZeroRotator, EWRLookMesh::Cylinder);                            // the ankle joint
-			K.Rod(Leg, Ankle, Foot, 56.f);
+			// The drumstick: a heavy rounded thigh under the hut (an egg of black wood, feathered round its foot with carved
+			// plumes) tapering in three bends down and back to the hock (cylinder blocks read as a stool's legs).
+			const FVector ThighDir = (Ankle - Hip).GetSafeNormal();
+			K.Add(Leg, FVector(200.f, 180.f, 300.f), Hip + ThighDir * 90.f, FRotationMatrix::MakeFromZ(ThighDir).Rotator(), EWRLookMesh::Sphere);
+			for (int32 p = 0; p < 9; ++p)
+			{
+				const FVector Out = FRotator(0.f, 40.f * p, 0.f).Vector();
+				const FVector Root = Hip + ThighDir * 200.f + Out * 70.f;
+				K.Add(Carve, FVector(26.f, 70.f, 130.f), Root + (Out * 0.4f + ThighDir * 0.9f).GetSafeNormal() * 50.f, FRotationMatrix::MakeFromZX((Out * 0.5f + ThighDir).GetSafeNormal(), Out).Rotator(), EWRLookMesh::Sphere);
+			}
+			const FVector Bend = FMath::Lerp(Hip, Ankle, 0.5f) + FVector(-40.f, Sd * 30.f, 0.f);
+			K.Rod(Leg, Hip + ThighDir * 150.f, Bend, 74.f);
+			K.Add(Leg, FVector(80.f, 80.f, 80.f), Bend, FRotator::ZeroRotator, EWRLookMesh::Sphere);
+			K.Rod(Leg, Bend, Ankle, 62.f);
+			K.Add(Leg, FVector(104.f, 96.f, 110.f), Ankle, FRotator::ZeroRotator, EWRLookMesh::Sphere);                          // the hock
+			K.Add(Carve, FVector(40.f, 40.f, 60.f), Ankle + (Ankle - Foot).GetSafeNormal() * 10.f - ThighDir * 40.f, FRotator::ZeroRotator, EWRLookMesh::Cone);   // its spur
+			K.Rod(Leg, Ankle, FMath::Lerp(Ankle, Foot, 0.5f), 54.f);
+			K.Rod(Leg, FMath::Lerp(Ankle, Foot, 0.5f), Foot, 46.f);
+			K.Add(Leg, FVector(70.f, 70.f, 60.f), Foot, FRotator::ZeroRotator, EWRLookMesh::Sphere);
 			B.Bar(Hip, Ankle, 38.f);
 			B.Bar(Ankle, Foot, 28.f);
 			// Carved bands and scale rings down the shank.
 			for (int32 r = 1; r < 10; ++r) K.Disc(Carve, FMath::Lerp(Ankle, Foot, r / 10.f), (Foot - Ankle).GetSafeNormal(), 62.f, 6.f);
-			for (int32 r = 1; r < 6; ++r) K.Disc(Carve, FMath::Lerp(Hip, Ankle, r / 6.f), (Ankle - Hip).GetSafeNormal(), 82.f, 8.f);
 			// Four toes: three forward, one back, two joints each and a hooked claw, sunk to the knuckle in the mud.
 			for (int32 t = 0; t < 4; ++t)
 			{
@@ -1314,7 +1353,7 @@ void AWRSwampScenery::BuildLandmark(FWRSwampBuild& B)
 				const FVector J0 = Foot - FVector(0, 0, 20.f), J1 = J0 + Dir * 160.f + FVector(0, 0, 20.f), J2 = J1 + Dir * 130.f - FVector(0, 0, 50.f);
 				K.Rod(Leg, J0, J1, 34.f);
 				K.Rod(Leg, J1, J2, 28.f);
-				K.Add(Carve, FVector(40.f, 40.f, 40.f), J1, FRotator::ZeroRotator, EWRLookMesh::Cylinder);
+				K.Add(Carve, FVector(42.f, 40.f, 38.f), J1, FRotator::ZeroRotator, EWRLookMesh::Sphere);
 				K.Spike(BoneS(0.7f), J2, (Dir - FVector(0, 0, 0.8f)).GetSafeNormal(), 22.f, 70.f);
 			}
 		}
@@ -1398,13 +1437,15 @@ void AWRSwampScenery::BuildLandmark(FWRSwampBuild& B)
 			const float A = s * 47.f;
 			const float Z = Base.Z + 90.f * (s + 1);
 			const FVector Dir = FRotator(0.f, A, 0.f).Vector();
-			const FVector P0 = FVector(Base.X, Base.Y, Z) + Dir * (Trunk * (1.f - 0.4f * float(s) / Steps) - 10.f);
+			// (from inside the trunk at its height: B.Cypress's drums to 9% of its height, then its taper)
+			const float Ah = (Z - Base.Z) / H, Rt = Ah < 0.09f ? Trunk * (1.f - 0.22f * FMath::Min(2, FMath::FloorToInt32(Ah / 0.03f))) : FMath::Lerp(Trunk * 0.56f, Trunk * 0.17f, Ah);
+			const FVector P0 = FVector(Base.X, Base.Y, Z) + Dir * (Rt - 25.f);
 			const FVector P1 = P0 + Dir * 150.f;
 			K.Rod(Bark(0.9f), P0, P1 + FVector(0, 0, 8.f), 34.f);
 			B.Block((P0 + P1) * 0.5f, FVector(75.f, 26.f, 14.f), FRotator(0.f, A, 0.f));
 		}
 		// The key limb: long, level, east, wide enough to walk; the key cage hangs off its end.
-		const FVector KeyFrom = FVector(Base.X, Base.Y, KeyZ) + FVector(Trunk * 0.6f, 0, 0), KeyTo = KeyFrom + FVector(520.f, 0, 10.f);
+		const FVector KeyFrom = FVector(Base.X, Base.Y, KeyZ) + FVector(Trunk * 0.35f, 0, 0), KeyTo = KeyFrom + FVector(520.f, 0, 10.f);
 		K.Rod(Bark(), KeyFrom, KeyTo, 60.f);
 		B.Block((KeyFrom + KeyTo) * 0.5f + FVector(0, 0, 22.f), FVector(260.f, 30.f, 10.f));
 		FKit& KeyHang = B.Swing(KeyTo + FVector(-60.f, 0, -20.f));
@@ -2432,8 +2473,17 @@ void AWRSwampScenery::BuildRouteEdge(FWRSwampBuild& B)
 				for (const float Sd : { -1.f, 1.f })
 				{
 					const FVector E = C0 + Side * Sd * (HalfW + 30.f);
-					const FVector G0 = B.At(E.X, E.Y, 18.f);
-					K.Add(ReedS(0.8f + 0.25f * B.Rand(Idx)), FVector(290.f, 38.f, 38.f), G0, FRotator(0.f, Yaw, 0.f), EWRLookMesh::Cube);
+					const FVector G0 = B.At(E.X, E.Y, 14.f);
+					// A fascine: seven reed stems in a bundle, their ends staggered, weathered olive-tan (one box of reed colour
+					// read as a row of cardboard boxes down the causeway).
+					static const FVector2D Bundle[] = { { 0.f, 0.f }, { 13.f, 0.f }, { -13.f, 0.f }, { 6.5f, 11.f }, { -6.5f, 11.f }, { 6.5f, -11.f }, { -6.5f, -11.f } };
+					for (int32 r = 0; r < 7; ++r)
+					{
+						const float Rn = B.Rand(Idx * 7 + r), Rm = B.Rand(Idx * 7 + r + 50);
+						const FVector Off = Side * Bundle[r].X + FVector(0.f, 0.f, Bundle[r].Y);
+						// (old reed weathers grey-brown: the reed's own straw read as a row of bamboo pipes)
+						K.Rod(FSurf::Cloth(FMath::Lerp(Reed, C(92, 84, 66), 0.65f) * (0.32f + 0.2f * Rn)), G0 + Off - Dir * (138.f + 18.f * Rn) + FVector(0, 0, 3.f * (Rm - 0.5f)), G0 + Off + Dir * (138.f + 18.f * Rm), 13.f);
+					}
 					for (const float Ax : { -110.f, 110.f })
 					{
 						const FVector St = G0 + Dir * Ax;
