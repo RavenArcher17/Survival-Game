@@ -242,7 +242,10 @@ def build_material(path="/Game/Terrain/M_ForestGround", strong_tint=False):
         snow_mix = add(mul(noise(mul(xy, k=1.0 / 1700.0)), k=0.5), k=0.25)
         snow_c = lerp(snow_c, mask(snow_c2, "r", "g", "b"), snow_mix)
         snow_n = lerp(snow_n, snow_n2, snow_mix)
-        snowy = sat(mul(add(dot3(rgb, (0.299, 0.587, 0.114)), k=-0.4), k=4.0))
+        # (slices 6-7: and cool: snow and ice are bluish white; the Desert's sand, salt pan and hardpan are as bright but warm,
+        # and wore the snow's texture. Blue under red by more than 0.06 (linear) keeps the land's own layers.)
+        cool = sat(mul(add(sub(mask(rgb, "b"), mask(rgb, "r")), k=0.06), k=20.0))
+        snowy = mul(sat(mul(add(dot3(rgb, (0.299, 0.587, 0.114)), k=-0.4), k=4.0)), cool)
         albedo = lerp(albedo, snow_c, snowy)
         normal = lerp(normal, snow_n, snowy)
         rough = lerp(rough, const(0.72), snowy)

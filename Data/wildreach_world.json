@@ -284,6 +284,179 @@
     },
     "_why": "A brazier on a walkway platform 30 m up a giant (F5), reached by the Canopy Lift and its walkways; it stands on the deck (ShrineSpot: forest.json deck 30 m).",
     "map": "L_Wildreach"
+   },
+   {
+    "id": "strikerock",
+    "name": "Great Shrine of Strikerock",
+    "biome": "storm_peaks",
+    "great": true,
+    "at": [
+     -4325.3,
+     -1822.1
+    ],
+    "map": "L_Wildreach",
+    "land": "island",
+    "yaw": -169
+   },
+   {
+    "id": "windgap",
+    "name": "Windgap Shrine",
+    "biome": "storm_peaks",
+    "guards": {
+     "voltfang": 7
+    },
+    "at": [
+     -4093.7,
+     -2841
+    ],
+    "map": "L_Wildreach",
+    "land": "island",
+    "yaw": -141
+   },
+   {
+    "id": "stormgut_mouth",
+    "name": "Stormgut Mouth Shrine",
+    "biome": "storm_peaks",
+    "guards": {
+     "thunderhorn": 2,
+     "stormkite": 1
+    },
+    "at": [
+     -2684.7,
+     -2612.7
+    ],
+    "map": "L_Wildreach",
+    "land": "island",
+    "yaw": -100
+   },
+   {
+    "id": "glass_scar",
+    "name": "Glass Scar Shrine",
+    "biome": "storm_peaks",
+    "guards": {
+     "thunderhorn": 2
+    },
+    "stormGuards": {
+     "raiju": 1
+    },
+    "at": [
+     -3634.5,
+     -1098.8
+    ],
+    "map": "L_Wildreach",
+    "land": "island",
+    "yaw": 163
+   },
+   {
+    "id": "hanging",
+    "name": "Hanging Shrine",
+    "biome": "storm_peaks",
+    "guards": {
+     "voltfang": 4
+    },
+    "at": [
+     -2994.9,
+     -1585.9
+    ],
+    "map": "L_Wildreach",
+    "land": "island",
+    "yaw": -166
+   },
+   {
+    "id": "desert_hours",
+    "name": "Great Shrine of the Hours",
+    "biome": "desert",
+    "great": true,
+    "at": [
+     -1458.4,
+     -3865.1
+    ],
+    "map": "L_Wildreach",
+    "land": "island",
+    "yaw": 142,
+    "floor": 26.12
+   },
+   {
+    "id": "desert_strand",
+    "name": "Strand Shrine",
+    "biome": "desert",
+    "guards": {
+     "duskjackal": 4
+    },
+    "at": [
+     -432.1,
+     -5195.6
+    ],
+    "map": "L_Wildreach",
+    "land": "island",
+    "yaw": 101,
+    "floor": 12.8
+   },
+   {
+    "id": "desert_erg",
+    "name": "Erg Shrine",
+    "biome": "desert",
+    "guards": {
+     "dunejaw": 2
+    },
+    "at": [
+     -374.8,
+     -4303.5
+    ],
+    "map": "L_Wildreach",
+    "land": "island",
+    "yaw": 92,
+    "floor": 25.99
+   },
+   {
+    "id": "desert_canyon",
+    "name": "Canyon Shrine",
+    "biome": "desert",
+    "guards": {
+     "glasstail": 2,
+     "carrion_kite": 2
+    },
+    "at": [
+     -1741.5,
+     -3004.4
+    ],
+    "map": "L_Wildreach",
+    "land": "island",
+    "yaw": 58,
+    "floor": 104.89
+   },
+   {
+    "id": "desert_wall",
+    "name": "Wall Shrine",
+    "biome": "desert",
+    "guards": {
+     "duskjackal": 3
+    },
+    "at": [
+     764,
+     -4012.2
+    ],
+    "map": "L_Wildreach",
+    "land": "island",
+    "yaw": 93,
+    "floor": 48.08
+   },
+   {
+    "id": "desert_saltgate",
+    "name": "Saltgate Mouth Shrine",
+    "biome": "desert",
+    "guards": {
+     "glasstail": 2,
+     "dunejaw": 1
+    },
+    "at": [
+     -163.1,
+     -2502.3
+    ],
+    "map": "L_Wildreach",
+    "land": "island",
+    "yaw": 53,
+    "floor": 28.1
    }
   ]
  },
@@ -572,6 +745,72 @@
     59,
     30
    ]
+  },
+  "storm_peaks": {
+   "name": "Storm peaks",
+   "path": "lightning",
+   "signature": "stormglass",
+   "essence": "storm_essence",
+   "faction": "",
+   "centre": [
+    -3694.9,
+    -1591.2
+   ],
+   "waymark": "rod",
+   "rock": [
+    62,
+    70,
+    80
+   ],
+   "rockAlt": [
+    138,
+    141,
+    145
+   ],
+   "accent": [
+    78,
+    154,
+    132
+   ],
+   "glow": [
+    185,
+    167,
+    255
+   ]
+  },
+  "desert": {
+   "name": "Desert",
+   "path": "sun",
+   "signature": "sunstone",
+   "essence": "radiant_essence",
+   "faction": "",
+   "centre": [
+    -737.2,
+    -3763.9
+   ],
+   "land": "island",
+   "waymark": "gnomon_stela",
+   "rock": [
+    200,
+    160,
+    112
+   ],
+   "rockAlt": [
+    168,
+    70,
+    46
+   ],
+   "accent": [
+    232,
+    178,
+    48
+   ],
+   "glow": [
+    242,
+    162,
+    58
+   ],
+   "_why": "cooks/biome-desert.md 2.1: Sunwatch sandstone #C8A070 and canyon red #A8462E, accent Sun gold #E8B230, glow sunstone amber #F2A23A; centre = the Strand camp; the waymark is the Sunwatch's gnomon stelae (world-map SPEC)."
   }
  },
  "masters": [
@@ -582,6 +821,27 @@
   {
    "id": "ruslana",
    "map": "L_Wildreach"
+  },
+  {
+   "id": "vesna",
+   "map": "L_Wildreach",
+   "at": [
+    -4359.4,
+    -1723.4
+   ],
+   "yaw": -88,
+   "land": "island"
+  },
+  {
+   "id": "amastan",
+   "map": "L_Wildreach",
+   "at": [
+    -1462.9,
+    -3852.9
+   ],
+   "yaw": -63,
+   "land": "island",
+   "floor": 26.12
   }
  ]
 }

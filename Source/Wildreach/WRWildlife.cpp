@@ -20,6 +20,7 @@
 #include "Serialization/JsonSerializer.h"
 #include "WRForestTypes.h"
 #include "WRGraveTypes.h"
+#include "WRLand.h"
 #include "Serialization/JsonWriter.h"
 
 // The new lands north of the Old Island share the walk map: the Swamp (east of the Crown's face line and the Rime Sound
@@ -144,7 +145,12 @@ namespace WRWildlifeImpl
 
 		/** A cell north of the Old Island's frame: the continent's new land (Storm peaks), not the island. */
 		// The forest south of the island counts too (a "new land" cell: island kinds stay off it, forest kinds keep to it).
-		static bool IsNorthLand(const FVector2D& At) { return At.Y < WRTune(TEXT("world.islandNorthEdge"), -201600.f) || WRSwamp::Contains(FVector(At, 0.f)) || WRForest::Contains(FVector(At, 0.f)) || WRGrave::Contains(FVector(At, 0.f)); }
+		// (The frame's edge is the Old Island's only: on a map with a land of its own the Storm peaks are where its zones say.)
+		static bool IsNorthLand(const FVector2D& At)
+		{
+			const bool bNorth = WRLand::OwnLandMap() ? WRStorm::ZoneAt(nullptr, FVector(At, 0.f)) != 0 : At.Y < WRTune(TEXT("world.islandNorthEdge"), -201600.f);
+			return bNorth || WRSwamp::Contains(FVector(At, 0.f)) || WRForest::Contains(FVector(At, 0.f)) || WRGrave::Contains(FVector(At, 0.f));
+		}
 
 		const FRange& RangeOf(const FWRCreatureDef& Def)
 		{

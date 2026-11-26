@@ -81,7 +81,8 @@ FName WRBiome::At(const UObject* WorldContext, const FVector& Pos)
 	static const FName Swamp(TEXT("swamp"));
 	if (WRSwamp::Contains(Pos)) return Swamp;
 	static const FName Storm(TEXT("storm_peaks"));
-	if (WRBiome::IsLive(Storm))
+	// (Only the Old Island's: a map with a land of its own has the Storm peaks where its land's zones say, answered above.)
+	if (WRBiome::IsLive(Storm) && !WRLand::OwnLandMap())
 	{
 		if (Pos.Y < WRTune(TEXT("world.islandNorthEdge"), -201600.f)) return Storm;
 	}
@@ -614,7 +615,8 @@ void UWRWeatherSubsystem::TickStrikes(float DeltaTime)
 		const FName Biome = WRBiome::At(this, P->GetActorLocation());
 		const FWRWeatherKind* K = ActiveKind(this, Biome);
 		const bool bGS = bGreat && Biome == Storm;
-		if (!bGS && (!K || !K->bStrikes || P->GetActorLocation().Z < K->StrikeMinZ)) continue;
+		// (the Storm peaks' strike altitude on its own land's heights: x0.7 where a map brings it by its own file)
+		if (!bGS && (!K || !K->bStrikes || P->GetActorLocation().Z < K->StrikeMinZ * (Biome == Storm ? WRStorm::HeightScale() : 1.f))) continue;
 		const UWRSurvivalComponent* Surv = UWRSurvivalComponent::For(P);
 		if (Surv && (Surv->IsWeatherCountered() || Surv->IsSheltered())) continue;
 		const float CellSize = K ? K->StrikeCell : 6000.f;
@@ -654,7 +656,7 @@ void UWRWeatherSubsystem::TickStrikes(float DeltaTime)
 		for (const FCand& Cd : C.Value) MaxZ = FMath::Max(MaxZ, (float)Cd.P->GetActorLocation().Z);
 		float Sum = 0.f;
 		for (FCand& Cd : C.Value) { Cd.W *= FMath::Exp((Cd.P->GetActorLocation().Z - MaxZ) / 800.f); Sum += Cd.W; }
-		const bool bHigh = MaxZ >= WRTune(TEXT("storm.greatStorm.highFrom"), 60000.f);
+		const bool bHigh = MaxZ >= WRTune(TEXT("storm.greatStorm.highFrom"), 60000.f) * WRStorm::HeightScale();
 		const FVector2D Every = bGS ? (bHigh ? FVector2D(WRTune(TEXT("storm.greatStorm.highMin"), 10.f), WRTune(TEXT("storm.greatStorm.highMax"), 20.f))
 			: FVector2D(WRTune(TEXT("storm.greatStorm.lowMin"), 30.f), WRTune(TEXT("storm.greatStorm.lowMax"), 50.f))) : K->StrikeEvery;
 		float& Next = NextStrikeInCell.FindOrAdd(C.Key, -1.f);
@@ -1212,7 +1214,9 @@ void UWRSurvivalComponent::TickWeather(AWRCharacterBase* Pawn, float Now)
 		}
 		// Gusts: a whistle, then a shove along the storm's wind (one direction per storm, from when it was announced).
 		const FWRWeatherNow* W = UWRWeatherSubsystem::For(this, BiomeHere);
-		if (K->bGust && W && !bCountered && !bSheltered && At.Z >= K->GustMinZ && BiomeHere != WRSkyIsles::Biome())   // the Sky's Gale gusts are WRSkyAir's (lanes, cells, tells)
+		// (the Storm peaks' gust altitude on its own land's heights: x0.7 where a map brings it by its own file)
+		const float GustFrom = K->GustMinZ * (BiomeHere == TEXT("storm_peaks") && K->GustMinZ > 0.f ? WRStorm::HeightScale() : 1.f);
+		if (K->bGust && W && !bCountered && !bSheltered && At.Z >= GustFrom && BiomeHere != WRSkyIsles::Biome())   // the Sky's Gale gusts are WRSkyAir's (lanes, cells, tells)
 		{
 			if (NextGustAt < 0.f)
 			{

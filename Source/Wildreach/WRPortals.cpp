@@ -28,6 +28,7 @@
 #include "WRSound.h"
 #include "WRSurvival.h"
 #include "WRSwampTypes.h"
+#include "WRStormWorld.h"
 #include "WRTuning.h"
 #include "WRWildlife.h"
 #include "WRWorlds.h"
@@ -924,8 +925,12 @@ bool UWRPortalSystem::FindSpot(FName Biome, int32 Rank, FVector& OutAt, float& O
 		const FWRSwampData& SwampD = FWRSwampData::Get();
 		// The Ancient forest: anywhere in its frame (Data/forest.json), its own ground by WRBiome::At below.
 		const FWRForestData& ForestD = FWRForestData::Get();
+		// (A map that brings the Storm peaks by its own file: its land's box, FWRStormData's zone grid; its own ground by
+		// WRBiome::At below.)
+		const FWRStormData& StormD = FWRStormData::Get();
 		const FVector2D P = Biome == TEXT("swamp") ? FVector2D(FMath::FRandRange(SwampD.FrameMin.X, SwampD.FrameMax.X), FMath::FRandRange(SwampD.FrameMin.Y, SwampD.FrameMax.Y))
 			: Biome == TEXT("forest") ? FVector2D(FMath::FRandRange(ForestD.FrameMin.X, ForestD.FrameMax.X), FMath::FRandRange(ForestD.FrameMin.Y, ForestD.FrameMax.Y))
+			: Biome == TEXT("storm_peaks") && StormD.bMapFile ? FVector2D(FMath::FRandRange(StormD.FrameMin.X, StormD.FrameMax.X), FMath::FRandRange(StormD.FrameMin.Y, StormD.FrameMax.Y))
 			: Biome == TEXT("storm_peaks") ? FVector2D(FMath::FRandRange(-290000.f, 100000.f), FMath::FRandRange(-580000.f, -205000.f))
 			: FVector2D(Side * FMath::FRandRange(10000.f, 260000.f), FMath::FRandRange(-200000.f, 200000.f));
 		if (Biome == TEXT("swamp") && (!SwampD.bLoaded || SwampD.BaseWaterAt(FVector(P, 0.f)) != EWRSwampWater::Dry)) continue;

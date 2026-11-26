@@ -16,6 +16,7 @@
 #include "WRSound.h"
 #include "WRTuning.h"
 #include "WRLand.h"
+#include "WRFarm.h"
 #include "Dom/JsonObject.h"
 #include "Camera/CameraActor.h"
 #include "Camera/PlayerCameraManager.h"
@@ -885,7 +886,9 @@ void AWRSky::ApplyAtmosphere(float DeltaSeconds, float Daylight)
 		const APlayerController* LocalPC = GetWorld()->GetFirstPlayerController();
 		const APawn* Me = LocalPC ? LocalPC->GetPawn() : nullptr;
 		float Vision = 0.f;
-		const float BeltTarget = bRoundIsland ? 0.f : WRDesertHz::BeltAmount(Me, Vision);
+		// (on the round island where its map file brings the Desert: its belt is the Haboob Wall's sub-zone there; its haze is
+		// the round island's own air, sky.roundAir.desert)
+		const float BeltTarget = bRoundIsland && !WRBiome::FromMapFile(TEXT("desert")) ? 0.f : WRDesertHz::BeltAmount(Me, Vision);
 		const float DesertTarget = !bRoundIsland && WRDesert::Contains(View) && !WRDesert::InCave(View) && !WRDesert::InHourhold(View) ? 1.f : 0.f;
 		DesertAir = DesertAir < 0.f ? DesertTarget : FMath::FInterpTo(DesertAir, DesertTarget, DeltaSeconds, 0.7f);
 		BeltAir = FMath::FInterpTo(BeltAir, BeltTarget, DeltaSeconds, 0.8f);

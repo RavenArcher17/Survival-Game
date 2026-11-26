@@ -966,7 +966,10 @@ void UWRDesertHazards::StepClient(float Dt)
 	const bool bNoon = S->bLongNoon;
 	const APlayerController* LocalPC = World->GetFirstPlayerController();
 	const APawn* Me = LocalPC ? LocalPC->GetPawn() : nullptr;
-	const FVector MAt(NoTn(TEXT("morganaX"), -165430.f), NoTn(TEXT("morganaY"), -716320.f), NoTn(TEXT("morganaZ"), 30000.f));
+	// (A map file, the round island: the tuning's spot is the Old Island's; the towers hang over the Hourhold where the map
+	// moved it, as high over its surface as they hung there.)
+	const FVector MAt = D.bMapFile ? FVector(D.HourholdAt.X, D.HourholdAt.Y, D.HourholdSurface + NoTn(TEXT("morganaOverSurface"), 22400.f))
+		: FVector(NoTn(TEXT("morganaX"), -165430.f), NoTn(TEXT("morganaY"), -716320.f), NoTn(TEXT("morganaZ"), 30000.f));
 	if (bNoon && MorganaLooks.Num() == 0)
 	{
 		if (AActor* A = DzLookActor(World, MAt))

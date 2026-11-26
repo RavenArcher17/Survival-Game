@@ -2022,7 +2022,10 @@ void UWRWorldSystems::DropMeteor(FName Biome)
 	{
 		// Anywhere on a land in the game: the island, or (once it's live) Storm peaks' frame to the north.
 		const bool bNorth = WRBiome::IsLive(TEXT("storm_peaks")) && FMath::FRand() < WRWorld::Num(TEXT("events.starfall.northShare"), 0.35f);
-		FVector2D At = bNorth ? FVector2D(FMath::FRandRange(-260000.f, 60000.f), FMath::FRandRange(-560000.f, -230000.f))
+		// (A map that brings the Storm peaks by its own file: its land's box, FWRStormData's zone grid.)
+		const FWRStormData& StormD = FWRStormData::Get();
+		FVector2D At = bNorth && StormD.bMapFile ? FVector2D(FMath::FRandRange(StormD.FrameMin.X, StormD.FrameMax.X), FMath::FRandRange(StormD.FrameMin.Y, StormD.FrameMax.Y))
+			: bNorth ? FVector2D(FMath::FRandRange(-260000.f, 60000.f), FMath::FRandRange(-560000.f, -230000.f))
 			: FVector2D(FMath::FRandRange(-180000.f, 180000.f), FMath::FRandRange(-180000.f, 180000.f));
 		// The Ancient forest's star falls on its own frame south of the island (Data/forest.json; its ground below).
 		if (Biome == TEXT("forest"))

@@ -215,7 +215,7 @@ export function addSkylight(c, H, seed, chance) {
 /** Formations, lights and the contents' spots, from the final ground. */
 export function dressCave(c, H, biome, seed) {
 	const R = rng(seed ^ 0x5bd1), rr = (a, b) => a + (b - a) * R();
-	const ice = biome === "tundra", forest = biome === "forest", swamp = biome === "swamp";
+	const ice = biome === "tundra", forest = biome === "forest", swamp = biome === "swamp", storm = biome === "storm_peaks", desert = biome === "desert";
 	const feats = [], lights = [], spots = { ore: [] };
 	const halls = c.shapes.filter((s) => s.k === "hall"), tubes = c.shapes.filter((s) => s.k === "tube");
 	const role = (r) => halls.find((h) => h.role === r);
@@ -259,6 +259,8 @@ export function dressCave(c, H, biome, seed) {
 			const [x, y] = inHall(h, 0, 0.85), top = airTop(c, x, y, f);
 			if (!(top > -Infinity) || top - f < 3 || top > H(x, y) - 1.5) continue;
 			if (forest) { feat("root", x, y, top + 0.6, rr(0.8, Math.min(3.2, (top - f) * 0.55)) + 0.6, rr(0.03, 0.07), R() * 360); continue; }
+			// (the Desert's are dry: few drips, short)
+			if (desert && R() < 0.7) continue;
 			const L = ice ? rr(0.6, Math.min(2.2, (top - f) * 0.35)) : swamp ? rr(0.4, Math.min(1.8, (top - f) * 0.3)) : rr(0.3, Math.min(1.2, (top - f) * 0.25));
 			feat(ice ? "icicle" : "drip", x, y, top + 0.9, L + 0.9, ice ? rr(0.12, 0.3) : rr(0.08, 0.2));
 		}
@@ -320,6 +322,32 @@ export function dressCave(c, H, biome, seed) {
 			light(B.c[0], B.c[1], B.c[2] + Math.min(4, B.h * 0.7), [0.35, 0.78, 0.72], 900, 12);
 			light(Dp.c[0], Dp.c[1], Dp.c[2] + Math.min(3.5, Dp.h * 0.7), [0.35, 0.78, 0.72], 700, 10);
 			light(pocket.c[0], pocket.c[1], pocket.c[2] + 1.2, [0.35, 0.78, 0.72], 300, 5);
+		} else if (storm) {
+			// The Storm peaks': granite, wet: seep water standing in the hall's hollows, and in the deep chamber a seam of
+			// stormglass (fulgurite) with its faint violet-white glow; the pocket dark but for a glint.
+			for (const [h, n, s0, s1] of [[B, 1, 1.4, 2.4], [Dp, 1, 1.2, 2.0]]) for (let q = n; q > 0; q--) {
+				const p = spot(h, 0.25, 0.75, 2.2, s1 + 0.6);
+				if (!p) continue;
+				const A = rr(s0, s1), Bq = A * rr(0.6, 0.85), yaw = R() * 360, ya = yaw * Math.PI / 180, fl = [];
+				for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) {
+					const u = i / 3, v = j / 3;
+					if (u * u + v * v > 1) continue;
+					const z = caveFloorAt(c, p[0] + Math.cos(ya) * u * A - Math.sin(ya) * v * Bq, p[1] + Math.sin(ya) * u * A + Math.cos(ya) * v * Bq, h.c[2]);
+					if (!isNaN(z)) fl.push(z);
+				}
+				fl.sort((a, b) => a - b);
+				feat("puddle", p[0], p[1], fl.length ? fl[Math.floor(fl.length * 0.5)] + 0.02 : h.c[2], A, Bq, yaw);
+			}
+			light(Dp.c[0], Dp.c[1], Dp.c[2] + Math.min(2.5, Dp.h * 0.6), [0.72, 0.66, 1], 600, 9);
+			light(pocket.c[0], pocket.c[1], pocket.c[2] + 1.0, [0.72, 0.66, 1], 180, 4);
+		} else if (desert) {
+			// The Desert's: dry red sandstone, sand drifted in over the floor in heaps against the walls; a warm glint of
+			// sunglass in the deep chamber.
+			for (const h of [B, Dp]) for (let cl = 2; cl > 0; cl--) {
+				const [x, y] = inHall(h, 0.7, 0.92);
+				for (let k = 2 + Math.floor(R() * 3); k > 0; k--) { const s = rr(0.6, 1.4), px = x + rr(-1.2, 1.2), py = y + rr(-1.2, 1.2); if (laneDist(px, py) > 1.6 + s * 0.5) feat("rock", px, py, h.c[2] - 0.2, s, s * rr(0.3, 0.5), R() * 360); }
+			}
+			light(Dp.c[0], Dp.c[1], Dp.c[2] + Math.min(2.5, Dp.h * 0.6), [1, 0.72, 0.4], 420, 8);
 		} else if (!ice) {
 			// The Volcanic's: cracks still glowing in the hall and the deep chamber (a zig-zag of short lit seams and an
 			// ember light), a lava bench along one of the hall's walls, sulfur crusting round the gas.

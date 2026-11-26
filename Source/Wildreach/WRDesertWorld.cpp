@@ -8,6 +8,7 @@
 #include "WRCharacterBase.h"
 #include "WRCreature.h"
 #include "WRDesertTypes.h"
+#include "WRFarm.h"
 #include "WRGameState.h"
 #include "WRInventory.h"
 #include "WRLand.h"
@@ -18,6 +19,7 @@
 #include "WRSound.h"
 #include "WRSurvival.h"
 #include "WRTuning.h"
+#include "WRWorldDressing.h"
 #include "WRWorldSystems.h"
 #include "Components/PointLightComponent.h"
 #include "Engine/World.h"
@@ -473,7 +475,10 @@ void UWRDesertWorld::OnWorldBeginPlay(UWorld& InWorld)
 	Super::OnWorldBeginPlay(InWorld);
 	FString Map = UWorld::RemovePIEPrefix(InWorld.GetMapName());
 	Map.RemoveFromStart(InWorld.StreamingLevelsPrefix);
-	if (!Map.EndsWith(FWRTuning::Get().Str(TEXT("desertWorld.map"), TEXT("L_Island"))) || !WRDesert::Live()) return;
+	// The island's map, or a map that brings the Desert by its own file (the round island: WRBiome::LandHere).
+	const bool bHere = Map.EndsWith(FWRTuning::Get().Str(TEXT("desertWorld.map"), TEXT("L_Island")))
+		|| (WRBiome::FromMapFile(WRDesert::Biome()) && WRBiome::LandHere(WRDesert::Biome(), Map, TEXT("desertWorld.map")));
+	if (!bHere || !WRDesert::Live()) return;
 	bActive = true;
 	UE_LOG(LogWildreach, Log, TEXT("DESERT live on %s: waiting for the desert's ground"), *Map);
 }
@@ -487,8 +492,16 @@ void UWRDesertWorld::BuildScenery()
 	for (int32 i = 0; i < D.Landmarks.Num(); ++i) { const auto& P = D.Landmarks[i]; Pieces.Add({ P.Kind, P.Id, P.Zone, P.At, P.Yaw, i, P.Variant, P.Size }); }
 	for (int32 i = 0; i < D.Sites.Num(); ++i) { const auto& P = D.Sites[i]; Pieces.Add({ P.Kind, P.Id, P.Zone, P.At, P.Yaw, i, P.Variant, P.Size }); }
 	for (int32 i = 0; i < D.Kit.Num(); ++i) { const auto& P = D.Kit[i]; Pieces.Add({ P.Kind, NAME_None, P.Zone, P.At, P.Yaw, i, P.Variant, P.Lean }); }
-	for (int32 i = 0; i < D.Caves.Num(); ++i) { const auto& C = D.Caves[i]; Pieces.Add({ TEXT("cave"), C.Id, C.Zone, C.At, 0.f, i, 0, 0.f }); }
-	for (int32 i = 0; i < D.Rooms.Num(); ++i) { const auto& R = D.Rooms[i]; Pieces.Add({ TEXT("hh_room"), R.Id, TEXT("D2"), R.At, 0.f, i, 0, 0.f }); }
+	for (int32 i = 0; i < D.Caves.Num(); ++i)
+	{
+		const auto& C = D.Caves[i];
+		// (A map whose land lays this cave underground, the round island's: the land's rock is the cave, the server's
+		// AWRCave its light and contents (SpawnServerActors): no rooms, gallery or collar of the desert's own.)
+		if (D.bMapFile && WRLand::FindCaveBySite(C.Id)) continue;
+		Pieces.Add({ TEXT("cave"), C.Id, C.Zone, C.At, 0.f, i, 0, 0.f });
+	}
+	// (each room in its own frame: a map file's quarter turns, FWRDesertData::RoomRot; square to the world on the Old Island)
+	for (int32 i = 0; i < D.Rooms.Num(); ++i) { const auto& R = D.Rooms[i]; Pieces.Add({ TEXT("hh_room"), R.Id, TEXT("D2"), R.At, D.RoomQuarter * 90.f, i, 0, 0.f }); }
 	for (int32 i = 0; i < D.Links.Num(); ++i)
 	{
 		const FWRDesertData::FRoom* A = D.FindRoom(D.Links[i].Key);
@@ -520,11 +533,15 @@ void UWRDesertWorld::StepBuild()
 	if (!bQueued)
 	{
 		WaitClock += World->GetDeltaSeconds();
-		const FWRLandDef* Def = WRLand::Find(TEXT("desert"));
+		// (A map that brings the Desert by its own file, the round island: its ground is the map's land, its height there
+		// from the start; its first chunks in is the same wait the desert's own land was. The Old Island's desert land is
+		// parsed on every map but stands only on the island's.)
+		const bool bMapFile = FWRDesertData::Get().bMapFile;
+		const FWRLandDef* Def = bMapFile ? WRLand::MapLand() : WRLand::Find(TEXT("desert"));
 		AWRLand* Land = Def ? UWRLandSubsystem::FindLand(World, Def->Id) : nullptr;
-		if (!Land || !Land->IsGroundReady())
+		if (!(bMapFile && !Def) && (!Land || !Land->IsGroundReady()))
 		{
-			if (WaitClock > 60.f) { WaitClock = 0.f; UE_LOG(LogWildreach, Warning, TEXT("DESERT still waiting for the desert's ground (Data/lands/desert.json)")); }
+			if (WaitClock > 60.f) { WaitClock = 0.f; UE_LOG(LogWildreach, Warning, TEXT("DESERT still waiting for the desert's ground (%s)"), bMapFile ? TEXT("the map's land") : TEXT("Data/lands/desert.json")); }
 			return;
 		}
 		BuildScenery();
@@ -642,13 +659,31 @@ void UWRDesertWorld::SpawnServerActors()
 	// seedChance, extra) ----
 	const FWRTuning& T = FWRTuning::Get();
 	int32 Nodes = 0;
+	// (A cave the map's land lays underground, the round island's: its nodes stand at that cave's ore spots in turn, else
+	// in a ring on its big hall's floor; the rooms they were laid in on the Old Island are the land's rock there. A cave of
+	// the desert's own that a map file sinks under its lower ground takes its nodes down with it: WRDesert::CaveFloor.)
+	TMap<FName, int32> CaveNodes;
+	const auto NodeAt = [&D, &CaveNodes](const FWRDesertData::FNode& N)
+	{
+		const FWRLandDef* CaveLand = nullptr;
+		const FWRLandCave* LC = D.bMapFile && !N.Cave.IsNone() ? WRLand::FindCaveBySite(N.Cave, &CaveLand) : nullptr;
+		if (!LC || !CaveLand)
+		{
+			const FWRDesertData::FCave* Own = D.bMapFile && !N.Cave.IsNone() ? D.FindCave(N.Cave) : nullptr;
+			return Own ? N.At + FVector(0.f, 0.f, WRDesert::CaveFloor(*Own) - Own->Floor) : N.At;
+		}
+		const int32 K = CaveNodes.FindOrAdd(N.Cave)++;
+		if (LC->bHasSpots && LC->OreSpots.IsValidIndex(K)) return CaveLand->ToWorld(FVector2D(LC->OreSpots[K]), LC->OreSpots[K].Z) + FVector(0.f, 0.f, 5.f);
+		const float A = K * 2.4f;
+		return CaveLand->ToWorld(FVector2D(LC->Hall) + FVector2D(FMath::Cos(A), FMath::Sin(A)) * (1.5f + 0.8f * K), LC->Hall.Z) + FVector(0.f, 0.f, 5.f);
+	};
 	for (const FWRDesertData::FNode& N : D.Nodes)
 	{
 		const FString K = FString::Printf(TEXT("desertWorld.nodes.%s."), *N.Item.ToString());
 		const FName Give(*T.Str(K + TEXT("give"), N.Item.ToString()));
 		if (!FWRItemRegistry::Get().Find(Give)) continue;
 		// The node is its item (the look is keyed on it: an acacia_log node is an acacia, dates a date palm).
-		AWRResourceNode* R = SpawnNode(Give, N.At, int32(T.Num(K + TEXT("hits"), 3.f)), T.Num(K + TEXT("perHit"), 1.f), T.Num(K + TEXT("respawn"), 3600.f));
+		AWRResourceNode* R = SpawnNode(Give, NodeAt(N), int32(T.Num(K + TEXT("hits"), 3.f)), T.Num(K + TEXT("perHit"), 1.f), T.Num(K + TEXT("respawn"), 3600.f));
 		if (!R) continue;
 		++Nodes;
 		const FName Item = N.Item;
@@ -666,8 +701,8 @@ void UWRDesertWorld::SpawnServerActors()
 			DwQuestEvent(Who, TEXT("gather"), Item, 1);
 		};
 	}
-	// ---- the spots and caches (cook 2.4, 2.5, 2.20) from desert.json ----
-	const TSharedPtr<FJsonObject> File = FWRTuning::LoadDataFile(TEXT("desert.json"));
+	// ---- the spots and caches (cook 2.4, 2.5, 2.20) from desert.json (or the map's own: the file FWRDesertData read) ----
+	const TSharedPtr<FJsonObject> File = FWRTuning::LoadDataFile(D.File.IsEmpty() ? FString(TEXT("desert.json")) : D.File);
 	const TArray<TSharedPtr<FJsonValue>>* A = nullptr;
 	int32 NSpots = 0, NCaches = 0, NStones = 0;
 	if (File.IsValid() && File->TryGetArrayField(TEXT("spots"), A))
@@ -754,7 +789,8 @@ void UWRDesertWorld::SpawnServerActors()
 	// artifacts drop here).
 	if (const FWRDesertData::FRoom* Rm = D.FindRoom(TEXT("seventh_vault")))
 	{
-		if (AWRDesertSpot* S = SpawnSpot(TEXT("seventh_vault"), TEXT("seventh_vault"), Rm->At + FVector(0, Rm->D * 0.15f, 60.f), TEXT("The last king's chest"), TEXT("Turn the sun-disc key"), 2.f))
+		// (in the room's own frame: a map file's quarter turns)
+		if (AWRDesertSpot* S = SpawnSpot(TEXT("seventh_vault"), TEXT("seventh_vault"), Rm->At + D.RoomOut(FVector(0, D.RoomD(*Rm) * 0.15f, 60.f)), TEXT("The last king's chest"), TEXT("Turn the sun-disc key"), 2.f))
 		{
 			S->bConcealed = true;
 			S->RespawnHours = 0.f;
@@ -779,7 +815,26 @@ void UWRDesertWorld::SpawnServerActors()
 		S->Gives.Add(TEXT("bone"), 1);
 		++NDigs;
 	}
-	UE_LOG(LogWildreach, Log, TEXT("DESERT server: %d nodes, %d spots, %d caches, %d run-back stones, %d tilted caches, %d dig mounds"), Nodes, NSpots, NCaches, NStones, NTilted, NDigs);
+	// The caves a map's land lays underground (the round island's: round_ground.mjs, FWRLandCave::Site), as the Swamp's: an
+	// AWRCave standing on its big hall's floor, its +X toward the passage out (AWRCave's layout), with no shell; its theme
+	// the cave's id. (Its scenery piece isn't built: BuildScenery.)
+	int32 NLandCaves = 0;
+	for (const FWRDesertData::FCave& Cv : D.Caves)
+	{
+		const FWRLandDef* CaveLand = nullptr;
+		const FWRLandCave* LC = D.bMapFile ? WRLand::FindCaveBySite(Cv.Id, &CaveLand) : nullptr;
+		if (!LC || !CaveLand) continue;
+		const FTransform Tr(FRotator(0.f, FMath::RadiansToDegrees(FMath::Atan2(-LC->Dir.Y, -LC->Dir.X)), 0.f), CaveLand->ToWorld(FVector2D(LC->Hall), LC->Hall.Z));
+		AWRCave* Cave = World->SpawnActorDeferred<AWRCave>(AWRCave::StaticClass(), Tr, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+		if (!Cave) continue;
+		Cave->Biome = WRDesert::Biome();
+		Cave->Theme = Cv.Id;
+		Cave->bUnderground = true;
+		Cave->CaveId = LC->Id;
+		Cave->FinishSpawning(Tr);
+		++NLandCaves;
+	}
+	UE_LOG(LogWildreach, Log, TEXT("DESERT server: %d nodes, %d spots, %d caches, %d run-back stones, %d tilted caches, %d dig mounds, %d land caves"), Nodes, NSpots, NCaches, NStones, NTilted, NDigs, NLandCaves);
 }
 
 void UWRDesertWorld::StepLights(float Dt)

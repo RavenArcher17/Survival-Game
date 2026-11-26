@@ -9,6 +9,7 @@
 #include "WRDesertTypes.h"
 #include "WRFungalHazards.h"
 #include "WRStormTypes.h"
+#include "WRStormWorld.h"
 #include "WRSwampTypes.h"
 #include "WRWorldDressing.h"
 #include "WRLand.h"
@@ -434,7 +435,10 @@ void UWRAudioDirector::UpdateAmbient(float DeltaTime)
 	High = Smooth(Tune(TEXT("ambient.highFrom"), 25000.f), Tune(TEXT("ambient.highTo"), 45000.f), Listener.Z);
 	// Storm peaks: its air north of the island, its sub-zones' beds eased over 3 s as you cross (they blend 60-120 m in
 	// the land itself), the Rodfield's aeolian wind-song within 250 m of the rods.
-	Storm = FMath::SmoothStep(0.f, 1.f, float((WRTune(TEXT("world.islandNorthEdge"), -201600.f) + Tune(TEXT("ambient.stormBlendFrom"), 10000.f) - Listener.Y) / Tune(TEXT("ambient.stormBlend"), 30000.f)));
+	// (on the round island, where its map file brings the Storm peaks: its land's zones say where its air is; its
+	// sub-zones' beds ease over their 3 s as anywhere)
+	Storm = WRLand::OwnLandMap() ? (WRBiome::FromMapFile(TEXT("storm_peaks")) && WRBiome::At(World, Listener) == TEXT("storm_peaks") ? 1.f : 0.f)
+		: FMath::SmoothStep(0.f, 1.f, float((WRTune(TEXT("world.islandNorthEdge"), -201600.f) + Tune(TEXT("ambient.stormBlendFrom"), 10000.f) - Listener.Y) / Tune(TEXT("ambient.stormBlend"), 30000.f)));
 	// The Swamp lies north of the island too (east of the Crown): its air takes over from the peaks' there.
 	UpdateSwamp(DeltaTime);
 	Storm *= 1.f - Swamp;
@@ -445,7 +449,10 @@ void UWRAudioDirector::UpdateAmbient(float DeltaTime)
 			const float Want = (Z == TCHAR('0' + i)) ? Storm : 0.f;
 			StormZone[i] = FMath::FInterpConstantTo(StormZone[i], Want, DeltaTime, 1.f / 3.f);
 		}
-		Rodfield = Storm * (1.f - Smooth(Tune(TEXT("ambient.rodfieldNear"), 12000.f), Tune(TEXT("ambient.rodfieldFar"), 25000.f), FVector::Dist2D(Listener, FVector(-115000.f, -315000.f, 0.f))));
+		// (the Rodfield where its land's data has it: the Old Island's at -1,150, -3,150 m, the round island's where its map moved it)
+		const FWRStormData::FSite* RF = FWRStormData::Get().FindSite(TEXT("rodfield"));
+		const FVector RodfieldAt = RF ? RF->At : FVector(-115000.f, -315000.f, 0.f);
+		Rodfield = Storm * (1.f - Smooth(Tune(TEXT("ambient.rodfieldNear"), 12000.f), Tune(TEXT("ambient.rodfieldFar"), 25000.f), FVector::Dist2D(Listener, RodfieldAt)));
 	}
 	// The Ancient forest lies south of the island: its air, its sub-zones, the Great Falls, the Hollow Root.
 	UpdateForest(DeltaTime);
@@ -494,12 +501,20 @@ void UWRAudioDirector::UpdateAmbient(float DeltaTime)
 				LandBiome = NAME_None;
 				LandZone = NAME_None;
 			}
-			// The forest and the Swamp brought by their map files (WRBiome::FromMapFile) sound with their own beds
-			// (UpdateForest, UpdateSwamp: WRForest/WRSwamp::Contains ask the land's zones), none of the land's.
-			else if ((B == TEXT("forest") || B == TEXT("swamp")) && WRBiome::FromMapFile(B))
+			// The forest, the Swamp and the Storm peaks brought by their map files (WRBiome::FromMapFile) sound with their
+			// own beds (UpdateForest, UpdateSwamp, the Storm's sub-zone beds: WRForest/WRSwamp::Contains, WRStorm::ZoneAt ask
+			// the land's zones), none of the land's.
+			else if ((B == TEXT("forest") || B == TEXT("swamp") || B == TEXT("storm_peaks")) && WRBiome::FromMapFile(B))
 			{
 				LandBiome = NAME_None;
 				LandZone = NAME_None;
+			}
+			// The Desert brought by its map file keeps its old land's zone beds (zone.D1..D5): the White Pan (DP here) and
+			// the Reg (D6, new) take Oasis Reach's.
+			else if (B == TEXT("desert") && WRBiome::FromMapFile(B))
+			{
+				LandBiome = B;   // (the island land's own biome is the meadow's: land.desert's beds)
+				if (LandZone == TEXT("DP") || LandZone == TEXT("D6")) LandZone = TEXT("D3");
 			}
 		}
 		// The Sky (cooks/biome-sky.md 2.12): over the islands as on the cape, its own beds by sub-zone (zone.W1..W5).
@@ -753,7 +768,10 @@ void UWRAudioDirector::StartMusic(EMusic Which)
 			const TCHAR Z = WRStorm::ZoneAt(World, Listener);
 			if (Z == TCHAR('5')) Try.Add(TEXT("sub.monastery"));
 			for (const FWRPoi& P : FWRPoi::All) if (P.Kind == TEXT("camp") && FVector::Dist2D(P.Location, Listener) < Tune(TEXT("music.campRange"), 6000.f)) { Try.Add(FName(*FString::Printf(TEXT("camp.%s"), *Land.ToString()))); break; }
-			if (FVector::Dist2D(Listener, FVector(-30000.f, -490000.f, 0.f)) < Tune(TEXT("music.stormgutRange"), 60000.f) && Listener.X > -70000.f) Try.Add(TEXT("pass.stormgut"));
+			// (Stormgut in the old land's frame: on the round island the listener taken back through its map, in the Storm peaks)
+			const FWRStormData& SDt = FWRStormData::Get();
+			const FVector2D Gut = SDt.OldPoint(Listener);
+			if ((!SDt.bMapFile || WRStorm::ZoneAt(World, Listener) != 0) && FVector2D::Distance(Gut, FVector2D(-30000.f, -490000.f)) < Tune(TEXT("music.stormgutRange"), 60000.f) && Gut.X > -70000.f) Try.Add(TEXT("pass.stormgut"));
 			// The Swamp (cooks/biome-swamp.md 2.16): the Sunken Coven, its camps, then explore A (Reed Flats, Mangroves),
 			// B (Boardwalks, Murk Pools) or C (Bone Mounds) by day; night has its own pool.
 			if (Land == TEXT("swamp"))
@@ -831,7 +849,11 @@ void UWRAudioDirector::StartMusic(EMusic Which)
 				if (S.bCamp && FVector::Dist2D(S.At, Listener) < Tune(TEXT("music.campRange"), 6000.f)) { Try.Add(TEXT("camp.desert")); break; }
 			}
 			const FName DZ = WRDesert::ZoneAt(Listener);
-			if (Listener.X > FWRTuning::Get().Num(TEXT("desertWorld.saltgateMusicX"), -60000.f)) Try.Add(TEXT("pass.saltgate"));
+			// (the Saltgate's pass: east of its line on the Old Island; on a map that brings the Desert, near its moved line)
+			const FWRDesertData& DD = FWRDesertData::Get();
+			bool bGate = !DD.bMapFile && Listener.X > FWRTuning::Get().Num(TEXT("desertWorld.saltgateMusicX"), -60000.f);
+			if (DD.bMapFile) for (const FVector& G : DD.Saltgate) bGate |= FVector::Dist2D(G, Listener) < Tune(TEXT("music.saltgateRange"), 30000.f);
+			if (bGate) Try.Add(TEXT("pass.saltgate"));
 			if (PoolName == TEXT("explore")) Try.Add(DZ == TEXT("D1") || DZ == TEXT("D2") ? FName(TEXT("explore.desert.a")) : DZ == TEXT("D3") ? FName(TEXT("explore.desert.b")) : FName(TEXT("explore.desert.c")));
 		}
 		Try.Add(FName(*FString::Printf(TEXT("%s.%s"), *PoolName.ToString(), *Land.ToString())));

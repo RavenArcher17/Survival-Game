@@ -7,13 +7,16 @@
 //                                  hazards, kit POIs, rods, the sub-zone grid): generated, edit this script
 //   Docs/terrain/storm_peaks.png   shaded layout preview (1 px = 8 m)
 // node Tools/terrain/storm_peaks.mjs [--preview-only]
+// Imported (Tools/terrain/storm_desert.mjs: the round island's Storm peaks) it writes nothing and gives the old land's
+// ground, zones and data (stormHeight, stormZone, stormSlope, stormData).
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const PREVIEW_ONLY = process.argv.includes('--preview-only');
+const MAIN = process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
 export const X0 = -2900, Y0 = -5936, STEP = 2, N = 2017, UNITS = 16;
 const X1 = X0 + (N - 1) * STEP, Y1 = Y0 + (N - 1) * STEP;
 const SEED = 41;
@@ -220,7 +223,7 @@ for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
 	const s = base(X0 + i * STEP, Y0 + j * STEP);
 	HF[j * N + i] = s.h; LAND[j * N + i] = s.land;
 }
-console.error(`base ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+if (MAIN) console.error(`base ${((Date.now() - t0) / 1000).toFixed(1)} s`);
 const idx = (x, y) => { const i = Math.round((x - X0) / STEP), j = Math.round((y - Y0) / STEP); return (i < 0 || j < 0 || i >= N || j >= N) ? -1 : j * N + i; };
 const hAt = (x, y) => { // bilinear
 	const fx = (x - X0) / STEP, fy = (y - Y0) / STEP;
@@ -460,7 +463,7 @@ for (const r of ROUTES.filter(r => r.rods)) {
 		rods.push({ x: +x.toFixed(1), y: +y.toFixed(1), z: +hAt(x, y).toFixed(1), h: +(3 + 9 * hash(row, c)).toFixed(1), kind: 'field' });
 		n++;
 	}
-	console.error(`rodfield ${n}`);
+	if (MAIN) console.error(`rodfield ${n}`);
 }
 
 // ---------------------------------------------------------------- bridges, gusts, overhangs
@@ -539,7 +542,7 @@ for (const r of ROUTES) for (const [x, y] of r.dense) {
 	const K = KIT.find(k => k.kind === list[filled % list.length]);
 	if (place({ ...K, zones: z }, 110, [x, y])) filled++; else taken.push([x, y]);
 }
-console.error(`kit ${kit.length} (route fill ${filled}), overhangs ${overhangs.length}, rods ${rods.length}`);
+if (MAIN) console.error(`kit ${kit.length} (route fill ${filled}), overhangs ${overhangs.length}, rods ${rods.length}`);
 
 // ---------------------------------------------------------------- shrines, arenas, routes for creatures
 const shrines = [
@@ -570,7 +573,8 @@ const out = {
 	routes: ROUTES.map(r => ({ id: r.id, kind: r.kind, w: r.w, pts: r.dense.filter((_, q) => q % 3 === 0 || q === r.dense.length - 1).map(p => [r1(p[0]), r1(p[1]), r1(p[2])]) })),
 	rods, bridges, gusts, overhangs, kit,
 };
-fs.writeFileSync(path.join(root, 'Data', 'storm_peaks.json'), JSON.stringify(out) + '\n');
+if (MAIN) fs.writeFileSync(path.join(root, 'Data', 'storm_peaks.json'), JSON.stringify(out) + '\n');
+export { hAt as stormHeight, zoneAt as stormZone, slopeAt as stormSlope, out as stormData };
 
 // ---------------------------------------------------------------- preview (8 m per pixel)
 const PR = Math.floor((N - 1) * STEP / 8);
@@ -600,23 +604,25 @@ function png(w, h, rgb) {
 	for (let y = 0; y < h; y++) { raw[y * (w * 3 + 1)] = 0; rgb.copy(raw, y * (w * 3 + 1) + 1, y * w * 3, (y + 1) * w * 3); }
 	return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ih), chunk('IDAT', zlib.deflateSync(raw, { level: 9 })), chunk('IEND', Buffer.alloc(0))]);
 }
-fs.mkdirSync(path.join(root, 'Docs', 'terrain'), { recursive: true });
-fs.writeFileSync(path.join(root, 'Docs', 'terrain', 'storm_peaks.png'), png(PR, PR, img));
+if (MAIN) {
+	fs.mkdirSync(path.join(root, 'Docs', 'terrain'), { recursive: true });
+	fs.writeFileSync(path.join(root, 'Docs', 'terrain', 'storm_peaks.png'), png(PR, PR, img));
+}
 
-if (!PREVIEW_ONLY) {
+if (MAIN && !PREVIEW_ONLY) {
 	const buf = Buffer.alloc(N * N * 2);
 	for (let k = 0; k < N * N; k++) buf.writeUInt16LE(Math.max(0, Math.min(65535, Math.round(32768 + HF[k] * UNITS))), k * 2);
 	fs.writeFileSync(path.join(root, 'Art', 'Terrain', 'storm_height.r16'), buf);
 }
 let maxH = -1e9, land = 0; for (let k = 0; k < N * N; k++) { maxH = Math.max(maxH, HF[k]); if (HF[k] > 0.5) land++; }
-console.log(JSON.stringify({ seconds: (Date.now() - t0) / 1000, highest: Math.round(maxH), landKm2: +(land * STEP * STEP / 1e6).toFixed(2), joinedStrip: joined, sites: sites.length, kit: kit.length, rods: rods.length, bridges: bridges.length, overhangs: overhangs.length }));
+if (MAIN) console.log(JSON.stringify({ seconds: (Date.now() - t0) / 1000, highest: Math.round(maxH), landKm2: +(land * STEP * STEP / 1e6).toFixed(2), joinedStrip: joined, sites: sites.length, kit: kit.length, rods: rods.length, bridges: bridges.length, overhangs: overhangs.length }));
 
 // ---------------------------------------------------------------- dressing (Data/island_dressing.json, the map's dressing file)
 // The decoration rule (DC 2.1-2.2, THE BAR: full and alive, never cluttered): wind-bent pines in the Wind Passes'
 // valleys and on the Cliff Paths' benches, krummholz thinning out up to 1,000 m, granite boulder fields on the Struck
 // Crags, slate scree at every cliff foot (no collision: cliffs stay walls), grey-green shrubs and thrift low down.
 // Nothing on the routes (8 m clear), at the sites (25 m), in the camps (60 m) or the arenas.
-if (!PREVIEW_ONLY) {
+if (MAIN && !PREVIEW_ONLY) {
 	const dressPath = path.join(root, 'Data', 'island_dressing.json');
 	const dress = JSON.parse(fs.readFileSync(dressPath, 'utf8'));
 	const out = { storm_pine: [], granite_rock: [], slate_scree: [], storm_shrub: [] };

@@ -29,6 +29,7 @@
 #include "WRBuilding.h"
 #include "WRSocial.h"
 #include "WRFarm.h"
+#include "WRLand.h"
 #include "AbilitySystemComponent.h"
 #include "Components/BoxComponent.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
@@ -146,6 +147,13 @@ namespace WRStormLook
 	{
 		const FTransform T = Owner->GetActorTransform();
 		const FVector W = T.TransformPosition(FVector(Local, 0.f));
+		// A map that brings the Storm peaks by its own file (the round island): the land's height. Its collision stands only
+		// near players, and the scenery is built at begin play on every machine (the same on each).
+		if (FWRStormData::Get().bMapFile)
+		{
+			const float Z = WRLand::GroundZAt(W, -1.0e9f);
+			return Z > -1.0e8f ? float(T.InverseTransformPosition(FVector(W.X, W.Y, Z)).Z) : Fallback;
+		}
 		FHitResult Hit;
 		FCollisionQueryParams Q(SCENE_QUERY_STAT(WRStormGround), false, Owner);
 		if (Owner->GetWorld()->LineTraceSingleByChannel(Hit, W + FVector(0, 0, 3000), W - FVector(0, 0, 6000), ECC_WorldStatic, Q) && !Cast<APawn>(Hit.GetActor()))
@@ -268,12 +276,22 @@ using namespace WRStormLook;
 
 const FWRStormData& FWRStormData::Get()
 {
-	static FWRStormData D;
-	static bool bTried = false;
-	if (bTried) return D;
-	bTried = true;
-	const TSharedPtr<FJsonObject> Root = FWRTuning::LoadDataFile(TEXT("storm_peaks.json"));
+	// One parse per file: the Old Island's storm_peaks.json, or the map's own (WRBiome::DataFile) where a map brings the
+	// Storm peaks. Asked often (every ZoneAt, every ground query), so the map's answer is kept until the map changes.
+	static TMap<FString, FWRStormData*> ByFile;
+	static FString ForMap;
+	static FWRStormData* Cur = nullptr;
+	if (Cur && ForMap == WRLand::CurrentMap()) return *Cur;
+	ForMap = WRLand::CurrentMap();
+	const FString File = WRBiome::DataFile(TEXT("storm_peaks"), TEXT("storm_peaks.json"));
+	if (FWRStormData** Found = ByFile.Find(File)) { Cur = *Found; return *Cur; }
+	FWRStormData& D = *ByFile.Add(File, new FWRStormData());
+	Cur = &D;
+	D.File = File;
+	D.bMapFile = File != TEXT("storm_peaks.json");
+	const TSharedPtr<FJsonObject> Root = FWRTuning::LoadDataFile(File);
 	if (!Root.IsValid()) return D;
+	D.Root = Root;
 	const auto Num = [](const TSharedPtr<FJsonObject>& O, const TCHAR* K, double F = 0.0) { double V = F; if (O.IsValid()) O->TryGetNumberField(K, V); return V; };
 	const auto V3 = [](const TArray<TSharedPtr<FJsonValue>>& A) { return FVector(A.Num() > 0 ? A[0]->AsNumber() * 100.0 : 0.0, A.Num() > 1 ? A[1]->AsNumber() * 100.0 : 0.0, A.Num() > 2 ? A[2]->AsNumber() * 100.0 : 0.0); };
 	const TSharedPtr<FJsonObject>* Frame = nullptr;
@@ -292,6 +310,15 @@ const FWRStormData& FWRStormData::Get()
 		D.ZoneH = (int32)Num(*Zones, TEXT("height"));
 		(*Zones)->TryGetStringArrayField(TEXT("rows"), D.ZoneRows);
 	}
+	// (A map's file: its frame is the map's whole heightfield; the land's box is its zone grid's.)
+	if (D.bMapFile && D.ZoneW > 0 && D.ZoneH > 0)
+	{
+		D.FrameMin = D.ZoneOrigin;
+		D.FrameMax = D.ZoneOrigin + FVector2D(D.ZoneW, D.ZoneH) * D.ZoneCell;
+	}
+	// The sites the map file gives no yaw of their own (most hand-made sites stood square to the Old Island's axes): they
+	// take the map's turn there once the moved points are paired (below).
+	TArray<int32> NoYaw;
 	const auto ReadSites = [&](const TCHAR* Field, TArray<FSite>& Out)
 	{
 		const TArray<TSharedPtr<FJsonValue>>* Arr = nullptr;
@@ -320,7 +347,8 @@ const FWRStormData& FWRStormData::Get()
 			if (O->TryGetArrayField(TEXT("to"), A)) S.Extra2 = V3(*A);
 			if (O->TryGetArrayField(TEXT("lip"), A)) S.Extra = V3(*A);
 			if (O->TryGetArrayField(TEXT("wreck"), A)) S.Extra = V3(*A);
-			Out.Add(S);
+			const int32 Index = Out.Add(S);
+			if (&Out == &D.Sites && !O->HasField(TEXT("yaw"))) NoYaw.Add(Index);
 		}
 	};
 	ReadSites(TEXT("sites"), D.Sites);
@@ -387,6 +415,80 @@ const FWRStormData& FWRStormData::Get()
 	{
 		for (const TSharedPtr<FJsonValue>& V : *Arr) D.Shrines.Add(FVector(Num(V->AsObject(), TEXT("x")) * 100.0, Num(V->AsObject(), TEXT("y")) * 100.0, Num(V->AsObject(), TEXT("z")) * 100.0));
 	}
+	if (Root->TryGetArrayField(TEXT("bellwether"), Arr))
+	{
+		for (const TSharedPtr<FJsonValue>& V : *Arr) D.Bellwether.Add(V3(V->AsArray()));
+	}
+	// The Spire (Kharvox's arena: the summit nest's bowl), its nest and its ossuary slab.
+	const auto ReadSpire = [&](const TSharedPtr<FJsonObject>& R, FVector& OutTop, FVector* OutNest, FVector* OutSlab)
+	{
+		const TSharedPtr<FJsonObject>* Arenas = nullptr;
+		const TSharedPtr<FJsonObject>* K = nullptr;
+		if (!R.IsValid() || !R->TryGetObjectField(TEXT("arenas"), Arenas) || !(*Arenas)->TryGetObjectField(TEXT("kharvox"), K)) return false;
+		OutTop = FVector(Num(*K, TEXT("x")), Num(*K, TEXT("y")), Num(*K, TEXT("z"))) * 100.0;
+		const TArray<TSharedPtr<FJsonValue>>* A = nullptr;
+		if (OutNest && (*K)->TryGetArrayField(TEXT("nest"), A)) *OutNest = V3(*A);
+		if (OutSlab && (*K)->TryGetArrayField(TEXT("ossuary"), A)) *OutSlab = V3(*A);
+		return true;
+	};
+	ReadSpire(Root, D.Spire, &D.SpireNest, &D.SpireSlab);
+	if (D.bMapFile)
+	{
+		// The Old Island's file holds the same rows in the same order (Tools/terrain/storm_desert_content.mjs moves each
+		// one onto the map): each moved point pairs with where it stood, and the map's turn and stretch round any point
+		// are fitted to them (FitAt). The camps aren't moved but snapped onto the map's own, so they don't pair.
+		const TSharedPtr<FJsonObject> Old = FWRTuning::LoadDataFile(TEXT("storm_peaks.json"));
+		const auto Collect = [&Num](const TSharedPtr<FJsonObject>& R, TArray<TArray<FVector2D>>& Out)
+		{
+			const TArray<TSharedPtr<FJsonValue>>* A = nullptr;
+			if (R->TryGetArrayField(TEXT("routes"), A))
+			{
+				for (const TSharedPtr<FJsonValue>& V : *A)
+				{
+					TArray<FVector2D>& G = Out.AddDefaulted_GetRef();
+					const TArray<TSharedPtr<FJsonValue>>* P = nullptr;
+					const TSharedPtr<FJsonObject> O = V->AsObject();
+					if (!O.IsValid() || !O->TryGetArrayField(TEXT("pts"), P)) continue;
+					for (const TSharedPtr<FJsonValue>& E : *P)
+					{
+						const TArray<TSharedPtr<FJsonValue>>& Q = E->AsArray();
+						if (Q.Num() >= 2) G.Add(FVector2D(Q[0]->AsNumber(), Q[1]->AsNumber()) * 100.0);
+					}
+				}
+			}
+			for (const TCHAR* Field : { TEXT("rods"), TEXT("kit"), TEXT("overhangs"), TEXT("sites") })
+			{
+				TArray<FVector2D>& G = Out.AddDefaulted_GetRef();
+				if (!R->TryGetArrayField(Field, A)) continue;
+				for (const TSharedPtr<FJsonValue>& V : *A)
+				{
+					const TSharedPtr<FJsonObject> O = V->AsObject();
+					FString Kind;
+					if (!O.IsValid() || (O->TryGetStringField(TEXT("kind"), Kind) && Kind == TEXT("camp"))) continue;
+					G.Add(FVector2D(Num(O, TEXT("x")), Num(O, TEXT("y"))) * 100.0);
+				}
+			}
+		};
+		TArray<TArray<FVector2D>> OldG, MapG;
+		if (Old.IsValid())
+		{
+			Collect(Old, OldG);
+			Collect(Root, MapG);
+		}
+		if (OldG.Num() == MapG.Num())
+		{
+			for (int32 g = 0; g < OldG.Num(); ++g)
+			{
+				if (OldG[g].Num() != MapG[g].Num()) continue;   // a list that changed in one file only: its rows don't pair
+				D.FitOld.Append(OldG[g]);
+				D.FitMap.Append(MapG[g]);
+			}
+		}
+		for (const int32 i : NoYaw) D.Sites[i].Yaw = D.TurnAt(D.Sites[i].At);
+		FVector OldSpire;
+		if (ReadSpire(Old, OldSpire, nullptr, nullptr) && OldSpire.Z > 1000.f && D.Spire.Z > 1000.f) D.HeightScale = float(D.Spire.Z / OldSpire.Z);
+		UE_LOG(LogWildreach, Log, TEXT("STORM %s: %d moved points paired with Data/storm_peaks.json, heights x%.3f"), *File, D.FitOld.Num(), D.HeightScale);
+	}
 	D.bLoaded = D.ZoneRows.Num() > 0;
 	UE_LOG(LogWildreach, Log, TEXT("STORM data: %d sites, %d kit, %d rods, %d bridges, %d routes, %d overhangs"), D.Sites.Num(), D.Kit.Num(), D.Rods.Num(), D.Bridges.Num(), D.Routes.Num(), D.Overhangs.Num());
 	return D;
@@ -398,6 +500,89 @@ TCHAR FWRStormData::ZoneAt(const FVector& Pos) const
 	const int32 I = FMath::FloorToInt((Pos.X - ZoneOrigin.X) / ZoneCell), J = FMath::FloorToInt((Pos.Y - ZoneOrigin.Y) / ZoneCell);
 	if (I < 0 || J < 0 || J >= ZoneRows.Num() || I >= ZoneRows[J].Len()) return 0;
 	return ZoneRows[J][I];
+}
+
+const FWRStormData::FSite* FWRStormData::FindSite(FName Id) const
+{
+	for (const FSite& S : Sites) if (S.Id == Id) return &S;
+	return nullptr;
+}
+
+FWRStormData::FFit FWRStormData::FitAt(const FVector& Pos) const
+{
+	// A weighted affine fit of the old points to the moved ones round Pos: Gaussian weights out to the 12th nearest point
+	// (30 m at least), more points taken while they all lie along one line (a lone route) and can't show the turn across it.
+	FFit F;
+	if (!bMapFile || FitMap.Num() < 3) return F;
+	const FVector2D P(Pos);
+	TArray<TPair<float, int32>> Near;
+	Near.Reserve(FitMap.Num());
+	for (int32 i = 0; i < FitMap.Num(); ++i) Near.Emplace(float(FVector2D::DistSquared(FitMap[i], P)), i);
+	Near.Sort([](const TPair<float, int32>& A, const TPair<float, int32>& B) { return A.Key < B.Key; });
+	int32 K = FMath::Min(12, Near.Num());
+	while (true)
+	{
+		const double R = FMath::Max(3000.0, FMath::Sqrt(double(Near[K - 1].Key)));
+		double W = 0.0;
+		FVector2D Co = FVector2D::ZeroVector, Cn = FVector2D::ZeroVector;
+		int32 Used = 0;
+		for (; Used < Near.Num() && Near[Used].Key <= 4.0 * R * R; ++Used)
+		{
+			const double Wi = FMath::Exp(-double(Near[Used].Key) / (R * R));
+			W += Wi;
+			Co += FitOld[Near[Used].Value] * Wi;
+			Cn += FitMap[Near[Used].Value] * Wi;
+		}
+		if (W > 0.0)
+		{
+			Co /= W;
+			Cn /= W;
+			double A = 0.0, B = 0.0, C = 0.0, Px = 0.0, Qx = 0.0, Ry = 0.0, Sy = 0.0;
+			for (int32 u = 0; u < Used; ++u)
+			{
+				const double Wi = FMath::Exp(-double(Near[u].Key) / (R * R));
+				const FVector2D O = FitOld[Near[u].Value] - Co, M = FitMap[Near[u].Value] - Cn;
+				A += Wi * O.X * O.X; B += Wi * O.X * O.Y; C += Wi * O.Y * O.Y;
+				Px += Wi * M.X * O.X; Qx += Wi * M.X * O.Y; Ry += Wi * M.Y * O.X; Sy += Wi * M.Y * O.Y;
+			}
+			const double Det = A * C - B * B;
+			if (Det > 0.05 * FMath::Square((A + C) * 0.5))
+			{
+				const double Ia = C / Det, Ib = -B / Det, Ic = A / Det;
+				F.Old = Co;
+				F.Map = Cn;
+				F.J[0] = float(Px * Ia + Qx * Ib); F.J[1] = float(Px * Ib + Qx * Ic);
+				F.J[2] = float(Ry * Ia + Sy * Ib); F.J[3] = float(Ry * Ib + Sy * Ic);
+				F.bOk = true;
+				return F;
+			}
+		}
+		if (K >= Near.Num()) break;
+		K = FMath::Min(Near.Num(), FMath::CeilToInt(K * 1.5f));
+	}
+	return F;
+}
+
+float FWRStormData::TurnAt(const FVector& Pos) const
+{
+	// The turn of the old land's +X there (as the generator turns an old yaw 0: storm_desert.mjs turnAt).
+	const FFit F = FitAt(Pos);
+	return F.bOk ? FMath::RadiansToDegrees(FMath::Atan2(F.J[2], F.J[0])) : 0.f;
+}
+
+FVector2D FWRStormData::MoveOffset(const FVector& Pos, const FVector2D& OldOffset) const
+{
+	const FFit F = FitAt(Pos);
+	return F.bOk ? FVector2D(F.J[0] * OldOffset.X + F.J[1] * OldOffset.Y, F.J[2] * OldOffset.X + F.J[3] * OldOffset.Y) : OldOffset;
+}
+
+FVector2D FWRStormData::OldPoint(const FVector& Pos) const
+{
+	const FFit F = FitAt(Pos);
+	const float Det = F.J[0] * F.J[3] - F.J[1] * F.J[2];
+	if (!F.bOk || FMath::Abs(Det) < 1e-4f) return FVector2D(Pos);
+	const FVector2D M = FVector2D(Pos) - F.Map;
+	return F.Old + FVector2D(F.J[3] * M.X - F.J[1] * M.Y, -F.J[2] * M.X + F.J[0] * M.Y) / Det;
 }
 
 // ================================================================================================ WRStorm (shared calls)
@@ -448,8 +633,21 @@ WRStorm::FOnStrikeLanded& WRStorm::OnStrikeLanded()
 TCHAR WRStorm::ZoneAt(const UObject* WorldContext, const FVector& Pos)
 {
 	const FWRStormData& D = FWRStormData::Get();
+	// A map with a land of its own holds none of the Old Island's Storm peaks; one that brings it by its own file (the
+	// round island) has it where its land's zones say (biome "storm_peaks"), the letters from the file's grid.
+	if (WRLand::OwnLandMap() && !D.bMapFile) return 0;
 	if (!D.bLoaded || !D.InFrame(Pos)) return 0;
+	if (D.bMapFile)
+	{
+		static const FName Storm(TEXT("storm_peaks"));
+		if (WRLand::BiomeAt(Pos) != Storm) return 0;
+	}
 	return D.ZoneAt(Pos);
+}
+
+float WRStorm::HeightScale()
+{
+	return FWRStormData::Get().HeightScale;
 }
 
 bool WRStorm::GreatStorm(const UObject* WorldContext)
@@ -870,15 +1068,21 @@ void AWRStormScenery::Build()
 		// a violet glow for 2 game hours after any storm (UWRStormWorld wakes StormGlow).
 		const FVector A = T.InverseTransformPosition(FVector(Extra.X, Extra.Y, 0.f)), B = T.InverseTransformPosition(FVector(Extra2.X, Extra2.Y, 0.f));
 		const int32 N = FMath::Max(2, FMath::RoundToInt(FVector::Dist2D(A, B) / 450.f));
+		// Down the groove from its top to its foot (the Old Island's ran due +Y; a map file's turns with the map), its
+		// waver and the burn ferns off to the side across it.
+		const bool bMapScar = FWRStormData::Get().bMapFile;
+		const FVector Along = bMapScar ? (B - A).GetSafeNormal2D() : FVector(0.f, 1.f, 0.f);
+		const FVector Across(Along.Y, -Along.X, 0.f);
+		const float ScarYaw = bMapScar ? float(Along.Rotation().Yaw) : 90.f;
 		for (int32 i = 0; i < N; ++i)
 		{
 			const float F = (i + 0.5f) / N;
-			const FVector2D P2(FMath::Lerp(A.X, B.X, F) + 120.f * FMath::Sin(F * 23.f), FMath::Lerp(A.Y, B.Y, F));
+			const FVector2D P2 = FVector2D(FMath::Lerp(A.X, B.X, F), FMath::Lerp(A.Y, B.Y, F)) + FVector2D(Across) * (120.f * FMath::Sin(F * 23.f));
 			const float Z = G(P2.X, P2.Y);
-			const float Zn = G(P2.X, P2.Y + 450.f);
+			const float Zn = G(P2.X + Along.X * 450.f, P2.Y + Along.Y * 450.f);
 			const float Pitch = FMath::RadiansToDegrees(FMath::Atan2(Zn - Z, 450.f));
-			K.Add(Glass(0.04f), FVector(330.f + 200.f * FMath::Abs(FMath::Sin(F * 9.f)), 480.f, 16.f), FVector(P2.X, P2.Y, Z + 6.f), FRotator(0.f, 90.f, Pitch));
-			if (i % 6 == 0) Fern(K, FVector(P2.X + 350.f, P2.Y, Z + 2.f), 700.f, Seed + i);
+			K.Add(Glass(0.04f), FVector(330.f + 200.f * FMath::Abs(FMath::Sin(F * 9.f)), 480.f, 16.f), FVector(P2.X, P2.Y, Z + 6.f), FRotator(0.f, ScarYaw, Pitch));
+			if (i % 6 == 0) Fern(K, FVector(P2.X + Across.X * 350.f, P2.Y + Across.Y * 350.f, Z + 2.f), 700.f, Seed + i);
 		}
 		if (!bServer) for (int32 i = 0; i < 4; ++i) StormGlow.Add(Light(this, FMath::Lerp(A, B, (i + 0.5f) / 4.f) + FVector(0, 0, G(FMath::Lerp(A.X, B.X, (i + 0.5f) / 4.f), FMath::Lerp(A.Y, B.Y, (i + 0.5f) / 4.f)) + 200.f), Violet, 0.f, 4500.f));
 	}
@@ -889,10 +1093,15 @@ void AWRStormScenery::Build()
 		// burn for good once the Hanging Shrine is lit.
 		struct FC { FVector2D W; float Yaw; bool bRoof; };
 		const FC Cells[] = { { FVector2D(-83000.f, -330000.f), 180.f, true }, { FVector2D(-76000.f, -329000.f), 185.f, true }, { FVector2D(-80000.f, -333000.f), 180.f, true }, { FVector2D(-70000.f, -333000.f), 175.f, true } };
+		// (A map file: each ledge where the map moved it, from the Old Island's monastery site at -800, -3300 m; the cells'
+		// yaws turn with this site's own, the map's turn here.)
+		const FWRStormData& SD = FWRStormData::Get();
+		const FVector2D OldSite(-80000.f, -330000.f);
 		FVector Prev = FVector::ZeroVector;
 		for (const FC& C : Cells)
 		{
-			const FVector L = T.InverseTransformPosition(FVector(C.W, 0.f));
+			const FVector2D CellW = SD.bMapFile ? FVector2D(GetActorLocation()) + SD.MoveOffset(GetActorLocation(), C.W - OldSite) : C.W;
+			const FVector L = T.InverseTransformPosition(FVector(CellW, 0.f));
 			const FVector Base = At(L.X, L.Y, 4.f);
 			Cell(K, Base, C.Yaw, C.bRoof);
 			Block(this, Base + FVector(0, 0, 170.f), FVector(220.f, 260.f, 170.f), FRotator(0.f, C.Yaw, 0.f));
@@ -933,7 +1142,11 @@ void AWRStormScenery::Build()
 	{
 		// L1's top: Kharvox's nest on the bowl's north side, a 14 m ring of whole pine trunks with hundreds of stolen
 		// copper rods twisted in like twigs; the ossuary slab on the east, smashed bone and torcs among it.
-		const FVector NestC = At(0, -1800.f);
+		// (A map file: the nest and the slab where its arena row has them, the bowl's own shape moved with the map.)
+		const FWRStormData& SD = FWRStormData::Get();
+		const FVector NestL = SD.bMapFile ? T.InverseTransformPosition(SD.SpireNest) : FVector(0.f, -1800.f, 0.f);
+		const FVector SlabL = SD.bMapFile ? T.InverseTransformPosition(SD.SpireSlab) : FVector(1800.f, -400.f, 0.f);
+		const FVector NestC = At(NestL.X, NestL.Y);
 		for (int32 l = 0; l < 4; ++l)
 		{
 			for (int32 i = 0; i < 16; ++i)
@@ -952,7 +1165,7 @@ void AWRStormScenery::Build()
 			K.Rod(i % 3 ? Green() : CopperBright(), P - D * 260.f, P + D * 260.f, 6.f);
 		}
 		Block(this, NestC + FVector(0, 0, 160.f), FVector(560.f, 560.f, 160.f));
-		const FVector Slab = At(1800.f, -400.f);
+		const FVector Slab = At(SlabL.X, SlabL.Y);
 		if (!bServer) Rock(this, Seed, FVector(620, 420, 90), Slab, FRotator(0.f, 20.f, 0.f), GraniteRock, true, 20.f);
 		for (int32 i = 0; i < 40; ++i)
 		{
@@ -1026,7 +1239,8 @@ void AWRStormScenery::Build()
 	else if (Kd == TEXT("feeding_stones"))
 	{
 		// Six flat slabs facing the Spire, iron hooks, flensing knives, bone splinters and small copper torcs in the cracks.
-		const FVector ToSpire = (FVector(-20000.f, -330000.f, 0.f) - GetActorLocation()).GetSafeNormal2D();
+		// (toward the Spire in this actor's own frame: a map file turns it with the map)
+		const FVector ToSpire = T.InverseTransformVectorNoScale((FWRStormData::Get().Spire - GetActorLocation()).GetSafeNormal2D()).GetSafeNormal2D();
 		const float Yaw = ToSpire.Rotation().Yaw;
 		for (int32 i = 0; i < 6; ++i)
 		{
@@ -1253,7 +1467,7 @@ void AWRStormScenery::Build()
 		// The Warden Door on the Ring: a bronze door half open in a granite frame cut into the Spire's foot, thunder
 		// marks on its lintel; beyond it, darkness (the Hollow Spire).
 		const FVector B = At(0, 0);
-		const FRotator Face = (FVector(-20000.f, -330000.f, 0.f) - GetActorLocation()).GetSafeNormal2D().Rotation();
+		const FRotator Face = T.InverseTransformVectorNoScale((FWRStormData::Get().Spire - GetActorLocation()).GetSafeNormal2D()).GetSafeNormal2D().Rotation();
 		const auto P = [&](float X, float Y, float Z) { return B + Face.RotateVector(FVector(X, Y, Z)); };
 		for (const float Y : { -260.f, 260.f }) K.Add(Stone(Granite * 0.6f), FVector(160.f, 90.f, 620.f), P(0, Y, 310.f), Face);
 		K.Add(Stone(Granite * 0.62f), FVector(180.f, 640.f, 110.f), P(0, 0, 660.f), Face);
@@ -1429,8 +1643,11 @@ void AWRStormScenery::Build()
 		// itself is the server's AWRCave.
 		const FLinearColor Tone = Extra.Z > 0.f ? FLinearColor(0.5f, 0.3f, 0.3f) : Slate;
 		if (!bServer) for (int32 i = 0; i < 4; ++i) Rock(this, Seed + i, FVector(420, 380, 360), At(-300.f + 200.f * i, i % 2 ? 380.f : -380.f), FRotator(0.f, 40.f * i, 5.f), RockMat(this, Tone * 1.4f), true, 60.f);
-		for (const float Y : { -220.f, 220.f }) K.Rod(Wood(0.7f), At(500.f, Y), At(500.f, Y, 320.f), 24.f);
-		K.Rod(Wood(0.7f), At(500.f, -260.f, 320.f), At(500.f, 260.f, 320.f), 24.f);
+		// (A map whose land lays the cave underground, WRLand::FindCaveBySite: no shell's tunnel runs out from the site, the
+		// site is the mouth facing out, so the timber frame stands at it.)
+		const float FrameX = FWRStormData::Get().bMapFile && WRLand::FindCaveBySite(SiteId) ? 0.f : 500.f;
+		for (const float Y : { -220.f, 220.f }) K.Rod(Wood(0.7f), At(FrameX, Y), At(FrameX, Y, 320.f), 24.f);
+		K.Rod(Wood(0.7f), At(FrameX, -260.f, 320.f), At(FrameX, 260.f, 320.f), 24.f);
 	}
 	FWRBuildLook::Spawn(this, RootComponent, Blocks, FLinearColor(0.25f, 0.22f, 0.18f), false);
 }
@@ -1927,13 +2144,25 @@ void UWRStormWorld::OnWorldBeginPlay(UWorld& InWorld)
 {
 	Super::OnWorldBeginPlay(InWorld);
 	const FString Map = UWorld::RemovePIEPrefix(InWorld.GetMapName());
-	if (Map != FWRTuning::Get().Str(TEXT("storm.map"), TEXT("L_Island")) || !WRBiome::IsLive(TEXT("storm_peaks"))) return;
+	// The island's map, or a map that brings the Storm peaks by its own file (WRBiome::LandHere: the round island's
+	// Data/wildreach_storm_peaks.json). Its ground there is the land's height function, there from the start.
+	if (Map != FWRTuning::Get().Str(TEXT("storm.map"), TEXT("L_Island")) && !WRBiome::FromMapFile(TEXT("storm_peaks"))) return;
+	if (!WRBiome::LandHere(TEXT("storm_peaks"), Map, TEXT("storm.map"))) return;
 	const FWRStormData& D = FWRStormData::Get();
 	if (!D.bLoaded) return;
 	bActive = true;
 	BuildScenery();
-	if (InWorld.GetNetMode() != NM_Client) SpawnServerActors();
-	UE_LOG(LogWildreach, Log, TEXT("STORM peaks up on %s"), *Map);
+	if (InWorld.GetNetMode() != NM_Client)
+	{
+		SpawnServerActors();
+		// The Bellwether walks his loop on a map file's land too (the roaming minis come out only on a loop of the map's
+		// own, AWRGameMode::StepRoamingBosses), unless the land's creatures are held off there (WRBiome::CreaturesHeld).
+		if (D.bMapFile && D.Bellwether.Num() >= 2 && !WRBiome::CreaturesHeld(TEXT("storm_peaks")))
+		{
+			FWRCreatureRegistry::Get().SetMapRoam(TEXT("bellwether"), D.Bellwether);
+		}
+	}
+	UE_LOG(LogWildreach, Log, TEXT("STORM peaks up on %s (%s)"), *Map, *D.File);
 }
 
 void UWRStormWorld::BuildScenery()
@@ -1946,9 +2175,13 @@ void UWRStormWorld::BuildScenery()
 	const auto Place = [&](const FWRStormData::FSite& S)
 	{
 		if (S.Kind == TEXT("bridge_nine") || S.Kind == TEXT("rodfield")) return;   // the bridge actor / the rods draw these
-		AWRStormScenery* A = World->SpawnActor<AWRStormScenery>(AWRStormScenery::StaticClass(), FTransform(FRotator(0.f, S.Yaw, 0.f), S.At), P);
+		// (A map file's camps face the sea down their line from the island's middle; the castaways' camp was laid out
+		// with its cove at -X, as the Old Island's camps stood with their coves to the west.)
+		const float Yaw = S.Yaw + (D.bMapFile && S.Kind == TEXT("camp") ? 180.f : 0.f);
+		AWRStormScenery* A = World->SpawnActor<AWRStormScenery>(AWRStormScenery::StaticClass(), FTransform(FRotator(0.f, Yaw, 0.f), S.At), P);
 		if (!A) return;
 		A->Kind = S.Kind;
+		A->SiteId = S.Id;
 		A->Variant = S.Variant;
 		A->Extra = S.Extra;
 		A->Extra2 = S.Extra2;
@@ -2026,7 +2259,9 @@ void UWRStormWorld::SpawnServerActors()
 		const FVector Behind = Lip + (Lip - S.At).GetSafeNormal2D() * WRTune(TEXT("storm.smelterBack"), 600.f) - FVector(0, 0, 8000.f);
 		FHitResult Hit;
 		FVector Spot = Behind;
-		if (World->LineTraceSingleByChannel(Hit, Behind + FVector(0, 0, 9000.f), Behind - FVector(0, 0, 4000.f), ECC_WorldStatic)) Spot = Hit.ImpactPoint;
+		// (a map file: the land's height there, its collision only near players)
+		if (D.bMapFile) Spot.Z = WRLand::GroundZAt(Behind, Behind.Z);
+		else if (World->LineTraceSingleByChannel(Hit, Behind + FVector(0, 0, 9000.f), Behind - FVector(0, 0, 4000.f), ECC_WorldStatic)) Spot = Hit.ImpactPoint;
 		AWRStormScenery* Sm = World->SpawnActor<AWRStormScenery>(AWRStormScenery::StaticClass(), FTransform(FRotator(0.f, (S.At - Lip).Rotation().Yaw, 0.f), Spot), P);
 		if (Sm) { Sm->Kind = TEXT("smelter"); Sm->Build(); }
 		const FTransform Tr(FRotator::ZeroRotator, Spot + FVector(0, 0, 40.f));
@@ -2072,14 +2307,21 @@ void UWRStormWorld::SpawnServerActors()
 		});
 	}
 	// Caves: the Copper Adit, the Halite Cave, Thundergorge Grotto (AWRCave's Storm look and ore).
+	// (A map whose land lays them underground, FWRLandCave::Site: the cave stands on its big hall's floor, its +X toward the
+	// passage out (AWRCave's layout), with no shell, its contents at the layout's spots. Without one, at its site as on the
+	// Old Island.)
 	for (const FWRStormData::FSite& S : D.Sites)
 	{
 		if (S.Cave.IsNone()) continue;
-		const FTransform Tr(FRotator(0.f, S.Yaw, 0.f), S.At);
+		const FWRLandDef* CaveLand = nullptr;
+		const FWRLandCave* LC = D.bMapFile ? WRLand::FindCaveBySite(S.Id, &CaveLand) : nullptr;
+		const FTransform Tr = LC && CaveLand ? FTransform(FRotator(0.f, FMath::RadiansToDegrees(FMath::Atan2(-LC->Dir.Y, -LC->Dir.X)), 0.f), CaveLand->ToWorld(FVector2D(LC->Hall), LC->Hall.Z))
+			: FTransform(FRotator(0.f, S.Yaw, 0.f), S.At);
 		AWRCave* Cave = World->SpawnActorDeferred<AWRCave>(AWRCave::StaticClass(), Tr, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
 		if (!Cave) continue;
 		Cave->Biome = TEXT("storm_peaks");
 		Cave->Theme = S.Cave;
+		if (LC && CaveLand) { Cave->bUnderground = true; Cave->CaveId = LC->Id; }
 		Cave->FinishSpawning(Tr);
 	}
 	// Ore at the outcrops (copper rich here: x1.3) and tin; fulgurite fields fill after storms (StepNodes).
@@ -2235,7 +2477,10 @@ void UWRStormWorld::Land(const FPending& P)
 		const TCHAR Zone = WRStorm::ZoneAt(this, Call.Spot);
 		if (Call.bGroundEffects && Zone >= TCHAR('1') && Zone <= TCHAR('6'))
 		{
-			const bool bGranite = Call.Spot.Z > WRTune(TEXT("storm.graniteFrom"), 56000.f) || Call.Spot.Y < WRTune(TEXT("storm.sandBelowY"), -525000.f);
+			// (A map file: granite from the same height of its 0.7x land, the sand where the old land's far north lay.)
+			const FWRStormData& D = FWRStormData::Get();
+			const bool bGranite = Call.Spot.Z > WRTune(TEXT("storm.graniteFrom"), 56000.f) * D.HeightScale
+				|| (D.bMapFile ? D.OldPoint(Call.Spot).Y : Call.Spot.Y) < WRTune(TEXT("storm.sandBelowY"), -525000.f);
 			float Chance = WRTune(TEXT("storm.nodeChance"), 0.35f) * (WRStorm::GreatStorm(this) ? WRTune(TEXT("storm.greatStormNodes"), 3.f) : 1.f);
 			if (bGranite && FMath::FRand() < FMath::Min(1.f, Chance)) SpawnNode(Call.Spot, false);
 		}
@@ -2283,7 +2528,9 @@ void UWRStormWorld::SpawnNode(const FVector& At, bool bField)
 	UWorld* World = GetWorld();
 	FHitResult Hit;
 	FVector Spot = At;
-	if (World->LineTraceSingleByChannel(Hit, At + FVector(0, 0, 2000.f), At - FVector(0, 0, 4000.f), ECC_WorldStatic)) Spot = Hit.ImpactPoint;
+	// (a map file: the land's height, its collision only near players; the fields fill at begin play)
+	if (FWRStormData::Get().bMapFile) Spot.Z = WRLand::GroundZAt(At, At.Z);
+	else if (World->LineTraceSingleByChannel(Hit, At + FVector(0, 0, 2000.f), At - FVector(0, 0, 4000.f), ECC_WorldStatic)) Spot = Hit.ImpactPoint;
 	const FTransform Tr(FRotator(0.f, FMath::FRandRange(0.f, 360.f), 0.f), Spot);
 	AWRResourceNode* N = World->SpawnActorDeferred<AWRResourceNode>(AWRResourceNode::StaticClass(), Tr, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
 	if (!N) return;
@@ -2391,8 +2638,14 @@ void UWRStormWorld::StepGusts(float Dt)
 		FVector Across = FVector::CrossProduct((B - A).GetSafeNormal(), FVector::UpVector).GetSafeNormal2D();
 		FHitResult HL, HR;
 		const FVector Mid = Path.Points[NearPoint];
-		const float ZL = World->LineTraceSingleByChannel(HL, Mid + Across * 1200.f + FVector(0, 0, 3000.f), Mid + Across * 1200.f - FVector(0, 0, 50000.f), ECC_WorldStatic) ? HL.ImpactPoint.Z : -1e9f;
-		const float ZR = World->LineTraceSingleByChannel(HR, Mid - Across * 1200.f + FVector(0, 0, 3000.f), Mid - Across * 1200.f - FVector(0, 0, 50000.f), ECC_WorldStatic) ? HR.ImpactPoint.Z : -1e9f;
+		// (a map file: the land's own heights either side, a sheer drop or the sea where it has none)
+		const auto SideZ = [&](const FVector& P, FHitResult& H) -> float
+		{
+			if (D.bMapFile) return WRLand::GroundZAt(P, -1e9f);
+			return World->LineTraceSingleByChannel(H, P + FVector(0, 0, 3000.f), P - FVector(0, 0, 50000.f), ECC_WorldStatic) ? float(H.ImpactPoint.Z) : -1e9f;
+		};
+		const float ZL = SideZ(Mid + Across * 1200.f, HL);
+		const float ZR = SideZ(Mid - Across * 1200.f, HR);
 		if (ZR < ZL) Across = -Across;
 		if (State) State->MulticastGustTell(Mid, Across);
 		TArray<TWeakObjectPtr<AWRCharacterBase>> Who;
@@ -2503,7 +2756,8 @@ void UWRStormWorld::StepNodes(float Dt)
 	const FWRStormData& D = FWRStormData::Get();
 	const AWRGameState* GS = AWRGameState::Get(this);
 	const double Hours = GS ? GS->GetTotalHours() : 0.0;
-	const bool bStorm = WRStorm::InStorm(this, FVector(-120000.f, -330000.f, 80000.f));
+	// (the weather over the land's middle: a map file's Spire)
+	const bool bStorm = WRStorm::InStorm(this, D.bMapFile ? D.Spire : FVector(-120000.f, -330000.f, 80000.f));
 	if (bWasStorm && !bStorm)
 	{
 		const double Gone = Hours + WRTune(TEXT("storm.nodeHoursAfter"), 2.f);

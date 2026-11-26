@@ -54,6 +54,11 @@ namespace WRStorm
 	 *  '5' Cliff Shrines, '6' the Spire, 'e' the Crown's east face, '~' sea, 0 = not Storm peaks land. */
 	WILDREACH_API TCHAR ZoneAt(const UObject* WorldContext, const FVector& Pos);
 
+	/** The land's heights against the Old Island's: 1 there; a map that brings the Storm peaks by its own file (the round
+	 *  island) stands them at 0.7x (the Spire ~1,120 m, not 1,600), so heights tuned on the Old Island (the strike
+	 *  altitude, the gusts', granite from 560 m) scale by it. */
+	WILDREACH_API float HeightScale();
+
 	/** A Thunderstorm (or the Great Storm) is on over this point. */
 	WILDREACH_API bool InStorm(const UObject* WorldContext, const FVector& Pos);
 

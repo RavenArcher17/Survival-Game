@@ -7,6 +7,9 @@
 #include "WROceanCreatures.h"
 #include "WRDesertCreatures.h"
 #include "WRStormBosses.h"
+#include "WRStormWorld.h"
+#include "WRFarm.h"
+#include "WRLand.h"
 #include "WRSwampCreatures.h"
 #include "WRForestCreatures.h"
 #include "WRCreature.h"
@@ -101,7 +104,16 @@ namespace WRStormDetail
 		FHitResult Hit;
 		FCollisionQueryParams Q(SCENE_QUERY_STAT(WRStormGround), false, Ignore);
 		bOk = World && World->LineTraceSingleByChannel(Hit, At + FVector(0.f, 0.f, 3000.f), At - FVector(0.f, 0.f, 6000.f), ECC_WorldStatic, Q);
-		return bOk ? Hit.ImpactPoint : At;
+		if (bOk) return Hit.ImpactPoint;
+		// A map that brings the Storm peaks by its own file (the round island): its ground has collision only near players,
+		// so where the trace finds none the land's own height within the same reach stands in.
+		if (World && FWRStormData::Get().bMapFile)
+		{
+			const float Z = WRLand::GroundZAt(At, -1.0e9f);
+			bOk = Z <= At.Z + 3000.f && Z >= At.Z - 6000.f;
+			if (bOk) return FVector(At.X, At.Y, Z);
+		}
+		return At;
 	}
 
 	AWRCharacter* ScOwnerBody(const UWorld* World, const FString& Name)
@@ -2104,8 +2116,9 @@ void UWRStormLife::OnStrike(UWorld* World, const FWRStrikeCall& Call)
 	}
 	FWRStormAI::StrikeLanded(World, Call);
 	FWRStormBoss::StrikeLanded(World, Call);
-	// A storm's strikes on the high ground now and then bring a Raiju down in them (at most two near anyone).
-	if (Call.Source != EWRStrikeSource::Weather || !FWRCreatureRegistry::Get().Find(TEXT("raiju")))
+	// A storm's strikes on the high ground now and then bring a Raiju down in them (at most two near anyone). None where
+	// the Storm peaks come by a map's own file until its creatures come on (WRBiome::CreaturesHeld).
+	if (Call.Source != EWRStrikeSource::Weather || !FWRCreatureRegistry::Get().Find(TEXT("raiju")) || WRBiome::CreaturesHeld(TEXT("storm_peaks")))
 	{
 		return;
 	}
@@ -2141,7 +2154,9 @@ void UWRStormLife::OnStrike(UWorld* World, const FWRStrikeCall& Call)
 void UWRStormLife::Step()
 {
 	UWorld* World = GetWorld();
-	if (!World)
+	// (the land's beats, its dusk hunts, the Rams' Ring and the kites' snatches, wait with its creatures where the Storm
+	// peaks come by a map's own file: WRBiome::CreaturesHeld)
+	if (!World || WRBiome::CreaturesHeld(TEXT("storm_peaks")))
 	{
 		return;
 	}

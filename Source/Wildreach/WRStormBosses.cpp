@@ -1,6 +1,9 @@
 // The Storm peaks bosses and their arenas (cooks/biome-lightning.md 2.10-2.11). See WRStormBosses.h.
 #include "WRStormBosses.h"
 #include "WRStormCreatures.h"
+#include "WRStormWorld.h"
+#include "WRFarm.h"
+#include "WRLand.h"
 #include "WRBoss.h"
 #include "WRAltar.h"
 #include "WRArtifacts.h"
@@ -92,12 +95,24 @@ namespace WRStormBossDetail
 
 	float SbScale() { return WRTune(TEXT("bosses.damageScale"), 1.f) * FMath::Max(0.1f, WRTune(TEXT("server.creatureDifficulty"), 1.f)); }
 
+	/** Held off where the Storm peaks come by a map's own file until its creatures come on (WRBiome::CreaturesHeld). */
+	bool SbHeld() { return WRBiome::CreaturesHeld(TEXT("storm_peaks")); }
+
 	FVector SbGround(const UWorld* World, const FVector& At, bool& bOk, float Up = 3000.f, float Down = 8000.f)
 	{
 		FHitResult Hit;
 		FCollisionQueryParams Q(SCENE_QUERY_STAT(WRStormBossGround), false);
 		bOk = World && World->LineTraceSingleByChannel(Hit, At + FVector(0.f, 0.f, Up), At - FVector(0.f, 0.f, Down), ECC_WorldStatic, Q);
-		return bOk ? Hit.ImpactPoint : At;
+		if (bOk) return Hit.ImpactPoint;
+		// A map that brings the Storm peaks by its own file (the round island): its ground has collision only near players,
+		// so where the trace finds none the land's own height within the same reach stands in.
+		if (World && FWRStormData::Get().bMapFile)
+		{
+			const float Z = WRLand::GroundZAt(At, -1.0e9f);
+			bOk = Z <= At.Z + Up && Z >= At.Z - Down;
+			if (bOk) return FVector(At.X, At.Y, Z);
+		}
+		return At;
 	}
 
 	/** Galvara's cores ride 8 m under her, but never down in the rock: idle over her crag she hangs only a few metres up
@@ -112,20 +127,21 @@ namespace WRStormBossDetail
 		{
 			At.Z = FMath::Max(At.Z, Hit.ImpactPoint.Z + Lift);
 		}
+		else if (World && FWRStormData::Get().bMapFile)
+		{
+			// (a map file's land without collision here: its own height)
+			const float Z = WRLand::GroundZAt(At, -1.0e9f);
+			if (Z > -1.0e8f && Z <= FMath::Max(FromZ, At.Z) + 2000.f) At.Z = FMath::Max(At.Z, Z + Lift);
+		}
 		return At;
 	}
 
-	/** Data/storm_peaks.json (read once). */
+	/** Data/storm_peaks.json, or the map's own where a map brings the Storm peaks (FWRStormData reads either: one parse). */
 	TSharedPtr<FJsonObject> SbPeaks()
 	{
-		static TSharedPtr<FJsonObject> Root;
-		static bool bLoaded = false;
-		if (!bLoaded)
-		{
-			bLoaded = true;
-			Root = FWRTuning::LoadDataFile(TEXT("storm_peaks.json"));
-		}
-		return Root;
+		// (none of the Old Island's on a map with a land of its own that doesn't bring the Storm peaks by its own file)
+		const FWRStormData& D = FWRStormData::Get();
+		return WRLand::OwnLandMap() && !D.bMapFile ? nullptr : D.Root;
 	}
 
 	TSharedPtr<FJsonObject> SbArena(FName Id)
@@ -607,7 +623,8 @@ void FWRStormBoss::SpawnCores(AWRBoss* Boss, int32 Count, float Health)
 	FWRStormBossState& St = SbS(Boss);
 	for (const TWeakObjectPtr<AWRCreature>& C : St.Cores) if (C.IsValid()) C->Destroy();
 	St.Cores.Reset();
-	for (int32 i = 0; i < Count; ++i)
+	// (none while the land's creatures are held off: SbHeld)
+	for (int32 i = 0; i < (SbHeld() ? 0 : Count); ++i)
 	{
 		const FVector At = SbOverGround(Boss->GetWorld(), Boss->GetActorLocation() - FVector(0.f, 0.f, Boss->Tune(TEXT("coreDrop"), 800.f)) + FRotator(0.f, 120.f * i, 0.f).Vector() * Boss->Tune(TEXT("coreOrbit"), 600.f),
 			Boss->GetActorLocation().Z, Boss->Tune(TEXT("coreLift"), 200.f));
@@ -721,7 +738,8 @@ bool FWRStormBoss::TickIdle(AWRBoss* Boss, float DeltaSeconds, bool& bSkipWake)
 	{
 		St.bHerdMade = true;
 		const int32 N = FMath::RandRange(FMath::RoundToInt(Boss->Tune(TEXT("herdMin"), 2.f)), FMath::RoundToInt(Boss->Tune(TEXT("herdMax"), 4.f)));
-		for (int32 i = 0; i < N; ++i)
+		// (none while the land's creatures are held off: SbHeld)
+		for (int32 i = 0; i < (SbHeld() ? 0 : N); ++i)
 		{
 			bool bOk = false;
 			const FVector Spot = SbGround(Boss->GetWorld(), Boss->GetActorLocation() + FRotator(0.f, 360.f * i / N + 30.f, 0.f).Vector() * FMath::FRandRange(700.f, 1100.f), bOk);
@@ -1524,7 +1542,8 @@ bool FWRStormBoss::BeginStrike(AWRBoss* Boss, FWRBossAttack& Attack)
 		{
 			St.bHerdCalled = true;
 			AWRCharacterBase* Foe = Boss->AttackTarget.Get();
-			for (int32 i = 0; i < FMath::RoundToInt(Boss->Tune(TEXT("herdCallCount"), 2.f)); ++i)
+			// (none while the land's creatures are held off: SbHeld)
+			for (int32 i = 0; i < (SbHeld() ? 0 : FMath::RoundToInt(Boss->Tune(TEXT("herdCallCount"), 2.f))); ++i)
 			{
 				bool bOk = false;
 				const FVector Spot = SbGround(Boss->GetWorld(), Boss->GetActorLocation() + FRotator(0.f, FMath::FRandRange(0.f, 360.f), 0.f).Vector() * Boss->Tune(TEXT("herdCallDistance"), 4000.f), bOk);
@@ -1542,8 +1561,8 @@ bool FWRStormBoss::BeginStrike(AWRBoss* Boss, FWRBossAttack& Attack)
 	}
 	if (Id == TEXT("kite_call"))
 	{
-		// A shriek: two Stormkites dive from the cloud.
-		for (int32 i = 0; i < 2; ++i)
+		// A shriek: two Stormkites dive from the cloud (none while the land's creatures are held off: SbHeld).
+		for (int32 i = 0; i < (SbHeld() ? 0 : 2); ++i)
 		{
 			const FVector At = Boss->GetActorLocation() - FVector(0.f, 0.f, Boss->Tune(TEXT("coreDrop"), 800.f)) + FRotator(0.f, 180.f * i + 90.f, 0.f).Vector() * 700.f;
 			if (AWRCreature* Kite = AWRCreature::SpawnCreature(Boss->GetWorld(), TEXT("stormkite"), At, Boss->GetActorRotation()))
@@ -2327,9 +2346,10 @@ bool UWRStormArenas::Place(FName Id, const TSharedPtr<FJsonObject>& Row)
 	{
 		if (It->CreatureId == Id) return true;   // already here
 	}
-	// The boss's spawner (as the island's: it brings the boss back server.bossRespawnHours after it falls).
+	// The boss's spawner (as the island's: it brings the boss back server.bossRespawnHours after it falls). Held off where
+	// the Storm peaks come by a map's own file until its creatures come on (SbHeld); the arena's rods and altar still stand.
 	const FTransform Where(FRotator::ZeroRotator, G + FVector(0.f, 0.f, 50.f));
-	if (AWRCreatureSpawner* Spawner = World->SpawnActorDeferred<AWRCreatureSpawner>(AWRCreatureSpawner::StaticClass(), Where, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn))
+	if (AWRCreatureSpawner* Spawner = SbHeld() ? nullptr : World->SpawnActorDeferred<AWRCreatureSpawner>(AWRCreatureSpawner::StaticClass(), Where, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn))
 	{
 		Spawner->CreatureId = Id;
 		Spawner->Count = 1;

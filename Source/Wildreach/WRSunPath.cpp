@@ -207,6 +207,15 @@ bool WRSun::SandstormAt(const UObject* WorldContext, const FVector& At)
 
 bool WRSun::SandAt(const FVector& Feet)
 {
+	// (A map that brings the Desert by its own file, the round island: its sand is the old land's classes moved onto the
+	// map's ground, d_softsand and its kind, its plain sand each sub-zone's own ground (0): WRDesert::SurfaceAt reads them
+	// back, and the old land's sand classes are the sand, as there.)
+	if (FWRDesertData::Get().bMapFile && WRDesert::Contains(Feet))
+	{
+		const uint8 Surf = WRDesert::SurfaceAt(Feet);
+		return Surf == EWRDesertSurf::Sand || Surf == EWRDesertSurf::WetSand || Surf == EWRDesertSurf::SoftSand || Surf == EWRDesertSurf::Slipface || Surf == EWRDesertSurf::ShellGrit
+			|| Surf == EWRDesertSurf::Quicksand || Surf == EWRDesertSurf::Slot || Surf == EWRDesertSurf::Blown;
+	}
 	const FWRLandDef* L = WRLand::At(Feet);
 	if (!L || !L->bHeightfield || L->HfSurface.Num() != L->HfHeights.Num()) return false;
 	const FVector2D M = L->ToMap(Feet);

@@ -205,7 +205,8 @@ public:
 		if (WRBiome::At(P, Pawn->GetActorLocation()) == TEXT("storm_peaks"))
 		{
 			const float Z = Pawn->GetActorLocation().Z;
-			const float StrikeFrom = WRTune(TEXT("storm.strikeAltitude"), 60000.f);
+			// (x the land's height scale: the round island's Storm peaks stand at 0.7 of the old ones')
+			const float StrikeFrom = WRTune(TEXT("storm.strikeAltitude"), 60000.f) * WRStorm::HeightScale();
 			const bool bLive = WRStorm::InStorm(P, Pawn->GetActorLocation()) && (Z >= StrikeFrom || WRStorm::GreatStorm(P));
 			const FLinearColor LineC = bLive ? FLinearColor(FColor(185, 167, 255)) : WRUI::Alpha(WRUI::Ink3, 0.5f);
 			FSlateDrawElement::MakeBox(Out, Layer + 1, Geo.ToPaintGeometry(FVector2D(Size.X - 44.f, bLive ? 2.f : 1.f), FSlateLayoutTransform(FVector2D(22.f, Size.Y - 3.f))), WRUI::White(), ESlateDrawEffect::None, LineC);

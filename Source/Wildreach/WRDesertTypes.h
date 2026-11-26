@@ -1,7 +1,9 @@
 // The Desert's places contract (Data/desert.json, written by Tools/terrain/desert.mjs; cooks/build-biome-desert.md
 // 2.1-2.19): every landmark, site, kit POI, decoration instance, cave, the Hourhold's rooms and ways, resource node,
 // hazard (quicksand, brine, the belt, the flood wadis, the dust devils' Pan), arena, route, the tilted stelae, the dig
-// spots and the portal slots over the desert's ground (Data/lands/desert.json). Parsed once; positions in game cm.
+// spots and the portal slots over the desert's ground (Data/lands/desert.json). Parsed once; positions in game cm. A map
+// with a land of its own may bring the Desert by its own copy of the file (WRBiome::DataFile: the round island's
+// Data/wildreach_desert.json, in its metres on its ground): then that file is read, once per map.
 #pragma once
 
 #include "CoreMinimal.h"
@@ -40,6 +42,9 @@ struct WILDREACH_API FWRDesertData
 		FName Ore;
 		FName Route;
 		FVector Ship = FVector::ZeroVector;   // a camp's newcomer ship on the beach below it
+		/** How far the map turned the land here (degrees: this file's yaw less the Old Island's desert.json for the same
+		 *  id); 0 on the Old Island. The pieces laid out along the world's axes turn by it on a map file. */
+		float Turn = 0.f;
 	};
 	/** A decoration instance: where, yaw, scale. */
 	struct FDecor { FVector At = FVector::ZeroVector; float Yaw = 0.f; float Scale = 1.f; };
@@ -59,6 +64,8 @@ struct WILDREACH_API FWRDesertData
 		TArray<FVector4f> Flooded;          // (dx0, dy0, dx1, dy1) cm: a flooded run you swim
 		FName Arena;
 		TMap<FName, int32> Creatures;
+		/** How far a map file turned the cave whole (its mouth's yaw here less the Old Island's; 0 there). */
+		float Turn = 0.f;
 	};
 	/** One of the Hourhold's rooms: its floor centre (cm), size w x d x h (cm), what it holds. */
 	struct FRoom
@@ -83,8 +90,20 @@ struct WILDREACH_API FWRDesertData
 	struct FSlot { FName Rank; FVector At = FVector::ZeroVector; };
 
 	bool bLoaded = false;
+	/** The file read (desert.json, or the map's own: WRBiome::DataFile). */
+	FString File;
+	/** It is a map's own file (the round island's wildreach_desert.json): the land is where the map's zones say "desert"
+	 *  (WRLand::BiomeAt), its ground the map's land, its sub-zones the zone grid below. */
+	bool bMapFile = false;
 	float PanZ = 2600.f;                 // the White Pan's level (cm)
-	FBox2D Frame = FBox2D(ForceInit);    // cm
+	FBox2D Frame = FBox2D(ForceInit);    // cm (a map file's: its wedge's bounding box, not its shape)
+	/** A map file's zone grid (zoneGrid: the old land's letters s e o p c w over the wedge, '~' outside), cm. */
+	FVector2D ZoneOrigin = FVector2D::ZeroVector;
+	float ZoneCell = 2000.f;
+	int32 ZoneW = 0, ZoneH = 0;
+	TArray<FString> ZoneRows;
+	/** A map file's Haboob Wall: its foot (belt.line) and the belt's outer edge (belt.outer), cm, z 0. */
+	TArray<FVector2D> BeltLine, BeltOuter;
 	TMap<FName, FString> ZoneNames;
 	TArray<FVector> Coast;               // cm, z 0
 	TArray<FVector2D> PanPoly;           // cm
@@ -97,6 +116,17 @@ struct WILDREACH_API FWRDesertData
 	TArray<FCave> Caves;
 	FVector HourholdAt = FVector::ZeroVector;
 	float HourholdSurface = 0.f;
+	/** A map file's quarter turns of the Hourhold (the map turns the city whole about its `at`; 0 on the Old Island). Each
+	 *  room is built in its own frame turned so: its box in the file stays square to the world (w and d swapped where it
+	 *  turned past 45 degrees), and its own layout (the gallery's mirrors, the vaults' doors, the dock's barque) turns with
+	 *  it. RoomW/RoomD: a room's size along its own x and y (the Old Island's w and d). */
+	int32 RoomQuarter = 0;
+	float RoomW(const FRoom& R) const { return RoomQuarter % 2 ? R.D : R.W; }
+	float RoomD(const FRoom& R) const { return RoomQuarter % 2 ? R.W : R.D; }
+	FRotator RoomRot() const { return FRotator(0.f, RoomQuarter * 90.f, 0.f); }
+	/** A room-frame offset as a world one (unchanged on the Old Island), and back. */
+	FVector RoomOut(const FVector& Local) const { return RoomQuarter ? RoomRot().RotateVector(Local) : Local; }
+	FVector RoomIn(const FVector& World) const { return RoomQuarter ? RoomRot().UnrotateVector(World) : World; }
 	TArray<FRoom> Rooms;
 	TArray<TPair<FName, FName>> Links;
 	TArray<FWay> Ways;
@@ -121,6 +151,8 @@ struct WILDREACH_API FWRDesertData
 	/** The west coast's x (cm) at a y (cm). */
 	float CoastX(float Y) const;
 	bool InPan(const FVector2D& P) const;
+	/** A map file's zone-grid letter at a point ('~' outside the grid, or on the Old Island). */
+	TCHAR GridLetter(const FVector& World) const;
 	/** A number from the arenas block: arenas.<Arena>.<Key>. */
 	float ArenaNum(const TCHAR* Arena, const TCHAR* Key, float Fallback) const;
 	/** A point from the arenas block (metres -> cm). */
@@ -137,7 +169,8 @@ namespace WRDesert
 	/** Its data is loaded (the scenery can be built before the land goes live in the lists). */
 	WILDREACH_API bool Loaded();
 	WILDREACH_API FName Biome();
-	/** Inside the Desert's frame (its ground box and the belt's north strip over the Fungal's dunes). */
+	/** Inside the Desert's frame (its ground box and the belt's north strip over the Fungal's dunes); on a map that brings
+	 *  it by its own file (the round island), where the map's zones are the desert's (WRLand::BiomeAt). */
 	WILDREACH_API bool Contains(const FVector& World);
 	/** The sub-zone (D1..D5) at a point, or None outside. */
 	WILDREACH_API FName ZoneAt(const FVector& World);
@@ -151,6 +184,10 @@ namespace WRDesert
 	WILDREACH_API bool InPan(const FVector& World);
 	/** In a cave or the Hourhold (underground: no rescue, the sky light fades, it counts as night for Radiance). */
 	WILDREACH_API bool InCave(const FVector& World);
+	/** A cave's rooms' floor (world z, cm): its file's; on a map file sunk as a whole where the map's ground over its rooms
+	 *  lies lower than the Old Island's did (every room's roof desertWorld.caveCoverCm under the ground at its middle and
+	 *  round its edge: Ssarrok's Hollow under the round island's lower erg), so no room stands out of the ground. */
+	WILDREACH_API float CaveFloor(const FWRDesertData::FCave& Cave);
 	WILDREACH_API bool InHourhold(const FVector& World);
 	/** The quicksand pocket under a point (its index), or INDEX_NONE. */
 	WILDREACH_API int32 QuicksandAt(const FVector& World);

@@ -2106,6 +2106,8 @@ void AWRCave::SpawnContents()
 			return;
 		}
 	}
+	// (the Desert's caves are filled by the Desert itself: its own nodes, creatures and caches, UWRDesertWorld)
+	if (Biome == TEXT("desert")) return;
 	const bool bFrost = Biome == TEXT("tundra");
 	const auto Floor = [this](const FVector& Local)
 	{
@@ -2262,7 +2264,8 @@ void AWRCave::SpawnContents()
 	}
 	// A burrower colony (Kilnmites nest here and mine ore once tamed; Glacimaws lurk under the ice).
 	const FTransform SpawnAt(FRotator::ZeroRotator, LC ? SpotW(LC->DenSpot) : Floor(FVector(-300, 0, 0)));
-	if (AWRCreatureSpawner* Spawner = GetWorld()->SpawnActorDeferred<AWRCreatureSpawner>(AWRCreatureSpawner::StaticClass(), SpawnAt, this))
+	// (the Storm peaks' Coilburrows held off where the land comes by a map's own file: WRBiome::CreaturesHeld)
+	if (AWRCreatureSpawner* Spawner = bStormCave && WRBiome::CreaturesHeld(Biome) ? nullptr : GetWorld()->SpawnActorDeferred<AWRCreatureSpawner>(AWRCreatureSpawner::StaticClass(), SpawnAt, this))
 	{
 		Spawner->CreatureId = bStormCave ? FName(TEXT("coilburrow")) : bFrost ? FName(TEXT("glacimaw")) : FName(TEXT("kilnmite"));
 		Spawner->Count = bStormCave ? 3 : bFrost ? 1 : 2;

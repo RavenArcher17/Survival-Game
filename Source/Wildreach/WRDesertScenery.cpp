@@ -110,8 +110,43 @@ namespace WRDesertParts
 		// collision: it's air). The belt behind it is the hazard (WRDesertHazards).
 		FBuild& B = C.B;
 		C.A->SetActorRotation(FRotator::ZeroRotator);
-		const float West = C.D.BeltWest, East = C.D.BeltEast - 15000.f;
 		const FVector O = C.A->GetActorLocation();
+		if (C.D.bMapFile && C.D.BeltLine.Num() >= 2)
+		{
+			// A map that brings the Desert by its own file (the round island): the Wall stands along its moved foot
+			// (belt.line), the same 140 m steps and wobble, its top and its lightning leaning out over the belt (toward
+			// belt.outer, as they leaned north on the Old Island), stopping 150 m short of the line's far end as before.
+			float Len = 0.f;
+			for (int32 i = 0; i + 1 < C.D.BeltLine.Num(); ++i) Len += FVector2D::Distance(C.D.BeltLine[i], C.D.BeltLine[i + 1]);
+			int32 Seg = 0;
+			float SegFrom = 0.f;
+			int32 kl = 0;
+			for (float S = 0.f; S <= Len - 15000.f; S += 14000.f, ++kl)
+			{
+				// (the segment S falls in; a repeated point's empty one is passed over)
+				for (float SegLen = FVector2D::Distance(C.D.BeltLine[Seg], C.D.BeltLine[Seg + 1]); Seg + 2 < C.D.BeltLine.Num() && (SegFrom + SegLen < S || SegLen < 1.f); SegLen = FVector2D::Distance(C.D.BeltLine[Seg], C.D.BeltLine[Seg + 1])) { SegFrom += SegLen; ++Seg; }
+				const FVector2D A0 = C.D.BeltLine[Seg], A1 = C.D.BeltLine[Seg + 1];
+				const float SL = FMath::Max(1.f, float(FVector2D::Distance(A0, A1)));
+				const FVector2D Along = (A1 - A0) / SL;
+				const FVector2D At2 = A0 + Along * (SL * FMath::Clamp((S - SegFrom) / SL, 0.f, 1.f));
+				// (out over the belt: the side of the line its outer edge lies on)
+				FVector2D Out(-Along.Y, Along.X);
+				if (C.D.BeltOuter.Num() > 0)
+				{
+					FVector2D Near = C.D.BeltOuter[0];
+					for (const FVector2D& Q : C.D.BeltOuter) if (FVector2D::DistSquared(Q, At2) < FVector2D::DistSquared(Near, At2)) Near = Q;
+					if (FVector2D::DotProduct(Near - At2, Out) < 0.f) Out = -Out;
+				}
+				const FVector2D F2 = At2 - FVector2D(O) + Out * (-800.f * FMath::Sin(S * 0.0007f));
+				const float G = B.G(F2.X, F2.Y, 0.f);
+				const FVector2D Top = F2 + Along * 3000.f + Out * 3000.f, Flash = F2 + Out * 6000.f;
+				B.Loop(TEXT("desert.haboob"), FVector(F2.X, F2.Y, G + 6000.f), FRotator::ZeroRotator, 1.f);
+				B.Loop(TEXT("desert.haboob_top"), FVector(Top.X, Top.Y, G + 24000.f), FRotator::ZeroRotator, 1.f);
+				if (kl % 3 == 1) B.Loop(TEXT("desert.haboob_flash"), FVector(Flash.X, Flash.Y, G + 15000.f));
+			}
+			return;
+		}
+		const float West = C.D.BeltWest, East = C.D.BeltEast - 15000.f;
 		int32 k = 0;
 		for (float X = West; X <= East; X += 14000.f, ++k)
 		{
@@ -230,8 +265,9 @@ namespace WRDesertParts
 	{
 		// The 140 m star dune is the ground itself; at its east foot three ventifacts (rocks cut into keels by the
 		// wind-blown sand, their faces fluted along the wind) mark where the boom is loudest and Ssarrok's Hollow opens.
+		// (On a map file the actor is turned with the land before the build: Build.)
 		FBuild& B = C.B;
-		C.A->SetActorRotation(FRotator::ZeroRotator);
+		if (!C.D.bMapFile) C.A->SetActorRotation(FRotator::ZeroRotator);
 		for (int32 v = 0; v < 3; ++v)
 		{
 			const FVector P = FRotator(0.f, -30.f + v * 25.f, 0.f).RotateVector(FVector(23000.f + v * 900.f, 0, 0));
@@ -247,9 +283,10 @@ namespace WRDesertParts
 	void WhaleRoad(FDsCtx& C)
 	{
 		// The old sea (cook 1.2: Wadi Al-Hitan): nine whales of 20-40 m along a 600 m line, ribs up, half in the sand, all
-		// lying the same way (the current that left them). The biggest's skull carries the Erg Shrine.
+		// lying the same way (the current that left them). The biggest's skull carries the Erg Shrine. (On a map file the
+		// actor is turned with the land before the build: Build.)
 		FBuild& B = C.B;
-		C.A->SetActorRotation(FRotator::ZeroRotator);
+		if (!C.D.bMapFile) C.A->SetActorRotation(FRotator::ZeroRotator);
 		if (C.D.WhaleRoad.Num() < 2) return;
 		const FVector A = C.L(C.D.WhaleRoad[0]), Bt = C.L(C.D.WhaleRoad[1]);
 		const FWRDesertData::FPlace* Shrine = C.D.FindSite(TEXT("shrine_erg"));
@@ -371,9 +408,9 @@ namespace WRDesertParts
 	{
 		// The canyon mouth that flashes green and black (cook 2.3 L10): lightning off the Storm peaks fused its sand to
 		// glass. Its walls are lined with glass sheets and runs of fulgurite tubes, its floor glassy; the Glass Empress's
-		// lair is its inner bowl (the arena's).
+		// lair is its inner bowl (the arena's). (On a map file the actor is turned with the land before the build: Build.)
 		FBuild& B = C.B;
-		C.A->SetActorRotation(FRotator::ZeroRotator);
+		if (!C.D.bMapFile) C.A->SetActorRotation(FRotator::ZeroRotator);
 		for (int32 s = 0; s < 40; ++s)
 		{
 			const float X = -18000.f + s * 500.f;
@@ -394,9 +431,10 @@ namespace WRDesertParts
 		// The biggest oasis (cook 2.3 L11), the Mirage Matriarch's water garden: a crown of 40 date palms round a stone qanat
 		// tower; the tower lifts water from the qanat with a bucket wheel turned by the wind's gear (it turns, 6 rpm), into a
 		// stone header tank; channels run from the tank to seven stone-lipped pools; a low wall rings the garden with four
-		// gates. The palms stand where the channels' seepage reaches (between the pools and the wall).
+		// gates. The palms stand where the channels' seepage reaches (between the pools and the wall). (On a map file the
+		// actor is turned with the land before the build: Build; the pools are the file's, wherever they lie.)
 		FBuild& B = C.B;
-		C.A->SetActorRotation(FRotator::ZeroRotator);
+		if (!C.D.bMapFile) C.A->SetActorRotation(FRotator::ZeroRotator);
 		const float G = B.G(0, 0, 0.f);
 		// The tower: 12 m square-ish (4 m on a side), coursed, a stair up its side, the header tank on top.
 		for (int32 c = 0; c < 26; ++c) B.K.Add(DsSandstone(0.9f + 0.12f * B.Rand(c)), FVector(400.f, 400.f, 44.f), FVector(0, 0, G + c * 46.f + 22.f));
@@ -634,7 +672,8 @@ namespace WRDesertParts
 		const FWRDesertData::FCave* Cv = C.D.Caves.IsValidIndex(C.A->Index) ? &C.D.Caves[C.A->Index] : nullptr;
 		if (!Cv) return;
 		C.A->SetActorRotation(FRotator::ZeroRotator);
-		const float FloorZ = Cv->Floor - Cv->At.Z;
+		// (On a map file sunk as a whole where the map's ground over its rooms is lower than the Old Island's: CaveFloor.)
+		const float FloorZ = WRDesert::CaveFloor(*Cv) - Cv->At.Z;
 		const bool bNitre = Cv->Id == TEXT("nitre_caves"), bQanat = Cv->Id == TEXT("qanat"), bHollow = Cv->Id == TEXT("ssarroks_hollow");
 		const FLinearColor Rock = bNitre ? DsRedRockC() * 0.8f : bHollow ? DsRGB(0x9A, 0x7A, 0x50) * 0.5f : DsRGB(0x7A, 0x5E, 0x48) * 0.5f;
 		for (int32 i = 0; i < Cv->Rooms.Num(); ++i)
@@ -668,11 +707,14 @@ namespace WRDesertParts
 			// Light: none in the caves but the sunstone in the Hollow's walls (bring a lamp).
 			if (bHollow) B.Lamp(Centre + FVector(0, 0, H * 0.5f), DsRGB(0xF2, 0xA2, 0x3A), 500.f, Rad * 1.4f);
 		}
-		// The way down: from the mouth (a hole in the ground the collar covers) to the first room.
-		const FVector Mouth(Cv->MouthOffset.X, Cv->MouthOffset.Y, 0.f);
+		// The way down: from the mouth (a hole in the ground the collar covers) to the first room. (A map file's mouth stands
+		// on the map's ground where it opens: the file's height is the ground under the cave's own point.)
+		const FVector Mouth(Cv->MouthOffset.X, Cv->MouthOffset.Y, C.D.bMapFile ? B.G(Cv->MouthOffset.X, Cv->MouthOffset.Y, 0.f) : 0.f);
 		const FVector First(Cv->Rooms[0].X, Cv->Rooms[0].Y, FloorZ);
-		const FVector Toward = (First - Mouth).GetSafeNormal2D().IsNearlyZero() ? FVector(-1, 0, 0) : (First - Mouth).GetSafeNormal2D();
-		const float Drop = -FloorZ;
+		// (a mouth over its first room goes down westward, turned with the cave on a map file)
+		const FVector West = Cv->Turn != 0.f ? FRotator(0.f, Cv->Turn, 0.f).RotateVector(FVector(-1, 0, 0)) : FVector(-1, 0, 0);
+		const FVector Toward = (First - Mouth).GetSafeNormal2D().IsNearlyZero() ? West : (First - Mouth).GetSafeNormal2D();
+		const float Drop = Mouth.Z - FloorZ;
 		if (Cv->bShaft)
 		{
 			// Shaft 6's mouth: a stone lip on its spoil ring, a ladder 14 m down to the tunnel's floor.
@@ -681,12 +723,17 @@ namespace WRDesertParts
 			for (int32 sd = -1; sd <= 1; sd += 2) B.K.Rod(DsTimber(0.8f), FVector(-80.f, sd * 30.f, 60.f), FVector(-80.f, sd * 30.f, FloorZ), 6.f);
 			for (int32 r = 0; r < int32(Drop / 35.f); ++r) B.K.Rod(DsTimber(0.75f), FVector(-80.f, -30.f, FloorZ + r * 35.f + 20.f), FVector(-80.f, 30.f, FloorZ + r * 35.f + 20.f), 4.f);
 			for (int32 w = 0; w < 8; ++w) { const float A = w * 45.f; B.K.Add(DsRedRock(0.6f), FVector(40.f, 140.f, Drop + 60.f), FRotator(0.f, A, 0.f).RotateVector(FVector(150.f, 0, FloorZ * 0.5f)), FRotator(0.f, A, 0.f)); B.Box(FRotator(0.f, A, 0.f).RotateVector(FVector(150.f, 0, FloorZ * 0.5f)), FVector(20.f, 70.f, Drop * 0.5f + 30.f), FRotator(0.f, A, 0.f)); }
-			// The flooded run: water you swim (a water volume the scenery shows; the hazards make it swimmable).
-			for (const FVector4f& F : Cv->Flooded) B.K.Add(DsWater(), FVector(FMath::Abs(F.Z - F.X) + 200.f, 260.f, 4.f), FVector((F.X + F.Z) * 0.5f, (F.Y + F.W) * 0.5f, FloorZ + 160.f));
+			// The flooded run: water you swim (a water volume the scenery shows; the hazards make it swimmable). Laid along
+			// the run from its first point to its last (a map file turns the run with the cave).
+			for (const FVector4f& F : Cv->Flooded)
+			{
+				const FVector2D R0(F.X, F.Y), R1(F.Z, F.W);
+				B.K.Add(DsWater(), FVector(FVector2D::Distance(R0, R1) + 200.f, 260.f, 4.f), FVector((R0 + R1) * 0.5f, FloorZ + 160.f), FRotator(0.f, FMath::RadiansToDegrees(FMath::Atan2(R1.Y - R0.Y, R1.X - R0.X)), 0.f));
+			}
 			return;
 		}
 		const float Run = FMath::Max(Drop / FMath::Tan(FMath::DegreesToRadians(22.f)), 800.f);
-		const FVector Bottom = Mouth + Toward * Run + FVector(0, 0, FloorZ);
+		const FVector Bottom = Mouth + Toward * Run + FVector(0, 0, FloorZ - Mouth.Z);
 		DsGallery(B, Mouth + FVector(0, 0, -40.f), Bottom, Cv->MouthW * 0.7f, Cv->MouthH, true, C.A->Index * 3, false);
 		DsGallery(B, Bottom, First - Toward * Cv->Rooms[0].Z * 0.85f, Cv->MouthW * 0.7f, Cv->MouthH, true, C.A->Index * 5, false);
 		// The mouth's collar: weathered rock round the hole (covers the ground's edge).
@@ -697,18 +744,20 @@ namespace WRDesertParts
 
 	// ------------------------------------------------------------------------------------------------ the Hourhold
 
-	/** The doorways a room's walls need: one per link or way, on the wall facing the other end (axis-aligned rooms). */
-	struct FDsDoor { int32 Side; float Along; };                            // Side 0 +X, 1 -X, 2 +Y, 3 -Y
+	/** The doorways a room's walls need: one per link or way, on the wall facing the other end (axis-aligned rooms, in the
+	 *  room's own frame: a map file turns the Hourhold's rooms by quarter turns, FWRDesertData::RoomRot). */
+	struct FDsDoor { int32 Side; float Along; };                            // Side 0 +X, 1 -X, 2 +Y, 3 -Y (the room's own)
 	static TArray<FDsDoor> DsRoomDoors(const FWRDesertData& D, const FWRDesertData::FRoom& R)
 	{
 		TArray<FDsDoor> Out;
+		const float Rw = D.RoomW(R), Rd = D.RoomD(R);
 		const auto Toward = [&](const FVector& Other)
 		{
-			const FVector V = Other - R.At;
-			const float Ax = FMath::Abs(V.X) / FMath::Max(1.f, R.W), Ay = FMath::Abs(V.Y) / FMath::Max(1.f, R.D);
+			const FVector V = D.RoomIn(Other - R.At);
+			const float Ax = FMath::Abs(V.X) / FMath::Max(1.f, Rw), Ay = FMath::Abs(V.Y) / FMath::Max(1.f, Rd);
 			FDsDoor Dd;
-			if (Ax >= Ay) { Dd.Side = V.X > 0.f ? 0 : 1; Dd.Along = FMath::Clamp(V.Y * 0.25f, -R.D * 0.3f, R.D * 0.3f); }
-			else { Dd.Side = V.Y > 0.f ? 2 : 3; Dd.Along = FMath::Clamp(V.X * 0.25f, -R.W * 0.3f, R.W * 0.3f); }
+			if (Ax >= Ay) { Dd.Side = V.X > 0.f ? 0 : 1; Dd.Along = FMath::Clamp(V.Y * 0.25f, -Rd * 0.3f, Rd * 0.3f); }
+			else { Dd.Side = V.Y > 0.f ? 2 : 3; Dd.Along = FMath::Clamp(V.X * 0.25f, -Rw * 0.3f, Rw * 0.3f); }
 			Out.Add(Dd);
 		};
 		for (const TPair<FName, FName>& L : D.Links)
@@ -720,25 +769,27 @@ namespace WRDesertParts
 		return Out;
 	}
 	/** Where a door of a room stands (world cm, floor level). */
-	static FVector DsDoorAt(const FWRDesertData::FRoom& R, const FDsDoor& Dd)
+	static FVector DsDoorAt(const FWRDesertData& D, const FWRDesertData::FRoom& R, const FDsDoor& Dd)
 	{
+		const float W = D.RoomW(R), Dp = D.RoomD(R);
 		switch (Dd.Side)
 		{
-		case 0: return R.At + FVector(R.W * 0.5f, Dd.Along, 0.f);
-		case 1: return R.At + FVector(-R.W * 0.5f, Dd.Along, 0.f);
-		case 2: return R.At + FVector(Dd.Along, R.D * 0.5f, 0.f);
-		default: return R.At + FVector(Dd.Along, -R.D * 0.5f, 0.f);
+		case 0: return R.At + D.RoomOut(FVector(W * 0.5f, Dd.Along, 0.f));
+		case 1: return R.At + D.RoomOut(FVector(-W * 0.5f, Dd.Along, 0.f));
+		case 2: return R.At + D.RoomOut(FVector(Dd.Along, Dp * 0.5f, 0.f));
+		default: return R.At + D.RoomOut(FVector(Dd.Along, -Dp * 0.5f, 0.f));
 		}
 	}
 	/** The door of room R that faces Other. */
 	static FVector DsDoorToward(const FWRDesertData& D, const FWRDesertData::FRoom& R, const FVector& Other)
 	{
-		const FVector V = Other - R.At;
-		const float Ax = FMath::Abs(V.X) / FMath::Max(1.f, R.W), Ay = FMath::Abs(V.Y) / FMath::Max(1.f, R.D);
+		const FVector V = D.RoomIn(Other - R.At);
+		const float W = D.RoomW(R), Dp = D.RoomD(R);
+		const float Ax = FMath::Abs(V.X) / FMath::Max(1.f, W), Ay = FMath::Abs(V.Y) / FMath::Max(1.f, Dp);
 		FDsDoor Dd;
-		if (Ax >= Ay) { Dd.Side = V.X > 0.f ? 0 : 1; Dd.Along = FMath::Clamp(V.Y * 0.25f, -R.D * 0.3f, R.D * 0.3f); }
-		else { Dd.Side = V.Y > 0.f ? 2 : 3; Dd.Along = FMath::Clamp(V.X * 0.25f, -R.W * 0.3f, R.W * 0.3f); }
-		return DsDoorAt(R, Dd);
+		if (Ax >= Ay) { Dd.Side = V.X > 0.f ? 0 : 1; Dd.Along = FMath::Clamp(V.Y * 0.25f, -Dp * 0.3f, Dp * 0.3f); }
+		else { Dd.Side = V.Y > 0.f ? 2 : 3; Dd.Along = FMath::Clamp(V.X * 0.25f, -W * 0.3f, W * 0.3f); }
+		return DsDoorAt(D, R, Dd);
 	}
 
 	void HourholdRoom(FDsCtx& C)
@@ -746,11 +797,13 @@ namespace WRDesertParts
 		// One room of the Sunwatch's buried temple city (cook 2.5): dressed sandstone walls with doorways where its
 		// galleries meet it, a slab floor, a roof of beams and slabs, sunstone sconces (always lit: it's dark down here),
 		// then what the room holds.
+		// (In the room's own frame: square to the world on the Old Island, a map file's quarter turns elsewhere; the actor
+		// was spawned turned so, its build's transform with it.)
 		FBuild& B = C.B;
-		C.A->SetActorRotation(FRotator::ZeroRotator);
+		C.A->SetActorRotation(C.D.RoomRot());
 		if (!C.D.Rooms.IsValidIndex(C.A->Index)) return;
 		const FWRDesertData::FRoom& R = C.D.Rooms[C.A->Index];
-		const float W = R.W, Dp = R.D, H = R.H;
+		const float W = C.D.RoomW(R), Dp = C.D.RoomD(R), H = R.H;
 		const TArray<FDsDoor> Doors = DsRoomDoors(C.D, R);
 		const float DoorW = 420.f, DoorH = 480.f;
 		// The four walls, each split round its doorways.
@@ -852,7 +905,8 @@ namespace WRDesertParts
 			const float Wz = R.Water > -1.0e8f ? R.Water - R.At.Z : 350.f;
 			B.K.Add(FSurf::Glaze(DsRGB(0x10, 0x1E, 0x22) * 0.5f, 0.02f), FVector(W - 600.f, Dp - 600.f, 4.f), FVector(0, 0, Wz));
 			for (int32 sd = -1; sd <= 1; sd += 2) { B.K.Add(DsSandstone(0.8f), FVector(W, 280.f, 40.f), FVector(0, sd * (Dp * 0.5f - 140.f), Wz + 60.f)); B.Box(FVector(0, sd * (Dp * 0.5f - 140.f), Wz + 60.f), FVector(W * 0.5f, 140.f, 20.f)); }
-			B.K.Ring(DsSandstone(0.9f), FVector(R.Well.X, R.Well.Y, Wz + 40.f), 200.f, 40.f, 80.f, 16);
+			const FVector Well = C.D.RoomIn(R.Well);                         // (the file's well is a world offset)
+			B.K.Ring(DsSandstone(0.9f), FVector(Well.X, Well.Y, Wz + 40.f), 200.f, 40.f, 80.f, 16);
 		}
 		else if (Id == TEXT("barque_dock"))
 		{
@@ -1125,6 +1179,21 @@ namespace WRDesertParts
 		const bool bLandmark = K == TEXT("haboob_wall") || K == TEXT("gnomon") || K == TEXT("sun_gate") || K == TEXT("needles") || K == TEXT("tall_wreck") || K == TEXT("fallen_hour") || K == TEXT("keelyard") || K == TEXT("sevenfold_wells") || K == TEXT("whale_road") || K == TEXT("leviathan_ribs");
 		const bool bUnder = K == TEXT("hh_room") || K == TEXT("hh_link") || K == TEXT("hh_way") || K == TEXT("cave");
 		const float Cull = bDecor ? WRTune(TEXT("desertWorld.decorCull"), 22000.f) : bLandmark ? WRTune(TEXT("desertWorld.landmarkCull"), 400000.f) : bUnder ? WRTune(TEXT("desertWorld.underCull"), 25000.f) : WRTune(TEXT("desertWorld.siteCull"), 40000.f);
+		// (A map that brings the Desert by its own file, the round island: its landmarks come turned with the land, but the
+		// ones laid out along the world's axes reset their turn in their build, after FBuild has kept the transform it was
+		// made with (its ground lookups and C.L would read the land turned). So they're set first: the Wall (it follows its
+		// own line), the plaza (its meridian is the sun's) and the Needles square to the world; the Glass Canyon's walls,
+		// the Mother Dune's stones, the Whale Road's whales (all lying the one way) and the Wells' garden turned as the land
+		// turned there.)
+		if (FWRDesertData::Get().bMapFile)
+		{
+			const bool bTurned = K == TEXT("glass_canyon") || K == TEXT("mother_dune") || K == TEXT("whale_road") || K == TEXT("sevenfold_wells");
+			if (bTurned || K == TEXT("haboob_wall") || K == TEXT("gnomon") || K == TEXT("needles"))
+			{
+				const FWRDesertData::FPlace* P = bTurned ? FWRDesertData::Get().FindLandmark(A->SiteId) : nullptr;
+				A->SetActorRotation(FRotator(0.f, P ? P->Turn : 0.f, 0.f));
+			}
+		}
 		FDsCtx C(A, Cull);
 		if (K == TEXT("haboob_wall")) HaboobWall(C);
 		else if (K == TEXT("gnomon")) Gnomon(C);

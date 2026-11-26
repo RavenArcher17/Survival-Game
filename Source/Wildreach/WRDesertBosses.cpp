@@ -11,6 +11,7 @@
 #include "WRDesertHazards.h"
 #include "WRDesertTypes.h"
 #include "WRDesertWorld.h"
+#include "WRFarm.h"
 #include "WRFx.h"
 #include "WRGameplayTags.h"
 #include "WRGameState.h"
@@ -956,6 +957,10 @@ bool UWRDesertArenas::Place(FName BossId)
 	for (TActorIterator<AWRCharacter> It(World); It && !bNear; ++It) bNear = It->IsAlive() && WRDesert::Contains(It->GetActorLocation());
 	if (!bNear) return false;
 	for (TActorIterator<AWRCreatureSpawner> It(World); It; ++It) if (It->CreatureId == BossId) return true;
+	// (Held off where the Desert comes by a map's own file, the round island: WRBiome::CreaturesHeld. The plaza's hour-stelae
+	// are places, not creatures: they stand all the same.)
+	const bool bHeld = WRBiome::CreaturesHeld(WRDesert::Biome());
+	if (bHeld && BossId != TEXT("ahrumet")) return true;
 	FVector Start;
 	float Yaw = 0.f;
 	if (BossId == TEXT("ssarrok"))
@@ -988,6 +993,7 @@ bool UWRDesertArenas::Place(FName BossId)
 				if (AWRDesertStela* Sx = World->SpawnActorDeferred<AWRDesertStela>(AWRDesertStela::StaticClass(), Tr, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn)) Sx->FinishSpawning(Tr);
 			}
 		}
+		if (bHeld) return true;
 	}
 	else return true;
 	float G = Start.Z;

@@ -386,6 +386,65 @@ those systems run on the round island too, from map files of their own; their cr
 - **Run order now:** `round_island.mjs` (layout changes only), `fire_frost.mjs`, `forest_swamp.mjs`, `round_ground.mjs`,
   `fire_frost_dressing.mjs`, `forest_swamp_content.mjs`, `forest_swamp_dressing.mjs`, `hearthmoot.mjs`, `far_canopy.mjs`.
 
+## Slices 6 and 7: the Storm peaks and the Desert (from 11-26)
+
+Raven 11-26: "keep going" (the standing plan: two above-ground lands at a time, all the way through, creatures last). The
+two lands that share the north-west main road and close the north between the finished Volcanic and the Forest. Each was a
+land of its own north of the Old Island with its own systems (the Storm peaks a landscape in L_Island, Tools/terrain/
+storm_peaks.mjs; the Desert a runtime land, Data/desert.json, Data/lands/desert.json): they run on the round island from
+map files of their own (WRBiome::FromMapFile), creatures held off.
+
+- **The map** (`Tools/terrain/storm_desert.mjs`, as forest_swamp.mjs): both old lands have their coast to the west and
+  their inland to the east; a turn with no mirror (the old north on the left facing inland, the higher bearing), so each
+  keeps its neighbours: the Storm peaks the Volcanic on its south (the old Ash Sound shore) and the Desert on its north
+  (the Rope Bridges' gorges, Stormgut); the Desert the Storm peaks on its south (the Red Canyons against the rib) and the
+  Forest on its north (the Haboob Wall's belt). `storm_peaks.mjs` is imported for its ground, zones and data (written
+  only when run itself).
+  - Storm peaks: from its west coast to the Crown's crest (its sheer east face down to the old sea, "e", is none of it),
+    DEPTH 2,900 m; its heights x 0.7 (the Spire 1,120 m, not 1,630); past the crest P7 the Crown's Foot, the mountain
+    front falling in spurs to the meadow, steep under the crest and easing out (round_ground.mjs `landP`, P_FOOT 980 m).
+  - Desert: from its west coast to the Spine (the Saltgate's ramp), DEPTH 3,200 m, its heights as they were (+1 m); past
+    the Spine D6 the Reg, a stony plain falling gently to the meadow (`landD`).
+  - Sub-zones P1-P7, D1-D6 and DP (the White Pan); no letter or digit is left, so their zone letters are marks:
+    ! # $ % & * + and = ? @ ^ < > | (round_ground.mjs SUBLETTER).
+  - The sea along each old land's edges is filled from its nearest land (each 8 m step out 0.985 of the last): the Storm
+    peaks' north cliffs lie along the Desert's border, its south shore along the Volcanic's.
+  - The new inner ground falls from the old inner edge's height averaged over 120 m across (one line's 4 m bumps
+    stretched down the fall drew radial streaks).
+- **The Storm road** (round_island.mjs ROAD_VIA.storm_peaks): the layout's road ran over the Spire, and the Bridge of
+  Nine Spans hangs broken by design (its fifth span down the gorge wall, the secret ST-S1). It runs up from the middle camp
+  round the heads of Thundergorge and Kitecut on the ridge by the Desert's border, into Stormgut's mouth, east through
+  the slot and down the Crown's Foot to the crossroads (5.1 km, steepest 16%: round_ground.mjs lets this road climb 0.16,
+  a mountain road; found by a least-cost search over the ground before the roads). Neither land's road lowers the ground
+  beside it (the passes step): they keep to their land's valleys.
+- **Their ground** (round_ground.mjs): the Desert's old surface classes as its own (d_wetsand 70 .. d_spine 88, plain
+  sand its sub-zones' ground); the Storm peaks' by the old landscape's bands (M_StormAuto): grass low, slate scree
+  (p_scree 89) from 240 m old, granite (p_granite 90) and lichen (p_lichen 91) from 600 m, snow in the flat hollows over
+  1,180 m (p_snow 92), the Glass Scar's fulgurite groove (p_glass 93), the rye terraces (p_rye 94), the Copperfall's
+  verdigris pools. M_IslandGround's snow is cool now (Tools/terrain/build_forest_ground.py: blue under red by more than
+  0.06 linear keeps the land's own layers): the Desert's sand and salt pan were as bright as snow.
+- **Caves underground** (round_ground.mjs, with the forest's and the swamp's): the Halite Cave, the Copper Adit, the
+  Thundergorge Grotto (granite: WRLandCaves bGranite, seep water, a stormglass seam's violet glow); the Nitre Caves, the
+  Qanat, Ssarrok's Hollow, the Sieve Throats (red sandstone in bands, drifted sand, a sunglass glint). A mouth is chosen
+  walkable with its brow over it (a mountainside mouth came out a 40 degree step).
+- **The Hourhold** (round_ground.mjs HOURHOLD): the buried city moves whole about its middle (turned 95 degrees, not
+  stretched) at its old depth under its surface there; sand drifts up to 3 m over any room the moved city's roof stood near
+  or out of; the ground is cut where its three ways come up through it; its rooms, links and ways are underground (no
+  rescue). Its placement: Saved/RoundIsland/storm_desert_features.json.
+- **Their data** (`Tools/terrain/storm_desert_content.mjs`, after round_ground.mjs): Data/wildreach_storm_peaks.json
+  and Data/wildreach_desert.json, the old schemas, every point moved, yaws turned (the Storm's rockfall faces too), heights
+  kept over the ground; the zone grids made again with the old letters; the camps the round island's, each camp site on
+  its camp with its wreck or ship on the beach below; the Desert's decor rows keep their density where the map stretches
+  (at most 4 for one: where the old coast folds the map), the Reg its own; its caves and the Hourhold moved whole;
+  Ahrumet's gnomon keeps its meridian on the world's north-south line; the belt's line (the Haboob Wall's foot) and outer
+  edge moved; the world file's shrines, Vesna and Amastan, and both biome rows.
+- **Their dressing** (`Tools/terrain/storm_desert_dressing.mjs`): the Storm's pines, granite, scree and shrubs moved
+  (density kept, at most 4 for one), P7 its own (krummholz thinning up the spurs); the Desert's is its own decor.
+- **Run order now:** `round_island.mjs` (layout changes only), `fire_frost.mjs`, `forest_swamp.mjs`,
+  `storm_desert.mjs`, `round_ground.mjs`, `fire_frost_dressing.mjs`, `forest_swamp_content.mjs`,
+  `storm_desert_content.mjs`, `forest_swamp_dressing.mjs`, `storm_desert_dressing.mjs`, `hearthmoot.mjs`,
+  `far_canopy.mjs`.
+
 ## How it is built (from slice 1, 11-19)
 
 - **Its own map:** `L_Wildreach` (sky, sun, fog and clouds only; everything else is built by code at runtime). The Old

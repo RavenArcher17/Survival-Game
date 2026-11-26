@@ -12,6 +12,7 @@
 #include "WRCreature.h"
 #include "WRDesertTypes.h"
 #include "WRDesertWorld.h"
+#include "WRFarm.h"
 #include "WRFx.h"
 #include "WRGameplayTags.h"
 #include "WRGameState.h"
@@ -774,8 +775,9 @@ bool UWRDesertLife::ShouldCreateSubsystem(UObject* Outer) const
 
 bool UWRDesertLife::IsTickable() const
 {
+	// (Held off where the Desert comes by a map's own file, the round island, until its creatures' pass: WRBiome::CreaturesHeld.)
 	const UWorld* W = GetWorld();
-	return W && W->GetNetMode() != NM_Client && WRDesert::Live() && UWRDesertWorld::Get(W) && UWRDesertWorld::Get(W)->IsBuilt();
+	return W && W->GetNetMode() != NM_Client && WRDesert::Live() && UWRDesertWorld::Get(W) && UWRDesertWorld::Get(W)->IsBuilt() && !WRBiome::CreaturesHeld(WRDesert::Biome());
 }
 
 TStatId UWRDesertLife::GetStatId() const

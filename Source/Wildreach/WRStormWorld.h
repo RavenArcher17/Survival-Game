@@ -24,7 +24,8 @@ class AWRResourceNode;
 class AWRWorldCache;
 class FJsonObject;
 
-/** Data/storm_peaks.json, parsed once. Metres in the file; world cm here. */
+/** Data/storm_peaks.json, or the map's own (WRBiome::DataFile: the round island's wildreach_storm_peaks.json, the same
+ *  schema), parsed once per file. Metres in the file; world cm here. */
 struct WILDREACH_API FWRStormData
 {
 	struct FSite { FName Id, Kind; FString Name; FVector At; float Yaw = 0.f; int32 Variant = 0; bool bLandmark = false; TMap<FName, int32> Loot; FName Cave; FVector Extra = FVector::ZeroVector, Extra2 = FVector::ZeroVector; };
@@ -34,7 +35,13 @@ struct WILDREACH_API FWRStormData
 	struct FOverhang { FVector At; float Face = 0.f; float Wall = 0.f; };
 
 	bool bLoaded = false;
-	/** The landscape's frame (cm) and the sub-zone grid. */
+	/** Read from a map's own file (the round island): its land is the map land's zones (WRLand::BiomeAt), its ground the
+	 *  land's height (WRLand::GroundZAt), and the old land's shapes stand on it moved, turned and stretched (FitAt). */
+	bool bMapFile = false;
+	FString File;
+	TSharedPtr<FJsonObject> Root;
+	/** The land's box (cm): the landscape's frame, or on a map file its zone grid's box (the file's frame there is the
+	 *  whole map's heightfield, not the land) and the sub-zone grid. */
 	FVector2D FrameMin = FVector2D::ZeroVector, FrameMax = FVector2D::ZeroVector;
 	FVector2D ZoneOrigin = FVector2D::ZeroVector;
 	float ZoneCell = 3200.f;
@@ -46,10 +53,35 @@ struct WILDREACH_API FWRStormData
 	TArray<FPath> Routes, Gusts;
 	TArray<FOverhang> Overhangs;
 	TArray<FVector> Shrines;
+	/** The Bellwether's loop (bellwether). */
+	TArray<FVector> Bellwether;
+	/** The Spire's top, Kharvox's nest and his ossuary slab (arenas.kharvox: x/y/z, nest, ossuary). */
+	FVector Spire = FVector(-20000.f, -330000.f, 160000.f), SpireNest = FVector(-20000.f, -331800.f, 0.f), SpireSlab = FVector(-18200.f, -330400.f, 0.f);
+	/** The land's heights against the Old Island's (the Spire's over the old file's): 1 there; a map file's land is the
+	 *  old landscape at 0.7x (the Spire ~1,120 m, not 1,600), so heights tuned on the Old Island scale by it. */
+	float HeightScale = 1.f;
 
 	static const FWRStormData& Get();
 	TCHAR ZoneAt(const FVector& Pos) const;
 	bool InFrame(const FVector& Pos) const { return Pos.X >= FrameMin.X && Pos.Y >= FrameMin.Y && Pos.X <= FrameMax.X && Pos.Y <= FrameMax.Y; }
+	const FSite* FindSite(FName Id) const;
+
+	/** How a map file moved the old land near a map point (Tools/terrain/storm_desert.mjs warps it, turning and stretching
+	 *  it differently everywhere): fitted to the points both files hold (the routes', rods', kit's, overhangs' and sites',
+	 *  the same rows in the same order) round it. Old / Map: the middle of those points in each (cm); J: old offset -> map
+	 *  offset there (row-major 2x2). bOk false on the Old Island (and where too few points stand). */
+	struct FFit { FVector2D Old = FVector2D::ZeroVector, Map = FVector2D::ZeroVector; float J[4] = { 1.f, 0.f, 0.f, 1.f }; bool bOk = false; };
+	FFit FitAt(const FVector& Pos) const;
+	/** The map's turn at a point (degrees added to an old yaw; 0 on the Old Island). */
+	float TurnAt(const FVector& Pos) const;
+	/** An offset (cm) of the old land from the old point under Pos, carried onto the map there (itself on the Old Island). */
+	FVector2D MoveOffset(const FVector& Pos, const FVector2D& OldOffset) const;
+	/** The old land's point (cm) a map point came from (itself on the Old Island). */
+	FVector2D OldPoint(const FVector& Pos) const;
+
+private:
+	/** The moved points' pairs (cm), a map file only. */
+	TArray<FVector2D> FitOld, FitMap;
 };
 
 /** The one replicated actor for Storm peaks' moments: strike tells, landings, gusts, rockfall, the after-storm glow. */
@@ -91,6 +123,8 @@ class WILDREACH_API AWRStormScenery : public AActor
 public:
 	AWRStormScenery();
 	FName Kind;
+	/** Its site in the land's data (a cave mouth asks whether the map's land laid its cave underground). */
+	FName SiteId;
 	int32 Variant = 0;
 	FVector Extra = FVector::ZeroVector, Extra2 = FVector::ZeroVector;
 	void Build();

@@ -16,6 +16,7 @@ import * as RI from "./round_island.mjs";
 import * as PLAN from "./hearthmoot_plan.mjs";
 import * as FF from "./fire_frost.mjs";
 import * as FS from "./forest_swamp.mjs";
+import * as SD from "./storm_desert.mjs";
 import { caveAir } from "./cave_shape.mjs";
 import { layoutCave, coverNeeds, addSkylight, dressCave } from "./cave_layout.mjs";
 import { checkCave, checkMouth } from "./cave_check.mjs";
@@ -341,23 +342,35 @@ function landS(x, y, c) {
 	return h;
 }
 
+// The Storm peaks (slice 6): the old landscape's own ground where it maps (Tools/terrain/storm_desert.mjs: its heights
+// x HEIGHT_P, its gorges, needles, cliffs and the Crown kept) up to its crest; past the crest, P7 the Crown's Foot: the
+// mountain front falling to the meadow, steep under the crest and easing out (a mountain's concave foot), in spurs and
+// gullies, the old crest's gaps (Stormgut) running on down it as valleys.
+const P_FOOT = 980;   // m from the crest to the foot
+function landP(x, y) {
+	const o = SD.fromRound("storm_peaks", [x, y]);
+	if (o.beyond <= 0) return SD.stormOldHeight(o.at);
+	const he = SD.edgeMean("storm_peaks", [x, y], SD.stormOldHeight), b = Math.min(1, o.beyond / P_FOOT), foot = 34;
+	const spur = (1 - Math.abs(fbm(x / 210, y / 210, 1401, 3)) * 2.2) * (1 - b) * b * 4;   // ridges and gullies, none at the crest or the foot
+	return foot + (he - foot) * Math.pow(1 - b, 2) + Math.max(-0.5, spur) * 0.18 * (he - foot) * (1 - b) + 1.8 * fbm(x / 60, y / 60, 1402, 2);
+}
+// The Desert (slice 7): its old runtime land's ground where it maps (the Erg's dunes and the Mother Dune, the White Pan
+// at its 26 m, the Red Canyons' mesas and slots, the wadis, the Spine); past the Spine, D6 the Reg: a stony plain in
+// low swells, falling gently to the meadow.
+function landD(x, y) {
+	const o = SD.fromRound("desert", [x, y]);
+	if (o.beyond <= 0) return SD.desertOldHeight(o.at);
+	const he = SD.edgeMean("desert", [x, y], SD.desertOldHeight), fall = smooth(0, 800, o.beyond);
+	return lerp(he, 28, fall) + 3.5 * fbm(x / 300, y / 300, 1411, 3) * smooth(0, 150, o.beyond) + 0.8 * fbm(x / 50, y / 50, 1412, 2);
+}
+
 // Land k's height at (x, y): c = 0 at the coast, 1 at the meadow's edge.
 const prof = (c) => smooth(0, 0.6, c) * (1 - 0.85 * smooth(0.65, 1, c));
 function landH(k, x, y, c) {
 	const p = prof(c), s = 100 + k * 17;
 	switch (LANDS[k].id) {
-		case "storm_peaks": {
-			// The peaks stand in the middle of the land; towards the meadow it falls to foothills the roads can cross.
-			const ridge = Math.max(0, 1 - Math.abs(fbm(x / 1100, y / 1100, s, 5)) * 1.6);
-			const mid = smooth(0.1, 0.45, c) * (1 - smooth(0.55, 0.85, c));
-			return 25 + 200 * p + 380 * ridge * ridge * mid + 12 * fbm(x / 140, y / 140, s + 1, 3);
-		}
-		case "desert": {
-			const dune = 5 * (0.5 + 0.5 * Math.sin((x * 0.5 + y * 0.866) / 38 + 4 * fbm(x / 500, y / 500, s + 1, 3))) * smooth(0.04, 0.25, c);
-			const m = fbm(x / 1300, y / 1300, s + 2, 4);
-			const mesa = 45 * smooth(0.2, 0.26, m) * smooth(0.15, 0.4, c);
-			return 14 + 55 * p + dune + mesa + 3 * fbm(x / 200, y / 200, s + 3, 2);
-		}
+		case "storm_peaks": return landP(x, y);
+		case "desert": return landD(x, y);
 		case "forest": return landF(x, y);
 		case "tundra": return landT(x, y, c);
 		case "swamp": return landS(x, y, c);
@@ -390,7 +403,17 @@ const SURF = { bed: 1, bank: 2, sand: 3, shore_rock: 6, road: 7, main_road: 10, 
 	old_snow: 59,
 	// The Ancient forest's and the Swamp's (slices 4 and 5): the forest's old surfaces (its dunes, marsh, roads and trails
 	// worn into the ground), the swamp's mud under its water and its quag.
-	dune: 60, marsh: 61, trail: 62, mud: 63, quag: 64, bloodmoss: 65, wall_rock: 66, salt_crust: 67, bog_ice: 68, guano: 69 };
+	dune: 60, marsh: 61, trail: 62, mud: 63, quag: 64, bloodmoss: 65, wall_rock: 66, salt_crust: 67, bog_ice: 68, guano: 69,
+	// The Desert's (slice 7): its old land's ground classes (WRDesertTypes EWRDesertSurf 2..22; its plain sand is each
+	// sub-zone's own ground), and the Storm peaks' (slice 6): its scree, granite, lichen, high snow, the Glass Scar's
+	// fulgurite and the rye terraces.
+	d_wetsand: 70, d_salt: 71, d_brine: 72, d_grass: 73, d_softsand: 74, d_slipface: 75, d_shellgrit: 76, d_quicksand: 77,
+	d_oasis: 78, d_gravel: 79, d_hardpan: 80, d_redrock: 81, d_slot: 82, d_glass: 83, d_pavement: 84, d_blown: 85,
+	d_nitre: 86, d_plaza: 87, d_spine: 88, p_scree: 89, p_granite: 90, p_lichen: 91, p_snow: 92, p_glass: 93, p_rye: 94 };
+// The Desert's old surface classes (desert.mjs SURF) as the round island's.
+const DESERT_SURF = [0, 0, SURF.d_wetsand, SURF.d_salt, SURF.d_brine, SURF.d_grass, SURF.d_softsand, SURF.d_slipface, SURF.d_shellgrit,
+	SURF.d_quicksand, SURF.d_oasis, SURF.d_gravel, SURF.d_hardpan, SURF.d_redrock, SURF.d_slot, SURF.d_glass, SURF.d_pavement,
+	SURF.d_blown, SURF.road, SURF.d_nitre, SURF.d_plaza, 0, SURF.d_spine];
 for (let j = 0; j < N; j++) {
 	const y = -HALF + j * STEP;
 	for (let i = 0; i < N; i++) {
@@ -466,6 +489,7 @@ for (const s of islets) {
 	}
 }
 log("shapes done");
+if (process.env.RG_PRE) { fs.writeFileSync(process.env.RG_PRE, Buffer.from(H.buffer)); log("pre-road ground written to " + process.env.RG_PRE); process.exit(0); }
 // (round 10) The swamp's low ground eased: its old ground, sampled through the map where it stretches, came out with a
 // fine moire right at the water's level, and its water planes cut by it drew rows of stripes across the swamp from afar.
 // Two passes of a 3 x 3 mean over the swamp's ground under 1.2 m over its water (its hummocks' tops, domes and causeways
@@ -579,7 +603,9 @@ const roads = [
 // Passes: within 380 m of a road the high ground is lowered (the road finds a way between the peaks).
 {
 	const D = new Float32Array(N * N).fill(1e9), A = new Float32Array(N * N);
-	for (const rd of roads) raster(rd.pts, 380, D, A);
+	// (not by the Storm peaks' and the Desert's own roads: they keep to their land's valleys, the Stormgut slot, the Pan;
+	// lowered, the Eyrie's needle and Thundergorge's walls came down round the Nine Spans)
+	for (const rd of roads) if (rd.id !== "storm_peaks" && rd.id !== "desert") raster(rd.pts, 380, D, A);
 	for (let k = 0; k < N * N; k++) if (D[k] < 380) { const v = 1 - smooth(30, 380, D[k]); H[k] = lerp(H[k], Math.min(H[k], 30 + 0.35 * H[k]), v); }
 	log("passes done");
 }
@@ -670,6 +696,8 @@ const SWAMP_PATCHES = (() => {
 	return [["bloodmoss_dome", "bloodmoss", 100, 1601, 0.55], ["salt_lick", "salt_crust", 16, 1602, 0.35], ["frozen_bog", "bog_ice", 15, 1603, 0.25], ["rookery", "guano", 33, 1604, 0.65]]
 		.map(([k, surf, r, seed, thin]) => ({ at: at(k), surf, r, seed, thin })).filter((p) => p.at);
 })();
+// The Storm peaks' sites by id (old metres), for the ground they paint.
+const STORM_SITES = Object.fromEntries((SD.OLD_STORM.sites || []).map((s) => [s.id, [s.x, s.y]]));
 const VOLC_AT = (() => { const r = coastAt(VOLCANO.bearing) - VOLCANO.inFromCoast; return pt(VOLCANO.bearing, r); })();
 for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
 	const k = j * N + i, own = OWN[k];
@@ -694,6 +722,43 @@ for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
 				if (dd < 1 && fbm(o.at[0] / (p.r / 11), o.at[1] / (p.r / 11), p.seed, 3) > -0.15 + p.thin * dd * dd) { S[k] = SURF[p.surf]; break; }
 			}
 		}
+		continue;
+	}
+	if (own === LAND_INDEX.desert || own === LAND_INDEX.storm_peaks) {
+		const x = -HALF + i * STEP, y = -HALF + j * STEP;
+		if (H[k] < -0.5 || Math.hypot(x, y) < meadowAt(bearingOf(x, y))) continue;
+		const cur = S[k];
+		if (cur !== 0 && cur !== SURF.bed && cur !== SURF.bank) continue;
+		if (own === LAND_INDEX.desert) {
+			const o = SD.fromRound("desert", [x, y]);
+			if (o.beyond > 0) {
+				// D6 the Reg: gravel in patches, desert pavement on the swells
+				const n = fbm(x / 70, y / 70, 1431, 3);
+				S[k] = n > 0.22 ? SURF.d_pavement : n > -0.05 ? SURF.d_gravel : cur;
+				continue;
+			}
+			S[k] = DESERT_SURF[SD.desertOldSurface(o.at)] || cur;
+			continue;
+		}
+		const o = SD.fromRound("storm_peaks", [x, y]);
+		const gx = (H[k + 1] - H[k - 1]) / (2 * STEP), gy = (H[k + N] - H[k - N]) / (2 * STEP), sl = Math.hypot(gx, gy);
+		const n = fbm(x / 90, y / 90, 1421, 3), n2 = fbm(x / 35, y / 35, 1422, 2);
+		if (o.beyond > 0) { S[k] = n > 0.18 ? SURF.p_scree : cur; continue; }
+		const raw = SD.stormOldRaw(o.at), at = o.at;
+		// (the old landscape's bands, M_StormAuto: grass low, slate scree from 180-320 m, granite with ochre lichen from
+		// 560-680 m, snow in the flat hollows over 1,200 m)
+		let s = cur;
+		if (raw > 1180 + 40 * n && sl < 0.45) s = SURF.p_snow;
+		else if (raw > 600 + 60 * n) s = n2 > 0.28 ? SURF.p_lichen : SURF.p_granite;
+		else if (raw > 240 + 70 * n) s = n2 > 0.35 && sl < 0.5 ? cur : SURF.p_scree;
+		else if (raw > 120 && sl > 0.55) s = SURF.p_scree;
+		// the Glass Scar's fulgurite: a groove of fused glass down its slab (old x -1,000, y -3,050 .. -2,650)
+		if (Math.abs(at[0] + 1000 + 8 * fbm(at[1] / 40, 1.3, 1423, 2)) < 9 + 4 * n2 && at[1] > -3060 && at[1] < -2640) s = SURF.p_glass;
+		// the rye terraces' strips and the Copperfall's verdigris pools
+		const rye = STORM_SITES.rye_terraces, cop = STORM_SITES.copperfall;
+		if (rye && Math.hypot(at[0] - rye[0], at[1] - rye[1]) < 75 && sl < 0.3 && Math.sin((at[1] - rye[1]) / 3.2) > -0.4) s = SURF.p_rye;
+		if (cop && Math.hypot(at[0] - cop[0], at[1] - cop[1]) < 28 + 10 * n2 && sl < 0.35) s = SURF.copper;
+		S[k] = s;
 		continue;
 	}
 	if (own !== LAND_INDEX.volcanic && own !== LAND_INDEX.tundra) continue;
@@ -1047,23 +1112,28 @@ const clearOfCaves = (x, y, r) => CAVES.every((c) => c.shapes.every((s) => s.k =
 // Cellar, the Gullet) laid underground the same way, each near its moved spot (the forest's on ground 10 m up or more,
 // the swamp's on its dry ground, a hummock raised over the network where the marsh is thin), clear of the land's own
 // sites. The Alder Grotto opens in the Great Falls' bowl wall beside the curtain and runs back under the plateau. (The
-// Sinkroot's cave is its own hole, laid after the Hollow Root.)
+// Sinkroot's cave is its own hole, laid after the Hollow Root.) And the Storm peaks' and the Desert's (slices 6 and 7):
+// the Halite Cave, the Copper Adit and the Thundergorge Grotto; the Nitre Caves, the Qanat, Ssarrok's Hollow and the
+// Sieve Throats (desert.json "caves"), the same way.
 {
 	const FS_CAVE_LANDS = [
-		{ id: "forest", data: "Data/forest.json", pick: (s) => s.cave && s.cave !== "sinkroot", minZ: 10, prefix: "f" },
-		{ id: "swamp", data: "Data/swamp.json", pick: (s) => s.kind === "cave", minZ: 2.6, prefix: "s" },
+		{ id: "forest", data: "Data/forest.json", map: FS, pick: (s) => s.cave && s.cave !== "sinkroot", minZ: 10, prefix: "f" },
+		{ id: "swamp", data: "Data/swamp.json", map: FS, pick: (s) => s.kind === "cave", minZ: 2.6, prefix: "s" },
+		{ id: "storm_peaks", data: () => SD.OLD_STORM, map: SD, pick: (s) => s.kind === "cave_mouth", minZ: 10, prefix: "p" },
+		{ id: "desert", data: () => ({ ...SD.OLD_DESERT, sites: [...SD.OLD_DESERT.sites, ...SD.OLD_DESERT.landmarks, ...SD.OLD_DESERT.caves.map((c) => ({ ...c, kind: "desert_cave" }))] }), map: SD,
+			pick: (s) => s.kind === "desert_cave", minZ: 6, prefix: "d" },
 	];
 	const ownAt = (x, y) => { const i = Math.round((x + HALF) / STEP), j = Math.round((y + HALF) / STEP); return i < 0 || j < 0 || i >= N || j >= N ? -1 : OWN[j * N + i]; };
 	for (const L of FS_CAVE_LANDS) {
-		const D = JSON.parse(fs.readFileSync(path.join(root, L.data), "utf8")), li = LAND_INDEX[L.id];
-		const keep = D.sites.filter((s) => !L.pick(s)).map((s) => [...FS.toRound(L.id, [s.x, s.y]), s.landmark ? 70 : 40]);
+		const D = typeof L.data === "function" ? L.data() : JSON.parse(fs.readFileSync(path.join(root, L.data), "utf8")), li = LAND_INDEX[L.id];
+		const keep = D.sites.filter((s) => !L.pick(s) && typeof s.x === "number").map((s) => [...L.map.toRound(L.id, [s.x, s.y]), s.landmark ? 70 : 40]);
 		// (and the forest's thorn brakes: a mouth inside one was walled in by it)
-		for (const b of D.brakes || []) keep.push([...FS.toRound(L.id, [b.x, b.y]), (b.ring ? b.r + b.depth : Math.max(b.length || 0, b.depth || 0) * 0.6) + 8]);
+		for (const b of D.brakes || []) keep.push([...L.map.toRound(L.id, [b.x, b.y]), (b.ring ? b.r + b.depth : Math.max(b.length || 0, b.depth || 0) * 0.6) + 8]);
 		// well inside the land: its own ground 40 m round, no other land's
 		const inside = (x, y) => [[0, 0], [40, 0], [-40, 0], [0, 40], [0, -40]].every(([a, b]) => ownAt(x + a, y + b) === li);
 		const clearHere = (x, y, r) => keep.every(([px, py, pr]) => Math.hypot(x - px, y - py) > pr + r) && (!GREAT_FALLS || Math.hypot(x - GREAT_FALLS.bowl[0], y - GREAT_FALLS.bowl[1]) > 60 + r);
 		D.sites.filter(L.pick).forEach((s, n) => {
-			const theme = s.cave || s.id, id = `${L.prefix}${n + 1}`, seed0 = 6271 * (n + 1) + (L.id === "swamp" ? 977 : 0);
+			const theme = s.cave || s.id, id = `${L.prefix}${n + 1}`, seed0 = 6271 * (n + 1) + ({ swamp: 977, storm_peaks: 1553, desert: 2131 }[L.id] || 0);
 			// (the Gullet runs back into the Weeping Wall, under the Tundra's edge)
 			const inLandHere = theme === "gullet" ? (x, y) => [[0, 0], [20, 0], [-20, 0], [0, 20], [0, -20]].every(([a, b]) => [li, LAND_INDEX.tundra].includes(ownAt(x + a, y + b))) : inside;
 			const ok = (x, y, r) => inLandHere(x, y) && caveRoadDist(x, y) > 60 && clearOfCaves(x, y, r) && (theme === "alder_grotto" || theme === "gullet" || clearHere(x, y, r));
@@ -1075,7 +1145,10 @@ const clearOfCaves = (x, y, r) => CAVES.every((c) => c.shapes.every((s) => s.k =
 					if (!c) continue;
 					// (walkable both ways, checked only for a layout that would be the best yet: the check walks it all)
 					const need = caveDeficit(c, 1.5), score = need + r / 25;
-					if ((!best || score < best.score) && !checkCave(c).length) best = { score, c, r, seed: seed0 + 31 * sd };
+					// (and its mouth walkable on the ground as it is: on the Storm peaks' mountainsides a mouth under a steep brow
+					// came out a 40 degree step)
+					const withBrow = { ...c, brow: [mx + dx * 3.4, my + dy * 3.4, z0 + 1.6, 3.3, 5.0, 3.7, Math.round(Math.atan2(dy, dx) * 180 / Math.PI)] };
+					if ((!best || score < best.score) && !checkCave(c).length && !checkMouth(withBrow, sampleH).length) best = { score, c, r, seed: seed0 + 31 * sd };
 				}
 			};
 			if (theme === "alder_grotto" && GREAT_FALLS) {
@@ -1090,7 +1163,7 @@ const clearOfCaves = (x, y, r) => CAVES.every((c) => c.shapes.every((s) => s.k =
 				const W = SWAMP_FALLS[2], ix = W.topAt[0] - W.foot[0], iy = W.topAt[1] - W.foot[1], il = Math.hypot(ix, iy), dx = ix / il, dy = iy / il;
 				for (const sg of [1, -1]) for (const s0 of [24, 28, 32]) for (const a of [-1.5, 0]) if (sampleH(W.foot[0] + dx * a - dy * s0 * sg, W.foot[1] + dy * a + dx * s0 * sg) > FS.SWAMP_SEA_Z + 1.2) tryAt(W.foot[0] + dx * a - dy * s0 * sg, W.foot[1] + dy * a + dx * s0 * sg, dx, dy, 0);
 			} else {
-				const [sx0, sy0] = FS.toRound(L.id, [s.x, s.y]);
+				const [sx0, sy0] = L.map.toRound(L.id, [s.x, s.y]);
 				// (the Eel Hole floods with the tide: low by the estuary's water, as near its spot as the dry ground allows)
 				const minZ = theme === "eel_hole" ? 1.8 : L.minZ, reach = theme === "eel_hole" ? 800 : 320;
 				for (let r = 0; r <= reach; r += 20) for (let k = 0; k < (r ? 16 : 1); k++) {
@@ -1359,6 +1432,8 @@ for (const rd of roads) {
 	}
 	const raw = dense.map(([x, y]) => sampleH(x, y));
 	const at = [0]; for (let q = 1; q < dense.length; q++) at.push(at[q - 1] + Math.hypot(dense[q][0] - dense[q - 1][0], dense[q][1] - dense[q - 1][1]));
+	// (the Storm peaks' road climbs as a mountain road, its land's own ways did)
+	const grade = rd.id === "storm_peaks" ? 0.16 : ROAD_GRADE;
 	const sm = raw.map((_, q) => { let s2 = 0, w = 0; for (let o = q; o >= 0 && at[q] - at[o] < 80; o--) { s2 += raw[o]; w++; } for (let o = q + 1; o < raw.length && at[o] - at[q] < 80; o++) { s2 += raw[o]; w++; } return s2 / w; });
 	// The road ends where it must: a land's road on its crossroads' pad; a main road starts there and ends on the
 	// city's top at its gate. Each end eased in over the last few hundred metres, then held there.
@@ -1370,8 +1445,8 @@ for (const rd of roads) {
 	const campLevel = rd.main ? null : campLevelAt(rd.pts[0]);
 	if (campLevel !== null) { pinStart(campLevel, 160); for (let q = 0; q <= last && at[q] < 34; q++) sm[q] = campLevel; }
 	const ends = [sm[0], sm[last]];
-	for (let q = 1; q < sm.length; q++) sm[q] = Math.min(sm[q], sm[q - 1] + ROAD_GRADE * (at[q] - at[q - 1]));
-	for (let q = sm.length - 2; q >= 0; q--) sm[q] = Math.min(sm[q], sm[q + 1] + ROAD_GRADE * (at[q + 1] - at[q]));
+	for (let q = 1; q < sm.length; q++) sm[q] = Math.min(sm[q], sm[q - 1] + grade * (at[q] - at[q - 1]));
+	for (let q = sm.length - 2; q >= 0; q--) sm[q] = Math.min(sm[q], sm[q + 1] + grade * (at[q + 1] - at[q]));
 	for (let q = 0; q < sm.length; q++) sm[q] = Math.max(sm[q], 1.2);
 	if (rd.main || campLevel !== null) sm[0] = ends[0];
 	sm[last] = ends[1];
@@ -1413,7 +1488,9 @@ const LETTERS = "123456789";
 // banners and the ambient beds go by them).
 const SUBLETTER = { V1: "a", V2: "b", V3: "c", V4: "d", V5: "e", V6: "f", T1: "g", T2: "h", T3: "i", T4: "j", T5: "k", T6: "l", V7: "m", T7: "n",
 	// The Ancient forest's and the Swamp's (slices 4 and 5; "0" as no letter is left that doesn't clash in case).
-	F1: "o", F2: "p", F3: "q", F4: "r", F5: "s", F6: "t", S1: "u", S2: "v", S3: "w", S4: "x", S5: "z", S6: "0" };
+	F1: "o", F2: "p", F3: "q", F4: "r", F5: "s", F6: "t", S1: "u", S2: "v", S3: "w", S4: "x", S5: "z", S6: "0",
+	// The Storm peaks' and the Desert's (slices 6 and 7): no letter or digit is left, so marks (none has a case).
+	P1: "!", P2: "#", P3: "$", P4: "%", P5: "&", P6: "*", P7: "+", D1: "=", D2: "?", D3: "@", DP: "^", D4: "<", D5: ">", D6: "|" };
 const CELL = 16, GW = Math.ceil(HALF * 2 / CELL);
 const rows = [];
 for (let gj = 0; gj < GW; gj++) {
@@ -1429,6 +1506,7 @@ for (let gj = 0; gj < GW; gj++) {
 		let a = 0; while (a < 8 && wd >= cum[a + 1]) a++;
 		if (a === LAND_INDEX.volcanic || a === LAND_INDEX.tundra) { row += SUBLETTER[FF.subZoneAt(LANDS[a].id, [x, y])]; continue; }
 		if (a === LAND_INDEX.forest || a === LAND_INDEX.swamp) { row += SUBLETTER[FS.subZoneAt(LANDS[a].id, [x, y])]; continue; }
+		if (a === LAND_INDEX.storm_peaks || a === LAND_INDEX.desert) { row += SUBLETTER[SD.subZoneAt(LANDS[a].id, [x, y])]; continue; }
 		row += LETTERS[a];
 	}
 	rows.push(row);
@@ -1629,6 +1707,57 @@ const CREVASSES = [];
 		log(`crevasse maze: 5 slots down the slope (${(Math.atan(Math.hypot(gx, gy)) * 180 / Math.PI).toFixed(1)} deg), ${cut} samples of ground cut`);
 	}
 }
+// The Desert's Hourhold (its hidden sub-biome, slice 7): the Sunwatch's buried city under the Mother Dune's flank, its
+// twenty rooms and their passages built by the Desert's own scenery (WRDesertScenery) at their old depth under the ground
+// where its middle maps, moved whole (turned with the map, not stretched); the round island's ground is cut where its
+// three ways come up through it, and the rooms, links and ways are where a body is rightly under the ground. Its
+// placement goes to Saved/RoundIsland/storm_desert_features.json for storm_desert_content.mjs.
+const HOURHOLD = (() => {
+	const D = SD.OLD_DESERT, Hh = D.hourhold;
+	if (!Hh || !Hh.rooms) return null;
+	const [hx, hy] = Hh.at, [HX, HY] = SD.toRound("desert", [hx, hy]), turn = SD.turnAt("desert", [hx, hy]), c = Math.cos(turn * RAD), s = Math.sin(turn * RAD);
+	const surface = sampleH(HX, HY) + (Hh.surface - SD.desertOldRaw([hx, hy])), dz = surface - Hh.surface, swap = Math.abs(s) > 0.707;
+	const inside = (x, y) => { const ox = x - hx, oy = y - hy; return [HX + ox * c - oy * s, HY + ox * s + oy * c]; };
+	const rooms = Hh.rooms.map((r) => { const [X, Y] = inside(hx + (r.dx || 0), hy + (r.dy || 0)); return { id: r.id, X, Y, z: r.z + dz, w: swap ? r.d : r.w, d: swap ? r.w : r.d, h: r.h || 6 }; });
+	const byId = Object.fromEntries(rooms.map((r) => [r.id, r]));
+	// (sand drifted over a room the moved city's roof stood near or out of: the ground raised to 3 m over its roof across
+	// its footprint, easing out over 30 m; the map warps the dune it lay under, the city moves whole)
+	let drift = 0;
+	for (const r of rooms) {
+		const top = r.z + r.h + 3, hw = r.w / 2, hd = r.d / 2, M = 30;
+		for (let j = Math.floor((r.Y - hd - M + HALF) / STEP); j <= Math.ceil((r.Y + hd + M + HALF) / STEP); j++) for (let i = Math.floor((r.X - hw - M + HALF) / STEP); i <= Math.ceil((r.X + hw + M + HALF) / STEP); i++) {
+			const x = -HALF + i * STEP, y = -HALF + j * STEP, k = j * N + i, out = Math.hypot(Math.max(0, Math.abs(x - r.X) - hw), Math.max(0, Math.abs(y - r.Y) - hd));
+			// (a soft dome: a straight fall from the roof drew a sharp-edged cone)
+			const want = top + 0.6 * fbm(x / 25, y / 25, 1441, 2), w = 1 - smooth(0, M, out);
+			if (out < M && H[k] < want) { const nh = Math.max(H[k], lerp(H[k], want, w * w * (3 - 2 * w))); drift = Math.max(drift, nh - H[k]); H[k] = nh; }
+		}
+	}
+	const ways = Hh.ways.map((w) => { const [FX, FY] = SD.toRound("desert", [w.from[0], w.from[1]]); const [TX, TY] = inside(w.toAt[0], w.toAt[1]); return { id: w.id, from: [FX, FY, sampleH(FX, FY)], to: [TX, TY, w.toAt[2] + dz] }; });
+	// each way cut through the ground from its door until its passage (3 m high, 2.5 m either side) is 1.5 m under it
+	let cut = 0;
+	for (const w of ways) {
+		const L = Math.hypot(w.to[0] - w.from[0], w.to[1] - w.from[1]) || 1;
+		for (let a = 0; a <= L; a += 1) {
+			const u = a / L, x = w.from[0] + (w.to[0] - w.from[0]) * u, y = w.from[1] + (w.to[1] - w.from[1]) * u, z = w.from[2] + (w.to[2] - w.from[2]) * u;
+			if (sampleH(x, y) - (z + 3) > 1.5) break;
+			for (let j = Math.floor((y - 4 + HALF) / STEP); j <= Math.ceil((y + 4 + HALF) / STEP); j++) for (let i = Math.floor((x - 4 + HALF) / STEP); i <= Math.ceil((x + 4 + HALF) / STEP); i++) {
+				if (Math.hypot(-HALF + i * STEP - x, -HALF + j * STEP - y) < 4 && S[j * N + i] !== 255) { S[j * N + i] = 255; cut++; }
+			}
+		}
+	}
+	const thin = rooms.filter((r) => sampleH(r.X, r.Y) < r.z + r.h + 2).map((r) => `${r.id} ${(sampleH(r.X, r.Y) - r.z - r.h).toFixed(1)} m`);
+	log(`the Hourhold: ${rooms.length} rooms about ${HX.toFixed(0)}, ${HY.toFixed(0)} (turned ${turn.toFixed(0)} deg, surface ${surface.toFixed(1)} m), sand drifted up to ${drift.toFixed(1)} m over it, ${cut} samples cut at its ${ways.length} ways${thin.length ? "; rock thin over: " + thin.join(", ") : ""}`);
+	const caps = [];
+	for (const r of rooms) { const e = Math.max(0, Math.max(r.w, r.d) - Math.min(r.w, r.d)) / 2, ax = r.w >= r.d ? [1, 0] : [0, 1]; caps.push([r.X - ax[0] * e, r.Y - ax[1] * e, r.X + ax[0] * e, r.Y + ax[1] * e, Math.min(r.w, r.d) / 2 + 2]); }
+	for (const [a, b] of Hh.links || []) if (byId[a] && byId[b]) caps.push([byId[a].X, byId[a].Y, byId[b].X, byId[b].Y, 4]);
+	for (const w of ways) caps.push([w.from[0], w.from[1], w.to[0], w.to[1], 4]);
+	return { at: [HX, HY], surface, turn, dz, caps };
+})();
+{
+	const F = path.join(root, "Saved/RoundIsland/storm_desert_features.json");
+	fs.mkdirSync(path.dirname(F), { recursive: true });
+	fs.writeFileSync(F, JSON.stringify({ hourhold: HOURHOLD && { at: HOURHOLD.at, surface: HOURHOLD.surface, turn: HOURHOLD.turn, dz: HOURHOLD.dz } }, null, 1));
+}
 // ---- out --------------------------------------------------------------------------------------------------------------
 const bytes = Buffer.alloc(N * N * 3);
 let lo = 1e9, hi = -1e9;
@@ -1689,6 +1818,24 @@ const ZONES = [
 	{ id: "S4", letter: "x", name: "the Murk Pools", slopeRock: [76, 76, 66], ground: [60, 68, 42], groundAlt: [70, 74, 46], layers: { moss: 0.42, litter: 0.3, soil: 0.28 } },
 	{ id: "S5", letter: "z", name: "the Bone Mounds", slopeRock: [104, 96, 84], ground: [112, 104, 86], groundAlt: [96, 92, 74], layers: { soil: 0.6, stones: 0.25, moss: 0.15 } },
 	{ id: "S6", letter: "0", name: "the Willow Carr", slopeRock: [90, 88, 76], ground: [62, 74, 42], groundAlt: [74, 80, 48], layers: { moss: 0.42, litter: 0.3, soil: 0.2, grass: 0.08 } },   // (round 5: still a mown lawn under the alders; wet wood floor)
+	// The Storm peaks (slice 6): its five sub-zones' palettes (cooks/biome-lightning.md 2.2), the Spire, P7 the Crown's
+	// east face and its foothills down to the meadow.
+	{ id: "P1", letter: "!", name: "the Wind Passes", slopeRock: [70, 74, 82], ground: [124, 138, 106], groundAlt: [138, 146, 112], layers: { grass: 0.62, soil: 0.2, stones: 0.18 } },
+	{ id: "P2", letter: "#", name: "the Cliff Paths", slopeRock: [58, 64, 72], ground: [86, 92, 98], groundAlt: [98, 96, 88], layers: { stones: 0.6, soil: 0.3, grass: 0.1 } },
+	{ id: "P3", letter: "$", name: "the Rope Bridges", slopeRock: [96, 98, 104], ground: [120, 124, 126], groundAlt: [108, 112, 108], layers: { stones: 0.75, grass: 0.15, soil: 0.1 } },
+	{ id: "P4", letter: "%", name: "the Struck Crags", slopeRock: [118, 120, 124], ground: [132, 134, 138], groundAlt: [146, 132, 98], layers: { stones: 1 } },
+	{ id: "P5", letter: "&", name: "the Cliff Shrines", slopeRock: [104, 104, 106], ground: [126, 126, 124], groundAlt: [114, 110, 102], layers: { stones: 0.75, soil: 0.25 } },
+	{ id: "P6", letter: "*", name: "the Spire", slopeRock: [56, 58, 64], ground: [70, 72, 78], groundAlt: [84, 86, 92], layers: { stones: 1 } },
+	{ id: "P7", letter: "+", name: "the Crown's Foot", slopeRock: [84, 88, 94], ground: [112, 122, 96], groundAlt: [106, 108, 100], layers: { grass: 0.45, stones: 0.35, soil: 0.2 } },
+	// The Desert (slice 7): its old land's sub-zones (Data/lands/desert.json zones), the White Pan apart; D6 the Reg new,
+	// a stony plain down to the meadow.
+	{ id: "D1", letter: "=", name: "the Wreck Strand", slopeRock: [150, 130, 104], ground: [228, 211, 174], groundAlt: [210, 194, 156], layers: { sand: 0.88, stones: 0.12 } },
+	{ id: "D2", letter: "?", name: "the Erg", slopeRock: [176, 132, 80], ground: [217, 168, 91], groundAlt: [207, 154, 78], layers: { sand: 1 } },
+	{ id: "D3", letter: "@", name: "Oasis Reach", slopeRock: [150, 120, 86], ground: [201, 164, 110], groundAlt: [184, 148, 94], layers: { sand: 0.75, soil: 0.15, grass: 0.1 } },
+	{ id: "DP", letter: "^", name: "the White Pan", slopeRock: [170, 160, 140], ground: [237, 230, 214], groundAlt: [226, 217, 198], layers: { sand: 0.9, stones: 0.1 } },
+	{ id: "D4", letter: "<", name: "the Red Canyons", slopeRock: [154, 90, 62], ground: [168, 70, 46], groundAlt: [184, 90, 58], layers: { stones: 0.6, sand: 0.4 } },
+	{ id: "D5", letter: ">", name: "the Haboob Wall", slopeRock: [110, 90, 72], ground: [140, 110, 82], groundAlt: [122, 94, 70], layers: { sand: 0.6, stones: 0.4 } },
+	{ id: "D6", letter: "|", name: "the Reg", slopeRock: [130, 112, 90], ground: [176, 150, 112], groundAlt: [160, 136, 100], layers: { stones: 0.55, sand: 0.45 } },
 	{ id: "meadow", letter: "M", name: "Hearthmoot's meadow", ground: [92, 132, 62], groundAlt: [106, 140, 67], layers: { grass: 0.93, soil: 0.07 } },
 	{ id: "city", letter: "C", name: "Hearthmoot's walls", ground: [92, 130, 62], groundAlt: [104, 137, 65], layers: { grass: 0.9, soil: 0.1 } },
 	{ id: "yards", letter: "Y", name: "Hearthmoot's yards", ground: [90, 126, 62], groundAlt: [101, 132, 65], layers: { grass: 0.93, soil: 0.07 } },
@@ -1699,7 +1846,9 @@ const ZONES = [
 // the city, the yards, the sea floor).
 const ZONE_BIOME = { "1": "storm_peaks", "2": "desert", "3": "forest", "4": "tundra", "5": "swamp", "6": "ocean", "7": "graveyard", "8": "wasteland", "9": "volcanic",
 	a: "volcanic", b: "volcanic", c: "volcanic", d: "volcanic", e: "volcanic", f: "volcanic", g: "tundra", h: "tundra", i: "tundra", j: "tundra", k: "tundra", l: "tundra", m: "volcanic", n: "tundra",
-	o: "forest", p: "forest", q: "forest", r: "forest", s: "forest", t: "forest", u: "swamp", v: "swamp", w: "swamp", x: "swamp", z: "swamp", "0": "swamp", M: "meadow", C: "meadow", Y: "meadow", "~": "ocean", D: "ocean" };
+	o: "forest", p: "forest", q: "forest", r: "forest", s: "forest", t: "forest", u: "swamp", v: "swamp", w: "swamp", x: "swamp", z: "swamp", "0": "swamp",
+	"!": "storm_peaks", "#": "storm_peaks", "$": "storm_peaks", "%": "storm_peaks", "&": "storm_peaks", "*": "storm_peaks", "+": "storm_peaks",
+	"=": "desert", "?": "desert", "@": "desert", "^": "desert", "<": "desert", ">": "desert", "|": "desert", M: "meadow", C: "meadow", Y: "meadow", "~": "ocean", D: "ocean" };
 const land = {
 	_comment: "Generated by Tools/terrain/round_ground.mjs from the signed-off layout (Tools/terrain/round_island.mjs; edit the scripts, not this file). The round island as one runtime heightfield land on its own map (map): 4 m samples in island_ground.bin (zlib: uint16 heights = offset + m x unitsPerMetre, then a surface byte each), built as procedural-mesh chunks, full detail near you and coarser far off (lod), with collision only near players. Zones by letter: one per land (each land's slice replaces its first-pass ground later), the meadow (M), Hearthmoot's hill top (C), the sea floor (~); zoneBiomes says which biome each letter is.",
 	id: "island", biome: "meadow", name: "the round island", map: MAP,
@@ -1797,6 +1946,34 @@ const land = {
 		// droppings staining the mud)
 		{ id: "salt_crust", class: SURF.salt_crust, color: [150, 144, 128], rough: 0.85, layers: { sand: 0.7, soil: 0.3 } },
 		{ id: "bog_ice", class: SURF.bog_ice, color: [92, 104, 112], rough: 0.12, layers: { sand: 0.6, soil: 0.4 } },
+		// The Desert's ground (slice 7), its old land's colours (Data/lands/desert.json surfaces): sand it is (the island's
+		// ground keeps warm bright ground off its snow, M_IslandGround's SnowCool).
+		{ id: "d_wetsand", class: SURF.d_wetsand, soft: 1, color: [168, 151, 122], rough: 0.35, layers: { sand: 1 } },
+		{ id: "d_salt", class: SURF.d_salt, soft: 1, color: [242, 239, 230], rough: 0.6, layers: { sand: 0.9, stones: 0.1 } },
+		{ id: "d_brine", class: SURF.d_brine, soft: 1, color: [214, 210, 200], rough: 0.4, layers: { sand: 1 } },
+		{ id: "d_grass", class: SURF.d_grass, soft: 1, color: [176, 168, 118], rough: 0.92, layers: { grass: 0.5, sand: 0.5 } },
+		{ id: "d_softsand", class: SURF.d_softsand, soft: 1, color: [217, 168, 91], rough: 0.94, layers: { sand: 1 } },
+		{ id: "d_slipface", class: SURF.d_slipface, soft: 1, color: [200, 152, 78], rough: 0.96, layers: { sand: 1 } },
+		{ id: "d_shellgrit", class: SURF.d_shellgrit, soft: 1, color: [216, 200, 168], rough: 0.9, layers: { sand: 0.7, stones: 0.3 } },
+		{ id: "d_quicksand", class: SURF.d_quicksand, soft: 1, color: [122, 100, 70], rough: 0.22, layers: { sand: 0.6, soil: 0.4 } },
+		{ id: "d_oasis", class: SURF.d_oasis, soft: 1, color: [118, 128, 72], rough: 0.88, layers: { grass: 0.6, soil: 0.4 } },
+		{ id: "d_gravel", class: SURF.d_gravel, soft: 1, color: [168, 150, 122], rough: 0.9, layers: { stones: 0.8, sand: 0.2 } },
+		{ id: "d_hardpan", class: SURF.d_hardpan, soft: 1, color: [237, 230, 214], rough: 0.6, layers: { sand: 0.8, stones: 0.2 } },
+		{ id: "d_redrock", class: SURF.d_redrock, soft: 1, color: [168, 70, 46], rough: 0.86, layers: { stones: 0.8, sand: 0.2 } },
+		{ id: "d_slot", class: SURF.d_slot, soft: 1, color: [200, 138, 90], rough: 0.92, layers: { sand: 0.7, stones: 0.3 } },
+		{ id: "d_glass", class: SURF.d_glass, color: [46, 58, 46], rough: 0.18, layers: { stones: 1 } },
+		{ id: "d_pavement", class: SURF.d_pavement, soft: 1, color: [110, 90, 72], rough: 0.7, layers: { stones: 0.9, sand: 0.1 } },
+		{ id: "d_blown", class: SURF.d_blown, soft: 1, color: [176, 138, 96], rough: 0.94, layers: { sand: 1 } },
+		{ id: "d_nitre", class: SURF.d_nitre, soft: 1, color: [232, 228, 220], rough: 0.7, layers: { sand: 0.7, stones: 0.3 } },
+		{ id: "d_plaza", class: SURF.d_plaza, color: [228, 220, 200], rough: 0.7, layers: { stones: 0.8, sand: 0.2 } },
+		{ id: "d_spine", class: SURF.d_spine, soft: 1, color: [154, 140, 120], rough: 0.86, layers: { stones: 0.7, sand: 0.3 } },
+		// The Storm peaks' ground (slice 6), as its old landscape's bands (M_StormAuto).
+		{ id: "p_scree", class: SURF.p_scree, soft: 1, color: [76, 82, 90], rough: 0.9, layers: { stones: 0.7, soil: 0.3 } },
+		{ id: "p_granite", class: SURF.p_granite, soft: 1, color: [134, 136, 140], rough: 0.85, layers: { stones: 1 } },
+		{ id: "p_lichen", class: SURF.p_lichen, soft: 1, color: [146, 130, 92], rough: 0.88, layers: { stones: 0.85, moss: 0.15 } },
+		{ id: "p_snow", class: SURF.p_snow, soft: 1, color: [226, 232, 238], rough: 0.8, layers: { sand: 0.9, stones: 0.1 } },
+		{ id: "p_glass", class: SURF.p_glass, color: [62, 68, 84], rough: 0.16, layers: { stones: 1 } },
+		{ id: "p_rye", class: SURF.p_rye, soft: 1, color: [190, 170, 100], rough: 0.9, layers: { grass: 0.7, soil: 0.3 } },
 		{ id: "guano", class: SURF.guano, color: [128, 124, 112], rough: 0.9, layers: { soil: 0.6, sand: 0.4 } },
 		{ id: "steppe", class: SURF.steppe, soft: 1, color: [168, 148, 96], rough: 0.92, layers: { grass: 0.75, soil: 0.25 } },
 		{ id: "ash_pale", class: SURF.ash_pale, soft: 1, color: [118, 118, 122], rough: 0.95, layers: { soil: 0.5, stones: 0.25, sand: 0.25 } },
@@ -1850,9 +2027,10 @@ const land = {
 		return [[q.c[0], q.c[1], q.c[0], q.c[1], q.r + 1]];
 	}).map((w) => w.map((v) => +v.toFixed(1)))).concat(CREVASSES.flatMap((f) => f.slots.map(([x, y, L, W, , R]) =>
 		// (round 14: a crevasse's floor is under the ground's own level)
-		[x - f.v[0] * (L + R), y - f.v[1] * (L + R), x + f.v[0] * (L + R), y + f.v[1] * (L + R), W + 1.5].map((q) => +q.toFixed(1))))) },
+		[x - f.v[0] * (L + R), y - f.v[1] * (L + R), x + f.v[0] * (L + R), y + f.v[1] * (L + R), W + 1.5].map((q) => +q.toFixed(1)))))
+		.concat(HOURHOLD ? HOURHOLD.caps.map((w) => w.map((v) => +v.toFixed(1))) : []) },
 	camps: { tag: "hearthmoot", safeRadius: 40, stationsAt: -1, list: [[0, 34, 0], [30, -17, 120], [-30, -17, 240]],
-		groups: ["volcanic", "tundra", "forest", "swamp"].map((id) => ({ tag: id, safeRadius: 40, stationsAt: 1, stations: ["forge", "armorer", "alchemy_table", "workbench"], stationsBack: 25,
+		groups: ["volcanic", "tundra", "forest", "swamp", "storm_peaks", "desert"].map((id) => ({ tag: id, safeRadius: 40, stationsAt: 1, stations: ["forge", "armorer", "alchemy_table", "workbench"], stationsBack: 25,
 			list: RI.byId[id].camps.map((c) => { const p = Array.isArray(c) ? c : c.at; return [Math.round(p[0]), Math.round(p[1]), Math.round(Math.atan2(p[1], p[0]) * 180 / Math.PI)]; }) })) },
 };
 fs.writeFileSync(path.join(root, "Data/lands/island.json"), JSON.stringify(land));

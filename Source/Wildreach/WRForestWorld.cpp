@@ -352,9 +352,10 @@ bool WRForestShape::GroundReady(const UWorld* World)
 float WRForestShape::GroundZ(const UWorld* World, const FVector& At, float Up, float Down, float Fallback, bool bOnScenery, const AActor* Ignore)
 {
 	if (!World) return Fallback;
-	if (FWRForestData::Get().bMapFile)
+	if (FWRForestData::Get().bMapFile || WRLand::OwnLandMap())
 	{
-		// A map that brings the forest (the round island): its land's collision is built only near players, so the land's
+		// A map that brings the forest (the round island), or any land of its own (the Desert's builders ask here too): its
+		// land's collision is built only near players, so the land's
 		// height is the ground. The forest's own pieces (a log's back, a deck) have collision everywhere: traced for when
 		// asked, and taken only over that ground.
 		const float Ground = WRLand::GroundZAt(At, Fallback);

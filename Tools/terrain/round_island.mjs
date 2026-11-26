@@ -72,6 +72,12 @@ const ROAD_TURN = 0.3;             // a land's road runs down its own middle unt
 const ROAD_VIA = {
 	volcanic: [[-5720, 600], [-5460, 880], [-5150, 1180], [-4600, 1330], [-4000, 1390], [-3100, 1450], [-2200, 1520]],
 	tundra: [[5050, 560], [4800, 640], [4300, 620], [3700, 520], [3000, 220], [2500, -300]],
+	// (slice 6: the Storm peaks' own way in, Tools/terrain/storm_desert.mjs: up from the middle camp, round the heads of
+	// Thundergorge and Kitecut on the ridge by the Desert's border, into Stormgut's mouth, east through the slot and down
+	// the Crown's Foot to the crossroads; the first road ran over the Spire, and the Bridge of Nine Spans hangs broken)
+	storm_peaks: [[-4385, -2588], [-4185, -2628], [-4005, -2808], [-3805, -2848], [-3585, -2908], [-3345, -2948], [-3445, -3208], [-3505, -3468],
+		[-3405, -3568], [-3125, -3408], [-2845, -3248], [-2685, -2928], [-2585, -2728], [-2505, -2588], [-2388, -2410], [-2243, -2309], [-2174, -2199],
+		[-2074, -2006], [-1947, -1989], [-1805, -1908], [-1425, -1728], [-1245, -1708]],
 };
 const BOSS_AT = { volcanic: [-4650, 276], tundra: [4064, 213] };   // fire_frost.mjs: Vulkarn's crater and Skaldrith's bowl, moved
 const SHALLOWS = 300, REEFS = 1200;  // off the coast: calm shallows by the camps, reefs, then deep water
