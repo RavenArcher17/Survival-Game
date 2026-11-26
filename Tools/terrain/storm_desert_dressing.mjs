@@ -139,7 +139,8 @@ for (const kind of ["storm_pine", "granite_rock", "slate_scree", "storm_shrub"])
 	for (let gx = Math.min(...xs); gx < Math.max(...xs); gx += STEP) for (let gy = Math.min(...ys); gy < Math.max(...ys); gy += STEP) {
 		const ci = Math.round(gx / STEP), cj = Math.round(gy / STEP), sl0 = slopeDeg(gx + STEP / 2, gy + STEP / 2);
 		if (sl0 < DEG - 3) continue;
-		const want = STEP * STEP / Math.max(0.12, Math.cos(Math.min(83, sl0) * RAD)) / AREA, tries = Math.floor(want) + (rnd(ci, cj, 905) < want - Math.floor(want) ? 1 : 0);
+		// (the sheerest faces closer: between panels 230 m2 apart a gorge's wall showed the ground's own stretched face)
+		const want = STEP * STEP / Math.max(0.12, Math.cos(Math.min(83, sl0) * RAD)) / (AREA * (sl0 > 60 ? 0.65 : 1)), tries = Math.floor(want) + (rnd(ci, cj, 905) < want - Math.floor(want) ? 1 : 0);
 		for (let q = 0; q < tries; q++) {
 			const x = gx + STEP * rnd(ci, cj, 901 + q * 11), y = gy + STEP * rnd(ci, cj, 902 + q * 11);
 			if (landOf(x, y) !== "storm_peaks" || slopeDeg(x, y) < DEG || hAt(x, y) < 2 || BARE.has(surfAt(x, y)) || onWay(x, y)) continue;
