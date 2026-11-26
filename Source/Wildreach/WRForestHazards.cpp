@@ -77,7 +77,6 @@ namespace WRForestHzImpl
 	// The forest palette (cooks/build-biome-forest.md 2.3, DC 2.8): bramble canes dark red-brown with pale thorn tips, dead
 	// limbs grey, leaf litter brown, wasp paper grey with darker bands, char black with ember orange.
 	const FLinearColor Cane = Srgb(74, 38, 30);
-	const FLinearColor ThornTip = Srgb(214, 200, 168);
 	const FLinearColor DeadWood = Srgb(126, 122, 114);
 	const FLinearColor DeadWoodDark = Srgb(88, 84, 78);
 	const FLinearColor Litter = Srgb(106, 80, 48);

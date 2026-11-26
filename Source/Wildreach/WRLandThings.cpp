@@ -106,7 +106,6 @@ bool AWRCrossing::Settle()
 		// The cove: the land's own ground (no trace needed), the boat drawn up on the black sand facing the sea.
 		const FVector2D At = WRLand::Vec2(C->TryGetField(TEXT("land")));
 		const float Face = CNum(C, TEXT("landFace"), 180.f);
-		const FVector2D Sea(FMath::Cos(FMath::DegreesToRadians(Face + 180.f)), FMath::Sin(FMath::DegreesToRadians(Face + 180.f)));
 		SetActorLocationAndRotation(D->GroundPoint(At), FRotator(0.f, Face + 180.f, 0.f));
 		StepOff = D->GroundPoint(At + FVector2D(FMath::Cos(FMath::DegreesToRadians(Face)), FMath::Sin(FMath::DegreesToRadians(Face))) * 6.f);
 		FaceYaw = Face;

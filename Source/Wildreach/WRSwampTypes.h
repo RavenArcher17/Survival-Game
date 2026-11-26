@@ -78,10 +78,9 @@ struct WILDREACH_API FWRSwampData
 	TArray<FRoom> CovenRooms;
 	/** The file's root, for anything not parsed above. */
 	TSharedPtr<class FJsonObject> Root;
-	/** The file it was read from: swamp.json, or a map's own (WRBiome::DataFile: the round island's wildreach_swamp.json,
-	 *  bMapFile). A map's own file stands on that map's land: its ground is the land's height, and where the swamp is is
-	 *  the land's zones of biome "swamp" (no boundary, no island edges). */
-	FString File;
+	/** Read from a map's own file, not swamp.json (WRBiome::DataFile: the round island's wildreach_swamp.json). A map's
+	 *  own file stands on that map's land: its ground is the land's height, and where the swamp is is the land's zones of
+	 *  biome "swamp" (no boundary, no island edges). */
 	bool bMapFile = false;
 
 	/** The Swamp of the map being played: Data/swamp.json on the Old Island, the map's own file on a map that brings it

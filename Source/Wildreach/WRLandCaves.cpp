@@ -167,6 +167,8 @@ namespace WRLandCavesImpl
 		bool bAny = false;
 		/** A wall over the footprint is basalt (FWRLandDef::RockWallBasalt): the cube takes the Volcanic's rock. */
 		bool bBasalt = false;
+		/** A wall over the footprint grows anywhere (FWRLandDef::RockWallAnywhere): the cube takes its own biome's rock. */
+		bool bAnywhere = false;
 		bool Valid(int32 I, int32 J) const { return I >= 0 && J >= 0 && I < W && J < H; }
 	};
 	// (set on the game thread before any cube is queued; the workers only read them)
@@ -188,10 +190,11 @@ namespace WRLandCavesImpl
 		if (Slope < From) return 0.f;
 		// (a land's rock walls may start steeper than the ice's, its basalt excepted: the forest's, only on its cliffs)
 		float F0 = From, T0 = To;
-		if (bRock && L->RockWallFrom > 0.f && !L->RockWallBasalt.Contains(Cls)) { F0 = FMath::Max(From, L->RockWallFrom - 2.f); T0 = FMath::Max(To, F0 + 8.f); }
+		const bool bAnywhere = L->RockWallAnywhere.Contains(Cls);
+		if (bRock && L->RockWallFrom > 0.f && !L->RockWallBasalt.Contains(Cls) && !bAnywhere) { F0 = FMath::Max(From, L->RockWallFrom - 2.f); T0 = FMath::Max(To, F0 + 8.f); }
 		if (Slope < F0) return 0.f;
 		const FName B = L->BiomeAtMap(L->HfOrigin + FVector2D(float(I), float(J)) * L->HfStep);
-		return (bIce ? B == TEXT("tundra") : B == L->RockWallBiome) ? LcSm(F0, T0, Slope) : 0.f;
+		return (bIce ? B == TEXT("tundra") : B == L->RockWallBiome || bAnywhere) ? LcSm(F0, T0, Slope) : 0.f;
 	}
 	/** The walls over a map box (metres). */
 	void LcBuildWalls(const FWRLandDef* L, const FVector2D& Lo, const FVector2D& Hi, FLcWalls& Out)
@@ -211,6 +214,7 @@ namespace WRLandCavesImpl
 			const int32 I = Out.I0 - 1 + i, J = Out.J0 - 1 + j;
 			W0[j * W2 + i] = LcWallWeight0(L, I, J, From, To);
 			if (W0[j * W2 + i] > 0.f && L->RockWallBasalt.Contains(L->HfSurfaceAt(I, J))) Out.bBasalt = true;
+			if (W0[j * W2 + i] > 0.f && L->RockWallAnywhere.Contains(L->HfSurfaceAt(I, J))) Out.bAnywhere = true;
 			const float Z = L->HfSample(I, J);
 			Out.MinZ = FMath::Min(Out.MinZ, Z);
 			Out.MaxZ = FMath::Max(Out.MaxZ, Z);
@@ -550,7 +554,7 @@ void AWRLandCaves::ComputeCube(const FWRLandDef* L, const FIntVector& Key, float
 	// (rock looks: the Volcanic's basalt, the forest's earth and root, the swamp's karst limestone; else the ice)
 	// (the forest's steep ground grown as walls: its earth and sandstone, or where it is basalt, the Great Falls' bowl,
 	// the Volcanic's dark basalt)
-	const bool bOwnRock = (Caves.Num() > 0 || (Wl.bAny && L->RockWallBiome == Out.Biome)) && (Out.Biome == TEXT("forest") || Out.Biome == TEXT("swamp"));
+	const bool bOwnRock = (Caves.Num() > 0 || (Wl.bAny && (L->RockWallBiome == Out.Biome || Wl.bAnywhere))) && (Out.Biome == TEXT("forest") || Out.Biome == TEXT("swamp"));
 	if (Wl.bAny && Wl.bBasalt && L->RockWallBiome == Out.Biome) Out.Biome = TEXT("volcanic");
 	else if (Out.Biome != TEXT("volcanic") && !bOwnRock) Out.Biome = TEXT("tundra");
 	const bool bIce = Out.Biome == TEXT("tundra");
@@ -1120,7 +1124,7 @@ void AWRLandCaves::BuildFormations()
 		const FColor RootCol = FWRToolMesh::Pack(LcLin(56, 40, 27), 0.9f);
 		const FSurf Foxfire = FSurf::Lit(FLinearColor(0.32f, 0.95f, 0.42f) * 0.35f, 1.4f), Cap = FSurf::Stone(FLinearColor(0.42f, 0.36f, 0.26f), 0.8f);
 		const FVector2D U1 = bIce ? FVector2D(1.f, 0.f) : FVector2D(0.f, 0.f), U2 = bIce ? FVector2D(0.f, 1.f) : FVector2D(0.f, 0.f);
-		const FSurf Ice = FSurf::Glass(FLinearColor(0.62f, 0.8f, 0.95f), 0.06f), DeepIce = FSurf::Glass(FLinearColor(0.42f, 0.65f, 0.9f), 0.1f);
+		const FSurf DeepIce = FSurf::Glass(FLinearColor(0.42f, 0.65f, 0.9f), 0.1f);
 		const FSurf Sulfur = FSurf::Stone(FLinearColor(0.5f, 0.44f, 0.16f), 0.6f);
 		const FSurf Bone = FSurf::Stone(FLinearColor(0.72f, 0.66f, 0.55f), 0.6f), Pool = FSurf::Glass(FLinearColor(0.5f, 0.72f, 0.88f), 0.04f);
 		int32 Seed = 0;

@@ -538,7 +538,6 @@ private:
 	float RainSeenAt = -1.f;
 	float RainGoneAt = -1.f;
 	bool bWasRainingLook = false;
-	float PillarClock = 0.f;
 	bool bWarnLookOn = false;
 	UPROPERTY(Transient) TObjectPtr<AWRForestRingPillar> Pillar;
 };

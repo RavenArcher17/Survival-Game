@@ -342,7 +342,6 @@ namespace WRLandHfImpl
 				if (O->TryGetStringField(TEXT("biome"), S)) C.Biome = FName(*S);
 				O->TryGetStringField(TEXT("name"), C.Name);
 				if (O->TryGetStringField(TEXT("site"), S)) C.Site = FName(*S);
-				if (O->TryGetStringField(TEXT("theme"), S)) C.Theme = FName(*S);
 				C.bRoom = O->HasField(TEXT("room"));
 				const TArray<TSharedPtr<FJsonValue>>* X = nullptr;
 				if (O->TryGetArrayField(TEXT("dir"), X)) C.Dir = FVector2D(V3(*X)).GetSafeNormal();
@@ -577,6 +576,7 @@ bool FWRLandDef::Parse(const TSharedPtr<FJsonObject>& J)
 			for (const TSharedPtr<FJsonValue>& V : *RockC) RockWallClasses.Add(uint8(V->AsNumber()));
 			RockWallBiome = FName(*RockB);
 			if ((*N)->TryGetArrayField(TEXT("rockWallBasalt"), RockC)) for (const TSharedPtr<FJsonValue>& V : *RockC) RockWallBasalt.Add(uint8(V->AsNumber()));
+			if ((*N)->TryGetArrayField(TEXT("rockWallAnywhere"), RockC)) for (const TSharedPtr<FJsonValue>& V : *RockC) RockWallAnywhere.Add(uint8(V->AsNumber()));
 			double RF = 0.0;
 			if ((*N)->TryGetNumberField(TEXT("rockWallFrom"), RF)) RockWallFrom = float(RF);
 		}

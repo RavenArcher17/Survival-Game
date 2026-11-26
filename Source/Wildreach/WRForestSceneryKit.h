@@ -17,6 +17,7 @@
 #include "WRLand.h"
 #include "WRTuning.h"
 #include "Components/BoxComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -110,9 +111,14 @@ namespace WRForestLook
 		FKit K;
 		FKit N;
 		FWRToolMesh M;
+		/** Living wood grown by hand (the house-trees' fused trunks): drawn in the kit's scanned bark on the round island
+		 *  (WRTreeKit::ScanBarkMaterial; as M elsewhere). Build into it by swapping it with M round the parts. */
+		FWRToolMesh MB;
 		bool bServer;
 		int32 Seed;
 		float Cull;
+		/** The forest's scanned moss clumps laid over moss roofs and slabs (MossOver), one instanced part a clump. */
+		TMap<UStaticMesh*, UInstancedStaticMeshComponent*> MossParts;
 
 		explicit FBuild(AWRForestScenery* InA, float InCull)
 			: Act(InA), T(InA->GetActorTransform()), K(T, Day), N(T, Night), bServer(InA->GetNetMode() == NM_DedicatedServer),
@@ -203,6 +209,7 @@ namespace WRForestLook
 			C->SetCullDistance(Cull);
 			C->RegisterComponent();
 			if (WRLand::OwnLandMap() && Height <= 4500.f) ScanCrown(C, Species, Var, Base, Rot, Sc);
+			else if (WRLand::OwnLandMap()) WRForestArt::GiantCrown(Act, Act->GetRootComponent(), C, Species, Var, C->GetComponentTransform());
 			return C;
 		}
 
@@ -224,6 +231,42 @@ namespace WRForestLook
 			for (int32 i = 0; i < Masses; ++i)
 			{
 				LeafMass(Base + Rot.RotateVector(Mid + Axis * (Len * ((i + 0.5f) / Masses - 0.5f))), Wd * 1.15f, Rot.Yaw + 97.f * (i + Var), Var + i);
+			}
+		}
+
+		/** The round island: the forest's scanned moss clumps (forest_moss) grown over the top face of a moss slab (Centre,
+		 *  half sizes Half, turned Rot; all local), one every Spacing cm, tipped to its slope. A flat green slab read as a
+		 *  painted board, a hut's roof as a green plastic cone. Without the kit, nothing. */
+		void MossOver(const FVector& Centre, const FVector& Half, const FRotator& Rot, float Spacing, int32 Salt)
+		{
+			if (bServer || !WRLand::OwnLandMap()) return;
+			const WRForestArt::FKind* Art = WRForestArt::Find(TEXT("forest_moss"));
+			if (!Art || Art->Meshes.Num() == 0) return;
+			const FQuat Q = Rot.Quaternion();
+			const int32 NX = FMath::Max(1, FMath::RoundToInt(2.f * float(Half.X) / Spacing)), NY = FMath::Max(1, FMath::RoundToInt(2.f * float(Half.Y) / Spacing));
+			for (int32 i = 0; i < NX; ++i) for (int32 j = 0; j < NY; ++j)
+			{
+				const int32 Sx = Salt * 131 + i * 17 + j * 7;
+				const WRForestArt::FMesh& Fm = Art->Meshes[FMath::Abs(Sx) % Art->Meshes.Num()];
+				UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, *Fm.Path);
+				if (!Mesh) return;
+				UInstancedStaticMeshComponent*& Part = MossParts.FindOrAdd(Mesh);
+				if (!Part)
+				{
+					Part = NewObject<UInstancedStaticMeshComponent>(Act);
+					Part->SetStaticMesh(Mesh);
+					WRForestArt::ApplyMaterials(Part, Fm);
+					Part->SetupAttachment(Act->GetRootComponent());
+					Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+					Part->SetCanEverAffectNavigation(false);
+					Part->SetCastShadow(false);
+					Part->SetCullDistances(0, int32(FMath::Max(Cull, 6000.f)));
+					Part->RegisterComponent();
+				}
+				// (each in its own cell of the face, jittered)
+				const FVector L(float(Half.X) * (-1.f + (2.f * i + 0.4f + 1.2f * Rand(Sx)) / NX), float(Half.Y) * (-1.f + (2.f * j + 0.4f + 1.2f * Rand(Sx + 3)) / NY), float(Half.Z) - 4.f);
+				const FQuat Turn = Q * FQuat(FVector::UpVector, 2.f * PI * Rand(Sx + 5));
+				Part->AddInstance(FTransform(Turn, Centre + Q.RotateVector(L), FVector(1.1f + 0.9f * Rand(Sx + 9))));
 			}
 		}
 
@@ -424,6 +467,27 @@ namespace WRForestLook
 				P->SetupAttachment(Act->GetRootComponent());
 				P->RegisterComponent();
 				M.ApplyTo(P);
+				P->SetCullDistance(Cull);
+			}
+			if (MB.Verts.Num() > 0)
+			{
+				UMaterialInterface* Bark = WRTreeKit::ScanBarkMaterial();
+				if (Bark)
+				{
+					// The kit's bark reads its vertex colour sRGB-encoded and lays UVs in 1.5 m repeats (U along the wood, V
+					// round it): the tool mesh stores linear colour, U in 12 cm, V once round.
+					for (FColor& C : MB.Colors)
+					{
+						C = FColor(uint8(FMath::RoundToInt(255.f * FMath::Pow(C.R / 255.f, 1.f / 2.2f))), uint8(FMath::RoundToInt(255.f * FMath::Pow(C.G / 255.f, 1.f / 2.2f))),
+							uint8(FMath::RoundToInt(255.f * FMath::Pow(C.B / 255.f, 1.f / 2.2f))), C.A);
+					}
+					for (FVector2D& Uv : MB.UVs) Uv = FVector2D(Uv.X * 12.f / 150.f, Uv.Y * 2.f);
+				}
+				UProceduralMeshComponent* P = NewObject<UProceduralMeshComponent>(Act);
+				P->SetupAttachment(Act->GetRootComponent());
+				P->RegisterComponent();
+				MB.ApplyTo(P);
+				if (Bark) P->SetMaterial(0, Bark);
 				P->SetCullDistance(Cull);
 			}
 		}
@@ -685,6 +749,7 @@ namespace WRForestLook
 				const float Chord = 2.f * RoofOut * FMath::Sin(FMath::DegreesToRadians(180.f / Seg)) * 1.08f;
 				const FVector Mid = Trunk + Face.Vector() * ((RoofIn + RoofOut) * 0.5f) + FVector(0, 0, (ZIn + ZOut) * 0.5f);
 				K.Add(DeepMoss(1.f + 0.15f * FMath::Frac(A * 0.21f)), FVector(SlopeLen, Chord, 22.f), Mid, FRotator(RoofPitch, Yaw + A, 0.f));
+				MossOver(Mid, FVector(SlopeLen * 0.5f, Chord * 0.5f, 11.f), FRotator(RoofPitch, Yaw + A, 0.f), 80.f, i);
 				K.Add(Bark(0.8f), FVector(SlopeLen, 10.f, 10.f), Mid - FVector(0, 0, 18.f), FRotator(RoofPitch, Yaw + A, 0.f));   // the rafter under
 			}
 			if (bLit) Lamp(Trunk + DoorDir * (TrunkR + Out * 0.5f) + FVector(0, 0, FloorZ + 160.f), FLinearColor(1.f, 0.6f, 0.28f), 2000.f, 800.f);

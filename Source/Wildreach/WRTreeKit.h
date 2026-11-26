@@ -89,6 +89,12 @@ namespace WRTreeKit
 	 *  trail_tree "points" (the end of the knee-high bend: the waymark points along +X). */
 	WILDREACH_API FVector Anchor(FName Species, int32 Variant, FName Point);
 
+	/** The round island's kit bark (M_TreeKit with the hornbeam scans' bark: the kit meshes wear it there), or null (off
+	 *  the round island, or without the Electric Dreams kit). Shared; don't change its parameters. */
+	WILDREACH_API UMaterialInterface* ScanBarkMaterial();
+	/** A MID of the kit's bark for one caller to tint (its "Tint"): the scanned bark on the round island, else M_TreeKit. */
+	WILDREACH_API UMaterialInstanceDynamic* BarkMaterial(UObject* Outer);
+
 	/** The box a species variant's leaf clusters fill (mesh space, reference size); an empty box where it has none. */
 	WILDREACH_API FBox CrownBox(FName Species, int32 Variant);
 

@@ -23,6 +23,9 @@
 #include "WRTreeKit.h"
 #include "Wildreach.h"
 #include "WRToolMesh.h"
+#include "WRLand.h"
+#include "WRTuning.h"
+#include "Engine/Texture.h"
 #include "Engine/StaticMesh.h"
 #include "StaticMeshResources.h"
 #include "MeshDescription.h"
@@ -34,6 +37,7 @@
 #include "Misc/App.h"
 #include "Misc/CoreMisc.h"
 #include "Misc/Crc.h"
+#include "Misc/Paths.h"
 #include "UObject/Package.h"
 
 namespace WRTreeKitImpl
@@ -303,6 +307,9 @@ namespace WRTreeKitImpl
 		Resample(L.Pts, L.Rad, &L.RadV, FMath::Max(2, FMath::RoundToInt32((L.Pts.Num() - 1) * FMath::Clamp(D.Q * 1.25f, 0.3f, 1.f)) + 1), P, R, RV);
 		const int32 N = P.Num();
 		const bool bOval = RV.Num() == N;
+		// (a whole number of 1.5 m repeats round the limb, from its foot's girth: V ran to 2 pi R / 150 and every tiling
+		// texture met itself in a seam down the wood)
+		const float Reps = FMath::Max(1.f, FMath::RoundToFloat(2.f * PI * FMath::Max(0.3f, R[0]) / 150.f));
 		TArray<TArray<int32>> RingIx;
 		RingIx.SetNum(N);
 		FVector T0 = (P[1] - P[0]).GetSafeNormal(), U, V;
@@ -335,7 +342,7 @@ namespace WRTreeKitImpl
 				const FVector Nrm = ((U * (Ca / Ru) + V * (Sa / Rv)).GetSafeNormal() - Tg * Slope).GetSafeNormal();
 				float Rough = B.Rough;
 				const FLinearColor C = BarkAt(B, Pos, Nrm, A, Along, Rough);
-				RingIx[i].Add(G.V(SBark, Pos, Nrm, Tg, Along / 150.f, float(s) / float(Sides) * 2.f * PI * Ru / 150.f, C, Rough));
+				RingIx[i].Add(G.V(SBark, Pos, Nrm, Tg, Along / 150.f, float(s) / float(Sides) * Reps, C, Rough));
 			}
 		}
 		for (int32 i = 0; i + 1 < N; ++i)
@@ -487,7 +494,8 @@ namespace WRTreeKitImpl
 				float Rough = B.Rough;
 				FLinearColor Col = BarkAt(B, Pos[i][c], Nrm, Cols[c].A, Along, Rough);
 				Col = FMath::Lerp(Col, Hex(0x1A120C), Inset[i][c] * 0.85f);
-				const float Vv = (Cols[c].A + PI) * R[FMath::Min(1, N - 1)] / 150.f;
+				// (a whole number of repeats round the bole, as MeshTube)
+				const float Vv = (Cols[c].A + PI) / (2.f * PI) * FMath::Max(1.f, FMath::RoundToFloat(2.f * PI * R[FMath::Min(1, N - 1)] / 150.f));
 				Ix[i].Add(G.V(SBark, Pos[i][c], Nrm, Tg[i], Along / 150.f, Vv, Col, Rough));
 			}
 		}
@@ -2700,6 +2708,68 @@ int32 WRTreeKit::VariantAt(const FVector& Ground)
 	return FMath::Min(3, FMath::FloorToInt32(WRTreeKitImpl::Hash3(X, Y, 911) * 4.f));
 }
 
+namespace WRTreeKitImpl
+{
+	/** The round island's bark: M_TreeKit with the hornbeam scans' tileable bark (the forest's own trees wear it) carving
+	 *  the vertex colour and its relief. Rooted, one for the session; null without the Electric Dreams kit. */
+	/** The scanned bark's parameters on a MID of M_TreeKit; false without the textures. */
+	static bool SetScanBark(UMaterialInstanceDynamic* Mi)
+	{
+		const FString Tex = FWRTuning::Get().Str(TEXT("roundIsland.kitBarkTex"), TEXT("/Game/Megascans/3D_Plants/EuropeanHornbeam/Textures/Tileable/T_EuropeanHornbeam_Tileable"));
+		const FString Name = FPaths::GetBaseFilename(Tex);
+		UTexture* Alb = LoadObject<UTexture>(nullptr, *FString::Printf(TEXT("%s_Albedo.%s_Albedo"), *Tex, *Name));
+		UTexture* Nrm = LoadObject<UTexture>(nullptr, *FString::Printf(TEXT("%s_Normal.%s_Normal"), *Tex, *Name));
+		if (!Mi || !Alb || !Nrm) return false;
+		// (the runtime-built kit meshes give the texture streamer no measure of how close they are: it kept the scan's
+		// smallest mips, the bark a smooth blur; its albedo held whole, ~11 MB, which the scanned trees stream anyway)
+		if (UStreamableRenderAsset* St = Cast<UStreamableRenderAsset>(Alb)) St->SetForceMipLevelsToBeResident(1.0e7f);
+		Mi->SetTextureParameterValue(TEXT("BarkColor"), Alb);
+		Mi->SetTextureParameterValue(TEXT("BarkNormal"), Nrm);
+		Mi->SetScalarParameterValue(TEXT("Scan"), 1.f);
+		Mi->SetScalarParameterValue(TEXT("BarkRepeats"), WRTune(TEXT("roundIsland.kitBarkRepeats"), 2.f));
+		Mi->SetScalarParameterValue(TEXT("BarkDetail"), WRTune(TEXT("roundIsland.kitBarkDetail"), 1.1f));
+		// (the scan's albedo is dark, about 0.06 linear on average: at 0.18 every kit trunk went near-black)
+		Mi->SetScalarParameterValue(TEXT("BarkMeanLum"), WRTune(TEXT("roundIsland.kitBarkMeanLum"), 0.06f));
+		// (no relief from the scan's normal: the kit meshes' tangents don't carry a normal map, every trunk lit near-black;
+		// its luminance shapes the colour, a little past its own contrast)
+		Mi->SetScalarParameterValue(TEXT("BarkNormalStrength"), WRTune(TEXT("roundIsland.kitBarkNormal"), 0.f));
+		return true;
+	}
+
+	static UMaterialInstanceDynamic* ScanBark()
+	{
+		static UMaterialInstanceDynamic* Mi = nullptr;
+		static bool bTried = false;
+		if (bTried) return Mi;
+		bTried = true;
+		UMaterialInterface* Base = WRTreeKit::Material(false);
+		if (!Base || Base == FWRToolMesh::Material()) return nullptr;
+		Mi = UMaterialInstanceDynamic::Create(Base, GetTransientPackage());
+		if (!SetScanBark(Mi)) { Mi = nullptr; return nullptr; }
+		Mi->AddToRoot();
+		return Mi;
+	}
+}
+
+UMaterialInterface* WRTreeKit::ScanBarkMaterial()
+{
+	return WRLand::OwnLandMap() ? WRTreeKitImpl::ScanBark() : nullptr;
+}
+
+UMaterialInstanceDynamic* WRTreeKit::BarkMaterial(UObject* Outer)
+{
+	UMaterialInterface* Base = Material(false);
+	if (!Base) return nullptr;
+	// (a MID made from the shared scanned-bark MID loses its texture parameters: the child drew the default grid)
+	UMaterialInstanceDynamic* Mi = UMaterialInstanceDynamic::Create(Base, Outer);
+	if (WRLand::OwnLandMap()) WRTreeKitImpl::SetScanBark(Mi);
+	return Mi;
+}
+
+namespace WRTreeKitImpl
+{
+}
+
 UMaterialInterface* WRTreeKit::Material(bool bLeaves)
 {
 	static UMaterialInterface* Bark = nullptr;
@@ -2787,7 +2857,10 @@ UStaticMesh* WRTreeKit::Mesh(UObject* Outer, FName Species, int32 Variant)
 	const WRTreeKitImpl::FSpeciesInfo& Info = WRTreeKitImpl::InfoFor(Species);
 	Variant = FMath::Clamp(Variant, 0, 3);
 	static TMap<uint32, UStaticMesh*> Cache;
-	const uint32 Key = HashCombine(FCrc::StrCrc32(Info.Name), uint32(Variant));
+	// (the round island's meshes wear the scanned bark; a session may load either map, so it is part of the key)
+	UMaterialInterface* Bark = WRLand::OwnLandMap() ? WRTreeKitImpl::ScanBark() : nullptr;
+	if (!Bark) Bark = Material(false);
+	const uint32 Key = HashCombine(HashCombine(FCrc::StrCrc32(Info.Name), uint32(Variant)), Bark == Material(false) ? 0u : 1u);
 	if (UStaticMesh** Found = Cache.Find(Key)) return *Found;
 	const WRTreeKitImpl::FSkel& K = WRTreeKitImpl::SkelFor(Info, Variant);
 	TArray<int32> Budget;
@@ -2808,7 +2881,7 @@ UStaticMesh* WRTreeKit::Mesh(UObject* Outer, FName Species, int32 Variant)
 	UStaticMesh* M = NewObject<UStaticMesh>(Pkg, MakeUniqueObjectName(Pkg, UStaticMesh::StaticClass(), FName(*FString::Printf(TEXT("SM_TreeKit_%s_%d"), Info.Name, Variant))), RF_Transient);
 	M->AddToRoot();
 	TArray<FStaticMaterial> Mats;
-	Mats.Add(FStaticMaterial(Material(false), TEXT("Bark")));
+	Mats.Add(FStaticMaterial(Bark, TEXT("Bark")));
 	Mats.Add(FStaticMaterial(Material(true), TEXT("Leaves")));
 	Mats.Add(FStaticMaterial(WRTreeKitImpl::GlowBase(), TEXT("Glow")));
 	M->SetStaticMaterials(Mats);

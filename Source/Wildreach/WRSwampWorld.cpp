@@ -31,6 +31,7 @@
 #include "Components/BoxComponent.h"
 #include "Components/BrushComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
+#include "ProceduralMeshComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Dom/JsonObject.h"
@@ -846,8 +847,6 @@ void AWRSwampWaterMats::Rebuild(bool bTide)
 			Kinds[j * W + i] = uint8(K);
 		}
 	}
-	UStaticMesh* Plane = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Plane.Plane"));
-	if (!Plane) return;
 	// One material per kind.
 	TMap<uint8, UMaterialInterface*> Mats;
 	Mats.Add(uint8(EWRSwampWater::Murk), SwwLakeMat(this, SwwRgb(18, 20, 20), SwwRgb(8, 9, 9), 0.4f));
@@ -877,66 +876,96 @@ void AWRSwampWaterMats::Rebuild(bool bTide)
 		{ uint8(EWRSwampWater::Duckweed), 6.f }, { uint8(EWRSwampWater::Quag), 4.f } };
 	const int32 Chunk = FMath::Max(8, (int32)WRTune(TEXT("swampWorld.matsChunk"), 32.f));
 	const float Cull = WRTune(TEXT("swampWorld.matsCull"), 60000.f);
-	int32 Rects = 0;
-	TArray<uint8> Done;
-	// (round 10: one square per cell, not greedy runs: each run's plane took its water's ripples stretched along it, and from
-	// afar the swamp's water was rows of streaked strips)
-	const bool bCells = WRTune(TEXT("swampWorld.matsCells"), 1.f) > 0.f;
-	for (int32 cy = 0; cy < H; cy += Chunk)
+	// (11-26) Each kind drawn as one surface per chunk whose edge runs between the cells (marching squares over the kind
+	// smoothed across its neighbours), its texture laid by the world (a cell's worth per repeat). As squares, one per
+	// cell (round 10: one plane per run stretched its ripples along it), the kinds met in stair-steps, every cell
+	// repeated its texture in a grid, and the planes' joins showed as thin lines across the water.
+	int32 Tris = 0;
+	TArray<float> F;
+	F.SetNumUninitialized(W * H);
+	const FVector Origin = GetActorLocation();
+	for (const FLift& L : Lifts)
 	{
-		for (int32 cx = 0; cx < W; cx += Chunk)
+		UMaterialInterface** M = Mats.Find(L.Kind);
+		if (!M || !*M) continue;
+		for (int32 j = 0; j < H; ++j) for (int32 i = 0; i < W; ++i)
 		{
-			const int32 X1 = FMath::Min(W, cx + Chunk), Y1 = FMath::Min(H, cy + Chunk);
-			for (const FLift& L : Lifts)
+			float Sum = 0.f, Wt = 0.f;
+			for (int32 dj = -1; dj <= 1; ++dj) for (int32 di = -1; di <= 1; ++di)
 			{
-				UMaterialInterface** M = Mats.Find(L.Kind);
-				if (!M || !*M) continue;
-				// Greedy: from each cell of the kind not yet covered, its run along the row, grown down the rows.
-				Done.Init(0, (X1 - cx) * (Y1 - cy));
-				UInstancedStaticMeshComponent* Ism = nullptr;
+				const int32 ii = FMath::Clamp(i + di, 0, W - 1), jj = FMath::Clamp(j + dj, 0, H - 1);
+				const float K = (di ? 1.f : 2.f) * (dj ? 1.f : 2.f);
+				Sum += K * (Kinds[jj * W + ii] == L.Kind ? 1.f : 0.f);
+				Wt += K;
+			}
+			// (a lone cell of the kind keeps its own middle: smoothed alone it fell under the line and vanished)
+			F[j * W + i] = Kinds[j * W + i] == L.Kind ? FMath::Max(0.5f, Sum / Wt) : Sum / Wt;
+		}
+		const float Z = D.SeaZ + L.Z - float(Origin.Z);
+		for (int32 cy = 0; cy < H - 1; cy += Chunk)
+		{
+			for (int32 cx = 0; cx < W - 1; cx += Chunk)
+			{
+				TArray<FVector> V, Nm;
+				TArray<int32> Tr;
+				TArray<FVector2D> Uv;
+				TArray<FColor> Cl;
+				TArray<FProcMeshTangent> Tg;
+				const int32 X1 = FMath::Min(W - 1, cx + Chunk), Y1 = FMath::Min(H - 1, cy + Chunk);
 				for (int32 j = cy; j < Y1; ++j)
 				{
 					for (int32 i = cx; i < X1; ++i)
 					{
-						const int32 Li = (j - cy) * (X1 - cx) + (i - cx);
-						if (Done[Li] || Kinds[j * W + i] != L.Kind) continue;
-						int32 RunEnd = i;
-						while (!bCells && RunEnd + 1 < X1 && !Done[(j - cy) * (X1 - cx) + (RunEnd + 1 - cx)] && Kinds[j * W + RunEnd + 1] == L.Kind) ++RunEnd;
-						int32 Down = j;
-						bool bGrow = !bCells;
-						while (bGrow && Down + 1 < Y1)
+						const int32 Ci[4] = { i, i + 1, i + 1, i }, Cj[4] = { j, j, j + 1, j + 1 };
+						float Fv[4];
+						bool bAny = false;
+						// (the line at 0.42, not half: two kinds meeting each reach a little past the middle, the higher drawn over
+						// the lower; at half the third kinds round a corner left a strip of bare ground between them)
+						constexpr float Line = 0.42f;
+						for (int32 c = 0; c < 4; ++c) { Fv[c] = F[Cj[c] * W + Ci[c]]; bAny |= Fv[c] >= Line; }
+						if (!bAny) continue;
+						// the square's part on the kind's side of the line: its corners in, and where the line crosses its edges
+						FVector2D Poly[8];
+						int32 Np = 0;
+						for (int32 c = 0; c < 4; ++c)
 						{
-							for (int32 k = i; k <= RunEnd; ++k)
-							{
-								if (Done[(Down + 1 - cy) * (X1 - cx) + (k - cx)] || Kinds[(Down + 1) * W + k] != L.Kind) { bGrow = false; break; }
-							}
-							if (bGrow) ++Down;
+							const int32 n = (c + 1) % 4;
+							const FVector2D Pc(D.WaterOrigin.X + (Ci[c] + 0.5f) * Cell, D.WaterOrigin.Y + (Cj[c] + 0.5f) * Cell);
+							const FVector2D Pn(D.WaterOrigin.X + (Ci[n] + 0.5f) * Cell, D.WaterOrigin.Y + (Cj[n] + 0.5f) * Cell);
+							const bool bIn = Fv[c] >= Line, bNext = Fv[n] >= Line;
+							if (bIn) Poly[Np++] = Pc;
+							if (bIn != bNext) Poly[Np++] = FMath::Lerp(Pc, Pn, FMath::Clamp((Line - Fv[c]) / (Fv[n] - Fv[c]), 0.f, 1.f));
 						}
-						for (int32 jj = j; jj <= Down; ++jj) for (int32 k = i; k <= RunEnd; ++k) Done[(jj - cy) * (X1 - cx) + (k - cx)] = 1;
-						if (!Ism)
+						if (Np < 3) continue;
+						const int32 Base = V.Num();
+						for (int32 p = 0; p < Np; ++p)
 						{
-							Ism = NewObject<UInstancedStaticMeshComponent>(this);
-							Ism->SetStaticMesh(Plane);
-							Ism->SetupAttachment(RootComponent);
-							Ism->SetMobility(EComponentMobility::Static);
-							Ism->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-							Ism->SetCastShadow(false);
-							Ism->bAffectDistanceFieldLighting = false;
-							Ism->SetMaterial(0, *M);
-							Ism->SetCullDistances(0, (int32)Cull);
-							Ism->RegisterComponent();
-							Parts.Add(Ism);
+							V.Add(FVector(Poly[p].X - Origin.X, Poly[p].Y - Origin.Y, Z));
+							Nm.Add(FVector::UpVector);
+							Uv.Add(Poly[p] / Cell);
+							Cl.Add(FColor::White);
+							Tg.Add(FProcMeshTangent(1.f, 0.f, 0.f));
 						}
-						const float MinX = D.WaterOrigin.X + i * Cell, MinY = D.WaterOrigin.Y + j * Cell;
-						const float SX = (RunEnd - i + 1) * Cell, SY = (Down - j + 1) * Cell;
-						Ism->AddInstance(FTransform(FRotator::ZeroRotator, FVector(MinX + SX * 0.5f, MinY + SY * 0.5f, D.SeaZ + L.Z), FVector(SX / 100.f, SY / 100.f, 1.f)), true);
-						++Rects;
+						// (wound clockwise seen from above, as Unreal draws a face: the other way they showed only from under the water)
+						for (int32 p = 1; p + 1 < Np; ++p) Tr.Append({ Base, Base + p + 1, Base + p });
 					}
 				}
+				if (Tr.Num() == 0) continue;
+				UProceduralMeshComponent* Pm = NewObject<UProceduralMeshComponent>(this);
+				Pm->SetupAttachment(RootComponent);
+				Pm->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+				Pm->SetCastShadow(false);
+				Pm->bAffectDistanceFieldLighting = false;
+				Pm->SetCullDistance(Cull);
+				Pm->RegisterComponent();
+				Pm->CreateMeshSection(0, V, Tr, Nm, Uv, Cl, Tg, false);
+				Pm->SetMaterial(0, *M);
+				Parts.Add(Pm);
+				Tris += Tr.Num() / 3;
 			}
 		}
 	}
-	UE_LOG(LogWildreach, Log, TEXT("SWAMP water mats%s: %d rectangles in %d parts"), bTide ? TEXT(" (Red Tide)") : TEXT(""), Rects, Parts.Num());
+	UE_LOG(LogWildreach, Log, TEXT("SWAMP water mats%s: %d triangles in %d parts"), bTide ? TEXT(" (Red Tide)") : TEXT(""), Tris, Parts.Num());
 }
 
 void AWRSwampWaterMats::NearCells(const FVector& At, float Radius, TArray<FVector>& OutBleed, TArray<FVector>& OutQuag) const

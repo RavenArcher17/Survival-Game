@@ -314,7 +314,9 @@ void WRForestLook::FBuild::GreatFalls()
 		Rock(i, Sz, FVector(P0.X, P0.Y, Gz), FRotator(0.f, Ang + 90.f * Rand(i + 640), 0.f), FLinearColor(0.07f, 0.085f, 0.06f), true, 30.f);
 		if (i % 2 == 0) K.Add(Moss(1.f), FVector(Sz.X * 0.6f, Sz.Y * 0.5f, 6.f), FVector(P0.X, P0.Y, Gz + Sz.Z - 34.f), FRotator(0.f, Ang, 0.f));
 	}
-	Loop(TEXT("forest.falls_mist"), PoolC + FVector(0, 0, 300.f), FRotator(0.f, FlowYaw, 0.f), W / 1500.f);
+	// (not on the round island: the fall's own sheet (Fall below) keeps a mist over its foot, and the two together whited
+	// out the pool's end and the Alder Grotto's way in behind the curtain)
+	if (!WRLand::OwnLandMap()) Loop(TEXT("forest.falls_mist"), PoolC + FVector(0, 0, 300.f), FRotator(0.f, FlowYaw, 0.f), W / 1500.f);
 }
 
 // ================================================================================================ a waterfall's sheet
@@ -485,10 +487,10 @@ void WRForestLook::FBuild::RottedTreant()
 	if (Body && !bServer)
 	{
 		// Rotted black (#1E1A16): the whole carcass darkened.
-		if (UMaterialInterface* Mat = WRTreeKit::Material(false))
+		// (the bark it wears: on the round island the scanned bark)
+		if (UMaterialInstanceDynamic* Mi = WRTreeKit::BarkMaterial(Act))
 		{
-			UMaterialInstanceDynamic* Mi = UMaterialInstanceDynamic::Create(Mat, Act);
-			Mi->SetVectorParameterValue(TEXT("Tint"), FLinearColor(0.35f, 0.32f, 0.3f));
+			Mi->SetVectorParameterValue(TEXT("Tint"), FLinearColor(0.55f, 0.51f, 0.48f));   // (0.35 over the scanned bark: a black tube)
 			Body->SetMaterialByName(TEXT("Bark"), Mi);
 		}
 	}

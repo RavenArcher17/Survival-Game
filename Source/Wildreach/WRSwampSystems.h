@@ -173,7 +173,6 @@ private:
 	void StepServer(float Now);
 	TWeakObjectPtr<AActor> Igniter;
 	int32 NextVent = 0;
-	float ClientShown = -1.f;
 	int32 ClientNext = 0;
 	bool bTellShown = false;
 	UPROPERTY(Transient) TArray<TObjectPtr<UPointLightComponent>> Flicker;
@@ -445,9 +444,7 @@ public:
 	double ChimneyFallsAtHours = -1.0;
 	/** Server: M-S1, the night's walk: the candle out until (s), and the last time a follower was near it. */
 	double CandleOutUntil = 0.0;
-	double CandleLastFollowed = 0.0;
 	/** Server: the storm cell over a Storm invasion (the strike that's coming, so it isn't doubled). */
-	double NextCellCloud = 0.0;
 
 	AWRSwampThing* SpawnThing(FName Kind, const FVector& At, float Yaw, const FString& Title, const FString& Verb, float Reach);
 	/** The same, with Setup run before it finishes spawning (its state, items, where it sends you): the first look and the

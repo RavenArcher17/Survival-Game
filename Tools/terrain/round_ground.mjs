@@ -289,7 +289,7 @@ function landT(x, y, c) {
 // Tools/terrain/forest_swamp.mjs: its big rise from the coast to the Spine's foot halved, its own shapes kept: the Great
 // Falls' step, the hills, the river channels, Wasp Ravine, the Sinkroot); past the Spine's foot, F6 the Wood Pasture:
 // rolling ground falling from the Elder Canopy's height toward the meadow (the meadow's rise takes the last of it).
-function landF(x, y, c) {
+function landF(x, y) {
 	const o = FS.fromRound("forest", [x, y]);
 	if (o.beyond <= 0) return FS.forestOldHeight(o.at);
 	const s = 1201, he = FS.forestOldHeight(o.edge), fall = smooth(0, 700, o.beyond);
@@ -301,6 +301,14 @@ function landF(x, y, c) {
 // swamp ends at the Weeping Wall: its ground climbs to the Tundra's own over ~70 m (step 1 doesn't blend the two), so
 // the Tundra's edge stands over the swamp as a scarp (the Crown's foot of the old land, its falls).
 const WALL_W = 70;
+// (11-26) Where the Weeping Wall's five falls come down, the wall stands as a cliff the water has scoured to the rock
+// (wall_rock below; rock walls grow on it): its climb over 30 m within ~50 m of each fall's line, not 70 (a ~45 degree
+// grass slope, the falls running down it like water down a lawn). The wall runs out from the meadow, so "along it" is
+// a point's distance from the island's middle; the falls cross it at their own radius.
+const FALL_R = JSON.parse(fs.readFileSync(path.join(root, "Data/swamp.json"), "utf8")).falls.map((f) => Math.hypot(...FS.toRound("swamp", [f.x, f.y])));
+// (not the third: the Gullet opens into the wall beside it at the wall's foot, its way in up the gentle slope; its cliff
+// moved the foot into the wall and the Gullet's mouth 13 m up it)
+const fallBand = (x, y) => { const r = Math.hypot(x, y); let n = 0; FALL_R.forEach((fr, i) => { if (i !== 2) n = Math.max(n, 1 - smooth(30, 75, Math.abs(r - fr))); }); return n; };
 function landS(x, y, c) {
 	const o = FS.fromRound("swamp", [x, y]);
 	let h;
@@ -325,9 +333,9 @@ function landS(x, y, c) {
 		const he = Math.max(1.4, FS.swampOldHeight(o.edge)), rise = smooth(0, 800, o.beyond);
 		h = lerp(he, 9, rise) + 0.5 * fbm(x / 70, y / 70, 1301, 3) + 1.5 * fbm(x / 300, y / 300, 1302, 2) * rise;
 	}
-	const dT = o.toLo + 18 * fbm(x / 140, y / 140, 1303, 2);
-	if (dT < WALL_W) {
-		const top = landT(x, y, c), t = 1 - Math.max(0, dT - 15) / (WALL_W - 15);
+	const dT = o.toLo + 18 * fbm(x / 140, y / 140, 1303, 2), WW = lerp(WALL_W, 32, fallBand(x, y));
+	if (dT < WW) {
+		const top = landT(x, y, c), t = 1 - Math.max(0, dT - 15) / (WW - 15);
 		h = Math.max(h, lerp(h, top, Math.pow(t, 1.8)));
 	}
 	return h;
@@ -350,7 +358,7 @@ function landH(k, x, y, c) {
 			const mesa = 45 * smooth(0.2, 0.26, m) * smooth(0.15, 0.4, c);
 			return 14 + 55 * p + dune + mesa + 3 * fbm(x / 200, y / 200, s + 3, 2);
 		}
-		case "forest": return landF(x, y, c);
+		case "forest": return landF(x, y);
 		case "tundra": return landT(x, y, c);
 		case "swamp": return landS(x, y, c);
 		case "ocean": return 4 + 32 * p + 8 * fbm(x / 500, y / 500, s, 4) * smooth(0, 0.15, c);
@@ -382,7 +390,7 @@ const SURF = { bed: 1, bank: 2, sand: 3, shore_rock: 6, road: 7, main_road: 10, 
 	old_snow: 59,
 	// The Ancient forest's and the Swamp's (slices 4 and 5): the forest's old surfaces (its dunes, marsh, roads and trails
 	// worn into the ground), the swamp's mud under its water and its quag.
-	dune: 60, marsh: 61, trail: 62, mud: 63, quag: 64, bloodmoss: 65 };
+	dune: 60, marsh: 61, trail: 62, mud: 63, quag: 64, bloodmoss: 65, wall_rock: 66, salt_crust: 67, bog_ice: 68, guano: 69 };
 for (let j = 0; j < N; j++) {
 	const y = -HALF + j * STEP;
 	for (let i = 0; i < N; i++) {
@@ -550,6 +558,17 @@ const SWAMP_FALLS = [];
 		SWAMP_FALLS.push({ id: f.id, foot: [+foot.p[0].toFixed(1), +foot.p[1].toFixed(1)], footZ: +foot.h.toFixed(2), top: +top.h.toFixed(2), topAt: [+top.p[0].toFixed(1), +top.p[1].toFixed(1)], pool: [+pool[0].toFixed(1), +pool[1].toFixed(1), -2.8], yaw: Math.round(Math.atan2(uy, ux) / RAD) });
 	}
 	log(`the Weeping Wall's falls: ${SWAMP_FALLS.map((w) => (w ? `${(w.top - w.footZ).toFixed(0)} m` : "none")).join(", ")}`);
+	// the cliff round each fall bare rock where it is steep (rock walls grow on it: island.json slopeRock rockWallAnywhere)
+	let bare = 0;
+	for (let j = 1; j < N - 1; j++) for (let i = 1; i < N - 1; i++) {
+		const k = j * N + i;
+		if (OWN[k] !== LAND_INDEX.swamp) continue;
+		const x = -HALF + i * STEP, y = -HALF + j * STEP;
+		if (fallBand(x, y) < 0.35) continue;
+		const sl = Math.atan(Math.hypot(H[k + 1] - H[k - 1], H[k + N] - H[k - N]) / (2 * STEP)) / RAD;
+		if (sl > 34) { S[k] = SURF.wall_rock; bare++; }
+	}
+	log(`the Weeping Wall's rock round its falls: ${bare} samples`);
 }
 
 // Every road: each land's own road from its middle camp to its crossroads, and the four main roads to the gates.
@@ -642,7 +661,15 @@ const lavaLine = (() => {
 // The Cinder Terraces green over as they step down to the meadow.
 const grassy = (x, y) => { const deg = bearingOf(x, y), cc = Math.min(1, Math.max(0, 1 - (Math.hypot(x, y) - meadowAt(deg)) / (coastAt(deg) - meadowAt(deg)))); return fbm(x / 140, y / 140, 85, 3) > 0.1 + 0.4 * (1 - smooth(0.7, 1, cc)); };
 const KIPUKA = FF.toRound("volcanic", [-1285, 610]), ACID = FF.toRound("volcanic", [-704, -1166]);
-const BLOODMOSS = (() => { const s = JSON.parse(fs.readFileSync(path.join(root, "Data/swamp.json"), "utf8")).sites.find((q) => q.kind === "bloodmoss_dome"); return s ? [s.x, s.y] : [1e9, 1e9]; })();
+// The swamp's places whose ground is their look (in the old land's metres): the Bloodmoss Dome's sphagnum, the Salt
+// Lick's crust, the Frozen Bog's ice, the Hexcrow Rookery's droppings (as flat discs and plates on the ground they read
+// as plastic, paper and paving: WRSwampScenery draws them only off the round island).
+const SWAMP_PATCHES = (() => {
+	const sites = JSON.parse(fs.readFileSync(path.join(root, "Data/swamp.json"), "utf8")).sites;
+	const at = (k) => { const s = sites.find((q) => q.kind === k); return s ? [s.x, s.y] : null; };
+	return [["bloodmoss_dome", "bloodmoss", 100, 1601, 0.55], ["salt_lick", "salt_crust", 16, 1602, 0.35], ["frozen_bog", "bog_ice", 15, 1603, 0.25], ["rookery", "guano", 33, 1604, 0.65]]
+		.map(([k, surf, r, seed, thin]) => ({ at: at(k), surf, r, seed, thin })).filter((p) => p.at);
+})();
 const VOLC_AT = (() => { const r = coastAt(VOLCANO.bearing) - VOLCANO.inFromCoast; return pt(VOLCANO.bearing, r); })();
 for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
 	const k = j * N + i, own = OWN[k];
@@ -661,9 +688,11 @@ for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
 			if (o.beyond > 0) continue;
 			const w = FS.swampOldWaterKind(o.at);
 			S[k] = w === "q" ? SURF.quag : w !== "." && H[k] < FS.SWAMP_SEA_Z + 0.1 ? SURF.mud : cur;
-			// the Bloodmoss Dome (Data/swamp.json, its 100 m round on the old land): garnet sphagnum in patches, thinning out
-			const dd = Math.hypot(o.at[0] - BLOODMOSS[0], o.at[1] - BLOODMOSS[1]) / 100;
-			if (S[k] === cur && dd < 1 && fbm(o.at[0] / 9, o.at[1] / 9, 1601, 3) > -0.15 + 0.55 * dd * dd) S[k] = SURF.bloodmoss;
+			// its places' own ground (SWAMP_PATCHES): in patches, thinning out to the edge
+			if (S[k] === cur) for (const p of SWAMP_PATCHES) {
+				const dd = Math.hypot(o.at[0] - p.at[0], o.at[1] - p.at[1]) / p.r;
+				if (dd < 1 && fbm(o.at[0] / (p.r / 11), o.at[1] / (p.r / 11), p.seed, 3) > -0.15 + p.thin * dd * dd) { S[k] = SURF[p.surf]; break; }
+			}
 		}
 		continue;
 	}
@@ -1001,7 +1030,7 @@ const clearOfCaves = (x, y, r) => CAVES.every((c) => c.shapes.every((s) => s.k =
 					const c = layoutCave({ kind: "cave", mouth: [mx, my, z0], dir: [dx, dy], seed: 7919 * (n + 1) + 31 * sd + 5, H: sampleH, ok });
 					if (!c) continue;
 					const need = caveDeficit(c, 1.5), score = need + r / 25;
-					if (!best || score < best.score) best = { score, need, c, r, sd };
+					if (!best || score < best.score) best = { score, c, r, sd };
 				}
 			}
 		}
@@ -1046,7 +1075,7 @@ const clearOfCaves = (x, y, r) => CAVES.every((c) => c.shapes.every((s) => s.k =
 					if (!c) continue;
 					// (walkable both ways, checked only for a layout that would be the best yet: the check walks it all)
 					const need = caveDeficit(c, 1.5), score = need + r / 25;
-					if ((!best || score < best.score) && !checkCave(c).length) best = { score, need, c, r, seed: seed0 + 31 * sd };
+					if ((!best || score < best.score) && !checkCave(c).length) best = { score, c, r, seed: seed0 + 31 * sd };
 				}
 			};
 			if (theme === "alder_grotto" && GREAT_FALLS) {
@@ -1267,7 +1296,7 @@ const clearOfCaves = (x, y, r) => CAVES.every((c) => c.shapes.every((s) => s.k =
 // the caves are: round_ground.mjs caves, id <tube>_r<room>), the ridge's flank raised over them where it isn't high
 // enough.
 {
-	const TUBE = { h: 6.6, core: 7.5, top: 9.5, foot: 34, end: 24, roomAlong: 13, roomFade: 16, roomOut: 44 };
+	const TUBE = { h: 6.6, core: 7.5, top: 9.5, foot: 34, end: 24 };
 	const WORLD_ROWS = JSON.parse(fs.readFileSync(path.join(root, "Data/world.json"), "utf8")).hidden || [];
 	for (const tube of FFL.hidden || []) {
 		const pts = tube.route, row = WORLD_ROWS.find((q) => q.id === tube.id) || {};
@@ -1762,6 +1791,13 @@ const land = {
 		{ id: "quag", class: SURF.quag, soft: 1, color: [96, 96, 88], rough: 0.18, layers: { soil: 0.8, sand: 0.2 } },
 		// (11-25: the Bloodmoss Dome's garnet sphagnum in the ground itself; as raised red discs it read as plastic)
 		{ id: "bloodmoss", class: SURF.bloodmoss, soft: 1, color: [104, 34, 32], rough: 0.92, layers: { moss: 0.75, soil: 0.25 } },
+		// (11-26: the Weeping Wall's cliff round its falls, wet dark rock, stained with the falls' iron)
+		{ id: "wall_rock", class: SURF.wall_rock, color: [74, 60, 52], rough: 0.6, layers: { stones: 0.75, soil: 0.25 } },
+		// (11-26: the swamp's places in the ground: the Salt Lick's grey crust, the Frozen Bog's dark ice, the rookery's
+		// droppings staining the mud)
+		{ id: "salt_crust", class: SURF.salt_crust, color: [150, 144, 128], rough: 0.85, layers: { sand: 0.7, soil: 0.3 } },
+		{ id: "bog_ice", class: SURF.bog_ice, color: [92, 104, 112], rough: 0.12, layers: { sand: 0.6, soil: 0.4 } },
+		{ id: "guano", class: SURF.guano, color: [128, 124, 112], rough: 0.9, layers: { soil: 0.6, sand: 0.4 } },
 		{ id: "steppe", class: SURF.steppe, soft: 1, color: [168, 148, 96], rough: 0.92, layers: { grass: 0.75, soil: 0.25 } },
 		{ id: "ash_pale", class: SURF.ash_pale, soft: 1, color: [118, 118, 122], rough: 0.95, layers: { soil: 0.5, stones: 0.25, sand: 0.25 } },
 		{ id: "charcoal", class: SURF.charcoal, color: [78, 74, 72], rough: 0.95, layers: { soil: 0.6, litter: 0.4 } },
@@ -1784,6 +1820,8 @@ const land = {
 		// (the forest's steep ground grown as rock walls like the Tundra's ice, WRLandCaves: every surface there, 255; the
 		// basalt ones, the Great Falls' bowl, dark basalt, the rest its earth and sandstone)
 		rockWallClasses: [255], rockWallBasalt: [SURF.basalt], rockWallBiome: "forest",
+		// (the Weeping Wall's scoured cliff round its falls grows rock walls in the swamp too, from the land caves' 44 degrees)
+		rockWallAnywhere: [SURF.wall_rock],
 		// (the memory pass, 11-25: from 44 degrees the forest's steep banks and slopes took ~1,000 rock cubes, 1 GB on a
 		// client with the new caves; its cliffs are steeper)
 		rockWallFrom: 52 },

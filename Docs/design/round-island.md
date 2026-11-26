@@ -363,6 +363,16 @@ those systems run on the round island too, from map files of their own; their cr
   in the swamp: they'd cost as much memory as the forest's), so its falls are drawn as the forest's river water down a
   ribbon a point every 3 m along the slope (WRSwampScenery BuildFalls, `D.bMapFile`), no stain strips; the Bloodmoss
   Dome's carpet is a ground surface (round_ground.mjs `bloodmoss`, class 65), its discs only off the round island.
+- **The Weeping Wall's falls** (11-26): within ~50 m of four of the five falls the wall climbs over 32 m, not 70, and
+  its steep ground is `wall_rock` (class 66), which grows rock walls in any biome (slopeRock `rockWallAnywhere`,
+  `FWRLandDef::RockWallAnywhere`); the third keeps its slope (the Gullet opens beside it).
+- **Kit trees on the round island** (WRTreeKit `ScanBark`, Tools/art/make_tree_kit_material.py): M_TreeKit's `Scan`
+  laid on with the hornbeam scans' tileable bark (`roundIsland.kitBark*`): its luminance carves the vertex colour, its
+  normal the relief; a whole number of 1.5 m repeats round every limb and bole. The kit mesh cache keys on it.
+  Lone giants (arenas, sites past 45 m) crowned by `WRForestArt::GiantCrown`, as the dressing's giants.
+- **The swamp's water mats** (WRSwampWorld AWRSwampWaterMats): per kind and chunk one procedural surface, marching
+  squares over the kind's indicator smoothed 1-2-1, texture by world position (a cell a repeat). The swamp's site
+  grounds (round_ground.mjs SWAMP_PATCHES): bloodmoss 65, salt_crust 67, bog_ice 68, guano 69.
 - **No needles** (round_ground.mjs, after the stream beds): in the forest and the swamp, more than 12 m from their caves,
   a ground sample (or a pair of them) more than 2.5 m over both its neighbours across either axis or diagonal comes down
   to 1 m over the higher (the old lands resampled to 4 m left single samples standing, by the Great Falls' pool a blade

@@ -7,7 +7,7 @@
 // drop) with a ramp that loops back up to it; a crawl off the way to a hidden pocket (the cache); a squeeze from the
 // hall down into the deep chamber (the best ore, the burrowers' den); sometimes a collapsed skylight over the hall.
 // A tube's room: its passage from the corridor down into the room, and a crawl to a pocket.
-import { caveAir, airTop } from "./cave_shape.mjs";
+import { airTop } from "./cave_shape.mjs";
 import { caveFloorAt } from "./cave_check.mjs";
 
 export const rng = (seed) => { let s = (seed >>> 0) || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; };
@@ -414,7 +414,6 @@ export function dressCave(c, H, biome, seed) {
 	// Under a skylight: the rubble of the fallen roof, and the rim's rocks up on the ground round its opening.
 	const sky = c.shapes.find((s) => s.k === "shaft");
 	if (sky) {
-		const B = role(sky.under);
 		// The day's light thrown about the chamber off the sunlit cone (by day only: the game scales it by the daylight).
 		// Without it the chamber was black round a sunlit patch, and the eye's adjustment to the dark blew the patch out
 		// to a flat white shape.

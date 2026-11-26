@@ -97,7 +97,6 @@ namespace WRForestHollowImpl
 	struct FSpotX { FName Kind; FVector At = FVector::ZeroVector; float R = 0.f, Depth = 0.f, Yaw = 0.f; };
 	struct FData
 	{
-		bool bLoaded = false;
 		TArray<FRoomX> Rooms;
 		TArray<FWay> Ways;        // routes kind hollow (hollow_way, heart_root) and lost_path (lost_path_loop, lost_path_true)
 		TArray<FSpotX> Spots;
@@ -140,9 +139,8 @@ namespace WRForestHollowImpl
 		if (FData** Found = ByFile.Find(&FD)) { Cur = *Found; return *Cur; }
 		FData& D = *ByFile.Add(&FD, new FData());
 		Cur = &D;
-		D.bLoaded = true;
 		const TSharedPtr<FJsonObject> Root = FD.Root;
-		if (!Root.IsValid()) { D.bLoaded = false; return D; }
+		if (!Root.IsValid()) return D;
 		// The Hollow Root's rooms and passages are carved into the forest's own ground (Data/lands/forest.json). On a map
 		// that brings the forest by its own file (the round island) they wait until that map's ground is carved for them
 		// (tuning roundIsland.forestHollow); the surface's secrets and the Lost Path are there either way.
@@ -1592,7 +1590,7 @@ void AWRHollowRoot::BuildRoom(int32 Index, bool bDraw)
 			for (int32 p = 0; p < 3; ++p)
 			{
 				const float LY = -R.Hy * 0.7f + v * R.Hy * 0.35f + 85.f * p, Lift = 60.f + 40.f * v + (p == 1 ? 40.f : p * 5.f);
-				Vein.Add(At(Far * (SeamWall(D, R, LY, Lift) - 6.f), LY, Lift));
+				Vein.Add(At(Far * (R.Hx - 6.f), LY, Lift));   // (only the old box room: its end wall)
 			}
 			M.Tube(Vein, 9.f, 5, Iron, 0.8f);
 		}

@@ -4,6 +4,9 @@
 #include "WRTuning.h"
 #include "WRLand.h"
 #include "Components/MeshComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "GameFramework/Actor.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "UObject/ObjectKey.h"
 #include "Dom/JsonObject.h"
@@ -111,6 +114,88 @@ void WRForestArt::ApplyMaterials(UMeshComponent* C, const FMesh& M)
 			Leaves.Add(Mi, Lm);
 		}
 		C->SetMaterial(Slot, Lm);
+	}
+}
+
+void WRForestArt::GiantCrown(AActor* Owner, USceneComponent* Attach, UStaticMeshComponent* Kit, FName Species, int32 Variant, const FTransform& Where)
+{
+	if (!Owner || !Attach || !Kit || !WRLand::OwnLandMap()) return;
+	const FBox Box = WRTreeKit::CrownBox(Species, Variant);
+	UMaterialInterface* Far = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Wildreach/Materials/M_TreeKitLeafFar.M_TreeKitLeafFar"));
+	UMaterialInterface* HiddenM = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Terrain/M_Hidden.M_Hidden"));
+	if (!Box.IsValid || !Far || !HiddenM) return;
+	struct FChunk { UStaticMesh* Mesh; float H, W; };
+	TArray<FChunk> Chunks;
+	for (const TCHAR* Name : { TEXT("Forest_02"), TEXT("Forest_08"), TEXT("Forest_01") })
+	{
+		if (UStaticMesh* M = LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Megascans/3D_Plants/EuropeanHornbeam/Geometry/SimpleWind/SM_EuropeanHornbeam_%s.SM_EuropeanHornbeam_%s"), Name, Name)))
+		{
+			const FBox B = M->GetBoundingBox();
+			Chunks.Add({ M, float(B.Max.Z - B.Min.Z), float(FMath::Max(B.Max.X - B.Min.X, B.Max.Y - B.Min.Y)) });
+		}
+	}
+	if (Chunks.Num() == 0) return;
+	// The kit's leaves from far off only (as the dressing's giants: AWRDressing::GiantCrowns).
+	const float FadeStart = WRTune(TEXT("forestWorld.giantCrownNear"), 160.f) * 100.f, FadeLen = WRTune(TEXT("forestWorld.giantCrownFade"), 50.f) * 100.f;
+	UMaterialInstanceDynamic* FarMi = UMaterialInstanceDynamic::Create(Far, Owner);
+	FarMi->SetScalarParameterValue(TEXT("FadeStart"), FadeStart);
+	FarMi->SetScalarParameterValue(TEXT("FadeLength"), FadeLen);
+	const float FarTint = WRTune(TEXT("forestWorld.giantFarTint"), 0.72f);
+	FarMi->SetVectorParameterValue(TEXT("Tint"), FLinearColor(FarTint, FarTint * 0.84f, FarTint * 0.86f));
+	Kit->SetMaterial(1, FarMi);
+	Kit->bAffectDistanceFieldLighting = false;
+	Kit->MarkRenderStateDirty();
+	// The leaves: the hornbeams' beech colour, brightened, the sun let through, still (the scans' wind on a crown blown up
+	// several times threw its leaves about edge-on).
+	UMaterialInterface* Deep = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Megascans/3D_Plants/EuropeanHornbeam/Materials/SimpleWind/MI_EuropeanHornbeam_TwoSided_ColorVar_04.MI_EuropeanHornbeam_TwoSided_ColorVar_04"));
+	static TWeakObjectPtr<UMaterialInstanceDynamic> Leaves;
+	// The dome through the kit crown's box: one mass over the middle, a ring of five round it, four wider and lower.
+	const FVector Sc = Where.GetScale3D();
+	const FVector C = Where.TransformPosition(Box.GetCenter());
+	const float R = float(FMath::Min(Box.GetExtent().X * Sc.X, Box.GetExtent().Y * Sc.Y)), Hz = float(Box.GetExtent().Z * Sc.Z);
+	struct FSlot { float Out, Up, Wide; };
+	static const FSlot Dome[] = { { 0.f, 0.45f, 0.95f }, { 0.5f, 0.2f, 0.85f }, { 0.5f, 0.2f, 0.85f }, { 0.5f, 0.2f, 0.85f }, { 0.5f, 0.2f, 0.85f }, { 0.5f, 0.2f, 0.85f },
+		{ 0.8f, -0.2f, 0.75f }, { 0.8f, -0.2f, 0.75f }, { 0.8f, -0.2f, 0.75f }, { 0.8f, -0.2f, 0.75f } };
+	const float Cull = (FadeStart + FadeLen) / WRTune(TEXT("world.decorationDistanceScale"), 2.5f) + 2000.f;
+	const float A0 = float(GetTypeHash(C.GridSnap(100.f)) % 360u);
+	for (int32 k = 0; k < UE_ARRAY_COUNT(Dome); ++k)
+	{
+		const FSlot& S = Dome[k];
+		const int32 Ring = k == 0 ? 0 : k < 6 ? 1 : 2, InRing = k == 0 ? 0 : k < 6 ? k - 1 : k - 6, OfRing = Ring == 1 ? 5 : 4;
+		const float A = FMath::DegreesToRadians(A0 + 360.f * InRing / OfRing + (Ring == 2 ? 45.f : 0.f));
+		const FChunk& Ch = Chunks[(k + Variant) % Chunks.Num()];
+		const float Scale = S.Wide * R * 2.f / FMath::Max(1.f, Ch.W);
+		// (the scan's leaves are its top two-thirds: their middle ~0.62 of its height over its foot)
+		const FVector Mid = C + FVector(FMath::Cos(A) * S.Out * R, FMath::Sin(A) * S.Out * R, S.Up * Hz);
+		UStaticMeshComponent* M = NewObject<UStaticMeshComponent>(Owner);
+		M->SetStaticMesh(Ch.Mesh);
+		M->SetupAttachment(Attach);
+		M->SetUsingAbsoluteLocation(true);
+		M->SetUsingAbsoluteRotation(true);
+		M->SetUsingAbsoluteScale(true);
+		M->SetWorldTransform(FTransform(FRotator(0.f, FMath::RadiansToDegrees(A) + 137.f * k, 0.f), Mid - FVector(0, 0, 0.62f * Ch.H * Scale), FVector(Scale)));
+		for (int32 Slot = 0; Slot < M->GetNumMaterials(); ++Slot)
+		{
+			UMaterialInterface* Mi = M->GetMaterial(Slot);
+			if (!Mi || !Mi->GetPathName().Contains(TEXT("TwoSided"))) { M->SetMaterial(Slot, HiddenM); continue; }
+			UMaterialInstanceDynamic* L = Leaves.Get();
+			if (!L)
+			{
+				L = UMaterialInstanceDynamic::Create(Deep ? Deep : Mi, GetTransientPackage());
+				const float Bl = WRTune(TEXT("roundIsland.leafBright"), 1.45f);
+				L->SetVectorParameterValue(TEXT("Albedo Tint Leaves"), FLinearColor(Bl, Bl, Bl * 0.92f));
+				L->SetScalarParameterValue(TEXT("LightInfluence Subsurface Strength"), WRTune(TEXT("roundIsland.leafSubsurface"), 0.55f));
+				L->SetScalarParameterValue(TEXT("Specular Leaves"), WRTune(TEXT("roundIsland.leafSpecular"), 0.8f));
+				for (const TCHAR* Wn : { TEXT("Wind Noise Strength"), TEXT("Wind Gust Strength"), TEXT("Wind Gust Noise Strength"), TEXT("Animation Gradient") }) L->SetScalarParameterValue(Wn, 0.f);
+				Leaves = L;
+			}
+			M->SetMaterial(Slot, L);
+		}
+		M->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		M->SetCanEverAffectNavigation(false);
+		M->SetCastShadow(k == 0);
+		M->SetCullDistance(Cull);
+		M->RegisterComponent();
 	}
 }
 

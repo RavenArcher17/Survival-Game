@@ -267,6 +267,20 @@ Measured in the editor's game (listen host playing alone), 1600x900, Epic, `t.Ma
 - **Memory**: the forest's rock walls on its cliffs only (slopeRock `rockWallFrom` 52; its basalt keeps 44): 14.28 GB
   -> 12.62 GB in the forest (procedural meshes 1.98 -> 1.22 GB, body setups 462 -> 278 MB), as before the two slices.
 
+## Round island finish 2026-11-26 (the Ancient forest and the Swamp, slices 4-5)
+
+Tools/wildtest.ps1 (a dedicated server and a rendered walker, 1600x900, Epic; frame / GPU ms over 6 s), the GPU to
+itself: the old growth's road 13.13 / 12.22 (13.57 / 12.65 the day before), the swamp's boardwalks 9.95 / 9.02 (10.19 /
+9.21). Memory (`memreport -full` on a client): the forest 12.78 GB (12.62: the scanned crowns out to 140 m, the kit
+bark's texture held whole); the swamp, walked to from the forest, 13.90 GB (most of the rise the ground's collision for
+both lands, BodySetup 268 -> 432 MB).
+- **No non-Nanite meshes in the sun's coarse shadow pages** (`Config/DefaultEngine.ini`
+  `r.Shadow.Virtual.NonNanite.IncludeInCoarsePages=0`): the shadows' non-Nanite culling page-faulted the GPU looking
+  out over the swamp from a height (twice in four spots); 53 + 30 + 14 views in a row ran clean after, and the coarse
+  pages are cheaper.
+- **The swamp's water mats** as one contour surface a kind and chunk (WRSwampWorld): 137k triangles in 46 parts (53k
+  square planes, 106k triangles, in 44 instanced parts before).
+
 ## Client runs
 
 | Date | Build | Level | Run | avg ms (fps) | p95 | p99 | game | draw | GPU | hitches >50 / >100 | worst ms | GC worst ms (frames) | memory | phases avg/p99 ms | Max-iter | load |

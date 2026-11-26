@@ -48,4 +48,10 @@ namespace WRForestArt
 	 *  and letting more light through, their specular down (in the open sun every crown read near-black, a sky-blue sheen
 	 *  seen from below: as Hearthmoot's hornbeams, WRRoundIsland BuildPlants). */
 	WILDREACH_API void ApplyMaterials(class UMeshComponent* C, const FMesh& M);
+
+	/** The round island: a lone kit giant (an arena's oak, a site's giant) crowned as the dressing's giants are: near you a
+	 *  dome of the hornbeams' leaf masses (trunks hidden, wind off) through the box its kit leaves fill, from far off its
+	 *  own kit crown faded in (M_TreeKitLeafFar, olive). Where: the kit mesh's world transform (uniform scale). Without the
+	 *  Electric Dreams kit, nothing changes. */
+	WILDREACH_API void GiantCrown(class AActor* Owner, class USceneComponent* Attach, class UStaticMeshComponent* Kit, FName Species, int32 Variant, const FTransform& Where);
 }

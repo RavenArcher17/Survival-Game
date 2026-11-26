@@ -52,7 +52,6 @@ namespace WRSwampLook
 	FSurf MudS(float K = 1.f) { return FSurf::Stone(Mud * 0.45f * K, 0.92f); }
 	FSurf PeatS(float K = 1.f) { return FSurf::Stone(Peat * 0.6f * K, 0.96f); }
 	FSurf GarnetMoss(float K = 1.f) { return FSurf::Cloth(Garnet * 0.6f * K); }
-	FSurf SaltS() { return FSurf::Glaze(SaltWhite * 0.8f, 0.55f); }
 	FSurf ClayS(float K = 1.f) { return FSurf::Stone(Clay * 0.5f * K, 0.8f); }
 	FSurf LeatherS(float K = 1.f) { return FSurf::Stone(Leather * 0.5f * K, 0.6f); }
 	FSurf Cord() { return FSurf::Cloth(C(120, 100, 70) * 0.4f); }
@@ -685,7 +684,7 @@ struct FWRSwampBuild
 	/** A mound of Size R x Hgt (packed bone and peat), stepped discs with bones and skulls set in its face. */
 	void Mound(const FVector& Base, float R, float Hgt, const FSurf& Body, int32 Bones)
 	{
-		const int32 Layers = FMath::Clamp(FMath::RoundToInt(Hgt / 40.f), 2, 14);
+		const int32 Layers = FMath::Clamp(FMath::RoundToInt(Hgt / 20.f), 4, 14);   // (finer steps: two discs read as a platform)
 		for (int32 l = 0; l < Layers; ++l)
 		{
 			const float Z = Hgt * l / Layers;
@@ -1154,7 +1153,7 @@ void AWRSwampScenery::BuildLandmark(FWRSwampBuild& B)
 	FKit& K = B.K;
 	const FName Kd = Kind;
 	const FWRSwampData& D = FWRSwampData::Get();
-	UMaterialInstanceDynamic* RustRock = B.bServer ? nullptr : RockMat(this, Rust * 0.9f);
+	UMaterialInstanceDynamic* RustRock = B.bServer ? nullptr : RockMat(this, FLinearColor(0.085f, 0.05f, 0.036f));   // (bog iron's crust a dark rust brown: bright rust read as red plastic)
 	UMaterialInstanceDynamic* Lime = B.bServer ? nullptr : RockMat(this, Limestone * 0.9f);
 
 	if (Kd == TEXT("weeping_wall"))
@@ -1617,7 +1616,7 @@ void AWRSwampScenery::BuildSite(FWRSwampBuild& B)
 	using namespace WRSwampSceneryDetail;
 	FKit& K = B.K;
 	const FName Kd = Kind;
-	UMaterialInstanceDynamic* RustRock = B.bServer ? nullptr : RockMat(this, Rust * 0.9f);
+	UMaterialInstanceDynamic* RustRock = B.bServer ? nullptr : RockMat(this, FLinearColor(0.085f, 0.05f, 0.036f));   // (bog iron's crust a dark rust brown: bright rust read as red plastic)
 	UMaterialInstanceDynamic* Lime = B.bServer ? nullptr : RockMat(this, Limestone * 0.9f);
 	UMaterialInstanceDynamic* MudRock = B.bServer ? nullptr : RockMat(this, Mud * 0.6f);
 	// Toward the Throat (the fetish posts and the bones face her: cook 2.20 beat 2).
@@ -1762,7 +1761,7 @@ void AWRSwampScenery::BuildSite(FWRSwampBuild& B)
 				{
 					const FVector Q = C0 + Side * (b * 70.f) + Dir * (35.f * ((b + 2) % 2));
 					// (old bone with mud in its joints, as the causeways' paving)
-					K.Add(FSurf::Stone(FMath::Lerp(BoneOld, Mud, 0.35f) * (0.4f + 0.14f * B.Rand(int32(Along) + b)), 0.85f), FVector(52.f, 64.f, 6.f), B.At(Q.X, Q.Y, 1.f), FRotator(0.f, Dir.Rotation().Yaw + 90.f, 0.f));
+					K.Add(FSurf::Stone(FMath::Lerp(BoneOld, Mud, 0.72f) * (0.26f + 0.08f * B.Rand(int32(Along) + b)), 0.9f), FVector(62.f, 72.f, 5.f), B.At(Q.X, Q.Y, 0.5f), FRotator(0.f, Dir.Rotation().Yaw + 90.f, 0.f));
 				}
 				if (FMath::Fmod(Along, 600.f) < 60.f)
 				{
@@ -1820,7 +1819,7 @@ void AWRSwampScenery::BuildSite(FWRSwampBuild& B)
 			B.Cypress(K, B.At(FMath::Cos(A) * Dd, FMath::Sin(A) * Dd, -40.f), 1200.f + 900.f * B.Rand(t), 3.f + 8.f * B.Rand(t + 7), 360.f * B.Rand(t + 9), true, t, t % 3 == 0);
 		}
 		// (the droppings a dirty grey-white staining the mud under the trees: clean white discs read as paving)
-		for (int32 w = 0; w < 45; ++w)
+		for (int32 w = 0; w < (FWRSwampData::Get().bMapFile ? 0 : 45); ++w)   // (a map's land paints them: round_ground.mjs guano)
 		{
 			const float A = w * 2.39996f;
 			const float Dd = 3200.f * FMath::Sqrt((w + 0.5f) / 45.f);
@@ -1899,8 +1898,9 @@ void AWRSwampScenery::BuildSite(FWRSwampBuild& B)
 				const FVector P = Cn + FRotator(0.f, A, 0.f).Vector() * ((R0 + R1) * 0.5f) + FVector(0, 0, Mz);
 				const float W = 2.f * PI * (R0 + R1) * 0.5f / Segs + 8.f;
 				K.Add(PeatS(0.8f + 0.4f * B.Rand(s + ring * 40)), FVector(R1 - R0 + 10.f, W, 14.f), P, FRotator(0.f, A, 0.f));
-				if ((s + ring) % 3 == 0) K.Add(MossS(), FVector(60.f, 40.f, 10.f), P + FVector(0, 0, 9.f), FRotator(0.f, A * 3.f, 0.f), EWRLookMesh::Cylinder);
-				if ((s + ring) % 5 == 0) K.Add(GarnetMoss(0.7f), FVector(50.f, 36.f, 8.f), P + FVector(20.f, 0, 9.f), FRotator(0.f, A * 5.f, 0.f), EWRLookMesh::Cylinder);
+				// (dark sphagnum and bloodmoss growing on the mat: the pale Spanish-moss colour read as white discs)
+				if ((s + ring) % 3 == 0) K.Add(FSurf::Cloth(FMath::Lerp(Moss, Peat, 0.6f) * 0.45f), FVector(60.f, 40.f, 6.f), P + FVector(0, 0, 8.f), FRotator(0.f, A * 3.f, 0.f), EWRLookMesh::Cylinder);
+				if ((s + ring) % 5 == 0) K.Add(FSurf::Cloth(FMath::Lerp(Garnet, Peat, 0.4f) * 0.45f), FVector(50.f, 36.f, 5.f), P + FVector(20.f, 0, 8.f), FRotator(0.f, A * 5.f, 0.f), EWRLookMesh::Cylinder);
 				B.Block(P, FVector((R1 - R0) * 0.5f, W * 0.5f, 7.f), FRotator(0.f, A, 0.f));
 			}
 		}
@@ -2048,7 +2048,7 @@ void AWRSwampScenery::BuildSite(FWRSwampBuild& B)
 	{
 		// The Salt Lick (cook 2.4 #21): a brackish pan crusted white, cracked into plates, licked smooth in places; a
 		// salt-rake broken at the handle.
-		for (int32 i = 0; i < 70; ++i)
+		for (int32 i = 0; i < (FWRSwampData::Get().bMapFile ? 0 : 70); ++i)   // (a map's land paints the crust: round_ground.mjs salt_crust)
 		{
 			const float A = i * 2.39996f;
 			const float Dd = 1500.f * FMath::Sqrt((i + 0.5f) / 70.f);
@@ -2167,7 +2167,7 @@ void AWRSwampScenery::BuildSite(FWRSwampBuild& B)
 		// (dark, glossy bog ice, the peat showing through: glass reflected the sky as white discs)
 		FSurf Ice = FSurf::Glaze(FLinearColor(0.2f, 0.25f, 0.28f) * 0.5f, 0.08f);
 		const FSurf Bubble = FSurf::Stone(FLinearColor(0.85f, 0.9f, 0.95f) * 0.75f, 0.2f);
-		for (int32 i = 0; i < 40; ++i)
+		for (int32 i = 0; i < (FWRSwampData::Get().bMapFile ? 0 : 40); ++i)   // (a map's land paints the ice: round_ground.mjs bog_ice)
 		{
 			const float A = i * 2.39996f;
 			const float Dd = 1400.f * FMath::Sqrt((i + 0.5f) / 40.f);
@@ -2301,7 +2301,7 @@ void AWRSwampScenery::BuildKit(FWRSwampBuild& B)
 	if (const TSharedPtr<FJsonObject> Ar = WRSwamp::Arena(TEXT("vharra"))) ThroatWorld = ArenaCentre(Ar);
 	else if (const FWRSwampData::FSite* S = FWRSwampData::Get().FindSite(TEXT("mothers_throat"))) ThroatWorld = S->At;
 	const float ToThroat = B.LocalYaw((ThroatWorld - GetActorLocation()).Rotation().Yaw);
-	UMaterialInstanceDynamic* RustRock = B.bServer ? nullptr : RockMat(this, Rust * 0.9f);
+	UMaterialInstanceDynamic* RustRock = B.bServer ? nullptr : RockMat(this, FLinearColor(0.085f, 0.05f, 0.036f));   // (bog iron's crust a dark rust brown: bright rust read as red plastic)
 	UMaterialInstanceDynamic* Lime = B.bServer ? nullptr : RockMat(this, Limestone * 0.9f);
 
 	if (Kd == TEXT("fetish_post"))
@@ -2318,7 +2318,11 @@ void AWRSwampScenery::BuildKit(FWRSwampBuild& B)
 	if (Kd == TEXT("bloodmoss_hummock"))
 	{
 		// A hummock of sphagnum, garnet on top where it drinks blood-water, green-grey under (the nodes are the server's).
-		B.Mound(B.At(0, 0, -20.f), 380.f + 60.f * V, 90.f, MossS(), 0);
+		// (sphagnum grey-green going to peat, not the pale Spanish moss; on a map's land one low swell, as stacked discs it
+		// read as a stepped platform)
+		const FSurf Sphag = FSurf::Cloth(FMath::Lerp(Moss, Peat, 0.6f) * 0.42f);
+		if (FWRSwampData::Get().bMapFile) K.Add(Sphag, FVector(2.f * (380.f + 60.f * V), 2.f * (380.f + 60.f * V), 220.f), B.At(0, 0, -40.f), FRotator::ZeroRotator, EWRLookMesh::Sphere);
+		else B.Mound(B.At(0, 0, -20.f), 380.f + 60.f * V, 90.f, Sphag, 0);
 		for (int32 i = 0; i < 16; ++i)
 		{
 			const float A = i * 2.39996f;
@@ -2335,7 +2339,7 @@ void AWRSwampScenery::BuildKit(FWRSwampBuild& B)
 			const float A = i * 2.39996f;
 			B.Rock(B.Seed + i, FVector(110.f + 50.f * (i % 3), 90.f + 40.f * (i % 2), 50.f + 20.f * (i % 3)), B.At(FMath::Cos(A) * (150.f + 60.f * i), FMath::Sin(A) * (140.f + 50.f * i)), FRotator(0.f, A * 57.f, 3.f), RustRock, false, 25.f);
 		}
-		FSurf Film = FSurf::Glaze(Rust * 0.35f, 0.12f);
+		FSurf Film = FSurf::Glaze(FMath::Lerp(Rust, Mud, 0.55f) * 0.22f, 0.12f);   // (an oily brown film: rust read as pink plates)
 		Film.Metal = 0.4f;
 		for (int32 f = 0; f < 6; ++f) K.Add(Film, FVector(280.f + 90.f * B.Rand(f), 180.f, 1.f), B.Top(FMath::Cos(f * 1.1f) * 300.f, FMath::Sin(f * 1.1f) * 260.f, 1.f), FRotator(0.f, f * 50.f, 0.f), EWRLookMesh::Cylinder);
 		return;
@@ -2525,7 +2529,9 @@ void AWRSwampScenery::BuildRouteEdge(FWRSwampBuild& B)
 				{
 					const FVector Q = C0 + Side * (-HalfW + Width * (b + 0.5f) / N) + Dir * (Idx % 2 ? 25.f : -25.f);
 					// (old bone, mud in its joints, the slabs close: clean bone with gaps between read as a road's white stripes)
-					K.Add(FSurf::Stone(FMath::Lerp(BoneOld, Mud, 0.35f) * (0.4f + 0.14f * B.Rand(Idx * 5 + b)), 0.85f), FVector(62.f + 14.f * B.Rand(Idx * 3 + b), Width / N - 10.f, 6.f), B.At(Q.X, Q.Y, 1.f), FRotator(0.f, Yaw + 6.f * (B.Rand(b + Idx) - 0.5f), 0.f));
+					// (the slabs touch, the mud between them barely showing, their colour the mud's: with gaps they read as a
+					// road crossing's white stripes from any distance)
+					K.Add(FSurf::Stone(FMath::Lerp(BoneOld, Mud, 0.72f) * (0.26f + 0.08f * B.Rand(Idx * 5 + b)), 0.9f), FVector(84.f + 10.f * B.Rand(Idx * 3 + b), Width / N - 3.f, 5.f), B.At(Q.X, Q.Y, 0.5f), FRotator(0.f, Yaw + 8.f * (B.Rand(b + Idx) - 0.5f), 0.f));
 				}
 				if (Idx % 9 == 0) for (const float Sd : { -1.f, 1.f }) FWRSwampBuild::CrowSkull(K, B.At(C0.X + Side.X * Sd * (HalfW + 20.f), C0.Y + Side.Y * Sd * (HalfW + 20.f), 8.f), Yaw + 90.f * Sd, 1.2f);
 			}
@@ -3481,7 +3487,7 @@ namespace WRSwampFootSites
 			// The Cage-Smith's Yard (cook 2.4 #10, near the Hanging Cypress): where the Coven forged the cypress's nine cages
 			// from bog iron. A cold clay bloomery, the slag heaped rust-red, a log anvil, cage hoops half-made on a rack,
 			// coils of chain, an unfinished cage on its side; a gallows frame to test them on.
-			UMaterialInstanceDynamic* RustRock = B.bServer ? nullptr : RockMat(&Act, Rust * 0.9f);
+			UMaterialInstanceDynamic* RustRock = B.bServer ? nullptr : RockMat(&Act, FLinearColor(0.085f, 0.05f, 0.036f));
 			const FVector F = B.At(0, 0);
 			for (int32 r = 0; r < 6; ++r) K.Add(ClayS(0.85f + 0.06f * r), FVector(150.f - 14.f * r, 150.f - 14.f * r, 30.f), F + FVector(0, 0, 15.f + 30.f * r), FRotator(0.f, 12.f * r, 0.f), EWRLookMesh::Cylinder);
 			K.Add(Dark(), FVector(40.f, 40.f, 50.f), F + FVector(70.f, 0, 40.f));

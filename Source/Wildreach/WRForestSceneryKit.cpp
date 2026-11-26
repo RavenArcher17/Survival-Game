@@ -433,7 +433,11 @@ void WRForestLook::FBuild::HouseTree()
 	const float DoorHalf = 24.f;
 	const FVector O = At(0.f, 0.f);
 	const FLinearColor BarkCol = Var == 2 ? BarkC() * 0.85f : BeechC() * 0.8f;
-	// The fused columns: fourteen once-saplings, flared at the foot, leaning in as they rise, bark filling between.
+	// The fused columns: fourteen once-saplings, flared at the foot, leaning in as they rise, bark filling between. (On the
+	// round island their wood is the kit's scanned bark, MB, and between them a second ring of trunks grown into the gaps,
+	// not boards of bark: as smooth tubes and panels it read as a grey plastic cone.)
+	const bool bScan = WRLand::OwnLandMap() && WRTreeKit::ScanBarkMaterial();
+	if (bScan) Swap(M, MB);
 	const int32 Cols = 14;
 	for (int32 i = 0; i < Cols; ++i)
 	{
@@ -442,6 +446,14 @@ void WRForestLook::FBuild::HouseTree()
 		const FVector Dir = FRotator(0.f, Ang, 0.f).Vector();
 		const FVector Foot = FVector(Dir.X * (Ro + 70.f), Dir.Y * (Ro + 70.f), G(float(Dir.X) * (Ro + 70.f), float(Dir.Y) * (Ro + 70.f), float(O.Z)) - 20.f);
 		Root({ Foot, O + Dir * (Ro + 10.f) + FVector(0, 0, 120.f), O + Dir * Ro * 0.92f + FVector(0, 0, 450.f), O + Dir * Ro * 0.62f + FVector(0, 0, WallH) }, 52.f, 34.f, BarkCol, 8);
+		if (bScan)
+		{
+			const float Mid = 360.f * (i + 0.5f) / Cols;
+			if (FMath::Abs(FRotator::NormalizeAxis(Mid)) < DoorHalf) continue;
+			const FVector Dm = FRotator(0.f, Mid, 0.f).Vector();
+			const FVector Fm = FVector(Dm.X * (Ro + 30.f), Dm.Y * (Ro + 30.f), G(float(Dm.X) * (Ro + 30.f), float(Dm.Y) * (Ro + 30.f), float(O.Z)) - 20.f);
+			Root({ Fm, O + Dm * (Ro - 5.f) + FVector(0, 0, 200.f), O + Dm * Ro * 0.86f + FVector(0, 0, 560.f), O + Dm * Ro * 0.6f + FVector(0, 0, WallH + 20.f) }, 44.f, 30.f, BarkCol * 0.92f, 8);
+		}
 	}
 	for (int32 i = 0; i < Cols; ++i)
 	{
@@ -453,12 +465,13 @@ void WRForestLook::FBuild::HouseTree()
 		{
 			const float Zc = 150.f + 300.f * z;
 			const float Rz = FMath::Lerp(Ro, Ro * 0.62f, Zc / WallH);
-			K.Add(BeechBark(Var == 2 ? 0.75f : 0.95f), FVector(28.f, Chord * (Rz / Ro) * 1.05f, 310.f), O + Face.Vector() * Rz + FVector(0, 0, Zc), FRotator(-8.f * z, Ang, 0.f));
+			if (!bScan) K.Add(BeechBark(Var == 2 ? 0.75f : 0.95f), FVector(28.f, Chord * (Rz / Ro) * 1.05f, 310.f), O + Face.Vector() * Rz + FVector(0, 0, Zc), FRotator(-8.f * z, Ang, 0.f));
 		}
 		if (FMath::Abs(FRotator::NormalizeAxis(Ang)) > DoorHalf + 6.f) Box(O + Face.Vector() * Ro + FVector(0, 0, 170.f), FVector(16.f, Chord * 0.5f, 170.f), Face);
 	}
 	// The crown: the bole closes over the room into the living trunk and a lime grows on from it, 12 m up.
 	M.Lathe(O + FVector(0, 0, WallH - 60.f), FVector::UpVector, 420.f, { FVector(0.f, Ro * 0.66f, Ro * 0.66f), FVector(0.5f, Ro * 0.45f, Ro * 0.45f), FVector(1.f, Ro * 0.28f, Ro * 0.28f) }, 12, BarkCol, 0.9f, 0.f, 4.f);
+	if (bScan) Swap(M, MB);
 	Tree(TEXT("lime"), Var, O + FVector(0, 0, WallH + 300.f), 1700.f + 300.f * Rand(2), FRotator(0.f, 40.f * Var, 0.f), 0.f);
 	// The door: a carved lintel on two posts, a hulder post at its right (DC 2.20: at every gate).
 	const FVector Door = O + FVector(Ro, 0.f, 0.f);

@@ -45,6 +45,20 @@ until the creatures pass with Raven.
   on their boulders and its nests hang from boughs and snags (they floated 12-15 m up, glued to overhangs that aren't
   there); the nurse log's saplings in scanned leaf, the fallen giants' moss in patches; the giants' far crowns olive,
   not lime; the Weeping Wall's falls without the red boards that stood off the cliff beside them.
+- **The last rough edges (11-26):** the Weeping Wall stands as a rock cliff where four of its falls come down (it was a
+  grass slope); the boss arenas' giant oaks and the forest's lone giants crowned in scanned leaves near you; every
+  code-built trunk (giants, the strangler arch, the bell tree, house trees, the Grovekin hall's oaks) in the scanned
+  trees' bark with its relief (they read as smooth plastic tubes), no seam down the wood; Grovekin hut roofs grown over
+  with moss, the long hall's roof the trees' own leaves; the doubled mist at the Great Falls gone (it whited out the
+  Alder Grotto's way in); the far giants' crowns a deeper green. The swamp's water drawn as one surface a kind with
+  edges that wander between its cells (it was 8 m squares: stair-stepped edges, a grid of repeating texture, thin
+  lines across the water); the Salt Lick's crust, the Frozen Bog's ice and the rookery's droppings in the ground itself
+  (they were paper sheets, white discs and paving); the bog iron's rust and the bloodmoss hummocks darker; the bone
+  paving the colour of the mud it's set in.
+- **No more graphics-card crash looking over the swamp** from a height: the sun's shadows keep the ordinary meshes out
+  of their far pages (the shadows' culling faulted; 53 views in a row ran clean).
+- **Dead code out** (an inventory of everything the two slices left unused): members, colours, a tuning key read
+  twice, keys no code reads, unused script fields; the generators' output byte for byte the same.
 - **The swamp's places looked at too:** the Weeping Wall's five falls show (their sheets were buried in the slope, 20 m
   between points, and the pack's curtain faded out against it): river water running down a ribbon along the slope;
   the Bloodmoss Dome's sphagnum is garnet in the ground itself (it was red plastic discs); the bone causeways and the

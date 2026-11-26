@@ -757,7 +757,7 @@ void WRForestLook::FBuild::RootBridge()
 	const float SagD = Len * WRTune(TEXT("forestWorld.rootBridgeSag"), 0.05f);
 	const FVector Dir = (Rim[1] - Rim[0]).GetSafeNormal();
 	const FVector Side = FVector::CrossProduct(Dir, FVector::UpVector).GetSafeNormal();
-	const FLinearColor RootCol = RootC(), Mossy = MossC();
+	const FLinearColor RootCol = RootC();
 	// The deck: nine living roots side by side along the sag, thick at their tree's end and thin where they meet the
 	// other tree's, each root reaching most of the way across from its own rim (they overlap in the middle where they
 	// fused); flat stones pressed into the weave at the walking line (the Grovekin's paving, now grown over).

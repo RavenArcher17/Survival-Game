@@ -76,7 +76,6 @@ const FWRSwampData& FWRSwampData::Get()
 	if (FWRSwampData** Found = ByFile.Find(File)) { Cur = *Found; return *Cur; }
 	FWRSwampData& D = *ByFile.Add(File, new FWRSwampData());
 	Cur = &D;
-	D.File = File;
 	D.bMapFile = File != TEXT("swamp.json");
 	const TSharedPtr<FJsonObject> Root = FWRTuning::LoadDataFile(File);
 	if (!Root.IsValid()) return D;

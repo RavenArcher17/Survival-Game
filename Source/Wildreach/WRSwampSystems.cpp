@@ -120,7 +120,6 @@ namespace WRSwampSys
 	// The Mire's palette (DC 1.3 rule 7, 2.1): peat, black-green, bone, bronze; garnet / oxblood / rust for the red.
 	FLinearColor Col(uint8 R, uint8 G, uint8 B) { return FLinearColor(FColor(R, G, B)); }
 	const FLinearColor SwsPeat = Col(38, 28, 20);
-	const FLinearColor PeatDark = Col(20, 15, 11);
 	const FLinearColor StoneC = Col(74, 70, 60);
 	const FLinearColor StoneDark = Col(40, 38, 34);
 	const FLinearColor BoneC = Col(196, 186, 160);

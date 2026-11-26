@@ -328,5 +328,4 @@ private:
 	int32 LastTide = -1;
 	bool bNightShown = false;
 	bool bCandlesShown = false;
-	bool bLightsInit = false;
 };

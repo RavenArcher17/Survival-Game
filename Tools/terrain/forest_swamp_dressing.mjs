@@ -109,7 +109,7 @@ function moveKind(id, kind, arr, stride, extraFields) {
 			const j = c === 0 && rnd(q, 7, kind.length) < keep ? 0 : 1;
 			const ang = rnd(q, 13 + c, 3) * 2 * Math.PI, rad = j * spacing * (0.35 + 0.65 * rnd(q, 17 + c, 5));
 			const x = X + Math.cos(ang) * rad, y = Y + Math.sin(ang) * rad;
-			if (!ok(id, kind, x, y, z)) continue;
+			if (!ok(id, kind, x, y)) continue;
 			const Z = hAt(x, y) + (j ? Math.max(0, Math.min(lift, 0.3)) : lift);
 			const row = [Math.round(x * 100), Math.round(y * 100), Math.round(Z * 100), Math.round(j ? Yaw + 360 * rnd(q, 19 + c, 7) : Yaw), +(sc * (j ? 0.85 + 0.3 * rnd(q, 23 + c, 9) : 1)).toFixed(3)];
 			if (extraFields) { const nm = normalAt(x, y); row.push(Math.round(nm[0] * 1000), Math.round(nm[1] * 1000)); }

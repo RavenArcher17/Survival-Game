@@ -19,6 +19,7 @@
 #include "WRForestTypes.h"
 #include "WRFarm.h"
 #include "WRLand.h"
+#include "WRForestArt.h"
 #include "WRForestWorld.h"
 #include "WRBoss.h"
 #include "WRAltar.h"
@@ -1485,6 +1486,8 @@ UStaticMeshComponent* AWRForestArenaScenery::AddTree(FName Species, int32 Varian
 	C->SetCanEverAffectNavigation(false);
 	C->RegisterComponent();
 	LookComps.Add(C);
+	// (the round island: its crown the scanned hornbeams' near you, as the forest's giants; the kit's leaf cards read lime)
+	WRForestArt::GiantCrown(this, RootComponent, C, Species, Variant, Where);
 	return C;
 }
 

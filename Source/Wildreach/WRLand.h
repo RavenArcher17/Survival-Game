@@ -146,7 +146,7 @@ struct WILDREACH_API FWRLandCave
 	FString Name;
 	/** The land's own cave this one is (land file "site", "theme": the forest's and the swamp's, e.g. the Badger Sett):
 	 *  its site in that land's data file, and its AWRCave theme. */
-	FName Site, Theme;
+	FName Site;
 	/** A hidden tube's room (<tube>_r<room>): its contents are the tube's. */
 	bool bRoom = false;
 	FVector2D Dir = FVector2D(1.f, 0.f);
@@ -218,6 +218,9 @@ struct WILDREACH_API FWRLandDef
 	/** Of those, the classes drawn as dark basalt (the Volcanic's look); the rest in the biome's own rock (slopeRock
 	 *  "rockWallBasalt"). A RockWallClasses of 255 takes every class. */
 	TArray<uint8> RockWallBasalt;
+	/** Classes that grow rock walls in any biome, from the land caves' own steepness, in that biome's rock (slopeRock
+	 *  "rockWallAnywhere": the Weeping Wall's scoured cliff round its falls, in the swamp). */
+	TArray<uint8> RockWallAnywhere;
 	/** The steepest-but-one a rock wall grows from (degrees; 0: the land caves' own, landCaves.wallFrom): the forest's
 	 *  steep banks and slopes wanted no walls, only its cliffs (slopeRock "rockWallFrom"); its basalt keeps the default. */
 	float RockWallFrom = 0.f;

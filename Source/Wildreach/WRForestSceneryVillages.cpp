@@ -261,7 +261,6 @@ namespace WRForestLook
 				const FVector A0 = Centre + Side - Dir * Radius * 1.6f, A3 = Centre + Side + Dir * Radius * 1.6f;
 				const FVector G0(A0.X, A0.Y, B.G(float(A0.X), float(A0.Y), float(Centre.Z)));
 				const FVector G3(A3.X, A3.Y, B.G(float(A3.X), float(A3.Y), float(Centre.Z)));
-				const FVector A1 = FMath::Lerp(G0, G3, 0.3f) + FVector(0, 0, 70.f), A2 = FMath::Lerp(G0, G3, 0.7f) + FVector(0, 0, 40.f);
 				// (round 12: a root grown, not a pole: across a hole 22 m wide four points and one thickness read as a rail.
 				// Eight points wandering a metre either way and sagging between its holds, thick where it leaves the ground
 				// and where it grips the far lip, flared into the soil at both, a few hair roots hanging off it)
@@ -557,6 +556,14 @@ void WRForestLook::FBuild::LongHall()
 		const float SlopeLen = FMath::Sqrt(FMath::Square(Outer - Inner) + FMath::Square((float(Apex.Z) - ZEave) * (Outer - Inner) / Ring));
 		const float Chord = 2.f * Outer * FMath::Sin(FMath::DegreesToRadians(7.5f)) * 1.1f;
 		const FRotator Slope(-Pitch, Ang, 0.f);
+		// (the round island: the crowns are the scanned hornbeams' leaves heaped along the slope, inner and outer, over a dark
+		// underside; leaf slabs and leaf balls read as a green plastic dome with lumps)
+		if (WRLand::OwnLandMap() && LeafMass(Dir * (Inner + (Outer - Inner) * 0.3f) + FVector(0, 0, float(Apex.Z) - (float(Apex.Z) - ZEave) * ((Inner + (Outer - Inner) * 0.3f) / Ring) + 60.f), Chord * 1.9f, Ang + 31.f * s, s)
+			&& LeafMass(Dir * (Inner + (Outer - Inner) * 0.75f) + FVector(0, 0, float(Apex.Z) - (float(Apex.Z) - ZEave) * ((Inner + (Outer - Inner) * 0.75f) / Ring) + 40.f), Chord * 2.1f, Ang + 57.f * s, s + 1))
+		{
+			K.Add(DeepMoss(0.7f), FVector(SlopeLen, Chord * 0.95f, 10.f), Dir * Rm + FVector(0, 0, Zm + 6.f), Slope);
+			continue;
+		}
 		K.Add(Leaf(0.8f + 0.25f * FMath::Frac(Ang * 0.13f)), FVector(SlopeLen, Chord, 34.f), Dir * Rm + FVector(0, 0, Zm + 30.f), Slope);
 		K.Add(DeepMoss(0.9f), FVector(SlopeLen, Chord * 0.95f, 10.f), Dir * Rm + FVector(0, 0, Zm + 6.f), Slope);
 		// Leaf clouds bulging over the slabs: it's a living crown, not thatch.
