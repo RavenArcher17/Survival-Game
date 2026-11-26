@@ -2,6 +2,27 @@
 
 ## Unreleased
 
+### Round island: the Storm peaks and the Desert (11-26)
+
+The next two lands on the round island (Raven: "keep going", the standing plan: two above-ground lands at a time, all the
+way through, creatures last): the Storm peaks and the Desert, the north between the Volcanic and the Forest, each the
+Old Island's own land moved into its wedge with everything in it; their creatures stay off until the creatures pass.
+- **The Storm peaks:** the Crown 1,120 m over the island (the Spire's horn, Kharvox's nest on top), the Wind Passes'
+  grass by the sea, the Cliff Paths' slate, the Rope Bridges' gorges and needles, the Struck Crags' granite and the Glass
+  Scar, the Hanging Monastery up the Crown's face, the Bell Rod on its headland; the Crown's Foot falls in spurs to the
+  meadow. Its road climbs round the gorges' heads into Stormgut and down to the crossroads (the Bridge of Nine Spans
+  still hangs broken, its secret below). Its steep faces are rock, its pines wind-bent and green.
+- **The Desert:** the Wreck Strand's salt flats and ships, the Erg and the Mother Dune, the White Pan cracked into its
+  crust round Ahrumet's gnomon, the Sevenfold Wells, the Red Canyons and the Needles, the Haboob Wall a standing wall of
+  dust along the Forest's border, the Reg's stony plain down to the meadow; the Hourhold buried under the dune with its
+  three ways in.
+- **Seven caves underground:** the Halite Cave, the Copper Adit and the Thundergorge Grotto in granite; the Nitre Caves,
+  the Qanat, Ssarrok's Hollow and the Sieve Throats in red sandstone.
+- **Their camps, shrines and path masters:** three camps each on their coasts, the eleven shrines, Vesna at Strikerock's
+  split and Amastan at the Broken Sun Gate.
+- **Lightning works on the round island** (the Lightning path's bolts and the storms' strikes): the Storm peaks are live
+  there now.
+
 ### Round island: the Ancient forest and the Swamp, finished (11-25)
 
 The forest and the swamp surveyed from many spots, day and night, and fixed round after round until nothing rough was

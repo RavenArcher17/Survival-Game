@@ -205,8 +205,23 @@ const PF = (() => {
 })();
 const pfill = (x, y) => { const { a, n, X0, Y0, S } = PF, fx = clamp((x - X0) / S, 0, n - 1.001), fy = clamp((y - Y0) / S, 0, n - 1.001), i = Math.floor(fx), j = Math.floor(fy), tx = fx - i, ty = fy - j, k = j * n + i;
 	return a[k] * (1 - tx) * (1 - ty) + a[k + 1] * tx * (1 - ty) + a[k + n] * (1 - tx) * ty + a[k + n + 1] * tx * ty; };
+// (look round 1: the Bridge of Nine Spans' eight pier pinnacles stood in one fin of rock 30 m thick, the gaps between them
+// only half way down: under the bridge it read as a wavy wall. The gaps cut down to the gorge's floor, each pier a pillar
+// 9 m round with a little foot.)
+const NINE = stormData.bridges.find((b) => b.id === "nine_spans");
+const nineCut = (x, y, h) => {
+	if (!NINE) return h;
+	const [ax, ay] = NINE.from, [bx, by] = NINE.to, L = Math.hypot(bx - ax, by - ay), ux = (bx - ax) / L, uy = (by - ay) / L;
+	const s = (x - ax) * ux + (y - ay) * uy, d = Math.abs(-(x - ax) * uy + (y - ay) * ux);
+	if (s < 12 || s > L - 12 || d > 26) return h;
+	const step = L / NINE.spans, k = Math.round(s / step), dp = Math.hypot(s - k * step, d);
+	if (k <= 0 || k >= NINE.spans || dp < 9) return h;
+	const floor = Math.min(stormHeight(x + uy * 40, y - ux * 40), stormHeight(x - uy * 40, y + ux * 40));
+	const w = Math.min(1, (dp - 9) / 6) * Math.min(1, (26 - d) / 6);
+	return h + (Math.min(h, floor) - h) * w;
+};
 export function stormOldHeight([x, y]) {
-	const h = stormHeight(x, y);
+	const h = nineCut(x, y, stormHeight(x, y));
 	return 2 + HEIGHT_P * (h >= 1.5 ? h : Math.max(h, pfill(x, y)));
 }
 // The Desert: its runtime land's heightfield and surfaces (1 sand .. 22 the Spine; 255 none: outside, or under a cave's

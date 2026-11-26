@@ -357,9 +357,64 @@ function landP(x, y) {
 // The Desert (slice 7): its old runtime land's ground where it maps (the Erg's dunes and the Mother Dune, the White Pan
 // at its 26 m, the Red Canyons' mesas and slots, the wadis, the Spine); past the Spine, D6 the Reg: a stony plain in
 // low swells, falling gently to the meadow.
+// (look round 2: the old Erg's crescent dunes stand one to a jittered 200 x 170 m cell, and stretched across the wedge
+// they read as rows from any height.) The Erg's field made again in the island's own metres: the old ground under its
+// dunes (the lowest of it round each point) and new crescents on it, scattered (one to a 230 x 190 m cell, jittered most of
+// the way across it, every eighth cell bare), 6-28 m high, their horns downwind (the old east wind, turned with the map);
+// none round the Mother Dune, whose arms are its own. ergK: how much of a point is the field.
+const MOTHER_OLD = SD.OLD_DESERT.mother;
+const ERG_WIND = (() => { const tn = SD.turnAt("desert", [-1600, -6900]) * RAD; return [Math.cos(Math.PI + tn), Math.sin(Math.PI + tn)]; })();
+// (the old field's own box: old x -2,300 .. -1,120 (the Wreck Strand's dunes to the Pan's rim), y -7,450 .. -6,300)
+const ergK = ([ox, oy]) => smooth(-2380, -2180, ox) * (1 - smooth(-1320, -1180, ox)) * smooth(-7520, -7400, oy) * (1 - smooth(-6420, -6260, oy))
+	* smooth(450, 900, Math.hypot(ox - MOTHER_OLD[0], oy - MOTHER_OLD[1]));
+const ehash = (i, j, s) => { let h = (Math.imul(i, 374761393) + Math.imul(j, 668265263) + Math.imul(s, 1442695041)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+function ergDunes(x, y) {
+	// (the wind frame: X against the wind, so the old barchan's shape holds: its slipface on the -X side, its horns -X)
+	const X = -(x * ERG_WIND[0] + y * ERG_WIND[1]), Y = -x * ERG_WIND[1] + y * ERG_WIND[0], CX = 230, CY = 190;
+	const ci = Math.floor(X / CX), cj = Math.floor(Y / CY);
+	let best = 0, lee = false;
+	for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+		const i = ci + a, j = cj + b;
+		if (ehash(i, j, 7) < 0.125) continue;
+		const cx = (i + 0.1 + 0.8 * ehash(i, j, 1)) * CX, cy = (j + 0.1 + 0.8 * ehash(i, j, 2)) * CY;
+		const H = 6 + 22 * Math.pow(ehash(i, j, 3), 1.4), W = 50 + 70 * ehash(i, j, 4) * (0.6 + H / 40);
+		const ly = (Y - cy) / W;
+		if (Math.abs(ly) >= 1) continue;
+		const lx = (X - cx) + (0.45 + 0.2 * ehash(i, j, 5)) * W * ly * ly;
+		const A = H * Math.pow(1 - ly * ly, 0.7);
+		const z = lx < 0 ? A + lx * 0.62 : A - lx * 0.19;
+		if (z > best) { best = z; lee = lx < 0 && z > 1.5; }
+	}
+	return { h: best, lee };
+}
+// (look round 3: the Mother Dune, stretched across the wedge, came out a plain smooth cone, its arms flattened) Made again
+// in the island's metres: the 140 m peak, a 23-degree cone, and its three razor arms (30-degree sides) turned with the
+// map, each bending as it runs out and its crest rising and falling; the old dune taken off the ground under it first.
+const MOTHER_C = SD.toRound("desert", [MOTHER_OLD[0], MOTHER_OLD[1]]), MOTHER_H = MOTHER_OLD[2];
+const MOTHER_ARMS = MOTHER_OLD[3].map((a) => a + SD.turnAt("desert", [MOTHER_OLD[0], MOTHER_OLD[1]]));
+const MOTHER_BASE = (() => { let s = 0; for (let k = 0; k < 16; k++) s += SD.desertOldHeight([MOTHER_OLD[0] + 680 * Math.cos(k * Math.PI / 8), MOTHER_OLD[1] + 680 * Math.sin(k * Math.PI / 8)]); return s / 16; })();
+function motherDune(x, y) {
+	const dx = x - MOTHER_C[0], dy = y - MOTHER_C[1], r = Math.hypot(dx, dy);
+	let h = MOTHER_H - r * 0.42 + 1.5 * fbm(x / 40, y / 40, 1461, 2) * smooth(20, 80, r);
+	MOTHER_ARMS.forEach((a0, i) => {
+		const a = (a0 + 22 * Math.sin(r / 210 + i * 2.1)) * RAD, s = dx * Math.cos(a) + dy * Math.sin(a), n = Math.abs(-dx * Math.sin(a) + dy * Math.cos(a));
+		if (s < 0 || s > 620) return;
+		const z = MOTHER_H * Math.pow(1 - s / 660, 1.3) + 3 * Math.sin(s / 41 + i * 1.7) * smooth(40, 120, s) - n * 0.58;
+		if (z > h) h = z;
+	});
+	return Math.max(0, h);
+}
+const ergBase = (at) => { let m = SD.desertOldHeight(at); for (let a = 0; a < 8; a++) m = Math.min(m, SD.desertOldHeight([at[0] + 70 * Math.cos(a * Math.PI / 4), at[1] + 70 * Math.sin(a * Math.PI / 4)])); return m; };
 function landD(x, y) {
 	const o = SD.fromRound("desert", [x, y]);
-	if (o.beyond <= 0) return SD.desertOldHeight(o.at);
+	if (o.beyond <= 0) {
+		let h = SD.desertOldHeight(o.at);
+		const k = ergK(o.at), rOld = Math.hypot(o.at[0] - MOTHER_OLD[0], o.at[1] - MOTHER_OLD[1]);
+		if (k > 0) h = lerp(h, ergBase(o.at) + ergDunes(x, y).h, k);
+		if (rOld < 640) h = lerp(h, MOTHER_BASE, 1 - smooth(500, 640, rOld));
+		const m = motherDune(x, y);
+		return m > 0 ? Math.max(h, MOTHER_BASE - 1 + m) : h;
+	}
 	const he = SD.edgeMean("desert", [x, y], SD.desertOldHeight), fall = smooth(0, 800, o.beyond);
 	return lerp(he, 28, fall) + 3.5 * fbm(x / 300, y / 300, 1411, 3) * smooth(0, 150, o.beyond) + 0.8 * fbm(x / 50, y / 50, 1412, 2);
 }
@@ -409,7 +464,9 @@ const SURF = { bed: 1, bank: 2, sand: 3, shore_rock: 6, road: 7, main_road: 10, 
 	// fulgurite and the rye terraces.
 	d_wetsand: 70, d_salt: 71, d_brine: 72, d_grass: 73, d_softsand: 74, d_slipface: 75, d_shellgrit: 76, d_quicksand: 77,
 	d_oasis: 78, d_gravel: 79, d_hardpan: 80, d_redrock: 81, d_slot: 82, d_glass: 83, d_pavement: 84, d_blown: 85,
-	d_nitre: 86, d_plaza: 87, d_spine: 88, p_scree: 89, p_granite: 90, p_lichen: 91, p_snow: 92, p_glass: 93, p_rye: 94 };
+	d_nitre: 86, d_plaza: 87, d_spine: 88, p_scree: 89, p_granite: 90, p_lichen: 91, p_snow: 92, p_glass: 93, p_rye: 94,
+	// (look round 1) the White Pan's crust cracked into polygons
+	d_crack: 95 };
 // The Desert's old surface classes (desert.mjs SURF) as the round island's.
 const DESERT_SURF = [0, 0, SURF.d_wetsand, SURF.d_salt, SURF.d_brine, SURF.d_grass, SURF.d_softsand, SURF.d_slipface, SURF.d_shellgrit,
 	SURF.d_quicksand, SURF.d_oasis, SURF.d_gravel, SURF.d_hardpan, SURF.d_redrock, SURF.d_slot, SURF.d_glass, SURF.d_pavement,
@@ -738,6 +795,10 @@ for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
 				continue;
 			}
 			S[k] = DESERT_SURF[SD.desertOldSurface(o.at)] || cur;
+			// (the Erg's new dunes: their slipfaces, soft sand over their crests)
+			if (ergK(o.at) > 0.5 && (S[k] === SURF.d_slipface || S[k] === SURF.d_softsand || S[k] === cur)) { const e = ergDunes(x, y); S[k] = e.lee ? SURF.d_slipface : e.h > 4 ? SURF.d_softsand : cur; }
+			// (the White Pan's hardpan crust in big polygons, its cracks darker: a white sheet a kilometre across from the air)
+			if (S[k] === SURF.d_hardpan && polyEdge(x, y, 17, 451) < 0.28 + 0.1 * fbm(x / 40, y / 40, 1432, 2)) S[k] = SURF.d_crack;
 			continue;
 		}
 		const o = SD.fromRound("storm_peaks", [x, y]);
@@ -748,7 +809,8 @@ for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
 		// (the old landscape's bands, M_StormAuto: grass low, slate scree from 180-320 m, granite with ochre lichen from
 		// 560-680 m, snow in the flat hollows over 1,200 m)
 		let s = cur;
-		if (raw > 1180 + 40 * n && sl < 0.45) s = SURF.p_snow;
+		// (not on the summit's arena floor, Kharvox's nest: a white bowl)
+		if (raw > 1250 + 40 * n && sl < 0.45 && Math.hypot(at[0] + 200, at[1] + 3300) > 80) s = SURF.p_snow;
 		else if (raw > 600 + 60 * n) s = n2 > 0.28 ? SURF.p_lichen : SURF.p_granite;
 		else if (raw > 240 + 70 * n) s = n2 > 0.35 && sl < 0.5 ? cur : SURF.p_scree;
 		else if (raw > 120 && sl > 0.55) s = SURF.p_scree;
@@ -1829,13 +1891,14 @@ const ZONES = [
 	{ id: "P7", letter: "+", name: "the Crown's Foot", slopeRock: [84, 88, 94], ground: [112, 122, 96], groundAlt: [106, 108, 100], layers: { grass: 0.45, stones: 0.35, soil: 0.2 } },
 	// The Desert (slice 7): its old land's sub-zones (Data/lands/desert.json zones), the White Pan apart; D6 the Reg new,
 	// a stony plain down to the meadow.
-	{ id: "D1", letter: "=", name: "the Wreck Strand", slopeRock: [150, 130, 104], ground: [228, 211, 174], groundAlt: [210, 194, 156], layers: { sand: 0.88, stones: 0.12 } },
-	{ id: "D2", letter: "?", name: "the Erg", slopeRock: [176, 132, 80], ground: [217, 168, 91], groundAlt: [207, 154, 78], layers: { sand: 1 } },
-	{ id: "D3", letter: "@", name: "Oasis Reach", slopeRock: [150, 120, 86], ground: [201, 164, 110], groundAlt: [184, 148, 94], layers: { sand: 0.75, soil: 0.15, grass: 0.1 } },
-	{ id: "DP", letter: "^", name: "the White Pan", slopeRock: [170, 160, 140], ground: [237, 230, 214], groundAlt: [226, 217, 198], layers: { sand: 0.9, stones: 0.1 } },
-	{ id: "D4", letter: "<", name: "the Red Canyons", slopeRock: [154, 90, 62], ground: [168, 70, 46], groundAlt: [184, 90, 58], layers: { stones: 0.6, sand: 0.4 } },
-	{ id: "D5", letter: ">", name: "the Haboob Wall", slopeRock: [110, 90, 72], ground: [140, 110, 82], groundAlt: [122, 94, 70], layers: { sand: 0.6, stones: 0.4 } },
-	{ id: "D6", letter: "|", name: "the Reg", slopeRock: [130, 112, 90], ground: [176, 150, 112], groundAlt: [160, 136, 100], layers: { stones: 0.55, sand: 0.45 } },
+	// (look round 1: from the air the old palette read as paint, a white pan, an orange erg, a red slab: toned to sand)
+	{ id: "D1", letter: "=", name: "the Wreck Strand", slopeRock: [196, 174, 136], ground: [220, 204, 170], groundAlt: [204, 188, 154], layers: { sand: 0.88, stones: 0.12 } },
+	{ id: "D2", letter: "?", name: "the Erg", slopeRock: [188, 148, 100], ground: [206, 166, 112], groundAlt: [194, 152, 98], layers: { sand: 1 } },
+	{ id: "D3", letter: "@", name: "Oasis Reach", slopeRock: [176, 142, 100], ground: [201, 164, 110], groundAlt: [184, 148, 94], layers: { sand: 0.75, soil: 0.15, grass: 0.1 } },
+	{ id: "DP", letter: "^", name: "the White Pan", slopeRock: [196, 186, 168], ground: [216, 208, 192], groundAlt: [204, 194, 176], layers: { sand: 0.9, stones: 0.1 } },
+	{ id: "D4", letter: "<", name: "the Red Canyons", slopeRock: [150, 92, 66], ground: [158, 92, 64], groundAlt: [176, 112, 78], layers: { stones: 0.6, sand: 0.4 } },
+	{ id: "D5", letter: ">", name: "the Haboob Wall", slopeRock: [150, 120, 90], ground: [140, 110, 82], groundAlt: [122, 94, 70], layers: { sand: 0.6, stones: 0.4 } },
+	{ id: "D6", letter: "|", name: "the Reg", slopeRock: [160, 138, 106], ground: [176, 150, 112], groundAlt: [160, 136, 100], layers: { stones: 0.55, sand: 0.45 } },
 	{ id: "meadow", letter: "M", name: "Hearthmoot's meadow", ground: [92, 132, 62], groundAlt: [106, 140, 67], layers: { grass: 0.93, soil: 0.07 } },
 	{ id: "city", letter: "C", name: "Hearthmoot's walls", ground: [92, 130, 62], groundAlt: [104, 137, 65], layers: { grass: 0.9, soil: 0.1 } },
 	{ id: "yards", letter: "Y", name: "Hearthmoot's yards", ground: [90, 126, 62], groundAlt: [101, 132, 65], layers: { grass: 0.93, soil: 0.07 } },
@@ -1949,29 +2012,30 @@ const land = {
 		// The Desert's ground (slice 7), its old land's colours (Data/lands/desert.json surfaces): sand it is (the island's
 		// ground keeps warm bright ground off its snow, M_IslandGround's SnowCool).
 		{ id: "d_wetsand", class: SURF.d_wetsand, soft: 1, color: [168, 151, 122], rough: 0.35, layers: { sand: 1 } },
-		{ id: "d_salt", class: SURF.d_salt, soft: 1, color: [242, 239, 230], rough: 0.6, layers: { sand: 0.9, stones: 0.1 } },
-		{ id: "d_brine", class: SURF.d_brine, soft: 1, color: [214, 210, 200], rough: 0.4, layers: { sand: 1 } },
+		{ id: "d_salt", class: SURF.d_salt, soft: 1, color: [212, 206, 192], rough: 0.6, layers: { sand: 0.9, stones: 0.1 } },
+		{ id: "d_brine", class: SURF.d_brine, soft: 1, color: [184, 178, 164], rough: 0.4, layers: { sand: 1 } },
 		{ id: "d_grass", class: SURF.d_grass, soft: 1, color: [176, 168, 118], rough: 0.92, layers: { grass: 0.5, sand: 0.5 } },
-		{ id: "d_softsand", class: SURF.d_softsand, soft: 1, color: [217, 168, 91], rough: 0.94, layers: { sand: 1 } },
-		{ id: "d_slipface", class: SURF.d_slipface, soft: 1, color: [200, 152, 78], rough: 0.96, layers: { sand: 1 } },
+		{ id: "d_softsand", class: SURF.d_softsand, soft: 1, color: [206, 166, 112], rough: 0.94, layers: { sand: 1 } },
+		{ id: "d_slipface", class: SURF.d_slipface, soft: 1, color: [190, 150, 98], rough: 0.96, layers: { sand: 1 } },
 		{ id: "d_shellgrit", class: SURF.d_shellgrit, soft: 1, color: [216, 200, 168], rough: 0.9, layers: { sand: 0.7, stones: 0.3 } },
 		{ id: "d_quicksand", class: SURF.d_quicksand, soft: 1, color: [122, 100, 70], rough: 0.22, layers: { sand: 0.6, soil: 0.4 } },
 		{ id: "d_oasis", class: SURF.d_oasis, soft: 1, color: [118, 128, 72], rough: 0.88, layers: { grass: 0.6, soil: 0.4 } },
 		{ id: "d_gravel", class: SURF.d_gravel, soft: 1, color: [168, 150, 122], rough: 0.9, layers: { stones: 0.8, sand: 0.2 } },
-		{ id: "d_hardpan", class: SURF.d_hardpan, soft: 1, color: [237, 230, 214], rough: 0.6, layers: { sand: 0.8, stones: 0.2 } },
-		{ id: "d_redrock", class: SURF.d_redrock, soft: 1, color: [168, 70, 46], rough: 0.86, layers: { stones: 0.8, sand: 0.2 } },
+		{ id: "d_hardpan", class: SURF.d_hardpan, soft: 1, color: [214, 206, 190], rough: 0.6, layers: { sand: 0.8, stones: 0.2 } },
+		{ id: "d_crack", class: SURF.d_crack, color: [168, 158, 140], rough: 0.8, layers: { sand: 0.6, stones: 0.4 } },
+		{ id: "d_redrock", class: SURF.d_redrock, soft: 1, color: [150, 86, 60], rough: 0.86, layers: { stones: 0.8, sand: 0.2 } },
 		{ id: "d_slot", class: SURF.d_slot, soft: 1, color: [200, 138, 90], rough: 0.92, layers: { sand: 0.7, stones: 0.3 } },
 		{ id: "d_glass", class: SURF.d_glass, color: [46, 58, 46], rough: 0.18, layers: { stones: 1 } },
 		{ id: "d_pavement", class: SURF.d_pavement, soft: 1, color: [110, 90, 72], rough: 0.7, layers: { stones: 0.9, sand: 0.1 } },
 		{ id: "d_blown", class: SURF.d_blown, soft: 1, color: [176, 138, 96], rough: 0.94, layers: { sand: 1 } },
-		{ id: "d_nitre", class: SURF.d_nitre, soft: 1, color: [232, 228, 220], rough: 0.7, layers: { sand: 0.7, stones: 0.3 } },
-		{ id: "d_plaza", class: SURF.d_plaza, color: [228, 220, 200], rough: 0.7, layers: { stones: 0.8, sand: 0.2 } },
+		{ id: "d_nitre", class: SURF.d_nitre, soft: 1, color: [206, 202, 192], rough: 0.7, layers: { sand: 0.7, stones: 0.3 } },
+		{ id: "d_plaza", class: SURF.d_plaza, color: [204, 196, 178], rough: 0.7, layers: { stones: 0.8, sand: 0.2 } },
 		{ id: "d_spine", class: SURF.d_spine, soft: 1, color: [154, 140, 120], rough: 0.86, layers: { stones: 0.7, sand: 0.3 } },
 		// The Storm peaks' ground (slice 6), as its old landscape's bands (M_StormAuto).
 		{ id: "p_scree", class: SURF.p_scree, soft: 1, color: [76, 82, 90], rough: 0.9, layers: { stones: 0.7, soil: 0.3 } },
 		{ id: "p_granite", class: SURF.p_granite, soft: 1, color: [134, 136, 140], rough: 0.85, layers: { stones: 1 } },
 		{ id: "p_lichen", class: SURF.p_lichen, soft: 1, color: [146, 130, 92], rough: 0.88, layers: { stones: 0.85, moss: 0.15 } },
-		{ id: "p_snow", class: SURF.p_snow, soft: 1, color: [226, 232, 238], rough: 0.8, layers: { sand: 0.9, stones: 0.1 } },
+		{ id: "p_snow", class: SURF.p_snow, soft: 1, color: [206, 214, 222], rough: 0.8, layers: { sand: 0.9, stones: 0.1 } },
 		{ id: "p_glass", class: SURF.p_glass, color: [62, 68, 84], rough: 0.16, layers: { stones: 1 } },
 		{ id: "p_rye", class: SURF.p_rye, soft: 1, color: [190, 170, 100], rough: 0.9, layers: { grass: 0.7, soil: 0.3 } },
 		{ id: "guano", class: SURF.guano, color: [128, 124, 112], rough: 0.9, layers: { soil: 0.6, sand: 0.4 } },

@@ -440,6 +440,21 @@ map files of their own (WRBiome::FromMapFile), creatures held off.
   edge moved; the world file's shrines, Vesna and Amastan, and both biome rows.
 - **Their dressing** (`Tools/terrain/storm_desert_dressing.mjs`): the Storm's pines, granite, scree and shrubs moved
   (density kept, at most 4 for one), P7 its own (krummholz thinning up the spurs); the Desert's is its own decor.
+- **The Storm peaks' rock** (storm_desert_dressing.mjs, look round 1-3): at the island's 4 m its cliffs, gorge walls and
+  needles were smooth grey felt; every face over 42 degrees wears the Tundra's crag panels at twice their size
+  (`storm_crag`, ~30k, granite grey, a little lichen; the landmarks' own faces too, only the ways and the caves' mouths
+  kept clear). A dressing kind is drawn only if WRWorldDressing.cpp's fallback shape table has a row for it (the
+  Tundra's `granite_cliff` has none, so it has never been drawn). The Bridge of Nine Spans stands on eight pillars
+  (storm_desert.mjs `nineCut`: the old pinnacles merged into a fin 30 m thick, the gaps cut to the gorge floor).
+- **The Desert's dunes** (round_ground.mjs, look rounds 2-3): the Erg's crescents made again in the island's metres
+  (`ergDunes`: the old field was one to a jittered 200 x 170 m cell, rows from any height; now scattered, 6-28 m, their
+  horns downwind with the old east wind turned by the map, on the old ground's low points, in the old field's own box);
+  the Mother Dune a star dune again (`motherDune`: the 140 m cone, three sinuous razor arms turned with the map; the old,
+  stretched, a plain cone). The Desert's steep ground (slipfaces, canyon walls) takes its zones' own sand tones as its
+  slope colour, not grey rock.
+- **The Haboob Wall** (WRDesertScenery, map files): its effects along `belt.line` and a chain of tall dust-coloured
+  local fog volumes leaning out over the belt (`desertWorld.wallFog*`: thin, 0.05; at 0.9 they stood as solid brown
+  domes); inside the belt the sky's light is the dust's (WRSky BeltThick: its blue made the ochre purple).
 - **Run order now:** `round_island.mjs` (layout changes only), `fire_frost.mjs`, `forest_swamp.mjs`,
   `storm_desert.mjs`, `round_ground.mjs`, `fire_frost_dressing.mjs`, `forest_swamp_content.mjs`,
   `storm_desert_content.mjs`, `forest_swamp_dressing.mjs`, `storm_desert_dressing.mjs`, `hearthmoot.mjs`,

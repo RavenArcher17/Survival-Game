@@ -193,14 +193,20 @@ namespace WRDesertLook
 			}
 			const FLinearColor Fc = bDry ? DsFrondDryC() : DsFrondC() * (0.9f + 0.2f * B.Rand(f + Seed));
 			B.M.Tube(Rach, 4.f * Scale + 1.f, 4, Fc, 0.8f);
-			const FVector Side = FVector::CrossProduct((Rach[5] - Rach[0]).GetSafeNormal(), FVector::UpVector).GetSafeNormal();
-			for (int32 k = 1; k < 5; ++k)
+			// (look round 1, 11-26: four thin leaflets a side read as bare sticks from any distance) The leaflets as two
+			// ranks of blades along the rachis, a V down and out from it, broad near the crown and narrowing to the tip.
+			const FSurf Leaf = FSurf::Cloth(Fc * 1.05f);
+			for (int32 k = 0; k < 5; ++k)
 			{
+				const FVector Seg = Rach[k + 1] - Rach[k];
+				const float SegLen = Seg.Size();
+				if (SegLen < 1.f) continue;
+				const FRotator Along = Seg.Rotation();
+				const float Wd = (95.f - k * 15.f) * Scale;
 				for (int32 sd = -1; sd <= 1; sd += 2)
 				{
-					const FVector P = FMath::Lerp(Rach[k], Rach[k + 1], 0.5f);
-					const FVector Tip = P + (Side * sd * 0.85f + FVector(0, 0, -0.35f)).GetSafeNormal() * (80.f - k * 10.f) * Scale;
-					B.Limb(P, Tip, 3.5f * Scale + 0.6f, 0.4f, Fc * 1.05f, 3);
+					const FRotator R(Along.Pitch, Along.Yaw, sd * -38.f);
+					B.K.Add(Leaf, FVector(SegLen + 6.f, Wd, 2.f), Rach[k] + Seg * 0.5f + R.RotateVector(FVector(0.f, sd * Wd * 0.5f, 0.f)), R);
 				}
 			}
 		}
@@ -288,19 +294,24 @@ namespace WRDesertLook
 	 *  neck under the cap, Height tall. Collision a column. */
 	inline void DsHoodoo(FBuild& B, const FVector& Base, float Height, float R, int32 Seed, bool bCollide = true)
 	{
-		const int32 Drums = FMath::Max(3, int32(Height / 380.f));
-		float Z = -60.f;
-		for (int32 d = 0; d < Drums; ++d)
+		// (look round 1, 11-26: a stack of cylinders in the kit's stone read as brick chimneys) One weathered spire: bands
+		// of canyon-red sandstone and paler siltstone turned smooth, each waisted where its softer middle wore back (every
+		// third band softer still), the whole tapering and leaning a little, the hard pale caprock a lens over the top,
+		// wider than the neck under it.
+		const int32 Bands = FMath::Clamp(FMath::RoundToInt(Height / 320.f), 3, 14);
+		const float Hb = (Height + 80.f) / Bands;
+		const FVector Lean = FVector(B.Rand(Seed * 5) - 0.5f, B.Rand(Seed * 9) - 0.5f, 0.f) * 0.08f, Up = (FVector(0, 0, 1) + Lean).GetSafeNormal();
+		const auto Rad = [&](float T) { return R * (1.f - 0.5f * T) * (1.f + 0.1f * FMath::Sin(T * 9.f + Seed)); };
+		float Z = -80.f;
+		for (int32 b = 0; b < Bands; ++b)
 		{
-			const float T = float(d) / Drums;
-			const float Rr = R * (1.f - 0.45f * T) * (0.85f + 0.3f * B.Rand(Seed * 11 + d)) * (d == Drums - 1 ? 0.6f : 1.f);
-			const float Hh = Height / Drums;
-			B.K.Add(d % 3 == 1 ? DsSandstoneRed(0.95f) : DsRedRock(0.9f + 0.2f * B.Rand(d + Seed)), FVector(Rr * 2.f, Rr * 2.f * (0.85f + 0.15f * B.Rand(d)), Hh + 10.f), Base + FVector(10.f * (B.Rand(d * 3 + Seed) - 0.5f), 10.f * (B.Rand(d * 7 + Seed) - 0.5f), Z + Hh * 0.5f), FRotator(0.f, Seed * 37.f + d * 23.f, 0.f), EWRLookMesh::Cylinder);
-			// A varnish streak down the drum's lee side.
-			if (d % 2 == 0) B.K.Add(DsVarnish(), FVector(Rr * 0.6f, 6.f, Hh * 0.9f), Base + FVector(Rr * 0.92f, 0, Z + Hh * 0.5f), FRotator(0.f, Seed * 37.f + 180.f, 0.f));
-			Z += Hh;
+			const float R0 = Rad(float(b) / Bands), R1 = Rad(float(b + 1) / Bands), Soft = b % 3 == 1 ? 0.76f : 0.92f;
+			const FLinearColor Col = (b % 3 == 1 ? DsRGB(0xC4, 0x8E, 0x66) : DsRGB(0xA8, 0x5C, 0x3E)) * (0.48f + 0.08f * B.Rand(Seed * 13 + b));
+			B.M.Lathe(Base + FVector(0, 0, Z) + Lean * Z, Up, Hb + 4.f, { FVector(0.f, R0, R0 * 0.88f), FVector(0.5f, (R0 + R1) * 0.5f * Soft, (R0 + R1) * 0.44f * Soft), FVector(1.f, R1, R1 * 0.88f) }, 12, Col, 0.9f, 0.f, float(Seed * 7 + b));
+			Z += Hb;
 		}
-		B.K.Add(DsCaprock(), FVector(R * 1.5f, R * 1.3f, 90.f), Base + FVector(0, 0, Z + 30.f), FRotator(4.f, Seed * 53.f, 0.f), EWRLookMesh::Cylinder);
+		const FVector Top = Base + FVector(0, 0, Z) + Lean * Z;
+		B.M.Lathe(Top - FVector(0, 0, 20.f), FVector(0, 0, 1), 110.f, { FVector(0.f, R * 0.45f, R * 0.4f), FVector(0.35f, R * 0.82f, R * 0.72f), FVector(1.f, R * 0.5f, R * 0.45f) }, 12, DsRGB(0xD8, 0xC0, 0x98) * 0.55f, 0.9f, 0.f, float(Seed));
 		if (bCollide) B.Box(Base + FVector(0, 0, Height * 0.5f), FVector(R * 0.8f, R * 0.8f, Height * 0.5f + 40.f));
 	}
 

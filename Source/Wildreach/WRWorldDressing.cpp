@@ -307,7 +307,7 @@ static const FWRHarvestSpec HarvestSpecs[] = {
 	{ TEXT("ember_shrub"), TEXT("shrub"), TEXT("fiber"), 55.f }, { TEXT("snow_shrub"), TEXT("shrub"), TEXT("fiber"), 60.f },
 	// Storm peaks (Tools/terrain/storm_peaks.mjs): wind-bent mountain pine and krummholz, granite boulders, alpine scrub.
 	{ TEXT("storm_pine"), TEXT("tree"), TEXT("wood"), 26.f }, { TEXT("granite_rock"), TEXT("rock"), TEXT("stone"), 100.f },
-	{ TEXT("storm_shrub"), TEXT("shrub"), TEXT("fiber"), 50.f },
+	{ TEXT("storm_shrub"), TEXT("shrub"), TEXT("fiber"), 50.f }, { TEXT("storm_granite"), TEXT("rock"), TEXT("stone"), 100.f },
 	// The Swamp (Tools/terrain/swamp.mjs; cooks/biome-swamp.md 2.7): bald cypress and dead cypress give cypress logs (rot-
 	// proof wood), red mangrove and cypress knees wood, reeds, pitcher plants and the scrub fibre, bone piles bone.
 	{ TEXT("swamp_cypress"), TEXT("tree"), TEXT("cypress_log"), 34.f }, { TEXT("swamp_mangrove"), TEXT("tree"), TEXT("wood"), 28.f },
@@ -434,6 +434,10 @@ void AWRDressing::Build(const TSharedPtr<FJsonObject>& Instances)
 		{ TEXT("granite_rock"), { { Sphere, FLinearColor(0.2f, 0.2f, 0.21f), FVector(240, 210, 150), 30, true, 24000, FVector(8, 0, 0) } } },
 		{ TEXT("slate_scree"), { { Sphere, FLinearColor(0.05f, 0.055f, 0.065f), FVector(380, 320, 220), 40, false, 30000, FVector(10, 0, 0) } } },
 		{ TEXT("storm_shrub"), { { Sphere, FLinearColor(0.12f, 0.15f, 0.1f), FVector(100, 100, 50), 12, false, 12000, FVector::ZeroVector } } },
+		// (the round island's Storm peaks, slice 6: its lichened granite, and its crag panels on the steep faces: decoration
+		// only, the faces stay walls)
+		{ TEXT("storm_granite"), { { Sphere, FLinearColor(0.2f, 0.2f, 0.21f), FVector(240, 210, 150), 30, true, 24000, FVector(8, 0, 0) } } },
+		{ TEXT("storm_crag"), { { Sphere, FLinearColor(0.1f, 0.1f, 0.11f), FVector(500, 1000, 820), 60, false, 60000, FVector(4, 0, 0) } } },
 		// The Swamp (cooks/biome-swamp.md 2.2): bald cypress on its flared buttress with the flat feathery crown in tiers and
 		// grey Spanish moss hanging off it (drawn over the art tree too); dead cypress weathered grey, limbs snapped and
 		// reaching up; red mangrove on its arching prop roots; reed clumps with cattails; pitcher plants, red-veined, lids
@@ -620,8 +624,15 @@ void AWRDressing::Build(const TSharedPtr<FJsonObject>& Instances)
 			{ { TEXT("Amount Min"), WRTune(TEXT("world.frostCoatMin"), 0.f) }, { TEXT("Amount Max"), 1.f } } } },
 		// Storm peaks: the island's pine meshes (no birch up here), granite and slate in the Storm palette, and the
 		// shrubs coated a lichen grey-green where the wind keeps them low.
-		{ TEXT("storm_pine"), { { Prop(TEXT("PineA"), TEXT("pine_a_cropped")), Prop(TEXT("PineB"), TEXT("pine_b_textured")), Prop(TEXT("PineC"), TEXT("pine_c_textured")),
-		    Prop(TEXT("FirA"), TEXT("fir_a_textured")) }, FVector(0, 0, 1000), 25, false, 24000, FVector::ZeroVector, true, nullptr, {}, {}, true } },
+		// (slice 6: on the round island's Storm peaks the frosted pine and the snow-laden fir stood on green grass by the
+		// sea, white; the dark green pine and the gnarled red-trunked one, wind-bent krummholz up here)
+		{ TEXT("storm_pine"), { { Prop(TEXT("PineB"), TEXT("pine_b_textured")), Prop(TEXT("PineC"), TEXT("pine_c_textured")), Prop(TEXT("PineB"), TEXT("pine_b_textured")),
+		    Prop(TEXT("PineC"), TEXT("pine_c_textured")) }, FVector(0, 0, 1000), 25, false, 24000, FVector::ZeroVector, true, nullptr, {}, {}, true } },
+		// The round island's Storm peaks (slice 6): their granite as the Old Island's boulders but lichened, not snowed on
+		// (it lies by the sea), and their steep faces in the Tundra's crag panels at twice the size, granite grey with
+		// lichen on the faces turned up (Tools/terrain/storm_desert_dressing.mjs lays them down the slope).
+		{ TEXT("storm_granite"), { Rocks, FVector(240, 210, 150), 25, true, 24000, FVector(8, 0, 0), false, RockMat, { { TEXT("Tint"), FLinearColor(0.6f, 0.61f, 0.63f) } }, { { TEXT("Lichen"), 0.15f } } } },
+		{ TEXT("storm_crag"), { Gen(TEXT("SM_Crag"), TEXT("ABCD")), FVector(500, 1000, 820), 90, true, 120000, FVector(0, 0, 4), false, RockMat, { { TEXT("Tint"), FLinearColor(0.58f, 0.59f, 0.62f) } }, { { TEXT("Lichen"), 0.06f } }, false, 0.75f } },
 		// (lighter than the rock is: against the snow, with the eye set for the snow, 0.42 read pitch black, 11-22)
 		{ TEXT("granite_rock"), { Rocks, FVector(240, 210, 150), 25, true, 24000, FVector(8, 0, 0), false, RockMat, { { TEXT("Tint"), FLinearColor(0.62f, 0.63f, 0.66f) } }, { { TEXT("Snow"), 0.35f } } } },
 		{ TEXT("slate_scree"), { Rocks, FVector(420, 360, 260), 120, false, 30000, FVector(12, 0, 18), false, RockMat, { { TEXT("Tint"), FLinearColor(0.14f, 0.16f, 0.2f) } }, {} } },

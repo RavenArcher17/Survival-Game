@@ -7,6 +7,7 @@
 #include "WRTuning.h"
 #include "Components/BoxComponent.h"
 #include "Components/PointLightComponent.h"
+#include "Components/LocalFogVolumeComponent.h"
 
 namespace WRDesertParts
 {
@@ -139,10 +140,52 @@ namespace WRDesertParts
 				}
 				const FVector2D F2 = At2 - FVector2D(O) + Out * (-800.f * FMath::Sin(S * 0.0007f));
 				const float G = B.G(F2.X, F2.Y, 0.f);
-				const FVector2D Top = F2 + Along * 3000.f + Out * 3000.f, Flash = F2 + Out * 6000.f;
+				const FVector2D Flash = F2 + Out * 6000.f;
 				B.Loop(TEXT("desert.haboob"), FVector(F2.X, F2.Y, G + 6000.f), FRotator::ZeroRotator, 1.f);
-				B.Loop(TEXT("desert.haboob_top"), FVector(Top.X, Top.Y, G + 24000.f), FRotator::ZeroRotator, 1.f);
+				// (no cauliflower top: its puffs hung as brown bars in the sky over the fog wall, look round 3)
 				if (kl % 3 == 1) B.Loop(TEXT("desert.haboob_flash"), FVector(Flash.X, Flash.Y, G + 15000.f));
+			}
+			// (look round 1: its effects alone read as a row of smoke puffs in the sky) The wall itself: a chain of tall
+			// dust-coloured fog volumes standing on the line, leaning out over the belt, the dust thickest at the foot; on
+			// clients only (it's air).
+			if (C.A->GetNetMode() != NM_DedicatedServer)
+			{
+				const float Step = WRTune(TEXT("desertWorld.wallFogStep"), 24000.f), Rx = WRTune(TEXT("desertWorld.wallFogAlong"), 22000.f);
+				const float Ry = WRTune(TEXT("desertWorld.wallFogAcross"), 16000.f), Rz = WRTune(TEXT("desertWorld.wallFogHeight"), 30000.f);
+				const FLinearColor Dust = FLinearColor(FColor(206, 168, 118));
+				int32 Seg2 = 0;
+				float From2 = 0.f;
+				for (float S = Step * 0.5f; S <= Len - Step * 0.5f; S += Step)
+				{
+					while (Seg2 + 2 < C.D.BeltLine.Num() && From2 + FVector2D::Distance(C.D.BeltLine[Seg2], C.D.BeltLine[Seg2 + 1]) < S) { From2 += FVector2D::Distance(C.D.BeltLine[Seg2], C.D.BeltLine[Seg2 + 1]); ++Seg2; }
+					const FVector2D A0 = C.D.BeltLine[Seg2], A1 = C.D.BeltLine[Seg2 + 1];
+					const float SL = FMath::Max(1.f, float(FVector2D::Distance(A0, A1)));
+					const FVector2D Along = (A1 - A0) / SL, At2 = A0 + Along * FMath::Clamp(S - From2, 0.f, SL);
+					FVector2D Out(-Along.Y, Along.X);
+					if (C.D.BeltOuter.Num() > 0)
+					{
+						FVector2D Near = C.D.BeltOuter[0];
+						for (const FVector2D& Q : C.D.BeltOuter) if (FVector2D::DistSquared(Q, At2) < FVector2D::DistSquared(Near, At2)) Near = Q;
+						if (FVector2D::DotProduct(Near - At2, Out) < 0.f) Out = -Out;
+					}
+					const FVector2D Mid = At2 + Out * (Ry * 0.6f);
+					const float Gz = B.G(Mid.X - O.X, Mid.Y - O.Y, 0.f) + O.Z;
+					ULocalFogVolumeComponent* V = NewObject<ULocalFogVolumeComponent>(C.A);
+					V->SetupAttachment(C.A->GetRootComponent());
+					V->SetUsingAbsoluteLocation(true);
+					V->SetUsingAbsoluteRotation(true);
+					V->SetUsingAbsoluteScale(true);
+					V->SetWorldLocationAndRotation(FVector(Mid.X, Mid.Y, Gz + Rz * 0.25f), FRotator(0.f, FMath::RadiansToDegrees(FMath::Atan2(Along.Y, Along.X)), 0.f));
+					V->SetWorldScale3D(FVector(Rx, Ry, Rz) / ULocalFogVolumeComponent::GetBaseVolumeSize());
+					// (look round 2: at 0.9 with its foot thick they stood as solid brown domes in the sky; thin, its foot a
+					// little thicker)
+					V->RadialFogExtinction = WRTune(TEXT("desertWorld.wallFogDensity"), 0.05f);
+					V->HeightFogExtinction = WRTune(TEXT("desertWorld.wallFogFoot"), 0.15f);
+					V->HeightFogFalloff = 1.f;
+					V->HeightFogOffset = -0.25f;
+					V->FogAlbedo = Dust;
+					V->RegisterComponent();
+				}
 			}
 			return;
 		}

@@ -775,7 +775,11 @@ void AWRSky::ApplyAtmosphere(float DeltaSeconds, float Daylight)
 		// eruption's brown ash pink). Full at sky.weatherSkyFullAt density; set only when it moves. The round island's
 		// only so far (the Old Island's weather looks are as they shipped).
 		{
-			const float Thick = !bRoundIsland ? 0.f : WeatherAmount * FMath::Clamp(WeatherFogDensity / FMath::Max(0.01f, T.Num(TEXT("sky.weatherSkyFullAt"), 0.3f)), 0.f, 1.f) * T.Num(TEXT("sky.weatherSkyTint"), 0.9f);
+			const float WeatherThick = !bRoundIsland ? 0.f : WeatherAmount * FMath::Clamp(WeatherFogDensity / FMath::Max(0.01f, T.Num(TEXT("sky.weatherSkyFullAt"), 0.3f)), 0.f, 1.f) * T.Num(TEXT("sky.weatherSkyTint"), 0.9f);
+			// (the Desert's sandstorm belt closes it the same way, in its dust's colour: with the sky's blue added the belt's
+			// ochre dust read purple-grey at noon. BeltAir is the last frame's, set with the Desert's air below.)
+			const float BeltThick = bRoundIsland ? BeltAir * T.Num(TEXT("sky.weatherSkyTint"), 0.9f) : 0.f;
+			const float Thick = FMath::Max(WeatherThick, BeltThick);
 			if (FMath::Abs(Thick - WeatherSkySet) > 0.004f)
 			{
 				WeatherSkySet = Thick;
@@ -786,7 +790,8 @@ void AWRSky::ApplyAtmosphere(float DeltaSeconds, float Daylight)
 				// The sky's horizon is a light blue: the factor that turns it into the weather's colour (its hue, at
 				// sky.weatherSkyLevel of the sky's brightness) darkens and greys the rest of it alike.
 				const FVector H = Vec(TEXT("sky.weatherSkyHorizon"), FVector(0.62f, 0.76f, 1.f));
-				const FLinearColor C = WeatherFogColor / FMath::Max(0.01f, WeatherFogColor.GetMax());
+				const FLinearColor SkyCol = BeltThick > WeatherThick ? SRGB(TEXT("hazards.desert.sky.dustColor"), FColor(176, 128, 74)) : WeatherFogColor;
+				const FLinearColor C = SkyCol / FMath::Max(0.01f, SkyCol.GetMax());
 				const FLinearColor Tint = FLinearColor(C.R / FMath::Max(0.05f, float(H.X)), C.G / FMath::Max(0.05f, float(H.Y)), C.B / FMath::Max(0.05f, float(H.Z)));
 				FLinearColor Want = FMath::Lerp(SkyFactorBase, Tint / FMath::Max(0.01f, Tint.GetMax()) * T.Num(TEXT("sky.weatherSkyLevel"), 0.45f), Thick);
 				// The moonlit sky: the moon lights the air as the sun does, so with the eye opened up for the night it read

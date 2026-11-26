@@ -30,6 +30,7 @@
 #include "WRSocial.h"
 #include "WRFarm.h"
 #include "WRLand.h"
+#include "ProceduralMeshComponent.h"
 #include "AbilitySystemComponent.h"
 #include "Components/BoxComponent.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
@@ -1032,7 +1033,55 @@ void AWRStormScenery::Build()
 	{
 		// L7: a 90 m fall stained green-blue by copper into a scree bowl of verdigris pools; old mine props half-buried.
 		const FVector Lip = T.InverseTransformPosition(Extra);
-		if (!bServer)
+		UMaterialInterface* RiverMat = !bServer && FWRStormData::Get().bMapFile ? LoadObject<UMaterialInterface>(nullptr, *FWRTuning::Get().Str(TEXT("hazards.water.material"), TEXT("/Game/WaterMaterials/Materials/M_River.M_River"))) : nullptr;
+		if (RiverMat)
+		{
+			// (on the round island the fall's effect read as a few coloured lines down a slope: the water runs down a ribbon
+			// over the ground from the lip to the pools, a point every 3 m, the rivers' water stained copper green-blue)
+			UMaterialInstanceDynamic* Mi = UMaterialInstanceDynamic::Create(RiverMat, this);
+			Mi->SetVectorParameterValue(TEXT("Colour"), FLinearColor(0.03f, 0.15f, 0.13f));
+			Mi->SetVectorParameterValue(TEXT("ColourDeep"), FLinearColor(0.01f, 0.06f, 0.055f));
+			Mi->SetScalarParameterValue(TEXT("River_Speed"), WRTune(TEXT("storm.copperfallSpeed"), 2.2f));
+			const FVector2D L2(Lip.X, Lip.Y);
+			const float Len = FMath::Max(1.f, float(L2.Size()) * 0.8f), Width = WRTune(TEXT("storm.copperfallWidth"), 700.f);
+			const FVector2D Dir = -L2.GetSafeNormal(), Side(-Dir.Y, Dir.X);
+			TArray<FVector> V, Nm;
+			TArray<int32> Tr;
+			TArray<FVector2D> Uv;
+			TArray<FColor> Cl;
+			const int32 NP = FMath::Max(2, FMath::CeilToInt(Len / 300.f) + 1);
+			for (int32 Face = 0; Face < 2; ++Face)
+			{
+				const int32 Start = V.Num();
+				for (int32 i = 0; i < NP; ++i)
+				{
+					const float A = Len * i / (NP - 1), W = Width * FMath::Lerp(0.6f, 1.2f, float(i) / (NP - 1));
+					for (int32 c = 0; c < 3; ++c)
+					{
+						const FVector2D P = L2 + Dir * A + Side * ((c - 1) * 0.5f * W);
+						V.Add(FVector(P.X, P.Y, G(P.X, P.Y) + 35.f + (c == 1 ? 10.f : 0.f)));
+						Nm.Add(Face == 0 ? FVector::UpVector : -FVector::UpVector);
+						Uv.Add(FVector2D(A / 800.f, c * 0.5f));
+						Cl.Add(FColor::White);
+					}
+				}
+				for (int32 i = 0; i + 1 < NP; ++i) for (int32 c = 0; c < 2; ++c)
+				{
+					const int32 V0 = Start + i * 3 + c, V1 = V0 + 1, V2 = V0 + 3, V3 = V0 + 4;
+					if (Face == 0) Tr.Append({ V0, V2, V1, V1, V2, V3 });
+					else Tr.Append({ V0, V1, V2, V1, V3, V2 });
+				}
+			}
+			UProceduralMeshComponent* M = NewObject<UProceduralMeshComponent>(this);
+			M->SetupAttachment(RootComponent);
+			M->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			M->SetCastShadow(false);
+			M->RegisterComponent();
+			M->CreateMeshSection(0, V, Tr, Nm, Uv, Cl, TArray<FProcMeshTangent>(), false);
+			M->SetMaterial(0, Mi);
+			if (USceneComponent* Spray = WRFx::Attach(RootComponent, TEXT("storm.spray"))) Spray->SetRelativeLocation(FVector(Lip.X * 0.2f, Lip.Y * 0.2f, G(Lip.X * 0.2f, Lip.Y * 0.2f) + 50.f));
+		}
+		else if (!bServer)
 		{
 			if (USceneComponent* Fall = WRFx::Attach(RootComponent, TEXT("storm.waterfall")))
 			{

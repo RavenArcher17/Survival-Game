@@ -750,8 +750,10 @@ the fused calls and the cook's 70 BPM cues are the audio cook's), the beds and t
 The new map is built a land at a time; `Docs/design/round-island.md` is the reference (layout, run order of the
 Tools/terrain scripts, how each slice was built). Done and pushed: Hearthmoot and the meadow, the Volcanic, the Frozen
 tundra. Built, cleaned up and optimised (11-25, local until Raven says to push): the Ancient forest and the
-Swamp ("Slices 4 and 5" there; their test `Tools/wildtest.ps1`). Creatures come last, with Raven. Scripts after `round_ground.mjs`:
-`fire_frost_dressing.mjs`, `forest_swamp_content.mjs`, `forest_swamp_dressing.mjs`, `hearthmoot.mjs`, `far_canopy.mjs`.
+Swamp ("Slices 4 and 5" there; their test `Tools/wildtest.ps1`). Being built (11-26, local): the Storm peaks and the
+Desert ("Slices 6 and 7"; `Tools/sdtest.ps1`). Creatures come last, with Raven. Scripts after `round_ground.mjs`:
+`fire_frost_dressing.mjs`, `forest_swamp_content.mjs`, `storm_desert_content.mjs`, `forest_swamp_dressing.mjs`,
+`storm_desert_dressing.mjs`, `hearthmoot.mjs`, `far_canopy.mjs` (`storm_desert.mjs` and `storm_peaks.mjs` are imported).
 Their creatures are held off by tuning `roundIsland.landCreatures` 0. The Hollow Root and the Sinkroot are the land's
 own caves now (island.json `hollow`, `forest_sinkroot`). On a PC with the Fab packs, run once
 `Tools/art/water_usage.py` (the swamp's water needs the instanced-mesh usage or it draws a grey checker) and
