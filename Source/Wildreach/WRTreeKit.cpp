@@ -1171,7 +1171,10 @@ namespace WRTreeKitImpl
 		FBark B;
 		B.Base = Hex(Base);
 		B.Dark = Hex(Dark);
-		B.Moss = Hex(MossHex);
+		// (11-25: the moss a deep, muted green: as picked, on a fallen giant's back in the sun it read lime, a painted log)
+		const FLinearColor Mo = Hex(MossHex);
+		const float Lu = Mo.GetLuminance();
+		B.Moss = FMath::Lerp(FLinearColor(Lu, Lu, Lu), Mo, 0.7f) * 0.72f;
 		B.Rough = Rough;
 		B.MossUp = MossUp;
 		B.MossBand = Band;
@@ -1184,7 +1187,8 @@ namespace WRTreeKitImpl
 	/** A fallen giant along +X: root plate at 0, the trunk sunk a little into the litter, the snapped amber end at Len. */
 	static void FallenLog(FSkel& K, FRng& Rs, float Len, float R0, bool bNurse)
 	{
-		K.Barks.Add(MakeBark(0x4A3A2A, 0x241A12, 0x4E6B2A, 0.92f, 1.f, 0.f, 0.45f, 20.f, 0.55f));
+		// (moss on its back in patches, the bark between: mossed all over its top it read as a smooth green tube)
+		K.Barks.Add(MakeBark(0x4A3A2A, 0x241A12, 0x4E6B2A, 0.92f, 0.55f, 0.f, 0.3f, 20.f, 0.55f));
 		K.Barks.Add(MakeBark(0x3A2C20, 0x1E160E, 0x3A5222, 0.95f, 0.8f, 0.f, 0.2f, 6.f, 0.3f));   // roots and soil
 		const float Sag = Rs.R(-1.f, 1.f) * Len * 0.015f;
 		const float AxisZ = R0 * 0.82f;

@@ -38,6 +38,19 @@ until the creatures pass with Raven.
   the old growth 12.9 ms a frame (was 16.2) and Hearthmoot 9.9 (10.4) with the sun's shadows a little softer on Epic.
 - **The Great Falls' pool:** a jagged blade of old ground beside it (one sample wide, up to 35 m high, drawn as a
   streaked wall) gone, and the needles like it across both lands taken down.
+- **Every site looked at:** the ringfort's hedge is leaves, not a green box wall on posts; Herne's Ford on the Alder (its
+  shallows lay as a sheet of water on the grass 71 m off); no frost on the ferns by the Desert; moss a muted green on
+  logs, roofs and stones (it read as lime boards); the badgers' spoil heaps dug earth, not beach sand; the old mill
+  leat's banks and other narrow ridges (diagonal ones too) no longer stand as pyramids; the Wasp Ravine's shelves rest
+  on their boulders and its nests hang from boughs and snags (they floated 12-15 m up, glued to overhangs that aren't
+  there); the nurse log's saplings in scanned leaf, the fallen giants' moss in patches; the giants' far crowns olive,
+  not lime; the Weeping Wall's falls without the red boards that stood off the cliff beside them.
+- **The swamp's places looked at too:** the Weeping Wall's five falls show (their sheets were buried in the slope, 20 m
+  between points, and the pack's curtain faded out against it): river water running down a ribbon along the slope;
+  the Bloodmoss Dome's sphagnum is garnet in the ground itself (it was red plastic discs); the bone causeways and the
+  Throat Stair paved in old bone with mud in the joints (white planks with gaps read as a road crossing); the
+  rookery's droppings, the salt lick's crust and the frozen bog's ice muted (white discs and sheets of paper); the
+  duckweed olive, not lime.
 - **Roofs the right way up:** Alderhaven's cottages and meeting hall, the farmstead and the field ruin's byre had every
   roof slope standing up from its eaves in a V; they meet at the ridge now.
 - **Trees, not toys:** the sites' own trees (the trail trees on every road, the hanging oak, the orchard's apple trees,

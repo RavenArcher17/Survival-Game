@@ -1104,12 +1104,17 @@ void WRForestLook::FBuild::Ringfort()
 			M.Tube({ P0 + FVector(0, 0, Z), P1 + FVector(0, 0, Z + 160.f) }, 7.f, 5, Beech, 0.85f);
 			M.Tube({ P0 + FVector(0, 0, Z + 160.f), P1 + FVector(0, 0, Z) }, 7.f, 5, Beech, 0.85f);
 		}
-		// The foliage: two overlapping slabs of beech leaf from 3.5 m up, a ragged top; the low wall shows the lattice.
+		// The foliage from 3.5 m up, a ragged top; the low wall shows the lattice. (On the round island the scanned
+		// hornbeams' leaf masses, two to a span overlapping the next: two slabs of leaf read as a green box wall on posts.)
 		const FVector Mid = (P0 + P1) * 0.5f;
 		const float Chord = FVector::Dist2D(P0, P1) * 1.1f;
 		const FRotator Face(0.f, Ang + StepA * 0.5f + 90.f, 0.f);
-		K.Add(Leaf(0.85f + 0.25f * Rand(i)), FVector(Chord, 220.f, HedgeH - 350.f), Mid + FVector(0, 0, 350.f + (HedgeH - 350.f) * 0.5f), Face);
-		K.Add(Leaf(0.75f + 0.25f * Rand(i + 400)), FVector(Chord * 0.8f, 160.f, 180.f), Mid + FVector(0, 0, HedgeH + 40.f + 60.f * Rand(i + 500)), FRotator(0.f, Face.Yaw, 6.f * (Rand(i + 600) - 0.5f)));
+		if (!(WRLand::OwnLandMap() && LeafMass(Mid + FVector(0, 0, 350.f + (HedgeH - 350.f) * 0.32f), Chord * 1.7f, Face.Yaw + 37.f * i, i)
+			&& LeafMass(Mid + FVector(0, 0, 350.f + (HedgeH - 350.f) * 0.78f), Chord * 1.55f, Face.Yaw + 71.f * i, i + 1)))
+		{
+			K.Add(Leaf(0.85f + 0.25f * Rand(i)), FVector(Chord, 220.f, HedgeH - 350.f), Mid + FVector(0, 0, 350.f + (HedgeH - 350.f) * 0.5f), Face);
+			K.Add(Leaf(0.75f + 0.25f * Rand(i + 400)), FVector(Chord * 0.8f, 160.f, 180.f), Mid + FVector(0, 0, HedgeH + 40.f + 60.f * Rand(i + 500)), FRotator(0.f, Face.Yaw, 6.f * (Rand(i + 600) - 0.5f)));
+		}
 		Box(Mid + FVector(0, 0, HedgeH * 0.5f), FVector(Chord * 0.5f, 90.f, HedgeH * 0.5f), Face);
 	}
 	// The gate: two thick trunks trained up either side and grafted into one over the way, with leaves on the lintel.
@@ -1121,7 +1126,8 @@ void WRForestLook::FBuild::Ringfort()
 		Root({ L0 + FVector(0, 0, 880.f), FMath::Lerp(L0, Apex, 0.55f) + FVector(0, 0, 120.f), Apex }, 34.f, 26.f, Beech, 10);
 		Root({ L1 + FVector(0, 0, 880.f), FMath::Lerp(L1, Apex, 0.55f) + FVector(0, 0, 120.f), Apex }, 34.f, 26.f, Beech, 10);
 		Ball(Apex, 42.f, Beech, 0.85f, 0.8f);   // the graft's swollen union
-		K.Add(Leaf(0.9f), FVector(200.f, FVector::Dist2D(L0, L1) + 200.f, 260.f), Apex + FVector(0, 0, 160.f), FRotator(0.f, 0.f, 0.f));
+		if (!(WRLand::OwnLandMap() && LeafMass(Apex + FVector(0, 0, 160.f), FVector::Dist2D(L0, L1) + 300.f, 0.f, 3)))
+			K.Add(Leaf(0.9f), FVector(200.f, FVector::Dist2D(L0, L1) + 200.f, 260.f), Apex + FVector(0, 0, 160.f), FRotator(0.f, 0.f, 0.f));
 		Box(L0 + FVector(0, 0, 450.f), FVector(50.f, 50.f, 450.f));
 		Box(L1 + FVector(0, 0, 450.f), FVector(50.f, 50.f, 450.f));
 		for (const float S : { -1.f, 1.f })

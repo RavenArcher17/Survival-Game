@@ -1208,7 +1208,7 @@ void AWRDressing::GiantCrowns(UHierarchicalInstancedStaticMeshComponent* Part, c
 	FarMi->SetScalarParameterValue(TEXT("FadeStart"), FadeStart);
 	FarMi->SetScalarParameterValue(TEXT("FadeLength"), FadeLen);
 	const float FarTint = WRTune(TEXT("forestWorld.giantFarTint"), 0.72f);
-	FarMi->SetVectorParameterValue(TEXT("Tint"), FLinearColor(FarTint, FarTint * 0.95f, FarTint * 0.92f));   // (toned to the scanned crowns near you)
+	FarMi->SetVectorParameterValue(TEXT("Tint"), FLinearColor(FarTint, FarTint * 0.84f, FarTint * 0.86f));   // (toned to the scanned crowns near you: an olive green; less, the kit's green read lime beside them)
 	Part->SetMaterial(1, FarMi);   // the kit's leaf section (WRTreeKit SLeaf)
 	// (the kit giant's distance field holds its whole leafy dome as solid: the sun's far shadows and the sky's light, traced through
 	// it, left every scanned crown inside it near-black)

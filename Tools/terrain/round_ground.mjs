@@ -382,7 +382,7 @@ const SURF = { bed: 1, bank: 2, sand: 3, shore_rock: 6, road: 7, main_road: 10, 
 	old_snow: 59,
 	// The Ancient forest's and the Swamp's (slices 4 and 5): the forest's old surfaces (its dunes, marsh, roads and trails
 	// worn into the ground), the swamp's mud under its water and its quag.
-	dune: 60, marsh: 61, trail: 62, mud: 63, quag: 64 };
+	dune: 60, marsh: 61, trail: 62, mud: 63, quag: 64, bloodmoss: 65 };
 for (let j = 0; j < N; j++) {
 	const y = -HALF + j * STEP;
 	for (let i = 0; i < N; i++) {
@@ -642,6 +642,7 @@ const lavaLine = (() => {
 // The Cinder Terraces green over as they step down to the meadow.
 const grassy = (x, y) => { const deg = bearingOf(x, y), cc = Math.min(1, Math.max(0, 1 - (Math.hypot(x, y) - meadowAt(deg)) / (coastAt(deg) - meadowAt(deg)))); return fbm(x / 140, y / 140, 85, 3) > 0.1 + 0.4 * (1 - smooth(0.7, 1, cc)); };
 const KIPUKA = FF.toRound("volcanic", [-1285, 610]), ACID = FF.toRound("volcanic", [-704, -1166]);
+const BLOODMOSS = (() => { const s = JSON.parse(fs.readFileSync(path.join(root, "Data/swamp.json"), "utf8")).sites.find((q) => q.kind === "bloodmoss_dome"); return s ? [s.x, s.y] : [1e9, 1e9]; })();
 const VOLC_AT = (() => { const r = coastAt(VOLCANO.bearing) - VOLCANO.inFromCoast; return pt(VOLCANO.bearing, r); })();
 for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
 	const k = j * N + i, own = OWN[k];
@@ -660,6 +661,9 @@ for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
 			if (o.beyond > 0) continue;
 			const w = FS.swampOldWaterKind(o.at);
 			S[k] = w === "q" ? SURF.quag : w !== "." && H[k] < FS.SWAMP_SEA_Z + 0.1 ? SURF.mud : cur;
+			// the Bloodmoss Dome (Data/swamp.json, its 100 m round on the old land): garnet sphagnum in patches, thinning out
+			const dd = Math.hypot(o.at[0] - BLOODMOSS[0], o.at[1] - BLOODMOSS[1]) / 100;
+			if (S[k] === cur && dd < 1 && fbm(o.at[0] / 9, o.at[1] / 9, 1601, 3) > -0.15 + 0.55 * dd * dd) S[k] = SURF.bloodmoss;
 		}
 		continue;
 	}
@@ -1080,14 +1084,15 @@ const clearOfCaves = (x, y, r) => CAVES.every((c) => c.shapes.every((s) => s.k =
 			const c = Object.assign(best.c, { id, biome: L.id, name: s.name, seed: best.seed, site: s.id, theme });
 			const raised = raiseCave(c, 1.5, null), left = caveDeficit(c, 1.5);
 			if (theme === "badger_sett") {
-				// the badgers' spoil heaps of yellow sand fanned out either side of the way in (the way itself kept clear)
+				// the badgers' spoil heaps of dug earth fanned out either side of the way in (the way itself kept clear; in
+				// the beach's sand they read as a sandbox laid on the grass)
 				const [mx, my] = c.mouth, [dx, dy] = c.dir;
 				for (let k = 0; k < 4; k++) {
 					const sg = k % 2 ? 1 : -1, cx = mx - dx * (4 + 2.5 * k) - dy * sg * (4 + 1.2 * k), cy = my - dy * (4 + 2.5 * k) + dx * sg * (4 + 1.2 * k);
 					const r = 4.6 - 0.4 * k, h = 1.0 - 0.15 * k;
 					for (let j = Math.floor((cy - r + HALF) / STEP); j <= Math.ceil((cy + r + HALF) / STEP); j++) for (let i = Math.floor((cx - r + HALF) / STEP); i <= Math.ceil((cx + r + HALF) / STEP); i++) {
 						const d = Math.hypot(-HALF + i * STEP - cx, -HALF + j * STEP - cy) / r;
-						if (d < 1) { H[j * N + i] += h * (1 - d * d) * (1 - d * d); if (d < 0.8) S[j * N + i] = SURF.sand; }
+						if (d < 1) { H[j * N + i] += h * (1 - d * d) * (1 - d * d); if (d < 0.8) S[j * N + i] = SURF.ploughed; }
 					}
 				}
 			}
@@ -1477,15 +1482,16 @@ if (GREAT_FALLS) {
 // (11-25) No needles: the old lands resampled to 4 m (and cuts either side of a narrow rise) left single samples standing
 // over both their neighbours along a line, up to 36 m (by the Great Falls' pool a jagged blade 8-35 m high, which the
 // land drew as a streaked wall). In the forest and the swamp, away from their caves, a sample (or a pair of samples) more
-// than 3 m over both its neighbours across either axis comes down to 1 m over the higher of them, until none is left (a
-// pair left standing by the pool came out as a pointed rock 8 m high).
+// than 2.5 m over both its neighbours across either axis or diagonal comes down to 1 m over the higher of them, until
+// none is left (a pair left standing by the pool came out as a pointed rock 8 m high; the old mill leat's banks, running
+// diagonally, as green pyramids). A cliff's edge always has its high side, so it stays.
 {
 	const own = new Set("opqrstuvwxz0"), boxes = [];
 	for (const c of CAVES) {
 		if (c.biome !== "forest" && c.biome !== "swamp") continue;
 		const xs = [], ys = [];
 		for (const q of c.shapes) { if (q.k === "tube") for (const p of q.p) { xs.push(p[0]); ys.push(p[1]); } else { xs.push(q.c[0]); ys.push(q.c[1]); } }
-		boxes.push([Math.min(...xs) - 30, Math.max(...xs) + 30, Math.min(...ys) - 30, Math.max(...ys) + 30]);
+		boxes.push([Math.min(...xs) - 12, Math.max(...xs) + 12, Math.min(...ys) - 12, Math.max(...ys) + 12]);
 	}
 	let n = 0, worst = 0, worstAt = "";
 	for (let pass = 0; pass < 6; pass++) {
@@ -1495,17 +1501,17 @@ if (GREAT_FALLS) {
 			for (let i = 2; i < N - 2; i++) {
 				if (!own.has(row[Math.floor(i * STEP / CELL)])) continue;
 				const k = j * N + i, x = -HALF + i * STEP, y = -HALF + j * STEP;
-				const away = () => !boxes.some(([x0, x1, y0, y1]) => x > x0 && x < x1 && y > y0 && y < y1);
-				const top = Math.min(Math.max(H[k - 1], H[k + 1]), Math.max(H[k - N], H[k + N]));
-				if (H[k] > top + 3 && away()) {
+				const away = (dk = 0) => { const px = -HALF + ((k + dk) % N) * STEP, py = -HALF + Math.floor((k + dk) / N) * STEP; return !boxes.some(([x0, x1, y0, y1]) => px > x0 && px < x1 && py > y0 && py < y1); };
+				const top = Math.min(Math.max(H[k - 1], H[k + 1]), Math.max(H[k - N], H[k + N]), Math.max(H[k - N - 1], H[k + N + 1]), Math.max(H[k - N + 1], H[k + N - 1]));
+				if (H[k] > top + 2.5 && away()) {
 					if (H[k] - top > worst) { worst = H[k] - top; worstAt = `${x}, ${y}`; }
 					H[k] = top + 1; m++;
 					continue;
 				}
 				// a pair: this sample and the next along an axis, both over the samples either side of the two
-				for (const d of [1, N]) {
+				for (const d of [1, N, N + 1, N - 1]) {
 					const lo = Math.min(H[k], H[k + d]), side = Math.max(H[k - d], H[k + 2 * d]);
-					if (lo <= side + 3 || !away()) continue;
+					if (lo <= side + 2.5 || !away() || !away(d)) continue;
 					if (lo - side > worst) { worst = lo - side; worstAt = `${x}, ${y}`; }
 					H[k] = Math.min(H[k], side + 1); H[k + d] = Math.min(H[k + d], side + 1); m += 2;
 				}
@@ -1754,6 +1760,8 @@ const land = {
 		// (round 9: glossy brown, it took the sky's colour and read purple across the swamp from afar)
 		{ id: "mud", class: SURF.mud, soft: 1, color: [56, 62, 38], rough: 0.78, layers: { soil: 0.6, moss: 0.25, litter: 0.15 } },
 		{ id: "quag", class: SURF.quag, soft: 1, color: [96, 96, 88], rough: 0.18, layers: { soil: 0.8, sand: 0.2 } },
+		// (11-25: the Bloodmoss Dome's garnet sphagnum in the ground itself; as raised red discs it read as plastic)
+		{ id: "bloodmoss", class: SURF.bloodmoss, soft: 1, color: [104, 34, 32], rough: 0.92, layers: { moss: 0.75, soil: 0.25 } },
 		{ id: "steppe", class: SURF.steppe, soft: 1, color: [168, 148, 96], rough: 0.92, layers: { grass: 0.75, soil: 0.25 } },
 		{ id: "ash_pale", class: SURF.ash_pale, soft: 1, color: [118, 118, 122], rough: 0.95, layers: { soil: 0.5, stones: 0.25, sand: 0.25 } },
 		{ id: "charcoal", class: SURF.charcoal, color: [78, 74, 72], rough: 0.95, layers: { soil: 0.6, litter: 0.4 } },

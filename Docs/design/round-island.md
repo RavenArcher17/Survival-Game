@@ -354,14 +354,19 @@ those systems run on the round island too, from map files of their own; their cr
   scans of (oak, beech, lime, ash, alder, holly, hazel, sapling, fern) is drawn as one, fitted as the dressing's are; a
   tree something is built round (a house, a hive, claw marks: `bKitShape` or a forced radius) keeps the kit's trunk
   and wears the hornbeams' leaf masses through the box its leaves filled (`ScanCrown`, `WRTreeKit::CrownBox`), as
-  the orchard's apple trees (`LeafMass`). The old forest's pines (its tundra neck) are alders here (the Desert's
+  the orchard's apple trees (`LeafMass`) and the ringfort's pleached hedge. The old forest's pines (its tundra neck) are alders here (the Desert's
   border).
 - **Streams' water** (WRForestHazards `AWRForestWater`): run 1.5 m + half the width past a free end (not a fall's
   lip); U turned at the lowest point (a stream the map laid high at both ends). round_ground.mjs raises a bank whose
   ground falls under the water to a lip 25 cm over it (not by the sea). The mill race is none on the round island.
-- **No needles** (round_ground.mjs, after the stream beds): in the forest and the swamp, away from their caves, a ground
-  sample (or a pair of them) more than 3 m over both its neighbours across either axis comes down to 1 m over the higher (the old lands
-  resampled to 4 m left single samples standing, by the Great Falls' pool a blade up to 35 m high).
+- **The swamp's places on the round island:** the Weeping Wall is a ~45 degree slope, not a sheer wall (no rock walls
+  in the swamp: they'd cost as much memory as the forest's), so its falls are drawn as the forest's river water down a
+  ribbon a point every 3 m along the slope (WRSwampScenery BuildFalls, `D.bMapFile`), no stain strips; the Bloodmoss
+  Dome's carpet is a ground surface (round_ground.mjs `bloodmoss`, class 65), its discs only off the round island.
+- **No needles** (round_ground.mjs, after the stream beds): in the forest and the swamp, more than 12 m from their caves,
+  a ground sample (or a pair of them) more than 2.5 m over both its neighbours across either axis or diagonal comes down
+  to 1 m over the higher (the old lands resampled to 4 m left single samples standing, by the Great Falls' pool a blade
+  up to 35 m high; the old mill leat's banks ran diagonally as green pyramids). A cliff's edge has its high side: it stays.
 - **Caves a survivor fits through:** `cave_check.mjs` wants 2.4 m of roof over every passage's floor (the game draws
   the rock in 0.6 m cells: a 2.3-2.5 m roof came to 1.7 m in places); the Sinkroot's squeeze 1.5 x 3 m like the
   others'. Scenery keeps out of a land cave's air (`WRLand::CaveAir`: the Great Falls' columns, drums and rim

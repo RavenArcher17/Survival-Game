@@ -643,8 +643,9 @@ void WRForestLook::FBuild::HernesFord()
 		if (s % 7 < 6) K.Add(Bark(0.9f), FVector(400.f / 6.f + 10.f, 4.f, 40.f), FVector(X - Sd * 33.f, Y + 25.f, Gz + 40.f), FRotator(0.f, Sd > 0.f ? 143.f : 37.f, 0.f));
 	}
 	Basket(*this, FVector(0.f, 1230.f, G(0.f, 1230.f) + 30.f), 30.f, 90.f, 82.f);
-	// Where the river is: a sheen of shallow water over the gravel in the middle of the crossing.
-	K.Add(Water(), FVector(500.f, 1600.f, 3.f), FVector(0.f, 0.f, G(0.f, 0.f) + 12.f));
+	// Where the river is: a sheen of shallow water over the gravel in the middle of the crossing. (On the round island the
+	// site stands on the Alder itself, its water the river's: the sheen lay as a pale slab in it.)
+	if (!WRLand::OwnLandMap()) K.Add(Water(), FVector(500.f, 1600.f, 3.f), FVector(0.f, 0.f, G(0.f, 0.f) + 12.f));
 }
 
 void WRForestLook::FBuild::FallsPool()
@@ -898,6 +899,9 @@ void WRForestLook::FBuild::FrostedFerns()
 	// a Grovekin herb ring: the neighbours touched. The inuksuk faces the neck (local -X, toward the tundra); the herb
 	// ring is a circle of kerb stones with herbs planted in it; the wild oats grow at (600, 0) (a server node).
 	const FSurf Rime = FSurf::Stone(Rgb(232, 240, 246) * 0.8f, 0.6f);
+	// (On the round island the forest meets the Desert here, not the tundra: no rime. Its white cards read as paper
+	// scraps over the ferns and the grass.)
+	const bool bRime = !WRLand::OwnLandMap();
 	// The herb ring: 14 kerb stones in a 3.5 m circle, thyme and sage tufts between them, a low turf bank behind.
 	for (int32 s = 0; s < 14; ++s)
 	{
@@ -905,7 +909,7 @@ void WRForestLook::FBuild::FrostedFerns()
 		const FVector P = FRotator(0.f, Ang, 0.f).Vector() * 350.f;
 		const float Gz = G(P.X, P.Y);
 		K.Add(OldStone(0.8f + 0.1f * Rand(s)), FVector(40.f, 26.f, 30.f), FVector(P.X, P.Y, Gz + 8.f), FRotator(0.f, Ang, 0.f));
-		K.Add(Rime, FVector(32.f, 22.f, 2.f), FVector(P.X, P.Y, Gz + 24.f), FRotator(0.f, Ang, 0.f));
+		if (bRime) K.Add(Rime, FVector(32.f, 22.f, 2.f), FVector(P.X, P.Y, Gz + 24.f), FRotator(0.f, Ang, 0.f));
 		const FVector H = FRotator(0.f, Ang + 12.f, 0.f).Vector() * 300.f;
 		for (int32 t = 0; t < 4; ++t) K.Add(Leaf(1.2f + 0.2f * (t % 2)), FVector(4.f, 4.f, 26.f), FVector(H.X + (t - 1.5f) * 7.f, H.Y + (t % 2) * 6.f, G(H.X, H.Y) + 12.f), FRotator(10.f * (t - 1.5f), Ang, 0.f), EWRLookMesh::Cone);
 	}
@@ -922,7 +926,7 @@ void WRForestLook::FBuild::FrostedFerns()
 		K.Add(Gr, FVector(46.f, 70.f, 50.f), FVector(0.f, 0.f, Gz + 136.f), FRotator(0.f, 6.f, 0.f));
 		K.Add(Gr, FVector(40.f, 210.f, 18.f), FVector(0.f, 0.f, Gz + 170.f), FRotator(0.f, -4.f, 0.f));   // the arms
 		K.Add(Gr, FVector(36.f, 40.f, 40.f), FVector(0.f, 0.f, Gz + 200.f), FRotator(0.f, 10.f, 0.f));    // the head
-		for (const float Zr : { 113.f, 181.f, 222.f }) K.Add(Rime, FVector(40.f, Zr < 150.f ? 140.f : Zr < 200.f ? 200.f : 34.f, 2.f), FVector(0.f, 0.f, Gz + Zr));
+		for (const float Zr : { 113.f, 181.f, 222.f }) if (bRime) K.Add(Rime, FVector(40.f, Zr < 150.f ? 140.f : Zr < 200.f ? 200.f : 34.f, 2.f), FVector(0.f, 0.f, Gz + Zr));
 		Box(FVector(0.f, 0.f, Gz + 110.f), FVector(25.f, 75.f, 110.f));
 		// The Rime-folk's offering at its foot: lichen tied with forest grass (the cache's lore line).
 		K.Add(FSurf::Cloth(Rgb(150, 160, 120) * 0.45f), FVector(22.f, 22.f, 8.f), FVector(-40.f, 0.f, Gz + 4.f));
@@ -936,14 +940,14 @@ void WRForestLook::FBuild::FrostedFerns()
 		const float H = 80.f + 70.f * Rand(f + 60);
 		const FVector Base(P.X, P.Y, G(P.X, P.Y));
 		Fern(*this, Base, H, Ang);
-		for (int32 c = 0; c < 5; ++c)
+		for (int32 c = 0; c < 5 && bRime; ++c)
 		{
 			const FVector Tip = Base + FRotator(0.f, Ang + 72.f * c, 0.f).Vector() * H * 0.55f + FVector(0, 0, H * 0.55f);
 			K.Add(Rime, FVector(H * 0.4f, 8.f, 1.f), (Base + FVector(0, 0, H * 0.4f) + Tip) * 0.5f, FRotator(-25.f, Ang + 72.f * c, 0.f));
 		}
 	}
 	// Hoarfrost on the grass between them: pale patches that thin out toward the warm side (+X, the forest).
-	for (int32 p = 0; p < 14; ++p)
+	for (int32 p = 0; p < 14 && bRime; ++p)
 	{
 		const float X = -900.f + 900.f * Rand(p + 90), Y = -900.f + 1800.f * Rand(p + 120);
 		K.Add(Rime, FVector(120.f + 80.f * Rand(p), 90.f + 60.f * Rand(p + 1), 1.f), FVector(X, Y, G(X, Y) + 1.f), FRotator(0.f, 30.f * p, 0.f));
@@ -1287,10 +1291,14 @@ void WRForestLook::FBuild::WaspRavine()
 			const float Gz = G(X, Y);
 			// The wall's foot: a big boulder; on it a shelf jutting into the ravine (the overhang); a smaller cap.
 			Rock(r, FVector(500.f, 380.f, 420.f), FVector(X, Y + Sd * 80.f, Gz), FRotator(0.f, 30.f * r, 0.f), RockTint, true, 60.f);
-			const float ShelfZ = Gz + 330.f + 200.f * Rand(r * 3 + int32(Sd * 3.f));
-			Rock(r + 2, FVector(520.f, 340.f, 130.f), FVector(X, Y - Sd * 60.f, ShelfZ), FRotator(Sd * 6.f, 20.f * r, 0.f), RockTint * 1.1f, true, 0.f);
+			// (On the round island the site is on open ground, no ravine walls to hang from: the shelf a capstone on its
+			// boulder, jutting into the way; off the walls they floated on their trailing roots.)
+			const bool bOpen = WRLand::OwnLandMap();
+			const float ShelfZ = bOpen ? Gz + 330.f : Gz + 330.f + 200.f * Rand(r * 3 + int32(Sd * 3.f));
+			const float ShelfY = bOpen ? Y - Sd * 20.f : Y - Sd * 60.f;
+			Rock(r + 2, FVector(520.f, 340.f, 130.f), FVector(X, ShelfY, ShelfZ), FRotator(Sd * 6.f, 20.f * r, 0.f), RockTint * 1.1f, true, 0.f);
 			// Moss on the shelf top; roots and dead branches trailing off its lip into the ravine.
-			K.Add(DeepMoss(0.9f), FVector(380.f, 240.f, 6.f), FVector(X, Y - Sd * 60.f, ShelfZ + 128.f));
+			if (!bOpen) K.Add(DeepMoss(0.9f), FVector(380.f, 240.f, 6.f), FVector(X, ShelfY, ShelfZ + 128.f));
 			for (int32 t = 0; t < 4; ++t)
 			{
 				const FVector Lip(X - 150.f + 100.f * t, Y - Sd * 220.f, ShelfZ + 20.f);

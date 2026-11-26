@@ -858,8 +858,9 @@ void AWRSwampWaterMats::Rebuild(bool bTide)
 		if (Scum)
 		{
 			UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(Scum, this);
-			M->SetVectorParameterValue(TEXT("SurfacePlants_Tint"), SwwRgb(141, 176, 64));
-			M->SetVectorParameterValue(TEXT("Base_Algae_Tint"), SwwRgb(60, 82, 30));
+			// (11-25: an olive duckweed; the palette's lime read as paint, its cells' straight edges sharp against the murk)
+			M->SetVectorParameterValue(TEXT("SurfacePlants_Tint"), SwwRgb(104, 124, 58));
+			M->SetVectorParameterValue(TEXT("Base_Algae_Tint"), SwwRgb(48, 62, 30));
 			Mats.Add(uint8(EWRSwampWater::Duckweed), M);
 		}
 		else Mats.Add(uint8(EWRSwampWater::Duckweed), SwwLakeMat(this, SwwRgb(96, 128, 40), SwwRgb(40, 60, 20), 0.2f));

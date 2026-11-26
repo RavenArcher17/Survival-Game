@@ -952,9 +952,23 @@ void AWRSwampScenery::BuildFalls(FWRSwampBuild& B)
 	// The water itself (round island look pass): the water pack's waterfall (white streaming water, its foam lines down
 	// V) tinted rust, and oxblood for the Red Tide, on a sheet down each fall's line (two faces, bowed in the middle).
 	// Without the pack, the ribbons of glazed blocks as before.
-	UMaterialInterface* FallMat = LoadObject<UMaterialInterface>(nullptr, *FWRTuning::Get().Str(TEXT("swampWorld.fallMaterial"), TEXT("/Game/WaterMaterials/Materials/MIC_Waterfall_Arc.MIC_Waterfall_Arc")));
+	// (On a map's own land the falls run down a slope, not off a sheer wall: the pack's curtain, a hand off the slope,
+	// faded out against it and never showed; glazed blocks read as red carpet. There the forest's river water, rust,
+	// running fast down a ribbon close along the slope.)
+	UMaterialInterface* FallMat = D.bMapFile ? nullptr : LoadObject<UMaterialInterface>(nullptr, *FWRTuning::Get().Str(TEXT("swampWorld.fallMaterial"), TEXT("/Game/WaterMaterials/Materials/MIC_Waterfall_Arc.MIC_Waterfall_Arc")));
+	UMaterialInterface* RiverMat = D.bMapFile ? LoadObject<UMaterialInterface>(nullptr, *FWRTuning::Get().Str(TEXT("hazards.water.material"), TEXT("/Game/WaterMaterials/Materials/M_River.M_River"))) : nullptr;
 	UMaterialInstanceDynamic* SheetN = nullptr, *SheetT = nullptr;
-	if (FallMat)
+	if (RiverMat)
+	{
+		SheetN = UMaterialInstanceDynamic::Create(RiverMat, this);
+		SheetT = UMaterialInstanceDynamic::Create(RiverMat, this);
+		SheetN->SetVectorParameterValue(TEXT("Colour"), FallRust * 0.3f);
+		SheetN->SetVectorParameterValue(TEXT("ColourDeep"), FallRust * 0.12f);
+		SheetT->SetVectorParameterValue(TEXT("Colour"), Oxblood * 0.35f);
+		SheetT->SetVectorParameterValue(TEXT("ColourDeep"), Oxblood * 0.15f);
+		for (UMaterialInstanceDynamic* M : { SheetN, SheetT }) M->SetScalarParameterValue(TEXT("River_Speed"), WRTune(TEXT("swampWorld.fallFlowSpeed"), 1.8f));
+	}
+	else if (FallMat)
 	{
 		SheetN = UMaterialInstanceDynamic::Create(FallMat, this);
 		SheetT = UMaterialInstanceDynamic::Create(FallMat, this);
@@ -968,7 +982,8 @@ void AWRSwampScenery::BuildFalls(FWRSwampBuild& B)
 	}
 	const float FallUvLen = WRTune(TEXT("swampWorld.fallUvLength"), 2200.f);
 	// One sheet down a fall's line (in Parent's space; Out and Side there too), widening toward the foot.
-	const auto Sheet = [this, FallUvLen](USceneComponent* Parent, const TArray<FVector>& Pts, const FVector& OutDir, const FVector& SideDir, float Width, UMaterialInterface* Mat)
+	const bool bRiverUv = RiverMat != nullptr;
+	const auto Sheet = [this, FallUvLen, bRiverUv](USceneComponent* Parent, const TArray<FVector>& Pts, const FVector& OutDir, const FVector& SideDir, float Width, UMaterialInterface* Mat)
 	{
 		TArray<FVector> V, Nm;
 		TArray<int32> Tr;
@@ -986,7 +1001,7 @@ void AWRSwampScenery::BuildFalls(FWRSwampBuild& B)
 				{
 					V.Add(Pts[i] + SideDir * ((c - 1) * 0.5f * W) + OutDir * (40.f + (c == 1 ? 25.f : 0.f)));
 					Nm.Add(Face == 0 ? OutDir : -OutDir);
-					Uv.Add(FVector2D(c * 0.5f, Along / FallUvLen));
+					Uv.Add(bRiverUv ? FVector2D(Along / 800.f, c * 0.5f) : FVector2D(c * 0.5f, Along / FallUvLen));   // (the river material flows along U)
 					Cl.Add(FColor::White);
 				}
 			}
@@ -1006,7 +1021,9 @@ void AWRSwampScenery::BuildFalls(FWRSwampBuild& B)
 		M->SetMaterial(0, Mat);
 	};
 	const FSurf Stained = FSurf::Stone(Rust * 0.22f, 0.7f);
-	const float Step = WRTune(TEXT("swampWorld.fallStep"), 2000.f);
+	// (on a map's own land the fall runs down a slope, not a sheer wall: points 20 m apart in height made chords that ran
+	// under the ground's curve, the sheet buried, only its mist showing; a point every 3 m there)
+	const float Step = D.bMapFile ? FMath::Min(300.f, WRTune(TEXT("swampWorld.fallStep"), 2000.f)) : WRTune(TEXT("swampWorld.fallStep"), 2000.f);
 	int32 FallIdx = 0;
 	// The third fall (the one in front of the Gullet: M-S4) draws into its own pair of sets, pivoted on its line, so the
 	// world can narrow it at sunset.
@@ -1044,7 +1061,7 @@ void AWRSwampScenery::BuildFalls(FWRSwampBuild& B)
 		const float Top = F.Top.Z, Bottom = F.Bottom;
 		const int32 N = FMath::Clamp(FMath::CeilToInt((Top - Bottom) / Step), 2, 60);
 		TArray<FVector> Line;
-		const float StandOff = WRTune(TEXT("swampWorld.fallStandOff"), 180.f);
+		const float StandOff = D.bMapFile ? 80.f : WRTune(TEXT("swampWorld.fallStandOff"), 180.f);
 		float LastX = F.Top.X;
 		float LastOut = 0.f;
 		for (int32 i = 0; i <= N; ++i)
@@ -1073,26 +1090,28 @@ void AWRSwampScenery::BuildFalls(FWRSwampBuild& B)
 			// The ribbon narrows where it leaves the lip and spreads toward the foot; a second, thinner sheet in front.
 			const float W = F.Width * FMath::Lerp(0.7f, 1.15f, float(i) / N);
 			const FVector Front = Out * 40.f + Side * (W * 0.1f * FMath::Sin(i * 1.3f));
-			if (!FallMat)
+			if (!FallMat && !RiverMat)
 			{
 				RibN.Add(Water.Dim(0.9f + 0.2f * KN.Rand(Mid, i)), FVector(30.f, W, L), Mid - Off, R);
 				RibN.Add(Water.Dim(1.15f), FVector(10.f, W * 0.55f, L), Mid - Off + Front, R);
 				RibT.Add(TideWater.Dim(0.9f + 0.2f * KT.Rand(Mid, i)), FVector(30.f, W, L), Mid - Off, R);
 				RibT.Add(TideWater.Dim(1.1f), FVector(10.f, W * 0.55f, L), Mid - Off + Front, R);
 			}
-			// The cliff either side stained rust where the spray dries.
-			for (const float Sd : { -1.f, 1.f }) KS.Add(Stained.Dim(0.8f + 0.4f * KS.Rand(Mid, i + 7)), FVector(16.f, W * 0.8f, L), Mid - Out * 30.f + Side * (Sd * W * 0.85f), R);
+			// The cliff either side stained rust where the spray dries. (Not on a map's own cliff: the strips stood off its
+			// rough face along the fall's line, a staircase of red boards beside each fall.)
+			if (!D.bMapFile) for (const float Sd : { -1.f, 1.f }) KS.Add(Stained.Dim(0.8f + 0.4f * KS.Rand(Mid, i + 7)), FVector(16.f, W * 0.8f, L), Mid - Out * 30.f + Side * (Sd * W * 0.85f), R);
 			if (i % FMath::Max(1, N / 6) == 0)
 			{
 				B.Fx(TEXT("swamp.fall"), Mid, F.Width / 1800.f, FRotator::ZeroRotator, FallsNormal);
 				B.Fx(TEXT("swamp.fall_tide"), Mid, F.Width / 1800.f, FRotator::ZeroRotator, FallsTide);
 			}
 		}
-		if (FallMat && !bThin)
+		if ((FallMat || RiverMat) && !bThin)
 		{
 			Sheet(FallsNormal, Line, Out, Side, F.Width, SheetN);
 			Sheet(FallsTide, Line, Out, Side, F.Width, SheetT);
 		}
+		UE_LOG(LogWildreach, Log, TEXT("SWAMP fall %d: %d points from %s to %s, out %s, sheet %s%s"), FallIdx, Line.Num(), *B.T.TransformPosition(Line[0]).ToCompactString(), *B.T.TransformPosition(Line.Last()).ToCompactString(), *Out.ToCompactString(), FallMat ? *FallMat->GetName() : RiverMat ? *RiverMat->GetName() : TEXT("none (blocks)"), bThin ? TEXT(" (the thin one)") : TEXT(""));
 		// The plunge pool's foot: spray, pink mist rising, the faint glow the Falls Shrine's braziers give the mist.
 		const FVector Foot = Line.Last();
 		B.Fx(TEXT("swamp.plunge"), Foot + Out * 600.f, 1.2f);
@@ -1108,7 +1127,7 @@ void AWRSwampScenery::BuildFalls(FWRSwampBuild& B)
 				if (!Turn.IsIdentity()) Th->SetRelativeRotation(Turn);
 				Th->RegisterComponent();
 				FWRBuildLook::Spawn(this, Th, k == 0 ? ThinN : ThinT, FLinearColor::Black, false);
-				if (FallMat)
+				if (FallMat || RiverMat)
 				{
 					// (in the narrowing pivot's own space: turned to face out, its Y across the fall)
 					TArray<FVector> ThinLine;
@@ -1742,7 +1761,8 @@ void AWRSwampScenery::BuildSite(FWRSwampBuild& B)
 				for (int32 b = -2; b <= 2; ++b)
 				{
 					const FVector Q = C0 + Side * (b * 70.f) + Dir * (35.f * ((b + 2) % 2));
-					K.Add(BoneS(0.8f + 0.25f * B.Rand(int32(Along) + b)), FVector(52.f, 64.f, 8.f), B.At(Q.X, Q.Y, 3.f), FRotator(0.f, Dir.Rotation().Yaw + 90.f, 0.f));
+					// (old bone with mud in its joints, as the causeways' paving)
+					K.Add(FSurf::Stone(FMath::Lerp(BoneOld, Mud, 0.35f) * (0.4f + 0.14f * B.Rand(int32(Along) + b)), 0.85f), FVector(52.f, 64.f, 6.f), B.At(Q.X, Q.Y, 1.f), FRotator(0.f, Dir.Rotation().Yaw + 90.f, 0.f));
 				}
 				if (FMath::Fmod(Along, 600.f) < 60.f)
 				{
@@ -1799,11 +1819,12 @@ void AWRSwampScenery::BuildSite(FWRSwampBuild& B)
 			const float Dd = 3500.f * FMath::Sqrt((t + 0.5f) / 30.f);
 			B.Cypress(K, B.At(FMath::Cos(A) * Dd, FMath::Sin(A) * Dd, -40.f), 1200.f + 900.f * B.Rand(t), 3.f + 8.f * B.Rand(t + 7), 360.f * B.Rand(t + 9), true, t, t % 3 == 0);
 		}
-		for (int32 w = 0; w < 70; ++w)
+		// (the droppings a dirty grey-white staining the mud under the trees: clean white discs read as paving)
+		for (int32 w = 0; w < 45; ++w)
 		{
 			const float A = w * 2.39996f;
-			const float Dd = 3200.f * FMath::Sqrt((w + 0.5f) / 70.f);
-			K.Disc(FSurf::Stone(C(214, 210, 198) * 0.7f, 0.95f), B.At(FMath::Cos(A) * Dd, FMath::Sin(A) * Dd, 1.f), FVector::UpVector, 260.f + 200.f * B.Rand(w), 2.f);
+			const float Dd = 3200.f * FMath::Sqrt((w + 0.5f) / 45.f);
+			K.Disc(FSurf::Stone(FMath::Lerp(C(214, 210, 198), Mud, 0.45f) * (0.42f + 0.1f * B.Rand(w + 90)), 0.95f), B.At(FMath::Cos(A) * Dd, FMath::Sin(A) * Dd, 1.f), FVector::UpVector, 150.f + 160.f * B.Rand(w), 1.f);
 		}
 		B.ScatterBones(FVector::ZeroVector, 2600.f, 80, 7);
 		B.BeastSkull(B.At(300.f, 200.f, 0.f), 40.f, 1.5f, true);
@@ -1924,11 +1945,13 @@ void AWRSwampScenery::BuildSite(FWRSwampBuild& B)
 	{
 		// Bloodmoss Dome (cook 2.4 #16): a raised bog 200 m across carpeted garnet, springy, ringed by pitcher plants.
 		const float R = RowNum(Row, TEXT("radius"), 100.f) * 100.f;
-		for (int32 i = 0; i < 180; ++i)
+		// (on a map's own land the carpet is its ground's: round_ground.mjs paints the dome's sphagnum garnet)
+		for (int32 i = 0; i < (FWRSwampData::Get().bMapFile ? 0 : 180); ++i)
 		{
 			const float A = i * 2.39996f;
 			const float Dd = R * 0.95f * FMath::Sqrt((i + 0.5f) / 180.f);
-			K.Add(GarnetMoss(0.75f + 0.5f * B.Rand(i)), FVector(500.f + 300.f * B.Rand(i + 1), 380.f + 200.f * B.Rand(i + 2), 10.f), B.At(FMath::Cos(A) * Dd, FMath::Sin(A) * Dd, 2.f), FRotator(0.f, A * 57.f, 0.f), EWRLookMesh::Cylinder);
+			// (a deep garnet going to peat-brown, low: the palette's garnet as raised discs read as red plastic)
+			K.Add(FSurf::Cloth(FMath::Lerp(Garnet, Peat, 0.35f) * (0.4f + 0.3f * B.Rand(i))), FVector(500.f + 300.f * B.Rand(i + 1), 380.f + 200.f * B.Rand(i + 2), 5.f), B.At(FMath::Cos(A) * Dd, FMath::Sin(A) * Dd, 1.f), FRotator(0.f, A * 57.f, 0.f), EWRLookMesh::Cylinder);
 		}
 		for (int32 p = 0; p < 36; ++p)
 		{
@@ -2030,7 +2053,8 @@ void AWRSwampScenery::BuildSite(FWRSwampBuild& B)
 			const float A = i * 2.39996f;
 			const float Dd = 1500.f * FMath::Sqrt((i + 0.5f) / 70.f);
 			const FVector P = B.At(FMath::Cos(A) * Dd, FMath::Sin(A) * Dd, 1.f);
-			K.Add(SaltS(), FVector(160.f + 90.f * B.Rand(i), 120.f + 60.f * B.Rand(i + 1), 3.f), P, FRotator(0.f, A * 57.f, 0.f));
+			// (a crust greyed with the pan's mud: the salt's own white read as sheets of paper)
+			K.Add(FSurf::Stone(FMath::Lerp(SaltWhite, Mud, 0.4f) * (0.4f + 0.1f * B.Rand(i + 200)), 0.8f), FVector(160.f + 90.f * B.Rand(i), 120.f + 60.f * B.Rand(i + 1), 2.f), P - FVector(0, 0, 0.5f), FRotator(0.f, A * 57.f, 0.f));
 			if (i % 2) K.Add(FSurf::Stone(Mud * 0.25f, 0.9f), FVector(150.f, 3.f, 3.5f), P + FVector(0, 0, 0.5f), FRotator(0.f, A * 57.f + 40.f, 0.f));
 		}
 		const FVector Rk = B.At(400.f, -250.f, 4.f);
@@ -2140,7 +2164,8 @@ void AWRSwampScenery::BuildSite(FWRSwampBuild& B)
 	{
 		// The Frost border (cook 2.4 #12): bubbles stopped in clear ice, a Reedfowl frozen mid-step, a Rime-folk inuksuk
 		// on a Coven bone mound (the neighbours touched), cypress knees iced white.
-		FSurf Ice = FSurf::Glass(FLinearColor(0.55f, 0.66f, 0.74f) * 0.6f, 0.f);
+		// (dark, glossy bog ice, the peat showing through: glass reflected the sky as white discs)
+		FSurf Ice = FSurf::Glaze(FLinearColor(0.2f, 0.25f, 0.28f) * 0.5f, 0.08f);
 		const FSurf Bubble = FSurf::Stone(FLinearColor(0.85f, 0.9f, 0.95f) * 0.75f, 0.2f);
 		for (int32 i = 0; i < 40; ++i)
 		{
@@ -2453,7 +2478,7 @@ void AWRSwampScenery::BuildRouteEdge(FWRSwampBuild& B)
 	for (const FVector& P : Points) L.Add(B.ToLocal(P));
 	float Run = 0.f;
 	const float HalfW = Width * 0.5f;
-	const float Every = RK == TEXT("causeway") ? 300.f : RK == TEXT("bone") ? 110.f : 800.f;
+	const float Every = RK == TEXT("causeway") ? 300.f : RK == TEXT("bone") ? 80.f : 800.f;
 	float Next = 0.f;
 	int32 Idx = 0;
 	for (int32 s = 0; s + 1 < L.Num(); ++s)
@@ -2499,7 +2524,8 @@ void AWRSwampScenery::BuildRouteEdge(FWRSwampBuild& B)
 				for (int32 b = 0; b < N; ++b)
 				{
 					const FVector Q = C0 + Side * (-HalfW + Width * (b + 0.5f) / N) + Dir * (Idx % 2 ? 25.f : -25.f);
-					K.Add(BoneS(0.78f + 0.25f * B.Rand(Idx * 5 + b)), FVector(64.f, Width / N - 6.f, 8.f), B.At(Q.X, Q.Y, 3.f), FRotator(0.f, Yaw + 4.f * (B.Rand(b + Idx) - 0.5f), 0.f));
+					// (old bone, mud in its joints, the slabs close: clean bone with gaps between read as a road's white stripes)
+					K.Add(FSurf::Stone(FMath::Lerp(BoneOld, Mud, 0.35f) * (0.4f + 0.14f * B.Rand(Idx * 5 + b)), 0.85f), FVector(62.f + 14.f * B.Rand(Idx * 3 + b), Width / N - 10.f, 6.f), B.At(Q.X, Q.Y, 1.f), FRotator(0.f, Yaw + 6.f * (B.Rand(b + Idx) - 0.5f), 0.f));
 				}
 				if (Idx % 9 == 0) for (const float Sd : { -1.f, 1.f }) FWRSwampBuild::CrowSkull(K, B.At(C0.X + Side.X * Sd * (HalfW + 20.f), C0.Y + Side.Y * Sd * (HalfW + 20.f), 8.f), Yaw + 90.f * Sd, 1.2f);
 			}

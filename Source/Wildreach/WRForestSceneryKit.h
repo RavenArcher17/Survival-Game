@@ -45,9 +45,10 @@ namespace WRForestLook
 	inline FSurf Bronze() { return FSurf::Steel(Rgb(140, 106, 58) * 0.6f, 0.5f); }
 	inline FSurf OldStone(float K = 1.f) { return FSurf::Stone(Rgb(138, 132, 120) * 0.55f * K, 0.92f); }
 	inline FSurf Basalt(float K = 1.f) { return FSurf::Stone(Rgb(52, 54, 58) * 0.7f * K, 0.88f); }
-	inline FSurf Moss(float K = 1.f) { return FSurf::Cloth(Rgb(94, 140, 49) * 0.42f * K); }
-	inline FSurf DeepMoss(float K = 1.f) { return FSurf::Cloth(Rgb(58, 82, 34) * 0.5f * K); }
-	inline FSurf Turf() { return FSurf::Cloth(Rgb(78, 104, 46) * 0.45f); }
+	// (11-25: muted toward the scanned forest's mosses; as they were, a slab of moss in the sun read as a lime board)
+	inline FSurf Moss(float K = 1.f) { return FSurf::Cloth(Rgb(80, 102, 52) * 0.4f * K); }
+	inline FSurf DeepMoss(float K = 1.f) { return FSurf::Cloth(Rgb(48, 58, 34) * 0.46f * K); }
+	inline FSurf Turf() { return FSurf::Cloth(Rgb(74, 90, 48) * 0.42f); }
 	inline FSurf Earth(float K = 1.f) { return FSurf::Cloth(Rgb(74, 56, 40) * 0.42f * K); }
 	inline FSurf Sand() { return FSurf::Stone(Rgb(196, 178, 140) * 0.6f, 0.95f); }
 	inline FSurf Thatch() { return FSurf::Cloth(Rgb(176, 146, 80) * 0.42f); }
@@ -201,7 +202,7 @@ namespace WRForestLook
 			C->SetCanEverAffectNavigation(false);
 			C->SetCullDistance(Cull);
 			C->RegisterComponent();
-			if (WRLand::OwnLandMap() && Height <= 2600.f) ScanCrown(C, Species, Var, Base, Rot, Sc);
+			if (WRLand::OwnLandMap() && Height <= 4500.f) ScanCrown(C, Species, Var, Base, Rot, Sc);
 			return C;
 		}
 
@@ -284,6 +285,23 @@ namespace WRForestLook
 			C->SetCanEverAffectNavigation(false);
 			C->SetCullDistance(Cull);
 			C->RegisterComponent();
+			// (the round island: a nurse log's saplings wear scanned leaf masses along it, as ScanCrown; their kit leaves
+			// read as lime paper)
+			const FBox Box = WRTreeKit::CrownBox(Species, Var);
+			UMaterialInterface* HiddenM = Box.IsValid && WRLand::OwnLandMap() ? LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Terrain/M_Hidden.M_Hidden")) : nullptr;
+			if (HiddenM && LeafMassMesh(Var))
+			{
+				const FTransform T0(D.Rotation(), P0, C->GetRelativeScale3D());
+				const FVector E = Box.GetExtent() * C->GetRelativeScale3D();
+				const float Wd = FMath::Max(150.f, 2.f * float(FMath::Min(E.Y, E.Z)));
+				const int32 Masses = FMath::Clamp(FMath::RoundToInt(2.f * float(E.X) / Wd), 1, 4);
+				C->SetMaterial(1, HiddenM);
+				for (int32 i = 0; i < Masses; ++i)
+				{
+					const FVector Lc = Box.GetCenter() + FVector(Box.GetExtent().X * (2.f * (i + 0.5f) / Masses - 1.f), 0.f, 0.f);
+					LeafMass(T0.TransformPosition(Lc), Wd * 1.1f, D.Rotation().Yaw + 61.f * i, Var + i);
+				}
+			}
 			return C;
 		}
 		/** A boulder of the rock set fitted to Size (cm), its bottom at Base, sunk Sink cm, tinted. */
