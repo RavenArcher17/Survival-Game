@@ -1218,15 +1218,16 @@ const clearOfCaves = (x, y, r) => CAVES.every((c) => c.shapes.every((s) => s.k =
 		const aN = aE + 0.9, entry = { k: "hall", role: "entry", c: [SX + Math.cos(aN) * (RS + 1), SY + Math.sin(aN) * (RS + 1), F], r: [5, 4], yaw: aN * 180 / Math.PI + 90, h: 5 };
 		const way = { k: "tube", role: "way", p: [[SX + ux * (RS - 3), SY + uy * (RS - 3), F, 2.6, 3.6], [SX + ux * (RS + 4), SY + uy * (RS + 4), F, 2.6, 3.6], [deep.c[0], deep.c[1], deepZ, 2.6, 3.6]] };
 		const nook = { k: "tube", role: "nook", p: [[...deep.c, 1.8, 3], [...pk, 1.8, 3]] };
-		// the squeeze: a stooping crawl, bending a little, climbing to the seam's floor
+		// the squeeze: a stooping crawl, bending a little, climbing to the seam's floor (1.5 x 3 m like the other caves'
+		// squeezes: at 1.4 x 2.5 the rock's 0.6 m cells left 1.7 m in places, under a survivor's height)
 		const sq = { k: "tube", role: "squeeze", p: [] };
 		const s0 = dOff + DR[0] + 2.5, s1 = dI - rI - 2.5;
-		sq.p.push([deep.c[0], deep.c[1], deepZ, 1.4, 2.5]);
+		sq.p.push([deep.c[0], deep.c[1], deepZ, 1.5, 3]);
 		for (let i = 0; i <= 4; i++) {
 			const t = i / 4, s = s0 + (s1 - s0) * t, w = Math.sin(t * Math.PI) * 3.5 * (i % 2 ? 1 : -0.6);
-			sq.p.push([SX + ux * s + px * w, SY + uy * s + py * w, deepZ + (iron.c[2] - deepZ) * t, 1.4, 2.5]);
+			sq.p.push([SX + ux * s + px * w, SY + uy * s + py * w, deepZ + (iron.c[2] - deepZ) * t, 1.5, 3]);
 		}
-		sq.p.push([iron.c[0], iron.c[1], iron.c[2], 1.4, 2.5]);
+		sq.p.push([iron.c[0], iron.c[1], iron.c[2], 1.5, 3]);
 		const shaft = { k: "shaft", role: "sink", c: [SX, SY], r: RS, z: [F + 2, Math.max(g, ring(RS)) + 3], talus: [F, 1.8, RS * 0.7] };
 		const c = { kind: "sinkroot", id: "forest_sinkroot", biome: "forest", name: "The Sinkroot", site: "sinkroot_cave", theme: "sinkroot", seed: 5113,
 			mouth: ledge.p[0].slice(0, 3), dir: (() => { const [a, b] = ledge.p; const l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; })(),
@@ -1430,9 +1431,10 @@ if (GREAT_FALLS) {
 // 320 m past its head, its first run cut above).
 {
 	const D = JSON.parse(fs.readFileSync(path.join(root, "Data/forest.json"), "utf8"));
-	let cutN = 0, deepest = 0, deepAt = "";
+	let cutN = 0, deepest = 0, deepAt = "", lipN = 0;
 	for (const rv of D.rivers || []) {
 		if (rv.kind === "pool") continue;   // (the Drowned Root's pool is the Hollow Root's, underground)
+		if (rv.kind === "race") continue;   // (the mill's leat: see forest_swamp_content.mjs)
 		const upper = rv.id === "alder_upper", lower = rv.id === "alder_lower";
 		const { P, Z, lipAt } = FS.forestRiverLine(rv, sampleH, { keepEnds: !!GREAT_FALLS && (upper || lower), lipIndex: GREAT_FALLS && upper ? GREAT_FALLS.lipIndex : -1 });
 		const end = upper && GREAT_FALLS ? Math.min(P.length - 1, lipAt - 1) : P.length - 1;
@@ -1459,10 +1461,60 @@ if (GREAT_FALLS) {
 						H[k] = want; cutN++;
 						if (d < half) S[k] = SURF.bed; else if (d < half + 2 && S[k] !== SURF.basalt) S[k] = SURF.bank;
 					}
+					// (11-25) A lip along a bank whose ground falls under the water (a stream along a slope, its downhill side):
+					// the water's surface runs 1.5 m into each bank, and there its straight edge lay on the grass. Raised to a
+					// hand over the water from 0.5 m past the bed's edge to 3 m out, never more than 1.5 m. (Not where it meets
+					// the sea: a lip round its mouth dammed it.)
+					if (d >= half && d <= half + 3 && wl > 1) {
+						const lip = Math.min(wl + 0.25, wl - 0.7 + (d - half) * 1.9);
+						if (H[k] < lip && lip - H[k] < 1.5) { H[k] = lip; lipN++; if (S[k] === SURF.bed) S[k] = SURF.bank; }
+					}
 				}
 		}
 	}
-	log(`the forest's stream beds cut: ${cutN} samples, deepest ${deepest.toFixed(1)} m (${deepAt})`);
+	log(`the forest's stream beds cut: ${cutN} samples, deepest ${deepest.toFixed(1)} m (${deepAt}); ${lipN} raised to a lip`);
+}
+// (11-25) No needles: the old lands resampled to 4 m (and cuts either side of a narrow rise) left single samples standing
+// over both their neighbours along a line, up to 36 m (by the Great Falls' pool a jagged blade 8-35 m high, which the
+// land drew as a streaked wall). In the forest and the swamp, away from their caves, a sample (or a pair of samples) more
+// than 3 m over both its neighbours across either axis comes down to 1 m over the higher of them, until none is left (a
+// pair left standing by the pool came out as a pointed rock 8 m high).
+{
+	const own = new Set("opqrstuvwxz0"), boxes = [];
+	for (const c of CAVES) {
+		if (c.biome !== "forest" && c.biome !== "swamp") continue;
+		const xs = [], ys = [];
+		for (const q of c.shapes) { if (q.k === "tube") for (const p of q.p) { xs.push(p[0]); ys.push(p[1]); } else { xs.push(q.c[0]); ys.push(q.c[1]); } }
+		boxes.push([Math.min(...xs) - 30, Math.max(...xs) + 30, Math.min(...ys) - 30, Math.max(...ys) + 30]);
+	}
+	let n = 0, worst = 0, worstAt = "";
+	for (let pass = 0; pass < 6; pass++) {
+		let m = 0;
+		for (let j = 2; j < N - 2; j++) {
+			const row = rows[Math.floor(j * STEP / CELL)];
+			for (let i = 2; i < N - 2; i++) {
+				if (!own.has(row[Math.floor(i * STEP / CELL)])) continue;
+				const k = j * N + i, x = -HALF + i * STEP, y = -HALF + j * STEP;
+				const away = () => !boxes.some(([x0, x1, y0, y1]) => x > x0 && x < x1 && y > y0 && y < y1);
+				const top = Math.min(Math.max(H[k - 1], H[k + 1]), Math.max(H[k - N], H[k + N]));
+				if (H[k] > top + 3 && away()) {
+					if (H[k] - top > worst) { worst = H[k] - top; worstAt = `${x}, ${y}`; }
+					H[k] = top + 1; m++;
+					continue;
+				}
+				// a pair: this sample and the next along an axis, both over the samples either side of the two
+				for (const d of [1, N]) {
+					const lo = Math.min(H[k], H[k + d]), side = Math.max(H[k - d], H[k + 2 * d]);
+					if (lo <= side + 3 || !away()) continue;
+					if (lo - side > worst) { worst = lo - side; worstAt = `${x}, ${y}`; }
+					H[k] = Math.min(H[k], side + 1); H[k + d] = Math.min(H[k + d], side + 1); m += 2;
+				}
+			}
+		}
+		n += m;
+		if (!m) break;
+	}
+	log(`the forest's and the swamp's needles taken down: ${n} samples (the worst ${worst.toFixed(1)} m at ${worstAt})`);
 }
 // The caves' skylights (a collapsed roof over the big hall where its fall is under 13 m: the Volcanic's lava tubes
 // often, the Tundra's less), their formations, lights and contents' spots, all from the final ground; then the hole at

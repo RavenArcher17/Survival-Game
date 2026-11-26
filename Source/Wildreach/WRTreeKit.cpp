@@ -2737,6 +2737,16 @@ FVector WRTreeKit::Anchor(FName Species, int32 Variant, FName Point)
 	return Found ? *Found : FVector::ZeroVector;
 }
 
+FBox WRTreeKit::CrownBox(FName Species, int32 Variant)
+{
+	FBox B(ForceInit);
+	for (const WRTreeKitImpl::FCluster& Cl : WRTreeKitImpl::SkelFor(WRTreeKitImpl::InfoFor(Species), FMath::Clamp(Variant, 0, 3)).Clusters)
+	{
+		B += FBox(Cl.C - FVector(Cl.Size * 0.5f), Cl.C + FVector(Cl.Size * 0.5f));
+	}
+	return B;
+}
+
 int32 WRTreeKit::AddCollision(AActor* Owner, FName Species, int32 Variant, const FTransform& At)
 {
 	USceneComponent* Root = Owner ? Owner->GetRootComponent() : nullptr;

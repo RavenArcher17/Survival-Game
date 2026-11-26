@@ -242,6 +242,16 @@ void WRForestLook::FBuild::GreatFalls()
 	const FVector Side = FVector::CrossProduct(Flow, FVector::UpVector).GetSafeNormal();
 	const float FlowYaw = Flow.Rotation().Yaw;
 	const float Drop = FMath::Max(500.f, float(Top.Z - Bot.Z));
+	// (On the round island the Alder Grotto's way in runs into the scarp beside the curtain: a column, drum or rim boulder
+	// standing in a land cave's air, or within its own size of it, stood in the grotto's way, its box fencing it off.)
+	const auto InCave = [&](const FVector& Foot, float Radius, float Height)
+	{
+		for (float Z = 0.f; Z <= Height; Z += 100.f)
+		{
+			if (WRLand::CaveAir(T.TransformPosition(Foot + FVector(0.f, 0.f, Z))) < Radius / 100.f + 0.6f) return true;
+		}
+		return false;
+	};
 
 	// Columnar basalt flanking the curtain: hexagonal columns standing from the pool's floor up the scarp, their tops
 	// stepped like organ pipes, set just in front of the terrain face so the landscape's rock reads as basalt.
@@ -255,7 +265,7 @@ void WRForestLook::FBuild::GreatFalls()
 			const FVector C = Top + Side * S * Off - Flow * (80.f + 140.f * Rand(Salt + 11) + j * 25.f);
 			const float Z0 = float(Bot.Z) - 300.f;
 			const float Z1 = float(Top.Z) - Drop * (0.04f + 0.3f * Rand(Salt + 13)) - j * 60.f;
-			if (Z1 - Z0 < 200.f) continue;
+			if (Z1 - Z0 < 200.f || InCave(FVector(C.X, C.Y, Z0), Rc, Z1 - Z0)) continue;
 			K.Hex(Basalt(0.8f + 0.3f * Rand(Salt + 17)), float(C.X), float(C.Y), Z0, Z1, Rc, 60.f * Rand(Salt + 19));
 			Box(FVector(C.X, C.Y, (Z0 + Z1) * 0.5f), FVector(Rc * 0.8f, Rc * 0.8f, (Z1 - Z0) * 0.5f));
 		}
@@ -265,6 +275,7 @@ void WRForestLook::FBuild::GreatFalls()
 			const int32 Salt = 100 + j + (S > 0.f ? 0 : 20);
 			const FVector C = Bot + Side * S * (W * 0.6f + 250.f + 220.f * j) + Flow * (200.f + 300.f * Rand(Salt));
 			const float Gz = G(float(C.X), float(C.Y), float(Bot.Z));
+			if (InCave(FVector(C.X, C.Y, Gz), 190.f, 160.f)) continue;
 			K.Add(Basalt(0.75f), FVector(260.f + 120.f * Rand(Salt + 1), 130.f, 120.f), FVector(C.X, C.Y, Gz + 40.f), FRotator(10.f * (Rand(Salt + 2) - 0.5f), FlowYaw + 70.f * Rand(Salt + 3), 30.f));
 			Box(FVector(C.X, C.Y, Gz + 40.f), FVector(140.f, 65.f, 60.f), FRotator(0.f, FlowYaw + 70.f * Rand(Salt + 3), 0.f));
 		}
@@ -299,6 +310,7 @@ void WRForestLook::FBuild::GreatFalls()
 		const FVector P0 = PoolC + Lm::Dir2(Ang) * (PoolR + 80.f * Rand(i + 600));
 		const float Gz = G(float(P0.X), float(P0.Y), float(Bot.Z));
 		const FVector Sz(200.f + 180.f * Rand(i + 610), 170.f + 130.f * Rand(i + 620), 110.f + 120.f * Rand(i + 630));
+		if (InCave(FVector(P0.X, P0.Y, Gz), FMath::Max(Sz.X, Sz.Y) * 0.5f, Sz.Z)) continue;
 		Rock(i, Sz, FVector(P0.X, P0.Y, Gz), FRotator(0.f, Ang + 90.f * Rand(i + 640), 0.f), FLinearColor(0.07f, 0.085f, 0.06f), true, 30.f);
 		if (i % 2 == 0) K.Add(Moss(1.f), FVector(Sz.X * 0.6f, Sz.Y * 0.5f, 6.f), FVector(P0.X, P0.Y, Gz + Sz.Z - 34.f), FRotator(0.f, Ang, 0.f));
 	}

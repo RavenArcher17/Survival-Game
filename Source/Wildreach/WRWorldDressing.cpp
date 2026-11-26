@@ -923,27 +923,7 @@ void AWRDressing::Build(const TSharedPtr<FJsonObject>& Instances)
 						if (UStaticMesh* SM = Scans.IsValidIndex(v) ? Scans[v] : nullptr)
 						{
 							Part = MakeMeshPart(SM, false, Scan->Cull > 0.f ? Scan->Cull : FK.Cull);
-							for (const TPair<int32, FString>& Mat : M.Materials)
-							{
-								if (UMaterialInterface* MI = LoadObject<UMaterialInterface>(nullptr, *Mat.Value)) Part->SetMaterial(Mat.Key, MI);
-							}
-							// (the round island: the leaves a little brighter and letting more light through, as Hearthmoot's
-							// hornbeams: in the open sun every crown read near-black, WRRoundIsland BuildPlants)
-							if (WRLand::OwnLandMap())
-							{
-								for (int32 Slot = 0; Slot < Part->GetNumMaterials(); ++Slot)
-								{
-									UMaterialInterface* Mi = Part->GetMaterial(Slot);
-									if (!Mi || !Mi->GetPathName().Contains(TEXT("TwoSided"))) continue;
-									UMaterialInstanceDynamic* Lm = UMaterialInstanceDynamic::Create(Mi, this);
-									const float Bl = WRTune(TEXT("roundIsland.leafBright"), 1.45f);
-									Lm->SetVectorParameterValue(TEXT("Albedo Tint Leaves"), FLinearColor(Bl, Bl, Bl * 0.92f));
-									Lm->SetScalarParameterValue(TEXT("LightInfluence Subsurface Strength"), WRTune(TEXT("roundIsland.leafSubsurface"), 0.55f));
-									// (the pack's leaf specular, 1.8, laid a sky-blue sheen over every crown seen from below)
-									Lm->SetScalarParameterValue(TEXT("Specular Leaves"), WRTune(TEXT("roundIsland.leafSpecular"), 0.8f));
-									Part->SetMaterial(Slot, Lm);
-								}
-							}
+							WRForestArt::ApplyMaterials(Part, M);
 							Part->SetCastShadow(Scan->bShadow);
 							Part->AddInstances(Drawn, false, true);
 						}

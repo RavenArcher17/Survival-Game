@@ -331,6 +331,43 @@ those systems run on the round island too, from map files of their own; their cr
   very trees the dressing places (each a dome of its drawn height and crown; lone trees dropped, one-cell gaps filled),
   drawn on clients in 512 m tiles with a skirt to the ground, faded in with distance (`canopy.fadeStart` 500 m over
   `canopy.fadeLength` 150 m, dithered). No collision, no shadow.
+- **The forest's streams** (`FS.forestRiverLine`, shared by round_ground.mjs and forest_swamp_content.mjs): each
+  stream's points the map places where they were (the longest run: where it squeezes the old coast a stream's lower half
+  came out off its valley), from its high point at each end down to its lowest ground, the level never rising; its bed
+  cut 0.7 m under that level, its banks sloping up to the ground at 1 in 1.7 however far that is (up to 30 m), an end
+  stretch through a ridge dropped; the lower Alder's first 300 m from the Great Falls' pool cut last. A "pool" row (the
+  Drowned Root's, the Hollow Root's) is no stream: its level is its room's floor and its old depth.
+- **The swamp's squeezed coast** (round_ground.mjs landS): where the map squeezes the old land (up to 8 times along its
+  coast) the old ground is averaged over each sample's footprint and past 1.4 times blended to a swamp's own (pools and
+  hummocks round the water's level); its causeways raised again on the island along their own lines; its low ground eased.
+  Its water (forest_swamp_content.mjs) is water where any of an 8 m cell dips under the surface, its kind the commonest
+  round each cell, drawn a square to a cell, still (WRSwampWorld SwwLakeMat: the lake material's ripples, glints,
+  per-piece variations and edge ripples down; `swampWorld.matsCull` 3.5 km).
+- **The swamp's ground cover** (forest_swamp_dressing.mjs): reed beds along every water's edge (a 3 m grid, from 25 cm
+  under to 50 cm over the water with open water within 6 m), tussock sedge on a 2.5 m grid; the camps cleared 9.5 m.
+- **Rock walls on the forest's cliffs only** (slopeRock `rockWallFrom` 52, its basalt keeping the land caves' 44): from
+  44 degrees its banks and slopes took ~1,000 rock cubes (Docs/PERFORMANCE.md, 11-25).
+- **Light:** under the canopy the eye's exposure floor is EV100 2.8 by day (`sky.forestCanopyMinEV100`); down a big open
+  hole (the Sinkroot: a shaft 6 m+ across, open to the sky) it is open ground, not a cave, its exposure opening up as
+  under a roof with depth (`WRLand::OpenHoleDepth`).
+- **The forest's site trees on the round island** (WRForestSceneryKit.h `FBuild::Tree`): a species the forest has
+  scans of (oak, beech, lime, ash, alder, holly, hazel, sapling, fern) is drawn as one, fitted as the dressing's are; a
+  tree something is built round (a house, a hive, claw marks: `bKitShape` or a forced radius) keeps the kit's trunk
+  and wears the hornbeams' leaf masses through the box its leaves filled (`ScanCrown`, `WRTreeKit::CrownBox`), as
+  the orchard's apple trees (`LeafMass`). The old forest's pines (its tundra neck) are alders here (the Desert's
+  border).
+- **Streams' water** (WRForestHazards `AWRForestWater`): run 1.5 m + half the width past a free end (not a fall's
+  lip); U turned at the lowest point (a stream the map laid high at both ends). round_ground.mjs raises a bank whose
+  ground falls under the water to a lip 25 cm over it (not by the sea). The mill race is none on the round island.
+- **No needles** (round_ground.mjs, after the stream beds): in the forest and the swamp, away from their caves, a ground
+  sample (or a pair of them) more than 3 m over both its neighbours across either axis comes down to 1 m over the higher (the old lands
+  resampled to 4 m left single samples standing, by the Great Falls' pool a blade up to 35 m high).
+- **Caves a survivor fits through:** `cave_check.mjs` wants 2.4 m of roof over every passage's floor (the game draws
+  the rock in 0.6 m cells: a 2.3-2.5 m roof came to 1.7 m in places); the Sinkroot's squeeze 1.5 x 3 m like the
+  others'. Scenery keeps out of a land cave's air (`WRLand::CaveAir`: the Great Falls' columns, drums and rim
+  boulders by the Alder Grotto's way in).
+- **Test:** `Tools/wildtest.ps1` walks the Sinkroot into the Hollow Root, the Hollow Root's door, the Alder Grotto and
+  the swamp's causeways (points from the land's data, `wildtest_points.mjs`) and measures the frame rate in both lands.
 - **Run order now:** `round_island.mjs` (layout changes only), `fire_frost.mjs`, `forest_swamp.mjs`, `round_ground.mjs`,
   `fire_frost_dressing.mjs`, `forest_swamp_content.mjs`, `forest_swamp_dressing.mjs`, `hearthmoot.mjs`, `far_canopy.mjs`.
 

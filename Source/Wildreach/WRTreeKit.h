@@ -89,6 +89,9 @@ namespace WRTreeKit
 	 *  trail_tree "points" (the end of the knee-high bend: the waymark points along +X). */
 	WILDREACH_API FVector Anchor(FName Species, int32 Variant, FName Point);
 
+	/** The box a species variant's leaf clusters fill (mesh space, reference size); an empty box where it has none. */
+	WILDREACH_API FBox CrownBox(FName Species, int32 Variant);
+
 	/** The variant (0..3) a decoration standing at Ground draws as: the same on every machine. */
 	WILDREACH_API int32 VariantAt(const FVector& Ground);
 }

@@ -2,6 +2,10 @@
 
 #include "WRForestArt.h"
 #include "WRTuning.h"
+#include "WRLand.h"
+#include "Components/MeshComponent.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "UObject/ObjectKey.h"
 #include "Dom/JsonObject.h"
 
 namespace WRForestArtImpl
@@ -79,6 +83,35 @@ namespace WRForestArtImpl
 const WRForestArt::FKind* WRForestArt::Find(const FString& Kind)
 {
 	return WRForestArtImpl::Table().Kinds.Find(Kind);
+}
+
+void WRForestArt::ApplyMaterials(UMeshComponent* C, const FMesh& M)
+{
+	if (!C) return;
+	for (const TPair<int32, FString>& Mat : M.Materials)
+	{
+		if (UMaterialInterface* Mi = LoadObject<UMaterialInterface>(nullptr, *Mat.Value)) C->SetMaterial(Mat.Key, Mi);
+	}
+	if (!WRLand::OwnLandMap()) return;
+	// (one leaf look per leaf material, shared by every component that draws it)
+	static TMap<TObjectKey<UMaterialInterface>, TWeakObjectPtr<UMaterialInstanceDynamic>> Leaves;
+	for (int32 Slot = 0; Slot < C->GetNumMaterials(); ++Slot)
+	{
+		UMaterialInterface* Mi = C->GetMaterial(Slot);
+		if (!Mi || Mi->IsA<UMaterialInstanceDynamic>() || !Mi->GetPathName().Contains(TEXT("TwoSided"))) continue;
+		UMaterialInstanceDynamic* Lm = Leaves.FindRef(Mi).Get();
+		if (!Lm)
+		{
+			Lm = UMaterialInstanceDynamic::Create(Mi, GetTransientPackage());
+			const float Bl = WRTune(TEXT("roundIsland.leafBright"), 1.45f);
+			Lm->SetVectorParameterValue(TEXT("Albedo Tint Leaves"), FLinearColor(Bl, Bl, Bl * 0.92f));
+			Lm->SetScalarParameterValue(TEXT("LightInfluence Subsurface Strength"), WRTune(TEXT("roundIsland.leafSubsurface"), 0.55f));
+			// (the pack's leaf specular, 1.8, laid a sky-blue sheen over every crown seen from below)
+			Lm->SetScalarParameterValue(TEXT("Specular Leaves"), WRTune(TEXT("roundIsland.leafSpecular"), 0.8f));
+			Leaves.Add(Mi, Lm);
+		}
+		C->SetMaterial(Slot, Lm);
+	}
 }
 
 FTransform WRForestArt::Place(const FKind& K, const FMesh& M, const FVector& Ground, float Yaw, float Scale, float KitHeight, const FVector& Normal)

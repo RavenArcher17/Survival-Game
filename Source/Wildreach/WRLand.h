@@ -400,6 +400,9 @@ namespace WRLand
 	WILDREACH_API const FWRLandCave* FindCaveBySite(FName Site, const FWRLandDef** OutLand = nullptr);
 	/** In one of a live land's underground caves, more than Depth cm under its ground (the sky's light fades there). */
 	WILDREACH_API bool InLandCave(const FVector& World, float Depth = 150.f);
+	/** How far (m) a game point stands from the air of a live land's underground caves: negative inside one, a big number
+	 *  away from them all (scenery keeps out of a cave's way with it). */
+	WILDREACH_API float CaveAir(const FVector& World);
 	/** In a land cave near one of its skylights: 1 within 6 m of the hole's edge, easing to 0 by 20 m (0 outside caves). */
 	WILDREACH_API float SkylightNear(const FVector& World);
 	/** How far (m) under the land's ground a point stands inside a big open hole (a shaft open to the sky at least 6 m

@@ -33,6 +33,7 @@
 #include "WRWildlife.h"
 #include "AbilitySystemComponent.h"
 #include "Camera/PlayerCameraManager.h"
+#include "Components/CapsuleComponent.h"
 #include "Camera/CameraActor.h"
 #include "EngineUtils.h"
 #include "LandscapeProxy.h"
@@ -2190,6 +2191,21 @@ void AWRPlayerController::TickBot(float DeltaTime)
 		else if (BotClock - WalkLastProgress > 15.f)
 		{
 			UE_LOG(LogWildreach, Log, TEXT("WALK stuck at %s, %.0f m from target after %.0f s"), *Here.ToCompactString(), Dist / 100.f, BotClock - WalkStart);
+			// What stands in the way: the body swept a metre and a half on toward the target, at its feet, knees and chest.
+			if (UCapsuleComponent* Cap = Survivor->GetCapsuleComponent())
+			{
+				const FVector Dir(To.GetSafeNormal(), 0.f);
+				FCollisionQueryParams Q(TEXT("WalkStuck"), false, Survivor);
+				for (const float Up : { -60.f, 0.f, 60.f })
+				{
+					FHitResult Hit;
+					const FVector From = Here + FVector(0.f, 0.f, Up);
+					if (GetWorld()->SweepSingleByChannel(Hit, From, From + Dir * 150.f, FQuat::Identity, ECC_Pawn, FCollisionShape::MakeSphere(Cap->GetScaledCapsuleRadius() * 0.8f), Q))
+					{
+						UE_LOG(LogWildreach, Log, TEXT("WALK blocked (%+.0f cm) by %s / %s at %s, normal %s"), Up, *GetNameSafe(Hit.GetActor()), *GetNameSafe(Hit.GetComponent()), *Hit.ImpactPoint.ToCompactString(), *Hit.ImpactNormal.ToCompactString());
+					}
+				}
+			}
 			bWalking = false;
 		}
 		else

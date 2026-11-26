@@ -67,7 +67,10 @@ namespace WRForestHollowImpl
 	const FLinearColor Black = Rgb(20, 18, 16);
 	const FLinearColor Wicker = Rgb(132, 104, 64);
 	const FLinearColor Iron = Rgb(110, 70, 52);
-	const FColor FoxfireLight(127, 224, 122);
+	const FColor FoxfireLight(150, 206, 140);   // (round island 11-25: (127, 224, 122) lit the Root Hall's roots a flat neon green, the sky being shut out down there)
+	// The rooms' lamps: the foxfire's light thrown on bark, greener near it than far off (the glow's own green on every root
+	// read as plastic).
+	const FColor RoomLight(176, 196, 160);
 	const FColor GlowwormLight(110, 216, 232);
 
 	// ---------------------------------------------------------------------------------------------- the raw data
@@ -279,6 +282,27 @@ namespace WRForestHollowImpl
 		return C;
 	}
 
+	/** Which end of the Iron Seam its collapsed wall (rubble, ore) is at: +1 its local +X, -1 its -X; away from where the
+	 *  Sinkroot's squeeze comes in (iron x4 across the way in fenced the squeeze off). */
+	float SeamEnd(const FData& D, const FRoomX& R)
+	{
+		return D.bSink && R.Local(D.Sink).X > 0.f ? -1.f : 1.f;
+	}
+
+	/** How far along the Iron Seam (its local X, toward SeamEnd) its far wall stands at LY, Lift cm over its floor: on the
+	 *  round island the land cave's rock (the room is its hall, rounder than the old box room: iron veins set at the box's
+	 *  end hung in the air), else the room's own end. */
+	float SeamWall(const FData& D, const FRoomX& R, float LY, float Lift)
+	{
+		if (!WRLand::FindCaveBySite(TEXT("hollow_root"))) return R.Hx;
+		const float Far = SeamEnd(D, R);
+		for (float X = 0.f; X < R.Hx + 800.f; X += 20.f)
+		{
+			if (WRLand::CaveAir(FVector(R.World(FVector2D(Far * X, LY)), R.Floor + Lift)) > -0.1f) return X;
+		}
+		return R.Hx;
+	}
+
 	UBoxComponent* Solid(AActor* Owner, const FTransform& At, const FVector& Half)
 	{
 		UBoxComponent* B = NewObject<UBoxComponent>(Owner);
@@ -325,14 +349,69 @@ namespace WRForestHollowImpl
 	void Root(FWRToolMesh& M, const TArray<FVector>& Pts, float R0, float R1, const FLinearColor& Col)
 	{
 		if (Pts.Num() < 2) return;
-		// Tube takes one radius: draw it as stretches that taper from R0 to R1.
-		for (int32 i = 0; i + 1 < Pts.Num(); ++i)
+		// A root grown along a smooth curve through the points (Catmull-Rom), one tube whose rings follow it, tapering from
+		// R0 to R1 and on to a pointed tip, its girth swelling and pinching along it and fluted in five ridges like bark.
+		// (Round island 11-25: drawn as straight 8-sided stretches with flat ends they read as pipes in the Root Hall.)
+		const int32 Per = 5, N = (Pts.Num() - 1) * Per, Sides = 10;
+		const auto P = [&](int32 i) { return Pts[FMath::Clamp(i, 0, Pts.Num() - 1)]; };
+		TArray<FVector> C, Tn;
+		TArray<float> R;
+		for (int32 k = 0; k <= N; ++k)
 		{
-			const float A = FMath::Lerp(R0, R1, float(i) / (Pts.Num() - 1)), B = FMath::Lerp(R0, R1, float(i + 1) / (Pts.Num() - 1));
-			const FVector D = Pts[i + 1] - Pts[i];
-			const float L = D.Size();
-			if (L < 1.f) continue;
-			M.Lathe(Pts[i] - D / L * (A * 0.3f), D / L, L + A * 0.3f, { FVector(0.f, A, A * 0.92f), FVector(0.5f, (A + B) * 0.52f, (A + B) * 0.48f), FVector(1.f, B, B * 0.92f) }, 8, Col, 0.92f, 0.f, float(i));
+			const int32 i = FMath::Min(k / Per, Pts.Num() - 2);
+			const float t = float(k - i * Per) / Per;
+			const FVector P0 = P(i - 1), P1 = P(i), P2 = P(i + 1), P3 = P(i + 2);
+			C.Add(0.5f * ((2.f * P1) + (P2 - P0) * t + (2.f * P0 - 5.f * P1 + 4.f * P2 - P3) * t * t + (3.f * P1 - P0 - 3.f * P2 + P3) * t * t * t));
+			const float F = float(k) / N;
+			R.Add(FMath::Lerp(R0, R1, F) * FMath::Lerp(1.f, 0.3f, FMath::SmoothStep(0.8f, 1.f, F)) * (1.f + 0.12f * Jit(C.Last(), 37)));
+		}
+		for (int32 k = 0; k <= N; ++k)
+		{
+			const FVector T = (C[FMath::Min(k + 1, N)] - C[FMath::Max(k - 1, 0)]).GetSafeNormal();
+			Tn.Add(T.IsNearlyZero() ? (k > 0 ? Tn.Last() : FVector::UpVector) : T);
+		}
+		// The rings' frame carried along the curve (no twist): Y round from a fixed reference, Z = along x Y.
+		FVector Ay = FVector::CrossProduct(FMath::Abs(Tn[0].Z) > 0.9f ? FVector::XAxisVector : FVector::ZAxisVector, Tn[0]).GetSafeNormal();
+		const FColor Packed = FWRToolMesh::Pack(Col, 0.92f);
+		const int32 Base = M.Verts.Num();
+		float U = 0.f;
+		for (int32 k = 0; k <= N; ++k)
+		{
+			if (k > 0)
+			{
+				Ay = FQuat::FindBetweenNormals(Tn[k - 1], Tn[k]).RotateVector(Ay);
+				U += FVector::Dist(C[k], C[k - 1]);
+			}
+			Ay = (Ay - Tn[k] * FVector::DotProduct(Ay, Tn[k])).GetSafeNormal();
+			const FVector Az = FVector::CrossProduct(Tn[k], Ay).GetSafeNormal();
+			for (int32 s = 0; s < Sides; ++s)
+			{
+				const float A = 2.f * PI * s / Sides;
+				const FVector Out = Ay * FMath::Cos(A) + Az * FMath::Sin(A);
+				M.Verts.Add(C[k] + Out * R[k] * (s % 2 ? 0.93f : 1.f));
+				M.Normals.Add(Out);
+				M.UVs.Add(FVector2D(U / 12.f, float(s) / Sides));
+				M.Colors.Add(Packed);
+			}
+		}
+		// (the tool mesh's winding: each triangle's corners turn inward seen from outside, as Lathe's)
+		for (int32 k = 0; k < N; ++k)
+		{
+			for (int32 s = 0; s < Sides; ++s)
+			{
+				const int32 A = Base + k * Sides + s, B = Base + k * Sides + (s + 1) % Sides;
+				M.Tris.Append({ A, A + Sides, B, B, A + Sides, B + Sides });
+			}
+		}
+		// The tip, a short point; the start, in a wall or the floor, closed flat.
+		const int32 Last = Base + N * Sides, Tip = M.Verts.Num();
+		M.Verts.Add(C[N] + Tn[N] * R[N] * 2.f); M.Normals.Add(Tn[N]); M.UVs.Add(FVector2D((U + R[N] * 2.f) / 12.f, 0.f)); M.Colors.Add(Packed);
+		const int32 Mid = M.Verts.Num();
+		M.Verts.Add(C[0]); M.Normals.Add(-Tn[0]); M.UVs.Add(FVector2D(0.f, 0.f)); M.Colors.Add(Packed);
+		for (int32 s = 0; s < Sides; ++s)
+		{
+			M.Tris.Append({ Last + s, Tip, Last + (s + 1) % Sides });
+			M.Tris.Append({ Base + s, Base + (s + 1) % Sides, Mid });
 		}
 	}
 
@@ -346,7 +425,8 @@ namespace WRForestHollowImpl
 			const FVector P = At + Side * (Jit(At, Seed + i) * 40.f) + FVector(0, 0, Jit(At, Seed + 20 + i) * 30.f);
 			G.Lathe(P, (N + FVector(0, 0, 0.3f)).GetSafeNormal(), 4.f + 3.f * (i % 2), { FVector(0.f, 6.f, 3.f), FVector(1.f, 3.f, 1.5f) }, 6, FLinearColor(0.55f, 1.f, 0.5f), 0.6f);
 		}
-		G.Tube({ At, At + Side * 60.f + FVector(0, 0, -20.f), At + Side * 110.f + FVector(0, 0, 15.f) }, 0.9f, 4, FLinearColor(0.5f, 0.9f, 0.45f), 0.6f);
+		// (the mycelium's thread a faint glow beside the brackets: as bright, it read as a neon line drawn on the wall)
+		G.Tube({ At, At + Side * 60.f + FVector(0, 0, -20.f), At + Side * 110.f + FVector(0, 0, 15.f) }, 0.9f, 4, FLinearColor(0.14f, 0.25f, 0.12f), 0.6f);
 	}
 
 	/** A glowworm curtain: dozens of beaded silk threads hanging from a point under the roof (Arachnocampa: blue-green
@@ -887,7 +967,7 @@ void AWRHollowRoot::AddLight(const FVector& At, float Scale)
 {
 	if (GetNetMode() == NM_DedicatedServer) return;
 	// Foxfire's 12% light (DC 2.5): a dim green glow every ~15 m, never shadowed; only the ones near you burn (Tick).
-	UPointLightComponent* L = WRForestHollowImpl::Lamp(this, At, WRForestHollowImpl::FoxfireLight, WRForestHollowImpl::Tn(TEXT("lightIntensity"), 700.f) * Scale, WRForestHollowImpl::Tn(TEXT("lightRadius"), 1500.f) * FMath::Sqrt(Scale));
+	UPointLightComponent* L = WRForestHollowImpl::Lamp(this, At, WRForestHollowImpl::RoomLight, WRForestHollowImpl::Tn(TEXT("lightIntensity"), 700.f) * Scale, WRForestHollowImpl::Tn(TEXT("lightRadius"), 1500.f) * FMath::Sqrt(Scale));
 	L->SetVisibility(false);
 	Lights.Add(L);
 	LightAt.Add(At);
@@ -1494,16 +1574,27 @@ void AWRHollowRoot::BuildRoom(int32 Index, bool bDraw)
 	}
 	else if (R.Id == TEXT("iron_seam"))
 	{
-		// DC 2.5, 2.6: a collapsed wall: rubble fanned across the far end, the rust-red seam showing in the break.
+		// DC 2.5, 2.6: a collapsed wall: rubble fanned across the far end (from the Sinkroot's squeeze, which comes in at
+		// the other: SeamEnd), the rust-red seam showing in the break.
+		// (the fall fanned out from the wall's foot, dark broken rock half sunk in the floor, an iron-stained piece in four)
+		const float Far = SeamEnd(D, R);
 		for (int32 k = 0; k < 28; ++k)
 		{
-			const float LX = R.Hx - Rs.FRandRange(60.f, 420.f);
-			Lump(M, At(LX, Rs.FRandRange(-R.Hy, R.Hy) * 0.85f, Rs.FRandRange(10.f, 40.f)), Rs.FRandRange(25.f, 70.f), k % 4 ? Stone * 0.7f : Iron, k);
+			const float LY = Rs.FRandRange(-R.Hy, R.Hy) * 0.85f;
+			const float LX = Far * (SeamWall(D, R, LY, 40.f) - Rs.FRandRange(60.f, 420.f));
+			Lump(M, At(LX, LY, Rs.FRandRange(-10.f, 20.f)), Rs.FRandRange(25.f, 70.f), k % 4 ? Stone * 0.4f : Iron * 0.75f, k);
 		}
-		for (int32 v = 0; v < 5; ++v)
+		// The seam's veins on the broken face (the old box room's end wall; the land cave's rock wall, rough by up to 0.7 m,
+		// left them hanging in the air: there the iron is its ore and the stained rubble).
+		for (int32 v = 0; v < 5 && !WRLand::FindCaveBySite(TEXT("hollow_root")); ++v)
 		{
-			const FVector P0 = At(R.Hx - 40.f, -R.Hy * 0.7f + v * R.Hy * 0.35f, 60.f + 40.f * v);
-			M.Tube({ P0, P0 + Ay * 80.f + FVector(0, 0, 40.f), P0 + Ay * 170.f + FVector(0, 0, 10.f) }, 9.f, 5, Iron, 0.8f);
+			TArray<FVector> Vein;
+			for (int32 p = 0; p < 3; ++p)
+			{
+				const float LY = -R.Hy * 0.7f + v * R.Hy * 0.35f + 85.f * p, Lift = 60.f + 40.f * v + (p == 1 ? 40.f : p * 5.f);
+				Vein.Add(At(Far * (SeamWall(D, R, LY, Lift) - 6.f), LY, Lift));
+			}
+			M.Tube(Vein, 9.f, 5, Iron, 0.8f);
 		}
 	}
 
@@ -2561,7 +2652,7 @@ void WRForestHollow::SpawnServer(UWorld* World)
 		{
 			// Iron x4 and a gem chance in the broken wall (DC 2.5).
 			for (int32 k = 0; k < 4; ++k)
-				Node(World, FName(*Str(TEXT("hazards.hollow.seamItem"), TEXT("iron_ore"))), At(R.Hx - 260.f, -R.Hy * 0.6f + R.Hy * 1.2f * k / 3.f, 30.f), int32(Tn(TEXT("seamHits"), 6.f)), 2, GameHoursToSeconds(Tn(TEXT("seamRespawnHours"), 72.f)), Tn(TEXT("seamGemChance"), 0.15f));
+				Node(World, FName(*Str(TEXT("hazards.hollow.seamItem"), TEXT("iron_ore"))), At(SeamEnd(D, R) * (SeamWall(D, R, -R.Hy * 0.6f + R.Hy * 1.2f * k / 3.f, 30.f) - 260.f), -R.Hy * 0.6f + R.Hy * 1.2f * k / 3.f, 30.f), int32(Tn(TEXT("seamHits"), 6.f)), 2, GameHoursToSeconds(Tn(TEXT("seamRespawnHours"), 72.f)), Tn(TEXT("seamGemChance"), 0.15f));
 		}
 		else if (R.Id == TEXT("thrumming_root"))
 		{

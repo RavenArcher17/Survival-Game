@@ -154,8 +154,11 @@ namespace WRForestLook
 			return Box((P0 + P1) * 0.5f, FVector(L * 0.5f, HalfW, HalfH), D.Rotation());
 		}
 
-		/** A tree kit mesh grown to Height, its base at Base, turned by Rot. CollideH > 0: a trunk box that tall. */
-		UStaticMeshComponent* Tree(FName Species, int32 Var, const FVector& Base, float Height, const FRotator& Rot = FRotator::ZeroRotator, float CollideH = -1.f, float ForcedR = 0.f)
+		/** A tree kit mesh grown to Height, its base at Base, turned by Rot. CollideH > 0: a trunk box that tall. On the round
+		 *  island a species the forest has scans of is drawn as one of them (the kit's low-poly leaves stood out bright lime
+		 *  among the scans), unless something is fitted to the kit's own trunk (bKitShape, or a ForcedR: a house round it, a
+		 *  hive in it, claw marks on it). */
+		UStaticMeshComponent* Tree(FName Species, int32 Var, const FVector& Base, float Height, const FRotator& Rot = FRotator::ZeroRotator, float CollideH = -1.f, float ForcedR = 0.f, bool bKitShape = false)
 		{
 			const float Ref = FMath::Max(1.f, WRTreeKit::ReferenceHeight(Species));
 			const float Sc = Height / Ref;
@@ -163,26 +166,23 @@ namespace WRForestLook
 			const float H = CollideH < 0.f ? FMath::Min(Height * 0.45f, 2500.f) : CollideH;
 			if (H > 0.f && R > 4.f) Box(Base + Rot.RotateVector(FVector(0, 0, H * 0.5f)), FVector(R * 0.78f, R * 0.78f, H * 0.5f), Rot);
 			if (bServer) return nullptr;
-			// (the round island: a site's fern is one of the forest's scanned ferns, grown to the same height; the kit's
-			// low-poly fern stood out bright green among them)
-			if (Species == TEXT("fern") && WRLand::OwnLandMap())
+			static const FName Scanned[] = { TEXT("oak"), TEXT("beech"), TEXT("lime"), TEXT("ash"), TEXT("alder"), TEXT("holly"), TEXT("hazel"), TEXT("sapling"), TEXT("fern") };
+			if (!bKitShape && ForcedR <= 0.f && WRLand::OwnLandMap() && MakeArrayView(Scanned).Contains(Species))
 			{
-				if (const WRForestArt::FKind* Art = WRForestArt::Find(TEXT("forest_fern")); Art && Art->Meshes.Num() > 0)
+				const WRForestArt::FKind* Art = WRForestArt::Find(TEXT("forest_") + Species.ToString());
+				if (Art && Art->Meshes.Num() > 0)
 				{
 					const WRForestArt::FMesh& Fm = Art->Meshes[FMath::Abs(Var + int32(Base.X * 0.013f + Base.Y * 0.029f)) % Art->Meshes.Num()];
 					if (UStaticMesh* Scan = LoadObject<UStaticMesh>(nullptr, *Fm.Path))
 					{
 						UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(Act);
 						C->SetStaticMesh(Scan);
-						for (const TPair<int32, FString>& Mat : Fm.Materials) if (UMaterialInterface* Mi = LoadObject<UMaterialInterface>(nullptr, *Mat.Value)) C->SetMaterial(Mat.Key, Mi);
+						WRForestArt::ApplyMaterials(C, Fm);
 						C->SetupAttachment(Act->GetRootComponent());
-						const float Fs = FMath::Clamp(Height / FMath::Max(10.f, Fm.Height), 0.6f, 2.2f);
-						C->SetRelativeLocation(Base - Rot.RotateVector(FVector(0, 0, Fm.MinZ * Fs)));
-						C->SetRelativeRotation(Rot);
-						C->SetRelativeScale3D(FVector(Fs));
+						C->SetRelativeTransform(WRForestArt::Place(*Art, Fm, Base, Rot.Yaw, Sc, Ref));
 						C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 						C->SetCanEverAffectNavigation(false);
-						C->SetCastShadow(false);
+						C->SetCastShadow(Art->bShadow);
 						C->SetCullDistance(Cull);
 						C->RegisterComponent();
 						return C;
@@ -201,7 +201,67 @@ namespace WRForestLook
 			C->SetCanEverAffectNavigation(false);
 			C->SetCullDistance(Cull);
 			C->RegisterComponent();
+			if (WRLand::OwnLandMap() && Height <= 2600.f) ScanCrown(C, Species, Var, Base, Rot, Sc);
 			return C;
+		}
+
+		/** The round island: a kit tree kept for its trunk (bent, built round) wears scanned leaves: its own leaf cards
+		 *  hidden (they read as low-poly paper among the scans, bright lime), the hornbeams' leaf masses (their trunks
+		 *  hidden) heaped through the box its leaves filled, one to three along its longest side. Without the Electric
+		 *  Dreams kit the kit's own leaves stay. */
+		void ScanCrown(UStaticMeshComponent* Kit, FName Species, int32 Var, const FVector& Base, const FRotator& Rot, float Sc)
+		{
+			const FBox Box = WRTreeKit::CrownBox(Species, Var);
+			UMaterialInterface* HiddenM = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Terrain/M_Hidden.M_Hidden"));
+			if (!Box.IsValid || !HiddenM || !LeafMassMesh(Var)) return;
+			Kit->SetMaterial(1, HiddenM);   // the kit's leaf section (WRTreeKit SLeaf)
+			const FVector E = Box.GetExtent() * Sc, Mid = Box.GetCenter() * Sc;
+			const float Wd = 2.f * FMath::Max(80.f, float(FMath::Min(E.X, E.Y)));
+			const FVector Axis = E.Z > FMath::Max(E.X, E.Y) ? FVector::UpVector : E.X >= E.Y ? FVector::ForwardVector : FVector::RightVector;
+			const float Len = 2.f * float(FVector::DotProduct(E, Axis));
+			const int32 Masses = FMath::Clamp(FMath::RoundToInt(Len / Wd), 1, 3);
+			for (int32 i = 0; i < Masses; ++i)
+			{
+				LeafMass(Base + Rot.RotateVector(Mid + Axis * (Len * ((i + 0.5f) / Masses - 0.5f))), Wd * 1.15f, Rot.Yaw + 97.f * (i + Var), Var + i);
+			}
+		}
+
+		/** One of the hornbeams' crowns, its trunk hidden (Electric Dreams kit; null without it). */
+		UStaticMesh* LeafMassMesh(int32 Var) const
+		{
+			static const TCHAR* Names[] = { TEXT("Forest_02"), TEXT("Forest_08"), TEXT("Forest_01") };
+			const TCHAR* Name = Names[FMath::Abs(Var) % UE_ARRAY_COUNT(Names)];
+			return LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Megascans/3D_Plants/EuropeanHornbeam/Geometry/SimpleWind/SM_EuropeanHornbeam_%s.SM_EuropeanHornbeam_%s"), Name, Name));
+		}
+
+		/** A scanned leaf mass (a hornbeam's crown, its trunk hidden) Width across, its leaves' middle at Mid (local),
+		 *  turned Yaw. False without the kit (draw your own leaves then). */
+		bool LeafMass(const FVector& Mid, float Width, float Yaw, int32 Var)
+		{
+			UStaticMesh* Mass = LeafMassMesh(Var);
+			UMaterialInterface* HiddenM = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Terrain/M_Hidden.M_Hidden"));
+			if (bServer || !Mass || !HiddenM) return false;
+			const FBox Mb = Mass->GetBoundingBox();
+			const float MW = float(FMath::Max(Mb.Max.X - Mb.Min.X, Mb.Max.Y - Mb.Min.Y)), MH = float(Mb.Max.Z - Mb.Min.Z);
+			if (MW < 1.f || MH < 1.f) return false;
+			const float S = Width / MW;
+			UStaticMeshComponent* Lm = NewObject<UStaticMeshComponent>(Act);
+			Lm->SetStaticMesh(Mass);
+			WRForestArt::ApplyMaterials(Lm, WRForestArt::FMesh());
+			for (int32 Slot = 0; Slot < Lm->GetNumMaterials(); ++Slot)
+			{
+				if (UMaterialInterface* Mi = Lm->GetMaterial(Slot); !Mi || !Mi->GetPathName().Contains(TEXT("TwoSided"))) Lm->SetMaterial(Slot, HiddenM);
+			}
+			Lm->SetupAttachment(Act->GetRootComponent());
+			// (the scan's leaves are its top two-thirds: their middle ~0.62 of its height over its foot)
+			Lm->SetRelativeLocation(Mid - FVector(0, 0, 0.62f * MH * S));
+			Lm->SetRelativeRotation(FRotator(0.f, Yaw, 0.f));
+			Lm->SetRelativeScale3D(FVector(S));
+			Lm->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			Lm->SetCanEverAffectNavigation(false);
+			Lm->SetCullDistance(Cull);
+			Lm->RegisterComponent();
+			return true;
 		}
 		/** A log of the kit lying from P0 (root plate) to P1 (broken end), girth Radius. */
 		UStaticMeshComponent* Log(FName Species, int32 Var, const FVector& P0, const FVector& P1, float Radius, bool bCollide = true)
@@ -512,7 +572,7 @@ namespace WRForestLook
 				{
 					const float Len = bRuined ? L * 0.45f : L + 80.f;
 					const float Cx = bRuined ? -L * 0.25f : 0.f;
-					K.Add(Thatch(), FVector(Len, Slope, 30.f), P(Cx, S * (W * 0.25f + 30.f), 20.f + H + (W * 0.25f + 30.f) * FMath::Tan(FMath::DegreesToRadians(Pitch)) * 0.95f), FRotator(0.f, Yaw, S * -Pitch));
+					K.Add(Thatch(), FVector(Len, Slope, 30.f), P(Cx, S * (W * 0.25f + 30.f), 20.f + H + (W * 0.25f + 30.f) * FMath::Tan(FMath::DegreesToRadians(Pitch)) * 0.95f), FRotator(0.f, Yaw, S * Pitch));   // (a roll lowers +Y: rolled -Pitch the thatch stood up from the eaves in a V)
 				}
 				K.Add(Thatch(), FVector(bRuined ? L * 0.45f : L + 80.f, 40.f, 40.f), P(bRuined ? -L * 0.25f : 0.f, 0, 20.f + H + W * 0.5f + 40.f), R);
 			}

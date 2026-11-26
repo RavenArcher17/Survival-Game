@@ -124,6 +124,15 @@ for (const [kind, arr] of Object.entries(OLD.instances)) {
 	out[kind] = moveKind(id, kind, arr, 5, false);
 	counts[kind] = out[kind].length / 5;
 }
+// (11-25) The old forest's pines were its "tundra neck" (its north edge ran into the Frozen tundra); they came over to the
+// Streams and Falls, which here meet the Desert: snowy pines by the sand. Alders here (the kit's alder stands 18 m; a
+// pine's scale is its height over 10 m).
+if (out.forest_pine) {
+	const a = out.forest_pine, al = out.forest_alder || (out.forest_alder = []);
+	for (let i = 0; i + 4 < a.length; i += 5) al.push(a[i], a[i + 1], a[i + 2], a[i + 3], +(a[i + 4] * 1000 / 1800).toFixed(3));
+	counts.forest_alder = al.length / 5;
+	delete out.forest_pine; delete counts.forest_pine;
+}
 
 // ---- the new inner sub-zones' own dressing ---------------------------------------------------------------------------
 // per hectare: [kind, count, scale lo, scale hi, clump (0 even .. 1 clumped)]
@@ -205,6 +214,7 @@ for (const [kind, arr] of Object.entries(W.instances)) {
 	W.counts[kind] = keep.length / 5;
 }
 for (const [k, v] of Object.entries(out)) { W.instances[k] = v; W.counts[k] = v.length / 5; }
+for (const k of Object.keys(W.counts)) if (/^(forest_|swamp_)/.test(k) && !out[k]) delete W.counts[k];
 // the map's points of interest: the old lands' landmarks at their round island spots (the content files say where)
 const P = (W.pois || []).filter((p) => p.biome !== "forest" && p.biome !== "swamp");
 for (const [id, file] of [["forest", "Data/wildreach_forest.json"], ["swamp", "Data/wildreach_swamp.json"]]) {

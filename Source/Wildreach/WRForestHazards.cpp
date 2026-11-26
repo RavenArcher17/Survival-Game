@@ -1453,7 +1453,12 @@ void AWRForestWater::Build()
 	// Where the current shoves in spate (cooks/biome-forest.md 2.8): every road or elk trail that fords it, the stream
 	// fords of the kit, and the lip of any fall on it (the Great Falls take you over).
 	const FWRForestData& D = FWRForestData::Get();
-	const auto DownAt = [this](int32 Seg) { return (Points[FMath::Min(Seg + 1, Points.Num() - 1)] - Points[Seg]).GetSafeNormal2D(); };
+	// (downhill: a stream the round island's map laid high at both ends runs down from each to its lowest point)
+	const auto DownAt = [this](int32 Seg)
+	{
+		const FVector A = Points[Seg], B = Points[FMath::Min(Seg + 1, Points.Num() - 1)];
+		return (B.Z > A.Z + 1.f ? A - B : B - A).GetSafeNormal2D();
+	};
 	for (const FWRForestData::FPath& R : D.Routes)
 	{
 		if (R.Kind != TEXT("road") && R.Kind != TEXT("trail")) continue;
@@ -1497,23 +1502,42 @@ void AWRForestWater::Build()
 	if (GetNetMode() == NM_DedicatedServer) return;
 	// The surface: a ribbon along the polyline at its widths, run 1.5 m into each bank so its edge hides under the
 	// ground, U along the flow (the river material scrolls along it). The WaterMaterials river; the lake if it's missing.
-	TArray<FVector> V; TArray<int32> T; TArray<FVector> N; TArray<FVector2D> UV; TArray<FColor> Col;
-	for (int32 i = 0; i < Points.Num(); ++i)
+	// (A stream high at both ends, as the round island's map laid the Otter Steps', runs down from each to its lowest
+	// point: past it U runs back, so its water doesn't climb.)
+	// (Its free ends run on into the bank as its sides do: ended at the spring's point it stopped in mid-bed, a square
+	// edge 0.9 m over the bed's floor. Not over a fall's lip.)
+	TArray<FVector> RP = Points;
+	TArray<float> RW, RA = Along;
+	for (int32 i = 0; i < Points.Num(); ++i) RW.Add(WidthAt(i));
+	const auto AtFall = [&D = FWRForestData::Get()](const FVector& P) { for (const FWRForestData::FFall& F : D.Falls) if (FVector::Dist2D(F.Top, P) < 2000.f) return true; return false; };
+	for (const bool bStart : { true, false })
 	{
-		const FVector Prev = Points[FMath::Max(0, i - 1)], Next = Points[FMath::Min(Points.Num() - 1, i + 1)];
+		const int32 E = bStart ? 0 : RP.Num() - 1, In = bStart ? 1 : RP.Num() - 2;
+		if (AtFall(RP[E])) continue;
+		const float W = RW[E], Run = W * 0.5f + 150.f, EndAlong = RA[E];
+		const FVector Out = RP[E] + (RP[E] - RP[In]).GetSafeNormal2D() * Run;
+		if (bStart) { RP.Insert(Out, 0); RW.Insert(W, 0); RA.Insert(-Run, 0); }
+		else { RP.Add(Out); RW.Add(W); RA.Add(EndAlong + Run); }
+	}
+	int32 Sink = 0;
+	for (int32 i = 1; i < RP.Num(); ++i) if (RP[i].Z <= RP[Sink].Z) Sink = i;
+	TArray<FVector> V; TArray<int32> T; TArray<FVector> N; TArray<FVector2D> UV; TArray<FColor> Col;
+	for (int32 i = 0; i < RP.Num(); ++i)
+	{
+		const FVector Prev = RP[FMath::Max(0, i - 1)], Next = RP[FMath::Min(RP.Num() - 1, i + 1)];
 		const FVector Dir = (Next - Prev).GetSafeNormal2D();
 		const FVector Side(-Dir.Y, Dir.X, 0.f);
-		const float Half = WidthAt(i) * 0.5f + 150.f;
+		const float Half = RW[i] * 0.5f + 150.f;
 		for (int32 k = 0; k < 3; ++k)
 		{
 			const float S = (k - 1) * Half;
-			V.Add(Points[i] - GetActorLocation() + Side * S);
+			V.Add(RP[i] - GetActorLocation() + Side * S);
 			N.Add(FVector::UpVector);
-			UV.Add(FVector2D(Along[i] / 800.f, k * 0.5f));
+			UV.Add(FVector2D((i <= Sink ? RA[i] : 2.f * RA[Sink] - RA[i]) / 800.f, k * 0.5f));
 			Col.Add(FColor::White);
 		}
 	}
-	for (int32 i = 0; i + 1 < Points.Num(); ++i)
+	for (int32 i = 0; i + 1 < RP.Num(); ++i)
 	{
 		for (int32 k = 0; k < 2; ++k)
 		{

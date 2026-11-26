@@ -121,7 +121,10 @@ const frame = () => ({ x0: HF.x0, y0: HF.y0, step: HF.step, samples: HF.samples,
 	// starts in the plunge pool and leaves the bowl down its outlet to its own line.
 	{
 		const minNear = (h, x, y) => { let m = Infinity; for (let a = -6; a <= 6; a += 3) for (let b = -6; b <= 6; b += 3) m = Math.min(m, h(x + a, y + b)); return m; };
-		out.rivers = D.rivers.map((rv) => {
+		// (The mill's leat, a race kept level along a contour on the old continent, is none here: the map laid it over a
+		// hill and down a valley, its water climbing 25 m up to the mill. The mill stands dry, as its story has it: its
+		// flume and tailrace are the site's own.)
+		out.rivers = D.rivers.filter((rv) => rv.kind !== "race").map((rv) => {
 			// (round 7: the line and its level, FS.forestRiverLine: only the points the map places, down from both ends to its
 			// lowest ground, never rising; round_ground.mjs cut its bed along the same line)
 			const keepEnds = GF && (rv.id === "alder_lower" || rv.id === "alder_upper");

@@ -396,7 +396,7 @@ void WRForestLook::FBuild::BeehiveTree()
 	const float R = FMath::Max(70.f, WRForestShape::TrunkRadius(Sp, Height));
 	// The trunk stands back so its face is just behind the hollow and the comb at the foot is clear of it.
 	const FVector Base = At(-R - 20.f, 0.f);
-	Tree(Sp, Var + 1, Base, Height, FRotator::ZeroRotator);
+	Tree(Sp, Var + 1, Base, Height, FRotator::ZeroRotator, -1.f, 0.f, true);
 	const FVector Face = Base + FVector(R * 0.95f, 0.f, 140.f);
 	// The hollow: a dark oval in the bark, its lips rolled callus, comb plates showing inside, honey run down the bark.
 	K.Add(Black(0.5f), FVector(10.f, 46.f, 78.f), Face, FRotator::ZeroRotator, EWRLookMesh::Cylinder);
@@ -536,7 +536,7 @@ void WRForestLook::FBuild::KillScene()
 		for (int32 s = 0; s < 5; ++s) K.Add(Earth(0.6f), FVector(120.f, 40.f, 3.f), At(-300.f + 150.f * s, -250.f - 40.f * (s % 2), 1.f), FRotator(0.f, 70.f + 15.f * s, 0.f));
 		// Claw gouges 4 m up the nearest trunk side: a tree trunk of our own at the edge (the bear marks its larder).
 		const FVector Tk = At(-60.f, 420.f);
-		Tree(TEXT("oak"), 2, Tk, 2200.f, FRotator(0.f, 20.f, 0.f));
+		Tree(TEXT("oak"), 2, Tk, 2200.f, FRotator(0.f, 20.f, 0.f), -1.f, 0.f, true);
 		const float Tr = WRForestShape::TrunkRadius(TEXT("oak"), 2200.f);
 		for (int32 c = 0; c < 4; ++c) K.Add(Carved(1.15f), FVector(5.f, 4.f, 70.f), Tk + FVector(8.f * c - 12.f, -Tr * 0.98f, 360.f + 6.f * c), FRotator(0.f, 0.f, 8.f));
 		Loop(TEXT("forest.flies"), (B0 + B1) * 0.5f + FVector(0, 0, 80.f));
@@ -747,12 +747,13 @@ void WRForestLook::FBuild::FieldRuin()
 			const float X = -L * 0.45f + L * 0.9f * r / 7.f;
 			for (const float S : { -1.f, 1.f }) K.Rod(Timber(0.7f), FVector(X, S * W * 0.5f, Gz + H + 20.f), FVector(X, 0.f, Gz + H + 210.f), 14.f, true);
 		}
+		// (a slab on the +Y side rolled +Pitch: a roll lowers +Y; rolled -Pitch every slab stood up from its eave in a V)
 		const float Pitch = FMath::RadiansToDegrees(FMath::Atan2(190.f, W * 0.5f));
 		const float Slope = FMath::Sqrt(FMath::Square(W * 0.5f) + FMath::Square(190.f)) + 40.f;
 		for (const float S : { -1.f, 1.f })
 		{
-			K.Add(Turf(), FVector(L * 0.5f, Slope, 35.f), FVector(-L * 0.25f, S * W * 0.25f, Gz + H + 125.f), FRotator(0.f, 0.f, -S * Pitch));
-			Box(FVector(-L * 0.25f, S * W * 0.25f, Gz + H + 125.f), FVector(L * 0.25f, Slope * 0.5f, 18.f), FRotator(0.f, 0.f, -S * Pitch));
+			K.Add(Turf(), FVector(L * 0.5f, Slope, 35.f), FVector(-L * 0.25f, S * W * 0.25f, Gz + H + 125.f), FRotator(0.f, 0.f, S * Pitch));
+			Box(FVector(-L * 0.25f, S * W * 0.25f, Gz + H + 125.f), FVector(L * 0.25f, Slope * 0.5f, 18.f), FRotator(0.f, 0.f, S * Pitch));
 		}
 		K.Add(Thatch(), FVector(240.f, 160.f, 30.f), FVector(-L * 0.3f, W * 0.2f, Gz + 15.f));   // old hay in the corner: a dry bed
 	}

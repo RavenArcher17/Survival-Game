@@ -2,10 +2,12 @@
 
 ## Unreleased
 
-### Round island: the Ancient forest and the Swamp, look rounds (11-25)
+### Round island: the Ancient forest and the Swamp, finished (11-25)
 
-The forest and the swamp surveyed from many spots and fixed, round after round (Raven: "Keep fixing everything you find
-until we can move onto the next biome").
+The forest and the swamp surveyed from many spots, day and night, and fixed round after round until nothing rough was
+left (Raven: "Keep fixing everything you find until we can move onto the next biome", then "keep going until its
+done"); then the dead code out and the two lands made as light and fast as the first slices. Their creatures stay off
+until the creatures pass with Raven.
 - **Waterfalls and rock:** the Great Falls and the Weeping Wall's falls drawn as streaming water (the swamp's rust-red);
   the forest's steep ground grown as rock walls like the Tundra's ice, dark basalt in the Great Falls' bowl.
 - **The swamp's trees and ground:** bald cypress, mangrove and dead cypress on scanned trees in the swamp's own leaves
@@ -17,12 +19,40 @@ until we can move onto the next biome").
   Root open on its clearing by a shaft of daylight.
 - **The Sinkroot:** a hole 22 m across where the roots tore the ground apart, a ledge spiralling down its wall to the
   floor 26 m below, the cave off it, and the squeeze from it up into the Hollow Root's Iron Seam.
-- **The forest giants:** up close their crowns are heaps of scanned leaves over their branches (the low-poly leaf cards
-  only from far off); bark and leaves toned to the scans.
+- **The forest giants:** up close their crowns are heaps of scanned leaves over their branches, past 110 m their own
+  green crowns hold the skyline; bark and leaves toned to the scans.
 - **The forest floor and roads:** the fallen leaves no longer mirror the sky (they lay as blue-black blobs in the
   shade); the roads as wide as they are, packed earth under leaves (they were pale bands three times their width).
-- **The Paper Hollow:** the wasps' nest banded in tan and grey paper, rounder, its layers' lips standing proud (it was
-  a dark checkered drum).
+- **The Paper Hollow:** a hanging wasps' nest round its dead oak, banded in a load of grey-tan paper at a time (it was a
+  dark checkered drum).
+- **The forest's streams** run in beds of their own, their banks sloping up to the ground (they lay as sheets of water
+  on the grass, or under it: the Otter Steps' 17 m under their bank); the Otter Steps' falls in their stream, the
+  lower Alder in a gorge below the Great Falls. The Drowned Root's pool sits in its room.
+- **The swamp from afar** reads as pools, mudflats and red bleedwater (it was rows of stripes, then a grid of panels:
+  its squeezed coast's ground, its water's ripples and edges, each fixed); still, murky water; reed beds along every
+  water's edge; tussock sedge over the hummocks; wet peat, not a mown lawn.
+- **Light under the trees:** the forest floor and its roads read as earth, not pale sand (the eye no longer opens up as
+  far under the canopy); the Sinkroot lit as open ground, its great roots grown, not rails.
+- **The Walking House** stands on legs as thick as a hen's drumsticks; the camps sit in their land, not on a lawn.
+- **Lighter and faster:** memory back to 12.6 GB in the forest (it was 14.3: the forest's rock walls on its cliffs only);
+  the old growth 12.9 ms a frame (was 16.2) and Hearthmoot 9.9 (10.4) with the sun's shadows a little softer on Epic.
+- **The Great Falls' pool:** a jagged blade of old ground beside it (one sample wide, up to 35 m high, drawn as a
+  streaked wall) gone, and the needles like it across both lands taken down.
+- **Roofs the right way up:** Alderhaven's cottages and meeting hall, the farmstead and the field ruin's byre had every
+  roof slope standing up from its eaves in a V; they meet at the ridge now.
+- **Trees, not toys:** the sites' own trees (the trail trees on every road, the hanging oak, the orchard's apple trees,
+  the kill sites' and the hedges' trees) wear scanned leaves like the rest of the forest (they were the tree kit's
+  bright low-poly leaves and leaf balls); the snowy pines along the Desert's border are alders.
+- **Streams:** the old mill's leat (laid by the map over a hill, its water climbing 25 m to the mill) is gone, the mill
+  dry; a stream's water runs into its banks at its ends (it stopped square in mid-bed) and its banks have a lip where
+  the ground fell under the water; a stream high at both ends runs down to its lowest point from each.
+- **The Hollow Root:** its roots grown along curves, fluted and tapering to points (they were straight 8-sided pipes
+  with flat ends); its lamps a dim foxfire light on bark, the foxfire's threads faint; the Iron Seam's fall dark rock.
+- **The caves walk through:** the Sinkroot's squeeze as roomy as the other caves' (it pinched to 1.7 m, under a
+  survivor's height); the Iron Seam's fallen wall at its far end, its iron no longer fencing the squeeze off; the Great
+  Falls' basalt columns kept out of the Alder Grotto's way in.
+- **A test for the two lands** (Tools/wildtest.ps1): down the Sinkroot, through the squeeze into the Hollow Root, into
+  the Alder Grotto, along the swamp's causeways, and the frame rate in both; a walk that sticks logs what stopped it.
 
 ### Round island: the Ancient forest and the Swamp, first stage (11-25)
 

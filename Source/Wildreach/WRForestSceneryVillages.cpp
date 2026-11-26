@@ -129,6 +129,9 @@ namespace WRForestLook
 			B.Limb(Base - FVector(0, 0, 20.f), Fork, 20.f * Kh, 14.f * Kh, BarkC() * 1.1f, 8);
 			B.Box(Base + FVector(0, 0, 90.f * Kh), FVector(16.f * Kh, 16.f * Kh, 90.f * Kh));
 			const int32 Limbs = 4 + Var % 2;
+			// (the round island: a scanned leaf mass over its limbs, thin on a half-dead tree; balls of leaves read as
+			// lollipops among the scanned forest)
+			const bool bScanLeaves = WRLand::OwnLandMap() && B.LeafMass(Fork + FVector(0, 0, (bBare ? 150.f : 125.f) * Kh), (bBare ? 300.f : 430.f) * Kh, 53.f * Var, Var);
 			for (int32 l = 0; l < Limbs; ++l)
 			{
 				const float Ang = 360.f * l / Limbs + 23.f * Var;
@@ -137,7 +140,7 @@ namespace WRForestLook
 				const FVector Tip = Fork + Dir * 180.f * Kh + FVector(0, 0, (130.f + 40.f * (l % 2)) * Kh);
 				B.Limb(Fork, Mid, 11.f * Kh, 8.f * Kh, BarkC() * 1.05f, 7);
 				B.Limb(Mid, Tip, 8.f * Kh, 3.f * Kh, BarkC() * 1.05f, 6);
-				if (!bBare || l % 2 == 0)
+				if (!bScanLeaves && (!bBare || l % 2 == 0))
 				{
 					for (int32 c = 0; c < 3; ++c)
 					{
@@ -628,7 +631,7 @@ void WRForestLook::FBuild::CradleWood()
 		const float Ang = 30.f + 60.f * t + 12.f * (Rand(t) - 0.5f);
 		const FVector Tb = At(FRotator(0.f, Ang, 0.f).Vector().X * Ring, FRotator(0.f, Ang, 0.f).Vector().Y * Ring, -10.f);
 		const float H = 2400.f + 400.f * Rand(t + 20);
-		Tree(TEXT("beech"), t % 4, Tb, H, FRotator(0.f, 70.f * t, 0.f));
+		Tree(TEXT("beech"), t % 4, Tb, H, FRotator(0.f, 70.f * t, 0.f), -1.f, 0.f, true);
 		const float Tr = FMath::Max(50.f, WRForestShape::TrunkRadius(TEXT("beech"), H));
 		const int32 Roots = 8;
 		for (int32 r = 0; r < Roots; ++r)
@@ -781,7 +784,7 @@ void WRForestLook::FBuild::BreadStoneLane()
 			const FVector Tk = At(Xs[h] + 120.f * S, S * 1050.f, -10.f);
 			const float H = 2800.f + 300.f * Rand(Idx);
 			const float Tr = FMath::Max(70.f, WRForestShape::TrunkRadius(TEXT("lime"), H));
-			Tree(TEXT("lime"), Idx % 4, Tk, H, FRotator(0.f, 40.f * Idx, 0.f));
+			Tree(TEXT("lime"), Idx % 4, Tk, H, FRotator(0.f, 40.f * Idx, 0.f), -1.f, 0.f, true);
 			const float DoorYaw = S > 0.f ? -90.f : 90.f;   // the door faces the lane
 			const float Floor = float(Tk.Z) + 30.f;
 			const bool bBarred = Idx == 6;
@@ -899,7 +902,7 @@ void WRForestLook::FBuild::CrystalRoots()
 	// to take, at (180, 0) between the halves (the cache: one, never again). Violet light at night.
 	const float H = 2600.f;
 	const FVector Tb = At(-380.f, 0.f, -10.f);
-	Tree(TEXT("beech"), 2, Tb, H, FRotator(0.f, 20.f, 0.f));
+	Tree(TEXT("beech"), 2, Tb, H, FRotator(0.f, 20.f, 0.f), -1.f, 0.f, true);
 	const float Tr = FMath::Max(55.f, WRForestShape::TrunkRadius(TEXT("beech"), H));
 	// The boulder in two halves, pushed 90 cm apart by the roots grown into the crack.
 	const FVector Bc = At(180.f, 0.f);
@@ -1547,9 +1550,9 @@ void WRForestLook::FBuild::Village()
 		for (int32 s = 0; s < 4; ++s) K.Add(Heartwood(0.6f + 0.05f * s), FVector(10.f, W - 40.f - 120.f * s, 60.f), HP(L * 0.5f, 0, Zs + H + 60.f + 60.f * s));
 		// The roof: shingles at 45 degrees, and the ridge a ship's keel (the newcomers' ship, carried up from the wreck),
 		// its stem post curling up over the front gable and a figurehead under it.
-		const float RoofPitch = 45.f;
+		const float RoofPitch = 45.f;   // (rolled +S: a roll lowers +Y; rolled -S each side stood up from its eave in a V)
 		const float SlopeLen = (W * 0.5f + 70.f) / FMath::Cos(FMath::DegreesToRadians(RoofPitch));
-		for (const float S : { -1.f, 1.f }) K.Add(Shingle(0.9f + 0.1f * S), FVector(L + 120.f, SlopeLen, 22.f), HP(0, S * (W * 0.25f + 25.f), Zs + H + 40.f + (W * 0.25f + 25.f)), FRotator(0.f, 0.f, -S * RoofPitch));
+		for (const float S : { -1.f, 1.f }) K.Add(Shingle(0.9f + 0.1f * S), FVector(L + 120.f, SlopeLen, 22.f), HP(0, S * (W * 0.25f + 25.f), Zs + H + 40.f + (W * 0.25f + 25.f)), FRotator(0.f, 0.f, S * RoofPitch));
 		const float Ridge = Zs + H + 40.f + W * 0.5f + 70.f;
 		K.Add(Timber(0.55f), FVector(L + 160.f, 30.f, 40.f), HP(0, 0, Ridge));
 		Root({ HP(L * 0.5f + 80.f, 0, Ridge), HP(L * 0.5f + 160.f, 0, Ridge + 40.f), HP(L * 0.5f + 200.f, 0, Ridge + 140.f), HP(L * 0.5f + 180.f, 0, Ridge + 210.f) }, 18.f, 12.f, Rgb(70, 52, 38) * 0.5f, 8);

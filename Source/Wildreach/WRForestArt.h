@@ -43,4 +43,9 @@ namespace WRForestArt
 	 *  tree kit's reference height for its species (cm; unused for the ground layer). Normal tilts it onto the slope
 	 *  (the ground layer; Z-up for the rest). */
 	WILDREACH_API FTransform Place(const FKind& K, const FMesh& M, const FVector& Ground, float Yaw, float Scale, float KitHeight, const FVector& Normal = FVector::UpVector);
+
+	/** A scan's materials on a component drawing it; on the round island its leaves (the TwoSided slots) a little brighter
+	 *  and letting more light through, their specular down (in the open sun every crown read near-black, a sky-blue sheen
+	 *  seen from below: as Hearthmoot's hornbeams, WRRoundIsland BuildPlants). */
+	WILDREACH_API void ApplyMaterials(class UMeshComponent* C, const FMesh& M);
 }

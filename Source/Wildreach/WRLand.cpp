@@ -1546,6 +1546,17 @@ bool WRLand::InLandCave(const FVector& World, float Depth)
 	return false;
 }
 
+float WRLand::CaveAir(const FVector& World)
+{
+	const FWRLandDef* D = At(World);
+	if (!D || D->Caves.Num() == 0) return 1.0e6f;
+	const FVector2D M = D->ToMap(World);
+	const FVector Pm(M.X, M.Y, (World.Z - D->Origin.Z) / 100.f);
+	float Best = 1.0e6f;
+	for (const FWRLandCave& C : D->Caves) Best = FMath::Min(Best, C.Air(Pm));
+	return Best;
+}
+
 float WRLand::SkylightNear(const FVector& World)
 {
 	const FWRLandDef* D = At(World);

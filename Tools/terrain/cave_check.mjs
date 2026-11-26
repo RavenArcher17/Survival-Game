@@ -1,7 +1,8 @@
 // Can a survivor walk every passage of a cave, both ways? Each passage is probed along its centre line through the cave's
 // air with the game's own rock noise (WRLandCaves.cpp LcAir: its hash value noise, ported here; change one, change the
 // other). Flags slopes past ~40 deg over a quarter metre (the capsule takes 0.45 m steps and ~44 deg; the noise under its
-// edge eats a little), roofs under 2.1 m, and ways under 1.1 m wide at the knee. The ledge's own drop is one-way by
+// edge eats a little), roofs under 2.4 m (the game draws the rock in 0.6 m cells: a 2.3-2.5 m roof here came to 1.7 m
+// in places, under a survivor's height), and ways under 1.1 m wide at the knee. The ledge's own drop is one-way by
 // design (the ramp is the way back up), so its last 4 m are left out.
 // round_ground.mjs logs it for every cave; on its own: node Tools/terrain/cave_check.mjs [caveId ...]
 import { shapeAir, talusCut, CAVE } from "./cave_shape.mjs";
@@ -94,7 +95,7 @@ export function checkCave(c) {
 			}
 		}
 		if (Math.abs(steep.g) > 0.84) issues.push(`${t.role}: grade ${steep.g.toFixed(2)} at ${fmt(steep.at)}`);
-		if (low.h < 2.1) issues.push(`${t.role}: roof ${low.h.toFixed(2)} m at ${fmt(low.at)}`);
+		if (low.h < 2.4) issues.push(`${t.role}: roof ${low.h.toFixed(2)} m at ${fmt(low.at)}`);
 		if (tight.w < 1.1) issues.push(`${t.role}: ${tight.w.toFixed(2)} m wide at ${fmt(tight.at)}`);
 	}
 	return issues;
