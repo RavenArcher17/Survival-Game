@@ -22,11 +22,11 @@ const stretch = (road, a, b, step) => {
 };
 const walks = [];
 const storm = RI.byId.storm_peaks.road, desert = RI.byId.desert.road;
-// The Storm road over the Bridge of Nine Spans (its planks: the walk crosses the bridge, 1 in 12 rotten, darker).
+// The Storm road from its middle camp up round the heads of the gorges to Stormgut's mouth (the Bridge of Nine Spans
+// hangs broken: the road goes round).
 {
-	const nine = P.bridges.find((b) => b.id === "nine_spans");
-	const pts = stretch(storm, [nine.from[0] - 60, nine.from[1] - 40], [nine.to[0] + 60, nine.to[1] + 20], 25);
-	walks.push({ name: "the Storm road over the Bridge of Nine Spans", start: cm(pts[0]), pts: pts.slice(1).map((p) => to(p)) });
+	const pts = stretch(storm, storm[0], [-2505, -2588], 140);
+	walks.push({ name: "the Storm road from its camp round the gorges to Stormgut", start: cm(pts[0]), pts: pts.slice(1).map((p) => to(p, 300)) });
 }
 // Through Stormgut and down the Crown's Foot to the crossroads.
 {

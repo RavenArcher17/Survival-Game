@@ -119,6 +119,31 @@ const rnd = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return
 	for (const k of Object.keys(D)) if (!["_comment", "frame", "zones"].includes(k)) out[k] = M.walk(D[k]);
 	out.camps = camps("storm_peaks");
 	campSites("storm_peaks", out.sites, "wreck");
+	// (look round 4: the map widens the gorges, and a rope bridge's ends moved with it came to lie in its walls, up to 58 m
+	// under the ground: its ropes ran through the rock as stray lines; the Nine Spans' ends hung 7-13 m up) Each bridge
+	// re-seated on its gorge's rims: along its line out from its middle, each end where the ground first comes up to that
+	// side's rim (the highest ground round the old end), the deck at its ground; the Nine Spans' (its piers stand in the
+	// middle) each end moved out along its line to where the ground meets its deck.
+	out.bridges = out.bridges.map((br) => {
+		const [ax, ay] = br.from, [bx, by] = br.to, L = Math.hypot(bx - ax, by - ay), ux = (bx - ax) / L, uy = (by - ay) / L;
+		const mid = [(ax + bx) / 2, (ay + by) / 2], along = (s) => [mid[0] + ux * s, mid[1] + uy * s], h = (s) => hAt(...along(s));
+		const end = (sg) => {
+			if (br.id === "nine_spans") {
+				const deck = Math.max(br.from[2], br.to[2]) - 4;
+				let s = L / 2;
+				while (s < L / 2 + 60 && h(sg * s) < deck - 0.3) s += 1;
+				const p = along(sg * Math.min(s, L / 2 + 60));
+				return [r1(p[0]), r1(p[1]), r2(Math.max(hAt(...p), deck - 0.3) + 0.2)];
+			}
+			let rim = -1e9;
+			for (let s = L * 0.35; s <= L * 0.6; s += 2) rim = Math.max(rim, h(sg * s));
+			let s = 4;
+			while (s < L * 0.6 && h(sg * s) < rim - 1.2) s += 1;
+			const p = along(sg * s);
+			return [r1(p[0]), r1(p[1]), r2(hAt(...p) + 0.2)];
+		};
+		return { ...br, from: end(-1), to: end(1) };
+	});
 	// (a site with no yaw of its own faced the old land's +X: it faces as the map turns it there, so its scenery keeps its
 	// lie on its ground)
 	out.sites = out.sites.map((s, i) => (typeof D.sites[i].yaw === "number" || s.kind === "camp" ? s : { ...s, yaw: Math.round(SD.turnAt("storm_peaks", [D.sites[i].x, D.sites[i].y])) }));

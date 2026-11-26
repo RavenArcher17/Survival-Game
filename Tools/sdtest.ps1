@@ -1,5 +1,5 @@
 # The Storm peaks and the Desert in play (round island slices 6-7): a dedicated server on L_Wildreach and a rendered
-# walker. The walker crosses the Bridge of Nine Spans on the Storm road, walks on through Stormgut and down the Crown's
+# walker. The walker climbs the Storm road from its camp round the gorges' heads, walks on through Stormgut and down the Crown's
 # Foot to the crossroads, walks the Desert road over the White Pan, goes into the Halite Cave and Ssarrok's Hollow down
 # to their halls, and measures the frame rate on the Storm road under the Crown and on the Desert road by the Erg. The
 # walks' points come from the land's own data (Tools/terrain/sdtest_points.mjs).
