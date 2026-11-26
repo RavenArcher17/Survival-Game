@@ -64,7 +64,7 @@ const meadow = (x, y) => Math.hypot(x, y) < RI.meadowR(RI.bearingOf(x, y)) + 30;
 
 // ---- one piece: where it may stand --------------------------------------------------------------------------------------
 const tall = (kind) => !/fern|moss|leaves|cover|reeds|knees|bones|pitcher|bramble|rock|stump/.test(kind);
-function ok(id, kind, x, y, z) {
+function ok(id, kind, x, y) {
 	if (landOf(x, y) !== id || meadow(x, y)) return false;
 	const sf = surfAt(x, y), wetKind = id === "swamp" && /reeds|knees|mangrove|cypress|deadcypress/.test(kind);
 	// (the swamp's mud under its water and its quag are bare for all but what grows in its water)
@@ -157,7 +157,7 @@ const NEW = {
 			const want = perHa * step * step / 1e4 * (1 - clump + clump * 2 * field), n = Math.floor(want) + (rnd(ci, cj, 31 + k) < want - Math.floor(want) ? 1 : 0);
 			for (let q = 0; q < n; q++) {
 				const x = gx + step * rnd(ci, cj, 100 + k * 17 + q * 3), y = gy + step * rnd(ci, cj, 101 + k * 17 + q * 3);
-				if (!ok(id, kind, x, y, 0)) continue;
+				if (!ok(id, kind, x, y)) continue;
 				// the carr's reeds only in its wet hollows, its alders not in them
 				if (z === "0" && kind === "swamp_reeds" && hAt(x, y) > SWAMP_Z + 1.4 + 2 * RI.fbm(x / 60, y / 60, 913, 2)) continue;
 				(out[kind] ||= []).push(Math.round(x * 100), Math.round(y * 100), Math.round(hAt(x, y) * 100), Math.round(360 * rnd(ci, cj, 200 + k * 17 + q)), +(s0 + (s1 - s0) * rnd(ci, cj, 300 + k * 17 + q)).toFixed(3));
@@ -180,7 +180,7 @@ const NEW = {
 		const above = hAt(x, y) - SWAMP_Z;
 		if (above < -0.25 || above > 0.5) continue;
 		const zw = { u: 0.95, x: 0.85, w: 0.75, z: 0.5, v: 0.35, 0: 0.65 }[zoneLetter(x, y)] ?? 0.4;
-		if (rnd(ci, cj, 63) > zw || !near(x, y) || !ok("swamp", "swamp_reeds", x, y, 0)) continue;
+		if (rnd(ci, cj, 63) > zw || !near(x, y) || !ok("swamp", "swamp_reeds", x, y)) continue;
 		(out.swamp_reeds ||= []).push(Math.round(x * 100), Math.round(y * 100), Math.round(hAt(x, y) * 100), Math.round(360 * rnd(ci, cj, 64)), +(1.25 + 0.8 * rnd(ci, cj, 65)).toFixed(3));
 	}
 	counts.swamp_reeds = out.swamp_reeds.length / 5;

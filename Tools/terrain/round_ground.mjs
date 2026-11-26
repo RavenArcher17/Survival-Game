@@ -934,8 +934,8 @@ let GREAT_FALLS = null;
 			const k = j * N + i, nb = [H[k - 1], H[k + 1], H[k - N], H[k + N]], hi = Math.max(...nb), lo = Math.min(...nb);
 			if (H[k] > hi + 3) H[k] = hi; else if (H[k] < lo - 3) H[k] = lo;
 		}
-		GREAT_FALLS = { lip: [+lip[0].toFixed(1), +lip[1].toFixed(1)], lipGround: +lipG.toFixed(2), flow: [+fx.toFixed(4), +fy.toFixed(4)], bowl: [+C[0].toFixed(1), +C[1].toFixed(1)], bowlR: [RA, RS],
-			pool: [+pool[0].toFixed(1), +pool[1].toFixed(1)], poolR: POOL_R, poolZ: +poolZ.toFixed(2), outlet: [+head[0].toFixed(1), +head[1].toFixed(1)], oldLip: f.top.slice(0, 2), oldBottom: f.bottom.slice(0, 2), lipIndex: li };
+		GREAT_FALLS = { lip: [+lip[0].toFixed(1), +lip[1].toFixed(1)], flow: [+fx.toFixed(4), +fy.toFixed(4)], bowl: [+C[0].toFixed(1), +C[1].toFixed(1)],
+			pool: [+pool[0].toFixed(1), +pool[1].toFixed(1)], poolR: POOL_R, poolZ: +poolZ.toFixed(2), oldLip: f.top.slice(0, 2), oldBottom: f.bottom.slice(0, 2), lipIndex: li };
 		log(`the Great Falls: lip ${GREAT_FALLS.lip.join(", ")} at ${lipG.toFixed(1)} m over a pool at ${poolZ.toFixed(1)} m (${(lipG - poolZ).toFixed(1)} m), ${cut} samples cut, outlet ${OL.toFixed(0)} m`);
 	}
 	fs.mkdirSync(path.join(root, "Saved/RoundIsland"), { recursive: true });

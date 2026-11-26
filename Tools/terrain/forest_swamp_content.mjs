@@ -47,7 +47,7 @@ let FEAT = {};
 try { FEAT = read("Saved/RoundIsland/forest_swamp_features.json"); } catch { /* none yet */ }
 
 // ---- moving one land's data -----------------------------------------------------------------------------------------
-function moveLand(id, D, oldGround, BBOX, maxLift, post = null) {
+function moveLand(id, oldGround, BBOX, maxLift, post = null) {
 	const inBox = (x, y) => x >= BBOX[0] && x <= BBOX[2] && y >= BBOX[1] && y <= BBOX[3];
 	const isPt = (a) => Array.isArray(a) && (a.length === 2 || a.length === 3) && a.every((v) => typeof v === "number") && inBox(a[0], a[1]);
 	const lift = (x, y, z) => Math.min(maxLift, z - oldGround([x, y]));
@@ -111,7 +111,7 @@ const frame = () => ({ x0: HF.x0, y0: HF.y0, step: HF.step, samples: HF.samples,
 			return [[lerp(XY[0], G[0], w), lerp(XY[1], G[1], w)], th * w];
 		};
 	}
-	const M = moveLand("forest", D, FS.forestRawHeight, [-1500, 1650, 2650, 5800], 1e9, post);
+	const M = moveLand("forest", FS.forestRawHeight, [-1500, 1650, 2650, 5800], 1e9, post);
 	const out = { ...D };
 	for (const k of Object.keys(D)) if (!["_comment", "frame", "zones", "canopy", "counts", "fallen", "camps"].includes(k)) out[k] = M.walk(D[k]);
 	// The rivers' surface from the round island's own channel: its bed (the lowest ground within 6 m) and the old water's
@@ -230,7 +230,7 @@ const frame = () => ({ x0: HF.x0, y0: HF.y0, step: HF.step, samples: HF.samples,
 // ---- the Swamp -----------------------------------------------------------------------------------------------------------
 {
 	const D = read("Data/swamp.json");
-	const M = moveLand("swamp", D, FS.swampOldHeight, [200, -5650, 4350, -1500], 3);
+	const M = moveLand("swamp", FS.swampOldHeight, [200, -5650, 4350, -1500], 3);
 	const out = { ...D };
 	for (const k of Object.keys(D)) if (!["_comment", "frame", "seaZ", "zones", "water", "camps", "routes", "coven", "falls", "boundary", "neck"].includes(k)) out[k] = M.walk(D[k]);
 	delete out.boundary; delete out.neck;

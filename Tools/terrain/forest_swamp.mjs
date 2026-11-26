@@ -174,12 +174,12 @@ export function fromRound(id, [X, Y]) {
 }
 /** A round island point moved a little (~150 m bends over ~900 m, ~55 m tongues over ~160 m) before its zones are looked
  *  up, so the old grid's edges come out ragged (as fire_frost.mjs warpXY, its own seeds). */
-export const warpXY = ([x, y]) => [
+const warpXY = ([x, y]) => [
 	x + 150 * fbm(x / 900, y / 900, 601, 3) + 55 * fbm(x / 160, y / 160, 603, 2),
 	y + 150 * fbm(x / 900, y / 900, 602, 3) + 55 * fbm(x / 160, y / 160, 604, 2),
 ];
 /** How far past the old inner edge (m; negative on the old ground), the line wandering ~220 m over ~1.3 km. */
-export const beyondAt = (id, XY) => { const o = fromRound(id, warpXY(XY)); return (o.u - 1) * LAND[id].DEPTH - 220 * fbm(XY[0] / 1300, XY[1] / 1300, 605, 2); };
+const beyondAt = (id, XY) => { const o = fromRound(id, warpXY(XY)); return (o.u - 1) * LAND[id].DEPTH - 220 * fbm(XY[0] / 1300, XY[1] / 1300, 605, 2); };
 /** The sub-zone id at a round island point ("F1".."F6", "S1".."S6"). */
 export function subZoneAt(id, XY) {
 	const L = LAND[id];
