@@ -393,6 +393,9 @@ UHierarchicalInstancedStaticMeshComponent* AWRDressing::MakeMeshPart(UStaticMesh
 	Part->SetCullDistances(0, CullDistance * WRTune(TEXT("world.decorationDistanceScale"), 2.5f));
 	Part->bAffectDistanceFieldLighting = false;
 	Part->SetCastShadow(bCollision || CullDistance > 20000.f);
+	// (the scans sway in the wind, and a swaying mesh redraws its virtual shadow pages every frame: with the forest's and the
+	// swamp's thousands of scanned trees in view that was most of the old growth's 16 ms of GPU; still past 50 m)
+	Part->SetWorldPositionOffsetDisableDistance(int32(WRTune(TEXT("world.swayDistance"), 5000.f)));
 	Part->RegisterComponent();
 	return Part;
 }

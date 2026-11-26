@@ -244,6 +244,29 @@ variant for playing alone; Unreal Insights traces exported with `UnrealInsights.
   The procedural meshes still keep their vertices on the CPU (~0.9 GB with ~0.3 GB of collision); runtime static
   meshes would drop that but need their collision cooked another way.
 
+## Round island pass 2026-11-25 (the Ancient forest and the Swamp, slices 4-5)
+
+Measured in the editor's game (listen host playing alone), 1600x900, Epic, `t.MaxFPS 0`, `r.VSync 0`, `wr.FrameStats 6`
+(frame / GPU ms, 6 s each; the scratch spot list behind it stands the survivor at each place and looks one way):
+
+| spot | before | after |
+|---|---|---|
+| Hearthmoot's plaza | 10.40 / 9.44 | 9.85 / 8.89 |
+| among the forest giants | 13.27 / 12.40 | 12.39 / 11.52 |
+| the Great Falls | 9.13 / 8.20 | 8.97 / 8.05 |
+| the old growth, on its road | 16.17 / 15.24 | 12.94 / 12.03 |
+| the swamp's boardwalks | 11.00 / 9.99 | 9.98 / 9.03 |
+| the Hanging Cypress | 13.39 / 12.48 | 11.59 / 10.65 |
+
+- **The sun's shadow pages** (`Config/DefaultScalability.ini`, ShadowQuality@3): `ProfileGPU` on the old growth's
+  road put 6.2 of its 15.3 ms in ShadowDepths, nearly all of it Nanite's software rasteriser drawing the scanned trees
+  into the virtual shadow maps. The engine's Epic sets `r.Shadow.Virtual.ResolutionLodBiasDirectional` -1.5; at -1 /
+  -0.5 / 0 the road was 13.4 / 12.1 / 11.3 ms GPU, and side by side under the canopy the four read the same: -0.5.
+- **The scans' sway** (`AWRDressing::MakeMeshPart`, `world.swayDistance` 50 m): a swaying mesh redraws its shadow
+  pages every frame; still past 50 m: 0.8 ms on the road.
+- **Memory**: the forest's rock walls on its cliffs only (slopeRock `rockWallFrom` 52; its basalt keeps 44): 14.28 GB
+  -> 12.62 GB in the forest (procedural meshes 1.98 -> 1.22 GB, body setups 462 -> 278 MB), as before the two slices.
+
 ## Client runs
 
 | Date | Build | Level | Run | avg ms (fps) | p95 | p99 | game | draw | GPU | hitches >50 / >100 | worst ms | GC worst ms (frames) | memory | phases avg/p99 ms | Max-iter | load |
