@@ -186,8 +186,12 @@ namespace WRLandCavesImpl
 		const float Gy = (L->HfSample(I, J + 1) - L->HfSample(I, J - 1)) / (2.f * L->HfStep);
 		const float Slope = FMath::RadiansToDegrees(FMath::Atan(FMath::Sqrt(Gx * Gx + Gy * Gy)));
 		if (Slope < From) return 0.f;
+		// (a land's rock walls may start steeper than the ice's, its basalt excepted: the forest's, only on its cliffs)
+		float F0 = From, T0 = To;
+		if (bRock && L->RockWallFrom > 0.f && !L->RockWallBasalt.Contains(Cls)) { F0 = FMath::Max(From, L->RockWallFrom - 2.f); T0 = FMath::Max(To, F0 + 8.f); }
+		if (Slope < F0) return 0.f;
 		const FName B = L->BiomeAtMap(L->HfOrigin + FVector2D(float(I), float(J)) * L->HfStep);
-		return (bIce ? B == TEXT("tundra") : B == L->RockWallBiome) ? LcSm(From, To, Slope) : 0.f;
+		return (bIce ? B == TEXT("tundra") : B == L->RockWallBiome) ? LcSm(F0, T0, Slope) : 0.f;
 	}
 	/** The walls over a map box (metres). */
 	void LcBuildWalls(const FWRLandDef* L, const FVector2D& Lo, const FVector2D& Hi, FLcWalls& Out)

@@ -1723,7 +1723,10 @@ const land = {
 	slopeRock: { color: [88, 84, 80], fromDeg: 33, toDeg: 47, ledge: [96, 112, 70], ice: [196, 218, 236], iceClasses: [SURF.lake_ice, SURF.glacier, SURF.crevasse, SURF.ice],
 		// (the forest's steep ground grown as rock walls like the Tundra's ice, WRLandCaves: every surface there, 255; the
 		// basalt ones, the Great Falls' bowl, dark basalt, the rest its earth and sandstone)
-		rockWallClasses: [255], rockWallBasalt: [SURF.basalt], rockWallBiome: "forest" },
+		rockWallClasses: [255], rockWallBasalt: [SURF.basalt], rockWallBiome: "forest",
+		// (the memory pass, 11-25: from 44 degrees the forest's steep banks and slopes took ~1,000 rock cubes, 1 GB on a
+		// client with the new caves; its cliffs are steeper)
+		rockWallFrom: 52 },
 	// The Volcanic's lava river (WRRoundIsland draws it, molten): its points with the surface level (m), and its width.
 	lava: { width: FF.LAVA_WIDTH, river: lavaLine.filter((p) => Math.hypot(p[0], p[1]) < coastAt(bearingOf(p[0], p[1])) - 10).map((p) => [Math.round(p[0]), Math.round(p[1]), +p[2].toFixed(2)]) },
 	lake: { level: LAKE_LEVEL, at: RI.lakeAt.map(Math.round), outline: lakeOutline.map((p) => p.map(Math.round)),

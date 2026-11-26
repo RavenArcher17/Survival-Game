@@ -218,6 +218,9 @@ struct WILDREACH_API FWRLandDef
 	/** Of those, the classes drawn as dark basalt (the Volcanic's look); the rest in the biome's own rock (slopeRock
 	 *  "rockWallBasalt"). A RockWallClasses of 255 takes every class. */
 	TArray<uint8> RockWallBasalt;
+	/** The steepest-but-one a rock wall grows from (degrees; 0: the land caves' own, landCaves.wallFrom): the forest's
+	 *  steep banks and slopes wanted no walls, only its cliffs (slopeRock "rockWallFrom"); its basalt keeps the default. */
+	float RockWallFrom = 0.f;
 	FBox2D MapBox = FBox2D(ForceInit);
 	TSharedPtr<FJsonObject> Json;
 
