@@ -141,7 +141,9 @@ namespace WRDesertParts
 				const FVector2D F2 = At2 - FVector2D(O) + Out * (-800.f * FMath::Sin(S * 0.0007f));
 				const float G = B.G(F2.X, F2.Y, 0.f);
 				const FVector2D Flash = F2 + Out * 6000.f;
-				B.Loop(TEXT("desert.haboob"), FVector(F2.X, F2.Y, G + 6000.f), FRotator::ZeroRotator, 1.f);
+				// (no dust puffs: lit pale over the fog's brown, 60 m up, they hung as a light strip under a floating band,
+				// look round 5; low and darker they still drew a grey picket under the wall from 1.3 km, round 6. The wall
+				// is its fog alone; its lightning flickers in it.)
 				// (no cauliflower top: its puffs hung as brown bars in the sky over the fog wall, look round 3)
 				if (kl % 3 == 1) B.Loop(TEXT("desert.haboob_flash"), FVector(Flash.X, Flash.Y, G + 15000.f));
 			}
@@ -170,19 +172,24 @@ namespace WRDesertParts
 					}
 					const FVector2D Mid = At2 + Out * (Ry * 0.6f);
 					const float Gz = B.G(Mid.X - O.X, Mid.Y - O.Y, 0.f) + O.Z;
+					// (look round 5: all one height, 75 m up, the chain read from afar as a flat band floating over the
+					// ground) Each standing on the ground, its middle at the ground, its height fog thickest at the foot
+					// (0.5, falloff 2: round 6's four tries from 0.5 and 1.3 km), and its height wandering 0.7-1.3x along
+					// the line: the top billows.
+					const float Tall = Rz * (1.f + 0.3f * FMath::Sin(S * 0.00031f) * FMath::Cos(S * 0.00083f + 1.3f));
 					ULocalFogVolumeComponent* V = NewObject<ULocalFogVolumeComponent>(C.A);
 					V->SetupAttachment(C.A->GetRootComponent());
 					V->SetUsingAbsoluteLocation(true);
 					V->SetUsingAbsoluteRotation(true);
 					V->SetUsingAbsoluteScale(true);
-					V->SetWorldLocationAndRotation(FVector(Mid.X, Mid.Y, Gz + Rz * 0.25f), FRotator(0.f, FMath::RadiansToDegrees(FMath::Atan2(Along.Y, Along.X)), 0.f));
-					V->SetWorldScale3D(FVector(Rx, Ry, Rz) / ULocalFogVolumeComponent::GetBaseVolumeSize());
+					V->SetWorldLocationAndRotation(FVector(Mid.X, Mid.Y, Gz + Tall * WRTune(TEXT("desertWorld.wallFogCentre"), 0.f)), FRotator(0.f, FMath::RadiansToDegrees(FMath::Atan2(Along.Y, Along.X)), 0.f));
+					V->SetWorldScale3D(FVector(Rx, Ry, Tall) / ULocalFogVolumeComponent::GetBaseVolumeSize());
 					// (look round 2: at 0.9 with its foot thick they stood as solid brown domes in the sky; thin, its foot a
 					// little thicker)
 					V->RadialFogExtinction = WRTune(TEXT("desertWorld.wallFogDensity"), 0.05f);
-					V->HeightFogExtinction = WRTune(TEXT("desertWorld.wallFogFoot"), 0.15f);
-					V->HeightFogFalloff = 1.f;
-					V->HeightFogOffset = -0.25f;
+					V->HeightFogExtinction = WRTune(TEXT("desertWorld.wallFogFoot"), 0.5f);
+					V->HeightFogFalloff = WRTune(TEXT("desertWorld.wallFogFalloff"), 2.f);
+					V->HeightFogOffset = WRTune(TEXT("desertWorld.wallFogOffset"), 0.f);
 					V->FogAlbedo = Dust;
 					V->RegisterComponent();
 				}
@@ -221,7 +228,7 @@ namespace WRDesertParts
 			const float Gz = B.G(P.X, P.Y, G);
 			const bool bWest = FMath::Abs(FMath::FindDeltaAngleDegrees(s * 5.f, 180.f)) < 50.f;
 			B.K.Add(DsLimestone(0.9f + 0.12f * B.Rand(s)), FVector(160.f, 590.f, bWest ? 40.f : 70.f), FVector(P.X, P.Y, Gz + (bWest ? 0.f : 20.f)), R);
-			if (bWest) B.K.Add(DsSandFill(0.95f), FVector(500.f, 640.f, 90.f), R.RotateVector(FVector(Rd + 150.f, 0, 0)) + FVector(0, 0, Gz - 10.f), R, EWRLookMesh::Cylinder);
+			if (bWest) DsDrift(B.K, DsSandFill(0.95f), FVector(500.f, 640.f, 90.f), R.RotateVector(FVector(Rd + 150.f, 0, 0)) + FVector(0, 0, Gz - 10.f), R);
 		}
 		for (int32 j = 0; j < 24; ++j)
 		{
@@ -390,7 +397,7 @@ namespace WRDesertParts
 		FBuild& B = C.B;
 		const float G = B.G(0, 0, 0.f);
 		DsColossusHead(B, FVector(0, 0, G - 350.f), 0.f, 1200.f, true, true, 31);
-		B.K.Add(DsSandFill(0.95f), FVector(1600.f, 900.f, 260.f), FVector(0, 400.f, G - 20.f), FRotator::ZeroRotator, EWRLookMesh::Cylinder);
+		DsDrift(B.K, DsSandFill(0.95f), FVector(1600.f, 900.f, 260.f), FVector(0, 400.f, G - 20.f), FRotator::ZeroRotator);
 		for (int32 r = 0; r < 4; ++r)
 		{
 			const FVector Neck(-500.f + r * 30.f, -200.f + r * 120.f, G + 200.f);
@@ -450,19 +457,23 @@ namespace WRDesertParts
 	void GlassCanyon(FDsCtx& C)
 	{
 		// The canyon mouth that flashes green and black (cook 2.3 L10): lightning off the Storm peaks fused its sand to
-		// glass. Its walls are lined with glass sheets and runs of fulgurite tubes, its floor glassy; the Glass Empress's
-		// lair is its inner bowl (the arena's). (On a map file the actor is turned with the land before the build: Build.)
+		// glass. Its walls and floor are glass, the ground's own (round_ground.mjs paints its steep ground p_glass; look
+		// round 7: sheets laid on the walls, one every 5 m or broken in pieces, read as planks in a row); runs of fulgurite
+		// tubes stand at the walls' foot; the Glass Empress's lair is its inner bowl (the arena's). (On a map file the actor
+		// is turned with the land before the build: Build.)
 		FBuild& B = C.B;
 		if (!C.D.bMapFile) C.A->SetActorRotation(FRotator::ZeroRotator);
-		for (int32 s = 0; s < 40; ++s)
+		// The tubes at each wall's foot: walking out across the canyon from its middle line to where the ground first
+		// rises 2.5 m over the floor (none where no wall rises within 40 m).
+		for (int32 s = 0; s < 40; s += 3)
 		{
-			const float X = -18000.f + s * 500.f;
+			const float X = -18000.f + s * 500.f, Y0 = 0.15f * X, Floor = B.G(X, Y0, 0.f);
 			for (int32 sd = -1; sd <= 1; sd += 2)
 			{
-				const float Y = sd * (1500.f + 300.f * B.Rand(s * 2 + sd)) - 0.15f * X * 0 + 0.15f * X;
-				const float Gz = B.G(X, Y, 0.f);
-				B.K.Add(B.Rand(s + sd) > 0.3f ? DsGlassBlack() : DsSunglass(), FVector(480.f, 40.f, 600.f + 500.f * B.Rand(s * 5 + sd)), FVector(X, Y, Gz + 300.f), FRotator(sd * 12.f, 8.f * (B.Rand(s) - 0.5f), 0.f));
-				if (s % 3 == 0) for (int32 f = 0; f < 4; ++f) B.K.Spike(DsSunglass(), FVector(X + f * 60.f, Y - sd * 60.f, Gz), FVector(0.1f * f, -sd * 0.2f, 1.f).GetSafeNormal(), 12.f, 120.f + 80.f * B.Rand(f + s));
+				float A = -1.f;
+				for (float D = 200.f; D <= 4000.f && A < 0.f; D += 100.f) if (B.G(X, Y0 + sd * D, 0.f) > Floor + 250.f) A = D - 100.f;
+				if (A < 0.f) continue;
+				for (int32 f = 0; f < 4; ++f) B.K.Spike(DsSunglass(), FVector(X + f * 60.f, Y0 + sd * (A - 60.f), B.G(X + f * 60.f, Y0 + sd * (A - 60.f), 0.f)), FVector(0.1f * f, -sd * 0.2f, 1.f).GetSafeNormal(), 12.f, 120.f + 80.f * B.Rand(f + s));
 			}
 		}
 	}
@@ -605,7 +616,7 @@ namespace WRDesertParts
 		{
 			// A 22 m red spire on the canyon floor; a rock-cut stair winds up it (Sunwatch steps); the brazier on its flat top.
 			const float H = 2200.f;
-			DsHoodoo(B, FVector(0, 0, G), H, 700.f, 77, false);
+			DsHoodoo(B, FVector(0, 0, G), H, 700.f, 77, false, false);   // (true round: its stair winds round it)
 			B.Box(FVector(0, 0, G + H * 0.5f), FVector(520.f, 520.f, H * 0.5f));
 			for (int32 s = 0; s < 70; ++s)
 			{
@@ -627,7 +638,7 @@ namespace WRDesertParts
 		}
 		if (C.A->SiteId == TEXT("shrine_wall"))
 		{
-			for (int32 s = 0; s < 6; ++s) { const FVector P = FRotator(0.f, s * 60.f, 0.f).RotateVector(FVector(520.f, 0, 0)); DsStela(B, FVector(P.X, P.Y, B.G(P.X, P.Y, G)), s * 60.f + 90.f, 3.f * B.Rand(s), 1, 320.f); B.K.Add(DsSandFill(0.9f), FVector(180.f, 160.f, 80.f), FVector(P.X + 120.f, P.Y, B.G(P.X, P.Y, G)), FRotator::ZeroRotator, EWRLookMesh::Cylinder); }
+			for (int32 s = 0; s < 6; ++s) { const FVector P = FRotator(0.f, s * 60.f, 0.f).RotateVector(FVector(520.f, 0, 0)); DsStela(B, FVector(P.X, P.Y, B.G(P.X, P.Y, G)), s * 60.f + 90.f, 3.f * B.Rand(s), 1, 320.f); DsDrift(B.K, DsSandFill(0.9f), FVector(180.f, 160.f, 80.f), FVector(P.X + 120.f, P.Y, B.G(P.X, P.Y, G)), FRotator::ZeroRotator); }
 			return;
 		}
 		// The Saltgate Mouth: a dry-stone fence on the pass side, a bronze spear rack (the Sunwatch held this mouth).
@@ -762,7 +773,7 @@ namespace WRDesertParts
 		{
 			// Shaft 6's mouth: a stone lip on its spoil ring, a ladder 14 m down to the tunnel's floor.
 			for (int32 s = 0; s < 12; ++s) { const FRotator R(0.f, s * 30.f, 0.f); B.K.Add(DsSandstone(0.85f), FVector(60.f, 80.f, 40.f), R.RotateVector(FVector(170.f, 0, 10.f)), R); B.Box(R.RotateVector(FVector(170.f, 0, 10.f)), FVector(30.f, 40.f, 20.f), R); }
-			B.K.Add(DsPaleSand(0.9f), FVector(900.f, 900.f, 80.f), FVector(0, 0, -30.f), FRotator::ZeroRotator, EWRLookMesh::Cylinder);
+			B.K.Ring(DsPaleSand(0.9f), FVector(0, 0, -10.f), 340.f, 170.f, 70.f, 18);   // the spoil ring (round 7: a pale lid over the shaft)
 			for (int32 sd = -1; sd <= 1; sd += 2) B.K.Rod(DsTimber(0.8f), FVector(-80.f, sd * 30.f, 60.f), FVector(-80.f, sd * 30.f, FloorZ), 6.f);
 			for (int32 r = 0; r < int32(Drop / 35.f); ++r) B.K.Rod(DsTimber(0.75f), FVector(-80.f, -30.f, FloorZ + r * 35.f + 20.f), FVector(-80.f, 30.f, FloorZ + r * 35.f + 20.f), 4.f);
 			for (int32 w = 0; w < 8; ++w) { const float A = w * 45.f; B.K.Add(DsRedRock(0.6f), FVector(40.f, 140.f, Drop + 60.f), FRotator(0.f, A, 0.f).RotateVector(FVector(150.f, 0, FloorZ * 0.5f)), FRotator(0.f, A, 0.f)); B.Box(FRotator(0.f, A, 0.f).RotateVector(FVector(150.f, 0, FloorZ * 0.5f)), FVector(20.f, 70.f, Drop * 0.5f + 30.f), FRotator(0.f, A, 0.f)); }
@@ -1110,25 +1121,60 @@ namespace WRDesertParts
 		if (!R) return;
 		const FVector Door = DsDoorToward(C.D, *R, W.From);
 		const FVector Mouth(0, 0, -60.f);
-		const FVector Dir = (C.L(Door) - Mouth).GetSafeNormal2D();
-		const FVector Landing = Mouth + Dir * 600.f + FVector(0, 0, -250.f);
-		DsGallery(B, Mouth, Landing, 400.f, 460.f, false, C.A->Index, false);
-		DsGallery(B, Landing, C.L(Door), 400.f, 460.f, false, C.A->Index + 9, true);
-		// The mouth: a carved lintel and jambs standing in the ground's hole (it covers the hole's edge).
+		const FVector Dir = (C.L(Door) - Mouth).GetSafeNormal2D(), Side(-Dir.Y, Dir.X, 0.f);
 		const FRotator Ry = Dir.Rotation();
+		// (look round 7: from its mouth the way ran on near the surface for 150 m on the Pan, the ground cut over it in a
+		// jagged trench, black where its 4 m squares were cut round the gallery) The way goes down a stair at its mouth, 7 m
+		// in 12 (round_ground.mjs cuts the ground over the stair only), open to the sky between walls up to the ground,
+		// its forecourt paved at the ground over the cut's ragged edge; then the gallery on to its room, under the ground.
+		const float StairL = 1200.f, Drop = 700.f;
+		const FVector Landing = Mouth + Dir * StairL + FVector(0, 0, -Drop);
+		for (int32 s = 0; s < 30; ++s)
+		{
+			const FVector P = Mouth + Dir * (StairL * (s + 0.5f) / 30.f) + FVector(0, 0, -Drop * (s + 1) / 30.f);
+			B.K.Add(DsSandstone(0.6f + 0.1f * B.Rand(s + C.A->Index * 37)), FVector(StairL / 30.f + 2.f, 400.f, 30.f), P - FVector(0, 0, 15.f), Ry);
+		}
+		B.SegBox(Mouth - FVector(0, 0, 25.f), Landing - FVector(0, 0, 25.f), 200.f, 25.f);
+		for (int32 m = 0; m < 12; ++m) for (int32 sd = -1; sd <= 1; sd += 2)
+		{
+			const FVector Q = Mouth + Dir * (m * 100.f + 50.f) + Side * sd * 225.f;
+			const float Bot = Mouth.Z - Drop * (m + 1) / 12.f - 40.f, Top = FMath::Max(B.G(Q.X, Q.Y, 0.f) + 30.f, Bot + 120.f);
+			B.K.Add(DsSandstone(0.78f + 0.1f * B.Rand(m * 2 + sd + C.A->Index * 5)), FVector(104.f, 50.f, Top - Bot), FVector(Q.X, Q.Y, (Top + Bot) * 0.5f), Ry);
+			B.Box(FVector(Q.X, Q.Y, (Top + Bot) * 0.5f), FVector(52.f, 25.f, (Top - Bot) * 0.5f), Ry);
+		}
+		DsGallery(B, Landing, C.L(Door), 400.f, 460.f, false, C.A->Index + 9, true);
+		// The forecourt: worn slabs 2 m square at the ground from 8 m behind the stair's head to 8 m past its foot, 8.5 m
+		// either side, the stair's opening left; a walking deck over the cut (the ground's collision is gone there).
+		for (int32 iu = 0; iu < 14; ++iu)
+		{
+			const float U = -800.f + iu * 200.f + 100.f;
+			for (int32 iv = 0; iv < 9; ++iv)
+			{
+				const float V = -850.f + iv * 200.f + 100.f;
+				if (U > -100.f && U < StairL + 100.f && FMath::Abs(V) < 300.f) continue;
+				const FVector P = Mouth + Dir * U + Side * V;
+				const float Gz = B.G(P.X, P.Y, Mouth.Z + 60.f);
+				const int32 Q = iu * 31 + iv * 7 + C.A->Index * 101;
+				// (each slab laid to the ground's slope under it: level on a dune's flank they stepped up it as terraces)
+				const FVector Pu0 = P - Dir * 100.f, Pu1 = P + Dir * 100.f, Pv0 = P - Side * 100.f, Pv1 = P + Side * 100.f;
+				const FVector Fwd = Dir * 200.f + FVector(0, 0, B.G(Pu1.X, Pu1.Y, Gz) - B.G(Pu0.X, Pu0.Y, Gz)), Rt = Side * 200.f + FVector(0, 0, B.G(Pv1.X, Pv1.Y, Gz) - B.G(Pv0.X, Pv0.Y, Gz));
+				const FRotator Lay = FRotationMatrix::MakeFromXY(Fwd, Rt).Rotator() + FRotator(0.f, 4.f * (B.Rand(Q + 1) - 0.5f), 0.f);
+				B.K.Add(DsSandstone(0.66f + 0.18f * B.Rand(Q)), FVector(194.f, 194.f, 26.f), FVector(P.X, P.Y, Gz + 4.f), Lay);
+				B.Box(FVector(P.X, P.Y, Gz + 4.f), FVector(100.f, 100.f, 13.f), Lay);
+			}
+		}
+		// The mouth: a carved lintel and jambs standing at the stair's head.
 		for (int32 sd = -1; sd <= 1; sd += 2) B.K.Add(DsSandstone(0.95f), FVector(120.f, 80.f, 520.f), Mouth + Ry.RotateVector(FVector(0, sd * 250.f, 200.f)), Ry);
 		B.K.Add(DsSandstone(1.05f), FVector(140.f, 620.f, 90.f), Mouth + FVector(0, 0, 500.f), Ry);
 		B.K.Disc(DsSandstone(1.15f), Mouth + Ry.RotateVector(FVector(-72.f, 0, 500.f)), Ry.RotateVector(FVector(-1, 0, 0)), 70.f, 6.f);
-		B.K.Ring(DsSandFill(0.9f), Mouth + FVector(0, 0, 20.f), 420.f, 160.f, 120.f, 14);
-		// The sand plug (Lee Door, Dig): a mound filling the mouth with its collision, a part so it can sink away.
+		// The sand plug (Lee Door, Dig): a drift filling the stair with its collision, a part so it can sink away.
 		if (W.Kind == TEXT("lee_door") || W.Kind == TEXT("dig"))
 		{
 			TArray<FWRLookBlock> Bl;
 			FKit K(FTransform::Identity, Bl);
-			K.Add(DsSandFill(1.f), FVector(560.f, 560.f, 520.f), FVector(0, 0, 0.f), FRotator::ZeroRotator, EWRLookMesh::Cylinder);
-			K.Add(DsSandFill(0.92f), FVector(760.f, 760.f, 120.f), FVector(0, 0, 220.f), FRotator::ZeroRotator, EWRLookMesh::Cylinder);
+			DsDrift(K, DsSandFill(0.96f), FVector(1700.f, 900.f, 520.f), Dir * (StairL * 0.5f), FRotator(0.f, Ry.Yaw, 0.f));
 			USceneComponent* Plug = DsPart(B, Mouth + FVector(0, 0, 0.f), FRotator::ZeroRotator, Bl);
-			UBoxComponent* Bx = B.Box(Mouth + FVector(0, 0, 0.f), FVector(280.f, 280.f, 260.f));
+			UBoxComponent* Bx = B.Box(Mouth + Dir * (StairL * 0.5f), FVector(StairL * 0.5f + 60.f, 260.f, 260.f), Ry);
 			if (Plug && Bx) Bx->AttachToComponent(Plug, FAttachmentTransformRules::KeepWorldTransform);
 			USceneComponent* Holder = Plug ? Plug : Bx;
 			if (W.Kind == TEXT("lee_door")) C.A->LeeSand = Holder;
@@ -1136,12 +1182,13 @@ namespace WRDesertParts
 			if (W.Kind == TEXT("dig"))
 			{
 				// The expedition's spoil heap and the shovel left upright in it.
-				B.K.Add(DsPaleSand(0.95f), FVector(400.f, 300.f, 120.f), Mouth + FVector(-500.f, 200.f, 80.f), FRotator::ZeroRotator, EWRLookMesh::Cylinder);
+				DsDrift(B.K, DsPaleSand(0.95f), FVector(400.f, 300.f, 120.f), Mouth + FVector(-500.f, 200.f, 80.f), FRotator::ZeroRotator);
 				B.K.Rod(DsTimber(0.7f), Mouth + FVector(-480.f, 200.f, 200.f), Mouth + FVector(-470.f, 210.f, 330.f), 4.f);
 				B.K.Add(DsBronzeDull(), FVector(4.f, 26.f, 34.f), Mouth + FVector(-482.f, 198.f, 180.f));
 			}
 		}
-		if (W.Kind == TEXT("jaw")) B.K.Add(FSurf::Stone(DsRGB(0x7A, 0x64, 0x46) * 0.45f, 0.22f), FVector(600.f, 600.f, 6.f), Mouth + FVector(0, 0, 70.f), FRotator::ZeroRotator, EWRLookMesh::Cylinder);
+		// (look round 7: a dark disc over the mouth) the Jaw's quicksand, wet and dark in the ground round its mouth
+		if (W.Kind == TEXT("jaw")) DsGroundPatch(C, FVector(0, 0, 0.f), 280.f, 520.f, FColor(112, 92, 66), 0.25f, { 0.f, 0.f, 0.35f, 0.f, 0.f, 0.65f }, 53);
 	}
 
 	// ------------------------------------------------------------------------------------------------ hazards' looks
@@ -1154,7 +1201,8 @@ namespace WRDesertParts
 		C.A->SetActorRotation(FRotator::ZeroRotator);
 		const float R = C.A->Size;
 		const float G = B.G(0, 0, 0.f);
-		B.K.Add(FSurf::Glaze(DsRGB(0xC8, 0xC4, 0xB8) * 0.6f, 0.35f), FVector(R * 2.f, R * 2.f, 4.f), FVector(0, 0, G + 3.f), FRotator::ZeroRotator, EWRLookMesh::Cylinder);
+		// (look round 7: a grey disc) the crust the ground's own, wet-grey on the white, ragged at its edge
+		DsGroundPatch(C, FVector::ZeroVector, R * 0.75f, R * 1.15f, FColor(190, 186, 176), 0.35f, { 0.f, 0.f, 0.f, 0.f, 0.1f, 0.9f }, 61 + int32(R) % 7);
 		for (int32 r = 0; r < 10; ++r) { const float A = B.Rand(r) * 2.f * PI; B.K.Add(DsSalt(), FVector(R * 0.8f, 10.f, 6.f), FVector(FMath::Cos(A) * R * 0.3f, FMath::Sin(A) * R * 0.3f, G + 5.f), FRotator(0.f, B.Rand(r + 3) * 180.f, 0.f)); }
 	}
 

@@ -440,21 +440,63 @@ map files of their own (WRBiome::FromMapFile), creatures held off.
   edge moved; the world file's shrines, Vesna and Amastan, and both biome rows.
 - **Their dressing** (`Tools/terrain/storm_desert_dressing.mjs`): the Storm's pines, granite, scree and shrubs moved
   (density kept, at most 4 for one), P7 its own (krummholz thinning up the spurs); the Desert's is its own decor.
-- **The Storm peaks' rock** (storm_desert_dressing.mjs, look round 1-3): at the island's 4 m its cliffs, gorge walls and
-  needles were smooth grey felt; every face over 42 degrees wears the Tundra's crag panels at twice their size
-  (`storm_crag`, ~30k, granite grey, a little lichen; the landmarks' own faces too, only the ways and the caves' mouths
-  kept clear). A dressing kind is drawn only if WRWorldDressing.cpp's fallback shape table has a row for it (the
-  Tundra's `granite_cliff` has none, so it has never been drawn). The Bridge of Nine Spans stands on eight pillars
-  (storm_desert.mjs `nineCut`: the old pinnacles merged into a fin 30 m thick, the gaps cut to the gorge floor).
+- **The Storm peaks' rock** (look rounds 1-6): at the island's 4 m its cliffs, gorge walls and needles were smooth grey
+  felt. Rounds 1-4 laid the Tundra's crag panels over every face over 42 degrees (`storm_crag`, up to ~41k); from the
+  survey they read as stacked boxes, the Volcanic's verdict on its own panels, and round 5 took them off. The rock is the
+  ground's own now, as the Volcanic's and the Tundra's: round_ground.mjs `stormRock` (in the old land's metres, steep
+  ground taken from a point wandered up to 9 m, so cliff lines and crests run jagged; broken ledges in bands 7-12 m thick;
+  ridged roughness), the round 14 gully pass carried on to the Storm (runnels ~26 m apart down every face over 34 degrees),
+  both clear of what stood on the old ground (`P_KEEP`, 34 m off routes, sites, the kit, rods, bridges, overhangs,
+  shrines and gust paths), and the ground material's layered rock. Its granite greys sit under the snow gate (round 5: at
+  ~0.42 and bluer than red, the gorges' floors drew as snow; ~0.33 now). A dressing kind is drawn only if
+  WRWorldDressing.cpp's fallback shape table has a row for it (the Tundra's `granite_cliff` has none, so it has never
+  been drawn). The Bridge of Nine Spans stands on eight pillars (storm_desert.mjs `nineCut`: the old pinnacles merged
+  into a fin 30 m thick, the gaps cut to the gorge floor).
+- **The Storm's places made again** (look rounds 5-6): Strikerock a granite tor 21 m high split by its 8 m notch
+  (round_ground.mjs `strikerock`; the old 18 m tor, stretched, was a trench in a shelf), its glass laid on the notch's
+  faces; the Thunderstone Arch a natural arch of jointed granite (Tools/art/make_meshes.py `granite_arch`,
+  SM_GraniteArch_A; 13 masonry blocks read as a built ring); level ledges under the rust pools and the Hanging
+  Monastery's cells (`ledges`); the Copperfall's water a sheet level across each row (each edge on its own wall, the
+  narrow fall folded it into streaks). The map's own numbers for the game come from storm_desert_content.mjs
+  (heightScale, the monastery's cells, the Ring's Grovekin pillar, Stormgut's music point): the runtime fit of the old
+  file against the map (FitAt/TurnAt/MoveOffset/OldPoint) is gone. At the Volcanic's border the zone letters' border
+  wanders 170 m more than the ground's lands (`zoneLand`): past it the Volcanic paints the Storm's scree, not its
+  Solfatara's steam ground.
 - **The Desert's dunes** (round_ground.mjs, look rounds 2-3): the Erg's crescents made again in the island's metres
   (`ergDunes`: the old field was one to a jittered 200 x 170 m cell, rows from any height; now scattered, 6-28 m, their
   horns downwind with the old east wind turned by the map, on the old ground's low points, in the old field's own box);
   the Mother Dune a star dune again (`motherDune`: the 140 m cone, three sinuous razor arms turned with the map; the old,
   stretched, a plain cone). The Desert's steep ground (slipfaces, canyon walls) takes its zones' own sand tones as its
   slope colour, not grey rock.
-- **The Haboob Wall** (WRDesertScenery, map files): its effects along `belt.line` and a chain of tall dust-coloured
-  local fog volumes leaning out over the belt (`desertWorld.wallFog*`: thin, 0.05; at 0.9 they stood as solid brown
-  domes); inside the belt the sky's light is the dust's (WRSky BeltThick: its blue made the ochre purple).
+- **The Haboob Wall** (WRDesertScenery, map files): a chain of tall dust-coloured local fog volumes along `belt.line`,
+  leaning out over the belt (`desertWorld.wallFog*`: thin, 0.05; at 0.9 they stood as solid brown domes), each on the
+  ground and its height wandering 0.7-1.3x along the line (round 5: all one height, 75 m up, they read from afar as a band
+  floating in the sky), its foot's dust low and in the fog's own brown (fx.json `desert.haboob_foot`;
+  `desertWorld.wallFootFx`, `wallFogCentre`, `wallFogFalloff`, `wallFogOffset` to try its shape); inside the belt
+  the sky's light is the dust's (WRSky BeltThick: its blue made the ochre purple).
+- **The Desert's ground and rock** (look rounds 5-6): the Wreck Strand's and Oasis Reach's grass and oasis ground
+  sand-coloured again (they drew as olive grassland; the Old Island had them sand with a speck of green); the Red
+  Canyons' steep ground in sandstone beds 3.5-6 m thick (round_ground.mjs `desertRock`, clear of the old places,
+  `D_KEEP`, and the slots) and gullied; the Desert's sand settles to 33 degrees (its salt flats' 40-55 degree banks drew
+  as stretched walls); the Hands Wall and the Kite Cliffs given their rock behind them again (`cliffBacks`) and their
+  faces sunk deep. Natural rock in the look kit (M_BuildTinted pattern 11, `FSurf::Rock`) has no ashlar courses: the
+  canyon walls, hoodoos' caps and crusts drew as brick. The Glass Canyon's sheets and the Nitre Canyon's crusts find
+  their walls (or lie as small crusts on the ground); the Salt Cathedral a hollow salt dome worn open in six arches
+  (make_meshes.py `salt_dome`, SM_SaltDome_A).
+- **Look round 7 (both lands):** anything lying on the ground as a flat disc (salt crusts, the Jaw's quicksand, brine
+  crusts, the rust and verdigris pools) is a patch of the ground's own surface now (WRGroundTrail::Patch:
+  WRDesertParts `DsGroundPatch`, AWRStormScenery's `GroundPatch`), so it follows any slope and fades into the land; sand
+  drifted against things is a half-sunk dome (WRDesertLook `DsDrift`), not a drum. The Hands Wall and the Kite Cliffs
+  stand on a sandstone face (make_meshes.py `cliff_face`, SM_CliffFace_A: its central panel under 6 cm of relief, set
+  back only, so the hands and nests sit on it). M_Rock's texture is dark: tints on it run 2-3x a colour's own value
+  (`DsRockTint`, the Storm's `GraniteRock`/`SlateRock`, `storm_granite`, the Halite Cave's salt, the Salt Cathedral's
+  3.4x). The Hourhold's ways go down a stair at the door, 7 m in 12 m, under a paved forecourt (round_ground.mjs cuts
+  the ground over the stair only: at 4 m a cut square can't be hidden by a 5 m gallery; the Jaw's way ran 3% down from
+  the Pan and its cut was a trench 150 m long). The Copperfall's water walks down the steepest way from its lip (it was
+  laid straight to the bowl, across its slot). The Last Stair crosses the summit's rim through a saddle (`summitNotch`),
+  the gullies on the Storm's and the Desert's faces wander in spacing (18-36 m) and come and go (a pleated curtain), the
+  Glass Canyon's steep ground is glass (`p_glass`), and the Storm's high zones get their own scrub, boulders and
+  granite pebble patches (`storm_pebbles`), the Erg's low flats and the Haboob's ground tufts and gravel.
 - **Run order now:** `round_island.mjs` (layout changes only), `fire_frost.mjs`, `forest_swamp.mjs`,
   `storm_desert.mjs`, `round_ground.mjs`, `fire_frost_dressing.mjs`, `forest_swamp_content.mjs`,
   `storm_desert_content.mjs`, `forest_swamp_dressing.mjs`, `storm_desert_dressing.mjs`, `hearthmoot.mjs`,

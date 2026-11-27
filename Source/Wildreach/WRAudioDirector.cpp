@@ -768,10 +768,10 @@ void UWRAudioDirector::StartMusic(EMusic Which)
 			const TCHAR Z = WRStorm::ZoneAt(World, Listener);
 			if (Z == TCHAR('5')) Try.Add(TEXT("sub.monastery"));
 			for (const FWRPoi& P : FWRPoi::All) if (P.Kind == TEXT("camp") && FVector::Dist2D(P.Location, Listener) < Tune(TEXT("music.campRange"), 6000.f)) { Try.Add(FName(*FString::Printf(TEXT("camp.%s"), *Land.ToString()))); break; }
-			// (Stormgut in the old land's frame: on the round island the listener taken back through its map, in the Storm peaks)
+			// (Stormgut's pass where the land's file puts it; the Old Island's music stopped at its coast, x -700 m, and on
+			// the round island it plays only in the Storm peaks.)
 			const FWRStormData& SDt = FWRStormData::Get();
-			const FVector2D Gut = SDt.OldPoint(Listener);
-			if ((!SDt.bMapFile || WRStorm::ZoneAt(World, Listener) != 0) && FVector2D::Distance(Gut, FVector2D(-30000.f, -490000.f)) < Tune(TEXT("music.stormgutRange"), 60000.f) && Gut.X > -70000.f) Try.Add(TEXT("pass.stormgut"));
+			if ((SDt.bMapFile ? WRStorm::ZoneAt(World, Listener) != 0 : Listener.X > -70000.f) && FVector2D::Distance(FVector2D(Listener), SDt.Stormgut) < Tune(TEXT("music.stormgutRange"), 60000.f)) Try.Add(TEXT("pass.stormgut"));
 			// The Swamp (cooks/biome-swamp.md 2.16): the Sunken Coven, its camps, then explore A (Reed Flats, Mangroves),
 			// B (Boardwalks, Murk Pools) or C (Bone Mounds) by day; night has its own pool.
 			if (Land == TEXT("swamp"))

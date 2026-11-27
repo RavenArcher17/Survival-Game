@@ -22,6 +22,25 @@ Old Island's own land moved into its wedge with everything in it; their creature
   split and Amastan at the Broken Sun Gate.
 - **Lightning works on the round island** (the Lightning path's bolts and the storms' strikes): the Storm peaks are live
   there now.
+- **Looked over from 104 spots and fixed:** the Storm's cliffs, gorges and needles in rock of their own, jagged, ledged
+  and gullied (they were smooth grey putty, and the rock panels laid over them read as stacked boxes, so they're gone);
+  its granite grey, not snow-white, in the gorges; Strikerock a granite tor split by its notch, the glass down its faces;
+  the Thunderstone Arch a natural arch of jointed granite; the rust pools and the Hanging Monastery's cells on level
+  ledges; the Copperfall's water one sheet (it fell as coloured streaks); the Volcanic's steam field no longer painted
+  over the Storm's slopes by the Neck road. The Desert sand-coloured where it was olive grassland, the Red Canyons in
+  layered sandstone, its sand banks no steeper than sand stands, the Hands Wall and the Kite Cliffs on their cliffs
+  again, its canyon rock no longer drawn as brick, the Glass Canyon's glass and the Nitre Canyon's crusts on their walls,
+  the Salt Cathedral a salt dome worn into arches, the Haboob Wall standing on the ground with a billowing top (from afar
+  it floated as a band in the sky).
+- **Looked over again and fixed:** the Hands Wall and the Kite Cliffs on sandstone faces (they were red boxes); salt
+  crusts, quicksand and the rust and verdigris pools in the ground itself, on any slope (they were flat discs); sand
+  drifted against wrecks, towers and caravans as mounds, not discs; the Salt Cathedral salt-white, the sunken greenhouse
+  a dark glass dome; the Glass Canyon's walls fused to glass, its glass broken; the Hourhold's ways go down a stair
+  under a paved forecourt (the Jaw's ran on near the surface in a trench 150 m long); the Copperfall's water down its
+  slot; the Storm's boulders, arch and the Halite Cave's salt no longer black; its limewashed cells, its fort and the
+  Warden Door weathered (they read as white boxes and a yellow board); the Last Stair over the summit's rim through a
+  saddle (it was a sheer slot); the gullies on its faces irregular (a pleated curtain); scrub, boulders and broken
+  granite over its high ground, tufts and gravel between the Erg's dunes.
 
 ### Round island: the Ancient forest and the Swamp, finished (11-25)
 

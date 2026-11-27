@@ -34,7 +34,7 @@ $cmds += @('WRSay sd-frames', 'WRTeleport -238800 -241000', 'wait 15', 'WRLook 9
 $s = Start-Process $ue -ArgumentList "`"$project`" /Game/Maps/L_Wildreach -server -nullrhi -unattended -nosound -port=$Port -wrworld=sdtest -wrstore=json -wrdefaultpreset=playtest -abslog=`"$logs\server.log`"" -PassThru
 Start-Sleep -Seconds 30
 $w = Start-Process $ue -ArgumentList "`"$project`" 127.0.0.1:${Port}?Path=fire?WRName=Walker -game -windowed -ResX=1600 -ResY=900 -unattended -nosound -wrbot `"-ExecCmds=t.MaxFPS 0`" `"-wrbotcmds=$($cmds -join '|')`" -abslog=`"$logs\walker.log`"" -PassThru
-$deadline = (Get-Date).AddSeconds(1500)
+$deadline = (Get-Date).AddSeconds(2700)
 while ((Get-Date) -lt $deadline -and -not $w.HasExited) {
 	Start-Sleep -Seconds 5
 	if (Select-String -Path "$logs\walker.log" -Pattern 'chat Walker: sd-done' -Quiet -ErrorAction SilentlyContinue) { Start-Sleep -Seconds 4; break }

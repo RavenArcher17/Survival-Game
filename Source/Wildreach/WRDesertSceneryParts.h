@@ -24,6 +24,12 @@ namespace WRDesertParts
 		float G(float X, float Y) const { return B.G(X, Y, 0.f); }
 	};
 
+	/** A patch of the ground's own surface round a point of the piece's space (salt crust, wet sand, quicksand): the
+	 *  land's colour Col (its bytes, as the land's samples), roughness and six layers (litter, moss, soil, grass, stones,
+	 *  sand), fading into the land at its edge, so it lies on any slope. (look round 7: drawn as flat discs, they stood
+	 *  off the slopes.) WRDesertSites.cpp. */
+	void DsGroundPatch(FDsCtx& C, const FVector& Local, float Inner, float Outer, const FColor& Col, float Rough, std::initializer_list<float> Layers, int32 Seed);
+
 	// WRDesertScenery.cpp
 	void HaboobWall(FDsCtx& C);
 	void Gnomon(FDsCtx& C);

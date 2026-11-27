@@ -2531,9 +2531,9 @@ void UWRForestHazards::BuildLocal()
 		{
 			// The forest's people stand on the Ring's south-east arc (their land lies south-east of the Crown), out from
 			// the terrace's centre stone toward home. (A map that brings the Storm peaks by its own file moved the Ring with
-			// its land, turned and stretched: the same spot of the arc, where the map carried it.)
-			const FVector2D Off = SD.MoveOffset(Ring->At, FVector2D(WRForestHzImpl::Tn(TEXT("bloom.pillarOffsetX"), 1400.f), WRForestHzImpl::Tn(TEXT("bloom.pillarOffsetY"), 1100.f)));
-			const FVector At = Ring->At + FVector(Off, 0.f);
+			// its land, turned and stretched: its site holds the same spot of the arc, where the map carried it.)
+			const FVector2D Off(WRForestHzImpl::Tn(TEXT("bloom.pillarOffsetX"), 1400.f), WRForestHzImpl::Tn(TEXT("bloom.pillarOffsetY"), 1100.f));
+			const FVector At = Ring->Pillar.IsZero() ? Ring->At + FVector(Off, 0.f) : FVector(Ring->Pillar, Ring->At.Z);
 			FActorSpawnParameters SP;
 			SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 			Pillar = World->SpawnActor<AWRForestRingPillar>(AWRForestRingPillar::StaticClass(), FTransform(At), SP);

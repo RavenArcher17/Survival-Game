@@ -10,7 +10,7 @@ class UStaticMeshComponent;
 /** What a detail block is made of: the building materials' planks or stone, or a flat cloth / soil colour. */
 enum class EWRLookMat : uint8 { Wood, Stone, Cloth, Trim, Tinted };
 /** A tinted block's surface (M_BuildTinted custom data 9): mottled stone, wood grain, brushed metal, smooth (glass, glaze). */
-namespace WRLookPattern { constexpr float Mottle = 0.f, Grain = 1.f, Brushed = 2.f, Smooth = 3.f, Plaster = 4.f, Tile = 5.f, Thatch = 6.f, Shingle = 7.f, Slate = 8.f, Cloth = 9.f, Ice = 10.f; }
+namespace WRLookPattern { constexpr float Mottle = 0.f, Grain = 1.f, Brushed = 2.f, Smooth = 3.f, Plaster = 4.f, Tile = 5.f, Thatch = 6.f, Shingle = 7.f, Slate = 8.f, Cloth = 9.f, Ice = 10.f, Rock = 11.f; }
 /** Shapes the blocks use (one instanced component per shape and material): engine shapes, and a ridge tent's canvas
  *  (/Game/Art/Gen/SM_TentRidge_A, Tools/art/make_meshes.py: 280 x 290 x 150 cm at size 100, X along the ridge, the door
  *  at -X; a cube where the mesh is missing), the engine sphere (loaves, fruit). */

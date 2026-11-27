@@ -17,10 +17,9 @@ namespace WRDesertLook
 	inline FLinearColor DsRGB(uint8 R, uint8 G, uint8 B) { return FLinearColor(FColor(R, G, B)); }
 	// ---- the palette (cook 2.1's hexes; linear, a little under the albedo so it sits in hard sun as stone does)
 	inline FSurf DsSandstone(float K = 1.f) { return FSurf::Stone(DsRGB(0xC8, 0xA0, 0x70) * 0.56f * K, 0.9f); }       // Sunwatch dressed stone
-	inline FSurf DsSandstoneRed(float K = 1.f) { return FSurf::Stone(DsRGB(0xB8, 0x6A, 0x48) * 0.52f * K, 0.9f); }
-	inline FSurf DsRedRock(float K = 1.f) { return FSurf::Stone(DsRGB(0xA8, 0x46, 0x2E) * 0.55f * K, 0.88f); }        // canyon red
-	inline FSurf DsVarnish(float K = 1.f) { return FSurf::Stone(DsRGB(0x3A, 0x2A, 0x2E) * 0.6f * K, 0.55f); }         // desert varnish streaks
-	inline FSurf DsCaprock(float K = 1.f) { return FSurf::Stone(DsRGB(0xD8, 0xC0, 0x98) * 0.55f * K, 0.9f); }         // the hard pale cap on a hoodoo
+	inline FSurf DsRedRock(float K = 1.f) { return FSurf::Rock(DsRGB(0xA8, 0x46, 0x2E) * 0.55f * K, 0.88f); }        // canyon red
+	inline FSurf DsVarnish(float K = 1.f) { return FSurf::Rock(DsRGB(0x3A, 0x2A, 0x2E) * 0.6f * K, 0.55f); }         // desert varnish streaks
+	inline FSurf DsCaprock(float K = 1.f) { return FSurf::Rock(DsRGB(0xD8, 0xC0, 0x98) * 0.55f * K, 0.9f); }         // the hard pale cap on a hoodoo
 	inline FSurf DsBasalt(float K = 1.f) { return FSurf::Stone(DsRGB(0x2A, 0x2A, 0x2E) * 0.75f * K, 0.62f); }         // the gnomon's black stone
 	inline FSurf DsLimestone(float K = 1.f) { return FSurf::Stone(DsRGB(0xE4, 0xDC, 0xC8) * 0.66f * K, 0.75f); }      // the plaza's white
 	inline FSurf DsMudbrick(float K = 1.f) { return FSurf::Stone(DsRGB(0xA8, 0x86, 0x5E) * 0.5f * K, 0.95f); }
@@ -36,18 +35,18 @@ namespace WRDesertLook
 	inline FSurf DsLinen(float K = 1.f) { return FSurf::Cloth(DsRGB(0xE0, 0xD4, 0xB8) * 0.55f * K); }
 	inline FSurf DsIndigo() { return FSurf::Cloth(DsRGB(0x2A, 0x34, 0x6E) * 0.55f); }                                 // tagelmust indigo
 	inline FSurf DsHide(float K = 1.f) { return FSurf::Cloth(DsRGB(0x8A, 0x62, 0x3E) * 0.48f * K); }
-	inline FSurf DsBone(float K = 1.f) { return FSurf::Stone(DsRGB(0xE8, 0xE0, 0xCC) * 0.7f * K, 0.72f); }
-	inline FSurf DsSalt() { return FSurf::Stone(DsRGB(0xF2, 0xEF, 0xE6) * 0.8f, 0.6f); }
+	inline FSurf DsBone(float K = 1.f) { FSurf S = FSurf::Stone(DsRGB(0xE8, 0xE0, 0xCC) * 0.7f * K, 0.72f); S.Pattern = WRLookPattern::Plaster; return S; }   // (no ashlar courses on a big bone)
+	inline FSurf DsSalt() { return FSurf::Rock(DsRGB(0xF2, 0xEF, 0xE6) * 0.8f, 0.6f); }
 	inline FSurf DsClay(float K = 1.f) { return FSurf::Stone(DsRGB(0xA8, 0x6A, 0x46) * 0.5f * K, 0.85f); }
-	inline FSurf DsOchre() { return FSurf::Stone(DsRGB(0xB8, 0x5A, 0x2E) * 0.55f, 0.9f); }
 	inline FSurf DsFaience() { return FSurf::Glaze(DsRGB(0x3A, 0x8A, 0xB0) * 0.55f, 0.3f); }                           // Ushabti blue
 	inline FSurf DsGlassBlack() { return FSurf::Glass(DsRGB(0x1E, 0x2A, 0x1E) * 0.6f, 0.f); }                           // fused canyon glass
 	inline FSurf DsSunglass() { return FSurf::Glass(DsRGB(0xC8, 0xC0, 0x60) * 0.6f, 0.f); }                              // Libyan desert glass
 	inline FSurf DsSunstone(float Glow) { return FSurf::Lit(DsRGB(0xF2, 0xA2, 0x3A) * 0.7f, Glow); }                     // sunstone amber #F2A23A
 	inline FSurf DsEmber() { return FSurf::Lit(DsRGB(0xFF, 0x9A, 0x48), 6.f); }
 	inline FSurf DsWater() { return FSurf::Glaze(DsRGB(0x2E, 0x6E, 0x70) * 0.45f, 0.04f); }                              // oasis turquoise
-	inline FSurf DsSandFill(float K = 1.f) { return FSurf::Stone(DsRGB(0xD9, 0xA8, 0x5B) * 0.58f * K, 0.95f); }          // dune gold #D9A85B
-	inline FSurf DsPaleSand(float K = 1.f) { return FSurf::Stone(DsRGB(0xE4, 0xD3, 0xAE) * 0.6f * K, 0.95f); }
+	// (look round 7: at the cook's dune gold #D9A85B the drifts read as orange paint on the tan ground) the ground's tan
+	inline FSurf DsSandFill(float K = 1.f) { FSurf S = FSurf::Stone(DsRGB(0xC8, 0xAA, 0x84) * 0.52f * K, 0.95f); S.Pattern = WRLookPattern::Plaster; return S; }
+	inline FSurf DsPaleSand(float K = 1.f) { FSurf S = FSurf::Stone(DsRGB(0xE4, 0xD3, 0xAE) * 0.6f * K, 0.95f); S.Pattern = WRLookPattern::Plaster; return S; }
 	inline FLinearColor DsPalmTrunkC() { return DsRGB(0x7A, 0x62, 0x48) * 0.5f; }
 	inline FLinearColor DsFrondC() { return DsRGB(0x5E, 0x7E, 0x3A) * 0.5f; }
 	inline FLinearColor DsFrondDryC() { return DsRGB(0xA8, 0x90, 0x5A) * 0.5f; }
@@ -60,7 +59,19 @@ namespace WRDesertLook
 	inline FLinearColor DsBoneOldC() { return DsRGB(0xD8, 0xC8, 0xA8) * 0.62f; }
 	inline FLinearColor DsDriftC() { return DsRGB(0xA8, 0xA3, 0x9A) * 0.5f; }
 	inline FLinearColor DsRedRockC() { return DsRGB(0xA8, 0x46, 0x2E) * 0.55f; }
-	inline FLinearColor DsRockTint() { return DsRGB(0xC0, 0x6A, 0x48); }
+	// (look round 7: M_Rock's texture is very dark, ~0.03 of its tint: at the hex's own value the canyon boulders and
+	// cliff faces read black; at 8 they sit with the red canyon ground)
+	inline FLinearColor DsRockTint() { return DsRGB(0xC0, 0x6A, 0x48) * 8.f; }
+
+	/** A drift of sand heaped round something: a low dome (the cap of a sunk ellipsoid), Size its footprint across (X, Y)
+	 *  and twice its height (Z, as the flat drums it replaces), Centre the middle of its foot. (look round 7: the drifts
+	 *  were flat cylinders, coloured discs lying on the sand) */
+	inline void DsDrift(FKit& K, const FSurf& S, const FVector& Size, const FVector& Centre, const FRotator& R)
+	{
+		// an ellipsoid three times as tall as the cap, sunk two thirds: its foot 0.745 of its width across
+		const float H = FMath::Max(15.f, Size.Z * 0.5f);
+		K.Add(S, FVector(Size.X / 0.745f, Size.Y / 0.745f, H * 6.f), Centre - FVector(0, 0, H * 2.f), R, EWRLookMesh::Sphere);
+	}
 
 	// ---- a moving part: a pivot of its own (every machine turns it), built from blocks in its own space
 	inline USceneComponent* DsPart(FBuild& B, const FVector& At, const FRotator& Rot, TArray<FWRLookBlock>& Blocks)
@@ -292,7 +303,7 @@ namespace WRDesertLook
 
 	/** A hoodoo (research: a spire of soft red sandstone protected by a harder pale caprock): stacked drums narrowing to a
 	 *  neck under the cap, Height tall. Collision a column. */
-	inline void DsHoodoo(FBuild& B, const FVector& Base, float Height, float R, int32 Seed, bool bCollide = true)
+	inline void DsHoodoo(FBuild& B, const FVector& Base, float Height, float R, int32 Seed, bool bCollide = true, bool bWild = true)
 	{
 		// (look round 1, 11-26: a stack of cylinders in the kit's stone read as brick chimneys) One weathered spire: bands
 		// of canyon-red sandstone and paler siltstone turned smooth, each waisted where its softer middle wore back (every
@@ -301,16 +312,20 @@ namespace WRDesertLook
 		const int32 Bands = FMath::Clamp(FMath::RoundToInt(Height / 320.f), 3, 14);
 		const float Hb = (Height + 80.f) / Bands;
 		const FVector Lean = FVector(B.Rand(Seed * 5) - 0.5f, B.Rand(Seed * 9) - 0.5f, 0.f) * 0.08f, Up = (FVector(0, 0, 1) + Lean).GetSafeNormal();
-		const auto Rad = [&](float T) { return R * (1.f - 0.5f * T) * (1.f + 0.1f * FMath::Sin(T * 9.f + Seed)); };
+		// (look round 7: every band round and centred, in strong red and cream, they read as turned toys) each band's
+		// width its own, its middle wandering off the axis a little, the bands' colours closer
+		const auto Rad = [&](float T, int32 b) { return R * (1.f - 0.5f * T) * (1.f + 0.1f * FMath::Sin(T * 9.f + Seed)) * (bWild ? 0.9f + 0.2f * B.Rand(Seed * 23 + b) : 1.f); };
 		float Z = -80.f;
+		FVector Drift = FVector::ZeroVector;
 		for (int32 b = 0; b < Bands; ++b)
 		{
-			const float R0 = Rad(float(b) / Bands), R1 = Rad(float(b + 1) / Bands), Soft = b % 3 == 1 ? 0.76f : 0.92f;
-			const FLinearColor Col = (b % 3 == 1 ? DsRGB(0xC4, 0x8E, 0x66) : DsRGB(0xA8, 0x5C, 0x3E)) * (0.48f + 0.08f * B.Rand(Seed * 13 + b));
-			B.M.Lathe(Base + FVector(0, 0, Z) + Lean * Z, Up, Hb + 4.f, { FVector(0.f, R0, R0 * 0.88f), FVector(0.5f, (R0 + R1) * 0.5f * Soft, (R0 + R1) * 0.44f * Soft), FVector(1.f, R1, R1 * 0.88f) }, 12, Col, 0.9f, 0.f, float(Seed * 7 + b));
+			const float R0 = Rad(float(b) / Bands, b), R1 = Rad(float(b + 1) / Bands, b + 1), Soft = b % 3 == 1 ? 0.72f + 0.1f * B.Rand(Seed * 29 + b) : 0.9f;
+			const FLinearColor Col = (b % 3 == 1 ? DsRGB(0xB8, 0x80, 0x5E) : DsRGB(0xA4, 0x62, 0x46)) * (0.5f + 0.07f * B.Rand(Seed * 13 + b));
+			B.M.Lathe(Base + FVector(0, 0, Z) + Lean * Z + Drift, Up, Hb + 4.f, { FVector(0.f, R0, R0 * 0.88f), FVector(0.5f, (R0 + R1) * 0.5f * Soft, (R0 + R1) * 0.44f * Soft), FVector(1.f, R1, R1 * 0.88f) }, 14, Col, 0.9f, 0.f, float(Seed * 7 + b));
+			if (bWild) Drift += FVector(B.Rand(Seed * 17 + b) - 0.5f, B.Rand(Seed * 19 + b) - 0.5f, 0.f) * R * 0.08f;
 			Z += Hb;
 		}
-		const FVector Top = Base + FVector(0, 0, Z) + Lean * Z;
+		const FVector Top = Base + FVector(0, 0, Z) + Lean * Z + Drift;
 		B.M.Lathe(Top - FVector(0, 0, 20.f), FVector(0, 0, 1), 110.f, { FVector(0.f, R * 0.45f, R * 0.4f), FVector(0.35f, R * 0.82f, R * 0.72f), FVector(1.f, R * 0.5f, R * 0.45f) }, 12, DsRGB(0xD8, 0xC0, 0x98) * 0.55f, 0.9f, 0.f, float(Seed));
 		if (bCollide) B.Box(Base + FVector(0, 0, Height * 0.5f), FVector(R * 0.8f, R * 0.8f, Height * 0.5f + 40.f));
 	}
@@ -595,7 +610,7 @@ namespace WRDesertLook
 		B.Limb(Base - FVector(0, 0, 30.f), Base + R.RotateVector(FVector(0, 0, 150.f)), 6.f, 5.f, DsDriftC(), 6);
 		B.Limb(Base + R.RotateVector(FVector(0, -40.f, 110.f)), Base + R.RotateVector(FVector(0, 40.f, 110.f)), 5.f, 4.f, DsDriftC() * 0.95f, 6);
 		B.K.Add(DsRope(), FVector(14.f, 14.f, 14.f), Base + R.RotateVector(FVector(0, 0, 110.f)), R + FRotator(0.f, 45.f, 45.f));
-		B.K.Add(DsPaleSand(0.95f), FVector(180.f, 80.f, 26.f), Base + R.RotateVector(FVector(-100.f, 0, 4.f)), FRotator(0.f, Yaw, 0.f), EWRLookMesh::Cylinder);
+		DsDrift(B.K, DsPaleSand(0.95f), FVector(180.f, 80.f, 26.f), Base + R.RotateVector(FVector(-100.f, 0, 4.f)), FRotator(0.f, Yaw, 0.f));
 	}
 
 	/** A Sunwatch mirror on its bronze pivot (the Lookout, the gallery, the relay): a round bronze face 1.2 m in a fork on
@@ -639,7 +654,7 @@ namespace WRDesertLook
 			}
 			B.K.Add(DsLinen(0.8f), FVector(160.f, 6.f, 130.f), O + R.RotateVector(FVector(-80.f, 84.f, 170.f)), R + FRotator(0.f, 0.f, -24.f));     // the torn awning
 			for (int32 j = 0; j < 3; ++j) B.K.Add(DsClay(0.9f), FVector(40.f, 40.f, 60.f), O + R.RotateVector(FVector(-60.f + j * 50.f, -30.f + j * 20.f, 130.f)), R, EWRLookMesh::Cylinder);
-			B.K.Add(DsSandFill(), FVector(300.f, 260.f, 70.f), Base + R.RotateVector(FVector(-20.f, -140.f, -5.f)), FRotator(0.f, Yaw, 0.f), EWRLookMesh::Cylinder);   // drifted against it
+			DsDrift(B.K, DsSandFill(), FVector(300.f, 260.f, 70.f), Base + R.RotateVector(FVector(-20.f, -140.f, -5.f)), FRotator(0.f, Yaw, 0.f));   // drifted against it
 			B.Box(O + FVector(0, 0, 100.f), FVector(190.f, 90.f, 60.f), R);
 		}
 		else
@@ -669,7 +684,7 @@ namespace WRDesertLook
 			DsCoursedWall(B, C1, C2, H, 50.f, DsMudbrick(), 0.3f, 60.f, 22.f);
 			DsCoursedWall(B, C2, C3, H * 0.7f, 50.f, DsMudbrick(), 0.5f, 60.f, 22.f);
 			DsCoursedWall(B, C3, C3 + (C0 - C3) * 0.4f, H, 50.f, DsMudbrick(), 0.2f, 60.f, 22.f);
-			B.K.Add(DsSandFill(0.95f), FVector(560.f, 300.f, 60.f), Base + R.RotateVector(FVector(0, 80.f, -10.f)), R, EWRLookMesh::Cylinder);
+			DsDrift(B.K, DsSandFill(0.95f), FVector(560.f, 300.f, 60.f), Base + R.RotateVector(FVector(0, 80.f, -10.f)), R);
 			B.K.Add(DsClay(0.8f), FVector(50.f, 50.f, 70.f), Base + R.RotateVector(FVector(120.f, -120.f, 10.f)), R, EWRLookMesh::Cylinder);
 		}
 		else

@@ -347,9 +347,125 @@ function landS(x, y, c) {
 // mountain front falling to the meadow, steep under the crest and easing out (a mountain's concave foot), in spurs and
 // gullies, the old crest's gaps (Stormgut) running on down it as valleys.
 const P_FOOT = 980;   // m from the crest to the foot
+// (look round 5: Strikerock, the old 18 m tor and its 6 m notch at 0.7x and stretched, came out a trench in a flat shelf)
+// Made again in the island's metres: a granite tor 21 m over the ground round it, 52 x 40 m, its sides steep and lumpy,
+// split end to end by the strike's 8 m notch (along the old land's N-S, turned with the map) down to the ground; the old
+// bump taken off first. The shrine (old x -1,872) stands on the east half's top, as it did.
+const TOR_OLD = [-1880, -3350], TOR_C = SD.toRound("storm_peaks", TOR_OLD), TOR_AX = SD.yawToRound("storm_peaks", TOR_OLD, 90) * RAD;
+const TOR_BASE = (() => { let s = 0; for (let k = 0; k < 16; k++) s += SD.stormOldHeight([TOR_OLD[0] + 62 * Math.cos(k * Math.PI / 8), TOR_OLD[1] + 62 * Math.sin(k * Math.PI / 8)]); return s / 16; })();
+function strikerock(x, y, h, at) {
+	const rOld = Math.hypot(at[0] - TOR_OLD[0], at[1] - TOR_OLD[1]);
+	if (rOld > 64) return h;
+	h = lerp(h, TOR_BASE, 1 - smooth(48, 64, rOld));
+	const dx = x - TOR_C[0], dy = y - TOR_C[1], u = dx * Math.cos(TOR_AX) + dy * Math.sin(TOR_AX), v = -dx * Math.sin(TOR_AX) + dy * Math.cos(TOR_AX);
+	const e = Math.hypot(u / 26, v / 20);
+	if (e >= 1) return h;
+	let z = TOR_BASE + 21 * (1 - Math.pow(smooth(0.5, 1, e), 1.6)) + (0.4 + 1.6 * smooth(0.4, 0.9, e)) * fbm(x / 7, y / 7, 1471, 2);
+	z = lerp(TOR_BASE + 0.8, z, smooth(3.4, 4.8, Math.abs(v)));
+	return Math.max(h, z);
+}
+// (look round 5: the old landscape's faces, stretched across the wedge and drawn on a 4 m grid, read as smooth grey putty:
+// knife-edged crests, melted horns, cliffs combed into stripes.) The Storm's rock, in the old land's metres: steep ground
+// (over ~37 degrees there) taken from a point wandered up to ~9 m (so a cliff's line and a crest's edge run jagged in
+// buttresses and gullies), laid in rock bands 7-12 m thick whose heights wander (broken ledges on the faces), and roughened in
+// ridges. None of it within ~30 m of what was placed on the old ground (routes, sites, the kit, rods, bridges, overhangs,
+// shrines, gust paths), so those still stand where they stood on it.
+const P_KEEP = (() => {
+	const D = SD.OLD_STORM, X0 = D.frame.x0, Y0 = D.frame.y0, C = 8, n = Math.ceil((D.frame.samples - 1) * D.frame.step / C) + 1;
+	const dist = new Float32Array(n * n).fill(1e9), front = [];
+	const seed = (x, y, r) => {
+		const i0 = Math.floor((x - r - X0) / C), i1 = Math.ceil((x + r - X0) / C), j0 = Math.floor((y - r - Y0) / C), j1 = Math.ceil((y + r - Y0) / C);
+		for (let j = Math.max(0, j0); j <= Math.min(n - 1, j1); j++) for (let i = Math.max(0, i0); i <= Math.min(n - 1, i1); i++) {
+			if (Math.hypot(X0 + i * C - x, Y0 + j * C - y) > r) continue;
+			const k = j * n + i;
+			if (dist[k] > 0) { dist[k] = 0; front.push(k); }
+		}
+	};
+	const line = (pts, r) => { for (let p = 0; p + 1 < pts.length; p++) { const [ax, ay] = pts[p], [bx, by] = pts[p + 1], L = Math.hypot(bx - ax, by - ay); for (let s = 0; s <= L; s += 4) seed(ax + (bx - ax) * s / L, ay + (by - ay) * s / L, r); } if (pts.length === 1) seed(pts[0][0], pts[0][1], r); };
+	for (const r of D.routes) line(r.pts, (r.w || 6) / 2 + 4);
+	for (const g of D.gusts || []) if (g.pts) line(g.pts, (g.w || 6) / 2 + 4);
+	const siteR = { summit_nest: 70, camp: 60, rodfield: 90, fort: 45, monastery: 45, ring_west: 40, bridge_nine: 30 };
+	for (const s of D.sites) seed(s.x, s.y, siteR[s.kind] || 25);
+	for (const s of D.kit) seed(s.x, s.y, 12);
+	for (const r of D.rods) seed(r.x, r.y, 6);
+	for (const o of D.overhangs) seed(o.x, o.y, 16);
+	for (const s of D.shrines || []) seed(s.x ?? s[0], s.y ?? s[1], 14);
+	for (const b of D.bridges) line([b.from, b.to], 14);
+	// (8-neighbour chamfer distance out from them, metres)
+	let cur = front;
+	while (cur.length) {
+		const next = [];
+		for (const k of cur) {
+			const i = k % n, j = (k - i) / n;
+			for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+				if (!di && !dj) continue;
+				const p = i + di, q = j + dj;
+				if (p < 0 || q < 0 || p >= n || q >= n) continue;
+				const m = q * n + p, d = dist[k] + (di && dj ? C * 1.414 : C);
+				if (d < dist[m]) { dist[m] = d; next.push(m); }
+			}
+		}
+		cur = next;
+	}
+	return (x, y) => {
+		const i = Math.round((x - X0) / C), j = Math.round((y - Y0) / C);
+		return i < 0 || j < 0 || i >= n || j >= n ? 1 : smooth(6, 34, dist[j * n + i]);
+	};
+})();
+function stormRock(at) {
+	const H = SD.stormOldHeight, [x, y] = at, e = 4;
+	const h = H(at), keep = P_KEEP(x, y);
+	if (keep <= 0) return h;
+	const g = Math.hypot(H([x + e, y]) - H([x - e, y]), H([x, y + e]) - H([x, y - e])) / (2 * e);
+	const k = smooth(0.75, 1.5, g) * keep;
+	if (k <= 0.01) return h;
+	const wx = 9 * fbm(x / 46, y / 46, 1481, 3), wy = 9 * fbm(x / 46 + 5.2, y / 46 - 1.3, 1482, 3);
+	let z = H([x + wx * k, y + wy * k]);
+	// (the ledges break off within tens of metres and thicken and thin: at one height for hundreds of metres they read as
+	// terraced fields)
+	const band = 7 + 5 * (0.5 + 0.5 * fbm(x / 210, y / 210, 1485, 2)), off = 8 * fbm(x / 55, y / 55, 1483, 2), t = (z + off) / band, f = t - Math.floor(t);
+	z = lerp(z, (Math.floor(t) + smooth(0.3, 0.7, f)) * band - off, 0.38 * k);
+	return z + k * 2.4 * (0.5 - Math.abs(fbm(x / 17, y / 17, 1484, 2)));
+}
+// (look round 5: the rust pools' ledge under the Spire, stretched, came out a gully's side, the pools tilted discs over it;
+// round 6: two of the Hanging Monastery's four cells stood on 26-32 degree slopes, half in the face) Their ledges levelled
+// again: round each (old metres) at its own height, eased out over 6 more. [x, y, flat radius]
+const LEDGES = (() => {
+	const out = [];
+	const rust = SD.OLD_STORM.sites.find((s) => s.id === "rust_pools");
+	if (rust) out.push([rust.x, rust.y, 12]);
+	// (the cells' ledges, WRStormWorld.cpp's monastery: storm_desert_content.mjs writes them onto the map)
+	for (const [x, y] of [[-830, -3300], [-760, -3290], [-800, -3330], [-700, -3330]]) out.push([x, y, 5]);
+	return out.map(([x, y, r]) => ({ x, y, r, z: SD.stormOldHeight([x, y]) }));
+})();
+const ledges = (at, h) => {
+	for (const L of LEDGES) {
+		const r = Math.hypot(at[0] - L.x, at[1] - L.y);
+		if (r < L.r + 6) h = lerp(h, L.z, 1 - smooth(L.r, L.r + 6, r));
+	}
+	return h;
+};
+// (Storm look round 7: the Last Stair came over the Summit Nest's rim through a slot as deep as the lip, its walls sheer:
+// from the bowl a striped panel, the rock's strata drawn down a vertical face) Its notch through the rim opened out into
+// a saddle, its sides falling at 40 degrees to the stair's line (old metres; the stair's own heights, raw, as the land's).
+const LAST_STAIR = ((SD.OLD_STORM.routes || []).find((r) => r.id === "last_stair") || { pts: [] }).pts.slice(-24);
+function summitNotch(at, h) {
+	const dn = Math.hypot(at[0] + 200, at[1] + 3300);
+	if (dn < 16 || dn > 75 || LAST_STAIR.length < 2) return h;
+	let best = 1e9, bz = 0;
+	for (let q = 1; q < LAST_STAIR.length; q++) {
+		const [ax, ay, az] = LAST_STAIR[q - 1], [bx, by, bzz] = LAST_STAIR[q];
+		const ex = bx - ax, ey = by - ay, l2 = ex * ex + ey * ey || 1, u = Math.max(0, Math.min(1, ((at[0] - ax) * ex + (at[1] - ay) * ey) / l2));
+		const d = Math.hypot(at[0] - ax - ex * u, at[1] - ay - ey * u);
+		if (d < best && typeof az === "number" && typeof bzz === "number") { best = d; bz = az + (bzz - az) * u; }
+	}
+	if (best > 40) return h;
+	const cap = 2 + SD.HEIGHT_P * bz + 0.4 + Math.max(0, best - 3) * 0.84;
+	return h > cap ? lerp(h, cap, smooth(75, 55, dn)) : h;
+}
 function landP(x, y) {
 	const o = SD.fromRound("storm_peaks", [x, y]);
-	if (o.beyond <= 0) return SD.stormOldHeight(o.at);
+	if (o.beyond <= 0) return summitNotch(o.at, strikerock(x, y, ledges(o.at, stormRock(o.at)), o.at));
 	const he = SD.edgeMean("storm_peaks", [x, y], SD.stormOldHeight), b = Math.min(1, o.beyond / P_FOOT), foot = 34;
 	const spur = (1 - Math.abs(fbm(x / 210, y / 210, 1401, 3)) * 2.2) * (1 - b) * b * 4;   // ridges and gullies, none at the crest or the foot
 	return foot + (he - foot) * Math.pow(1 - b, 2) + Math.max(-0.5, spur) * 0.18 * (he - foot) * (1 - b) + 1.8 * fbm(x / 60, y / 60, 1402, 2);
@@ -405,15 +521,73 @@ function motherDune(x, y) {
 	return Math.max(0, h);
 }
 const ergBase = (at) => { let m = SD.desertOldHeight(at); for (let a = 0; a < 8; a++) m = Math.min(m, SD.desertOldHeight([at[0] + 70 * Math.cos(a * Math.PI / 4), at[1] + 70 * Math.sin(a * Math.PI / 4)])); return m; };
+// (look round 5: the Red Canyons' mesas, buttes and canyon walls, stretched, read as smooth pink putty.) Their rock, in the
+// old land's metres: steep canyon ground (over ~30 degrees there, in D4) laid in sandstone beds 3.5-6 m thick, each a
+// ledge over a steeper face (so the walls step as layered rock does), the wall's line wandering up to ~4 m; none within
+// ~25 m of what stood on the old ground (sites, landmarks, the kit, caves, routes, the stelae) or in the slots.
+const D_KEEP = (() => {
+	const D = SD.OLD_DESERT, X0 = -3104, Y0 = -7960, C = 8, n = Math.ceil(2840 / C) + 1;
+	const near = new Uint8Array(n * n);
+	const seed = (x, y, r) => {
+		for (let j = Math.max(0, Math.floor((y - r - Y0) / C)); j <= Math.min(n - 1, Math.ceil((y + r - Y0) / C)); j++) for (let i = Math.max(0, Math.floor((x - r - X0) / C)); i <= Math.min(n - 1, Math.ceil((x + r - X0) / C)); i++) {
+			const d = Math.hypot(X0 + i * C - x, Y0 + j * C - y);
+			if (d < r) near[j * n + i] = Math.max(near[j * n + i], Math.round(255 * (1 - smooth(r * 0.6, r, d))));
+		}
+	};
+	for (const s of [...D.sites, ...D.landmarks]) seed(s.x, s.y, 40);
+	for (const s of D.kit || []) if (typeof s.x === "number") seed(s.x, s.y, 18);
+	for (const c of D.caves || []) seed(c.x, c.y, 45);
+	for (const r of Object.values(D.routes || {})) if (Array.isArray(r)) for (let p = 0; p + 1 < r.length; p++) { const [ax, ay] = r[p], [bx, by] = r[p + 1], L = Math.hypot(bx - ax, by - ay); for (let s = 0; s <= L; s += 6) seed(ax + (bx - ax) * s / L, ay + (by - ay) * s / L, 14); }
+	for (const t of D.tilted || []) for (const p of [t.stela, t.cache]) if (p) seed(p[0], p[1], 16);
+	return (x, y) => { const i = Math.round((x - X0) / C), j = Math.round((y - Y0) / C); return i < 0 || j < 0 || i >= n || j >= n ? 1 : 1 - near[j * n + i] / 255; };
+})();
+function desertRock(at) {
+	const H = SD.desertOldHeight, [x, y] = at, e = 4;
+	const h = H(at);
+	let canyon = 0;
+	for (const [dx, dy] of [[0, 0], [24, 0], [-24, 0], [0, 24], [0, -24]]) if (SD.oldZone("desert", [x + dx, y + dy]) === "c") canyon += 0.2;
+	if (canyon <= 0) return h;
+	const keep = D_KEEP(x, y) * canyon;
+	if (keep <= 0.01) return h;
+	for (let a = 0; a < 6; a++) if (SD.desertOldSurface([x + 10 * Math.cos(a * 1.047), y + 10 * Math.sin(a * 1.047)]) === 14) return h;
+	const g = Math.hypot(H([x + e, y]) - H([x - e, y]), H([x, y + e]) - H([x, y - e])) / (2 * e);
+	const k = smooth(0.45, 1.0, g) * keep;
+	if (k <= 0.01) return h;
+	let z = H([x + 4 * k * fbm(x / 30, y / 30, 1491, 2), y + 4 * k * fbm(x / 30 + 3.1, y / 30 - 7.7, 1492, 2)]);
+	const band = 3.5 + 2.5 * (0.5 + 0.5 * fbm(x / 260, y / 260, 1493, 2)), off = 1.5 * fbm(x / 400, y / 400, 1494, 2), t = (z + off) / band, f = t - Math.floor(t);
+	z = lerp(z, (Math.floor(t) + smooth(0.45, 0.8, f)) * band - off, 0.65 * k);
+	return z;
+}
+// (look round 5: the Hands Wall's and the Kite Cliffs' rock faces stood alone on the open ground: on the Old Island they
+// were faces of the canyon, which the map didn't bring to them) The rock behind each made again: from just behind its face
+// (1 m back), along its length and 12 m past each end, 25 m deep, at its top's height (the face's top), then falling off
+// over 20 m. [old site id, half length m, its back (local y m), which way the rock lies (+-1 along local y), top over the
+// ground m, local x of its middle] (the Hands face -Y, the kites' nests +Y)
+const CLIFF_BACKS = [["S25", 14, 0.5, 1, 7.6, -1], ["S28", 10, -5, -1, 22.5, 0]].map(([id, half, back, dir, top, cx]) => {
+	const s = SD.OLD_DESERT.sites.find((q) => q.id === id);
+	if (!s) return null;
+	const [X, Y] = SD.toRound("desert", [s.x, s.y]), yaw = SD.yawToRound("desert", [s.x, s.y], s.yaw || 0) * RAD;
+	return { X, Y, c: Math.cos(yaw), s: Math.sin(yaw), half, back, dir, top, cx, base: SD.desertOldHeight([s.x, s.y]) };
+}).filter(Boolean);
+function cliffBacks(x, y, at, h) {
+	for (const B of CLIFF_BACKS) {
+		const dx = x - B.X, dy = y - B.Y, u = dx * B.c + dy * B.s - B.cx, v = (-dx * B.s + dy * B.c - B.back) * B.dir + B.back;
+		if (v < B.back + 1 || v > B.back + 46 || Math.abs(u) > B.half + 12) continue;
+		const along = 1 - smooth(B.half, B.half + 12, Math.abs(u)), deep = 1 - smooth(B.back + 26, B.back + 46, v);
+		const top = B.base + B.top + 0.8 * fbm(x / 9, y / 9, 1497, 2);
+		h = Math.max(h, lerp(h, top, Math.min(along, deep)));
+	}
+	return h;
+}
 function landD(x, y) {
 	const o = SD.fromRound("desert", [x, y]);
 	if (o.beyond <= 0) {
-		let h = SD.desertOldHeight(o.at);
+		let h = desertRock(o.at);
 		const k = ergK(o.at), rOld = Math.hypot(o.at[0] - MOTHER_OLD[0], o.at[1] - MOTHER_OLD[1]);
 		if (k > 0) h = lerp(h, ergBase(o.at) + ergDunes(x, y).h, k);
 		if (rOld < 640) h = lerp(h, MOTHER_BASE, 1 - smooth(500, 640, rOld));
 		const m = motherDune(x, y);
-		return m > 0 ? Math.max(h, MOTHER_BASE - 1 + m) : h;
+		return cliffBacks(x, y, o.at, m > 0 ? Math.max(h, MOTHER_BASE - 1 + m) : h);
 	}
 	const he = SD.edgeMean("desert", [x, y], SD.desertOldHeight), fall = smooth(0, 800, o.beyond);
 	return lerp(he, 28, fall) + 3.5 * fbm(x / 300, y / 300, 1411, 3) * smooth(0, 150, o.beyond) + 0.8 * fbm(x / 50, y / 50, 1412, 2);
@@ -544,6 +718,45 @@ for (const s of islets) {
 			if (d < 1) { const k = j * N + i; H[k] = Math.max(H[k], 6 * (1 - d * d) + 0.5); if (d > 0.6) S[k] = SURF.shore_rock; }
 		}
 	}
+}
+// (Desert look round 5: the Wreck Strand's salt flats lie 10 m under its sand terrace in banks of 40-55 degrees, steeper
+// than sand stands; on the 4 m grid they read as stretched walls) The Desert's sand settles: wherever two neighbouring
+// samples differ by more than 33 degrees' worth, each moves half the excess toward the other (the bank's top slumps, its
+// foot fills), until none do. Not the Red Canyons' rock, nor within D_KEEP of what stood on the old ground, nor the sea.
+{
+	const T = Math.tan(33 * RAD) * STEP, xs = RI.byId.desert.polygon.map((p) => p[0]), ys = RI.byId.desert.polygon.map((p) => p[1]);
+	const i0 = Math.max(1, Math.floor((Math.min(...xs) + HALF) / STEP)), i1 = Math.min(N - 2, Math.ceil((Math.max(...xs) + HALF) / STEP));
+	const j0 = Math.max(1, Math.floor((Math.min(...ys) + HALF) / STEP)), j1 = Math.min(N - 2, Math.ceil((Math.max(...ys) + HALF) / STEP));
+	const may = new Map();
+	const mayAt = (k) => {
+		let r = may.get(k);
+		if (r !== undefined) return r;
+		r = false;
+		if (OWN[k] === LAND_INDEX.desert && H[k] > SEA_LEVEL + 0.5) {
+			const i = k % N, j = (k - i) / N, o = SD.fromRound("desert", [-HALF + i * STEP, -HALF + j * STEP]);
+			r = o.beyond > 0 || (SD.oldZone("desert", o.at) !== "c" && D_KEEP(o.at[0], o.at[1]) > 0.5);
+		}
+		may.set(k, r);
+		return r;
+	};
+	// (look round 7: at 150 passes it stopped short: the Wreck Strand's 13 m banks still stood at 50-60 degrees)
+	let moved = 0, it = 0;
+	for (; it < 500; it++) {
+		let n = 0;
+		for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+			const k = j * N + i;
+			if (OWN[k] !== LAND_INDEX.desert) continue;
+			for (const d of [1, N]) {
+				const m = k + d, diff = H[k] - H[m];
+				if (Math.abs(diff) <= T + 0.05 || !mayAt(k) || !mayAt(m)) continue;
+				const e = (Math.abs(diff) - T) * 0.5 * Math.sign(diff);
+				H[k] -= e; H[m] += e; n++;
+			}
+		}
+		moved += n;
+		if (!n) break;
+	}
+	log(`desert sand settled: ${moved} moves in ${it} passes`);
 }
 log("shapes done");
 if (process.env.RG_PRE) { fs.writeFileSync(process.env.RG_PRE, Buffer.from(H.buffer)); log("pre-road ground written to " + process.env.RG_PRE); process.exit(0); }
@@ -753,7 +966,14 @@ const SWAMP_PATCHES = (() => {
 	return [["bloodmoss_dome", "bloodmoss", 100, 1601, 0.55], ["salt_lick", "salt_crust", 16, 1602, 0.35], ["frozen_bog", "bog_ice", 15, 1603, 0.25], ["rookery", "guano", 33, 1604, 0.65]]
 		.map(([k, surf, r, seed, thin]) => ({ at: at(k), surf, r, seed, thin })).filter((p) => p.at);
 })();
-// The Storm peaks' sites by id (old metres), for the ground they paint.
+// The land the zone letters give a point (section 6: their border wanders 170 m of noise more than the ground's).
+const zoneLand = (x, y) => {
+	const r = Math.hypot(x, y), wd = norm(bearingOf(x, y) + warpDeg(x, y, r) + 170 * fbm(x / 420, y / 420, 31, 3) / Math.max(r, 1000) / RAD - FIRST_DEG);
+	let a = 0; while (a < 8 && wd >= cum[a + 1]) a++;
+	return a;
+};
+// The Storm peaks' sites by id (old metres), for the ground they paint; the Desert's Glass Canyon (old metres).
+const GLASS_CANYON = (SD.OLD_DESERT.landmarks || []).find((l) => l.id === "glass_canyon" || l.kind === "glass_canyon");
 const STORM_SITES = Object.fromEntries((SD.OLD_STORM.sites || []).map((s) => [s.id, [s.x, s.y]]));
 const VOLC_AT = (() => { const r = coastAt(VOLCANO.bearing) - VOLCANO.inFromCoast; return pt(VOLCANO.bearing, r); })();
 for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
@@ -797,6 +1017,18 @@ for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
 			S[k] = DESERT_SURF[SD.desertOldSurface(o.at)] || cur;
 			// (the Erg's new dunes: their slipfaces, soft sand over their crests)
 			if (ergK(o.at) > 0.5 && (S[k] === SURF.d_slipface || S[k] === SURF.d_softsand || S[k] === cur)) { const e = ergDunes(x, y); S[k] = e.lee ? SURF.d_slipface : e.h > 4 ? SURF.d_softsand : cur; }
+			// (look round 7: its walls lined with sheets of glass laid on them read as planks in a row) the Glass Canyon's walls
+			// fused to glass, the ground's own: its steep ground within 50 m of its line, as desert.mjs cut it (old metres:
+			// 220 m in from its mouth, 180 m out), in patches
+			if (GLASS_CANYON) {
+				const dx = o.at[0] - GLASS_CANYON.x, dy = o.at[1] - GLASS_CANYON.y;
+				if (-dx > -180 && -dx < 220 && Math.abs(dy + 0.15 * dx) < 50) {
+					const sl = Math.hypot((H[k + 1] - H[k - 1]) / (2 * STEP), (H[k + N] - H[k - N]) / (2 * STEP));
+					if (sl > 0.5 && fbm(o.at[0] / 14, o.at[1] / 14, 1433, 2) > -0.35) S[k] = SURF.p_glass;
+					// (its floor wet sand and old glass mirrored the sky, a white sheet) the floor fused glass too, dulled
+					else if (Math.abs(dy + 0.15 * dx) < 16 && -dx > -150 && -dx < 200) S[k] = SURF.d_glass;
+				}
+			}
 			// (the White Pan's hardpan crust in big polygons, its cracks darker: a white sheet a kilometre across from the air)
 			if (S[k] === SURF.d_hardpan && polyEdge(x, y, 17, 451) < 0.28 + 0.1 * fbm(x / 40, y / 40, 1432, 2)) S[k] = SURF.d_crack;
 			continue;
@@ -809,17 +1041,19 @@ for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
 		// (the old landscape's bands, M_StormAuto: grass low, slate scree from 180-320 m, granite with ochre lichen from
 		// 560-680 m, snow in the flat hollows over 1,200 m)
 		let s = cur;
-		// (not on the summit's arena floor, Kharvox's nest: a white bowl)
-		if (raw > 1250 + 40 * n && sl < 0.45 && Math.hypot(at[0] + 200, at[1] + 3300) > 80) s = SURF.p_snow;
+		// (not on the summit's arena floor, Kharvox's nest: a white bowl; nor the rust pools' ledge: iron-red mud on snow
+		// drew pink)
+		const rp = STORM_SITES.rust_pools;
+		if (raw > 1250 + 40 * n && sl < 0.45 && Math.hypot(at[0] + 200, at[1] + 3300) > 80 && !(rp && Math.hypot(at[0] - rp[0], at[1] - rp[1]) < 45)) s = SURF.p_snow;
 		else if (raw > 600 + 60 * n) s = n2 > 0.28 ? SURF.p_lichen : SURF.p_granite;
 		else if (raw > 240 + 70 * n) s = n2 > 0.35 && sl < 0.5 ? cur : SURF.p_scree;
 		else if (raw > 120 && sl > 0.55) s = SURF.p_scree;
 		// the Glass Scar's fulgurite: a groove of fused glass down its slab (old x -1,000, y -3,050 .. -2,650)
 		if (Math.abs(at[0] + 1000 + 8 * fbm(at[1] / 40, 1.3, 1423, 2)) < 9 + 4 * n2 && at[1] > -3060 && at[1] < -2640) s = SURF.p_glass;
-		// the rye terraces' strips and the Copperfall's verdigris pools
-		const rye = STORM_SITES.rye_terraces, cop = STORM_SITES.copperfall;
+		// the rye terraces' strips (look round 7: the Copperfall's verdigris here, on its slot's few gentle samples, drew as
+		// thin green lines down it: the fall's wet stain and pools are its scenery's, WRStormWorld, on the ground)
+		const rye = STORM_SITES.rye_terraces;
 		if (rye && Math.hypot(at[0] - rye[0], at[1] - rye[1]) < 75 && sl < 0.3 && Math.sin((at[1] - rye[1]) / 3.2) > -0.4) s = SURF.p_rye;
-		if (cop && Math.hypot(at[0] - cop[0], at[1] - cop[1]) < 28 + 10 * n2 && sl < 0.35) s = SURF.copper;
 		S[k] = s;
 		continue;
 	}
@@ -834,6 +1068,10 @@ for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
 	if (cur === SURF.shore_rock) continue;
 	if (cur !== 0 && cur !== SURF.bed && cur !== SURF.bank) continue;
 	if (own === LAND_INDEX.volcanic) {
+		// (Storm look round 6: the zone letters' border wanders, 170 m of noise, where the ground's lands don't: past it,
+		// in the Storm peaks' zones, the Volcanic's Solfatara painted its steam ground and sulfur as a pale field with
+		// yellow rings on the Storm's slopes. There the Storm's scree.)
+		if (zoneLand(x, y) === LAND_INDEX.storm_peaks) { S[k] = SURF.p_scree; continue; }
 		const z = FF.subZoneAt("volcanic", [x, y]);
 		if (Math.hypot(x - KIPUKA[0], y - KIPUKA[1]) < 150 + 25 * fbm(x / 60, y / 60, 81, 2)) { S[k] = SURF.kipuka; continue; }
 		if (Math.hypot(x - ACID[0], y - ACID[1]) < 26) { S[k] = SURF.acid; H[k] -= 1.2; continue; }
@@ -1003,11 +1241,18 @@ for (const v of Object.values(FF.VILLAGES)) pad(v.at, 48, 90);   // a long, easy
 {
 	const H0 = Float32Array.from(H);
 	const placesAt = FFL.places.filter((p) => Array.isArray(p.at)).map((p) => p.at);
+	// (slices 6-7, look round 6: the Storm peaks' faces and the Red Canyons' walls, smooth stretched putty, carved the same
+	// way: clear of what stood on their old ground, P_KEEP / D_KEEP, and the Desert's only in its canyons)
+	const keepAt = (own, x, y) => {
+		const o = SD.fromRound(own, [x, y]);
+		if (o.beyond > 0) return own === "storm_peaks";
+		return own === "storm_peaks" ? P_KEEP(o.at[0], o.at[1]) > 0.5 : SD.oldZone("desert", o.at) === "c" && D_KEEP(o.at[0], o.at[1]) > 0.5;
+	};
 	let carved = 0;
 	for (let j = 2; j < N - 2; j++) for (let i = 2; i < N - 2; i++) {
 		const k = j * N + i, x = -HALF + i * STEP, y = -HALF + j * STEP;
 		const own = LANDS[OWN[k]] && LANDS[OWN[k]].id;
-		if (own !== "volcanic" && own !== "tundra") continue;
+		if (own !== "volcanic" && own !== "tundra" && own !== "storm_peaks" && own !== "desert") continue;
 		if (H0[k] < 1) continue;
 		const gx = (H0[k + 1] - H0[k - 1]) / (2 * STEP), gy = (H0[k + N] - H0[k - N]) / (2 * STEP), gl = Math.hypot(gx, gy);
 		const slope = Math.atan(gl) * 180 / Math.PI;
@@ -1018,13 +1263,20 @@ for (const v of Object.values(FF.VILLAGES)) pad(v.at, 48, 90);   // a long, easy
 		}
 		if (placesAt.some(([px, py]) => Math.hypot(x - px, y - py) < 70)) continue;
 		if (Math.hypot(x, y) < CITY_WALL + 120) continue;
+		if ((own === "storm_peaks" || own === "desert") && !keepAt(own, x, y)) continue;
 		// across the face (along its contour) and down it
 		const tx = -gy / gl, ty = gx / gl, dx = gx / gl, dy = gy / gl;
 		const u = x * tx + y * ty, v = x * dx + y * dy;
 		// (at 13 m apart and 2 m deep the 4 m grid lost them: 26 m apart, up to 4 m deep, each gully ~10 m across)
-		const ph = u / 26 + 0.7 * fbm(v / 60, u / 120, 1068 + 91, 2) + 0.25 * fbm(x / 40, y / 40, 1068 + 92, 2);
+		// (Storm look round 7: on its long, even faces the even runnels read as a pleated curtain hung on the mountain: there
+		// their spacing wanders 18-36 m, their lines wander more, and they come and go, whole faces without, a runnel
+		// breaking off down its length)
+		const wild = own === "storm_peaks" || own === "desert";
+		const P = wild ? 26 * (0.7 + 0.35 * (1 + fbm(x / 320, y / 320, 1068 + 94, 2))) : 26;
+		const ph = u / P + (wild ? 1.3 : 0.7) * fbm(v / 60, u / 120, 1068 + 91, 2) + 0.25 * fbm(x / 40, y / 40, 1068 + 92, 2);
 		const run = Math.pow(1 - Math.abs(Math.sin(Math.PI * ph)), 1.6);
-		const depth = (1.5 + 2.5 * smooth(38, 62, slope)) * smooth(34, 44, slope) * (0.65 + 0.35 * fbm(x / 90, y / 90, 1068 + 93, 2));
+		const come = wild ? smooth(-0.35, 0.25, fbm(x / 150, y / 150, 1068 + 95, 2)) * (0.45 + 0.55 * smooth(-0.4, 0.2, fbm(v / 40, u / 30, 1068 + 96, 2))) : 1;
+		const depth = (1.5 + 2.5 * smooth(38, 62, slope)) * smooth(34, 44, slope) * (0.65 + 0.35 * fbm(x / 90, y / 90, 1068 + 93, 2)) * come;
 		H[k] = H0[k] - depth * run;
 		carved++;
 	}
@@ -1795,20 +2047,33 @@ const HOURHOLD = (() => {
 		}
 	}
 	const ways = Hh.ways.map((w) => { const [FX, FY] = SD.toRound("desert", [w.from[0], w.from[1]]); const [TX, TY] = inside(w.toAt[0], w.toAt[1]); return { id: w.id, from: [FX, FY, sampleH(FX, FY)], to: [TX, TY, w.toAt[2] + dz] }; });
-	// each way cut through the ground from its door until its passage (3 m high, 2.5 m either side) is 1.5 m under it
-	let cut = 0;
+	// (look round 7: cut until its straight run from the door was 1.5 m under the ground, the Jaw's falling 3 in 100 across
+	// the Pan was a jagged trench 150 m long, black round the gallery in it where the 4 m squares were cut) Each way goes
+	// down a stair at its door, 7 m in its first 12 m (WRDesertScenery's HourholdWay, which paves a forecourt over the
+	// cut's ragged edge), then on to its room; the ground is cut over the stair only, and wherever beyond it the passage
+	// (4.9 m to its roof's top) still runs within 1.6 m of the surface, sand is heaped over it.
+	let cut = 0, heaped = 0;
+	const STAIR = 12, DROP = 7;
 	for (const w of ways) {
-		const L = Math.hypot(w.to[0] - w.from[0], w.to[1] - w.from[1]) || 1;
-		for (let a = 0; a <= L; a += 1) {
-			const u = a / L, x = w.from[0] + (w.to[0] - w.from[0]) * u, y = w.from[1] + (w.to[1] - w.from[1]) * u, z = w.from[2] + (w.to[2] - w.from[2]) * u;
-			if (sampleH(x, y) - (z + 3) > 1.5) break;
+		const L = Math.hypot(w.to[0] - w.from[0], w.to[1] - w.from[1]) || 1, ux = (w.to[0] - w.from[0]) / L, uy = (w.to[1] - w.from[1]) / L;
+		const floor = (a) => a <= STAIR ? w.from[2] - 0.6 - DROP * a / STAIR : lerp(w.from[2] - 0.6 - DROP, w.to[2], (a - STAIR) / Math.max(1, L - STAIR));
+		for (let a = 0; a <= STAIR; a += 1) {
+			const x = w.from[0] + ux * a, y = w.from[1] + uy * a;
 			for (let j = Math.floor((y - 4 + HALF) / STEP); j <= Math.ceil((y + 4 + HALF) / STEP); j++) for (let i = Math.floor((x - 4 + HALF) / STEP); i <= Math.ceil((x + 4 + HALF) / STEP); i++) {
 				if (Math.hypot(-HALF + i * STEP - x, -HALF + j * STEP - y) < 4 && S[j * N + i] !== 255) { S[j * N + i] = 255; cut++; }
 			}
 		}
+		for (let a = STAIR + 4; a <= L; a += 2) {
+			const x = w.from[0] + ux * a, y = w.from[1] + uy * a, top = floor(a) + 4.9 + 1.6;
+			if (sampleH(x, y) >= top) continue;
+			for (let j = Math.floor((y - 14 + HALF) / STEP); j <= Math.ceil((y + 14 + HALF) / STEP); j++) for (let i = Math.floor((x - 14 + HALF) / STEP); i <= Math.ceil((x + 14 + HALF) / STEP); i++) {
+				const k = j * N + i, d = Math.hypot(-HALF + i * STEP - x, -HALF + j * STEP - y), want = top + 0.4 * fbm((-HALF + i * STEP) / 20, (-HALF + j * STEP) / 20, 1447, 2) - Math.max(0, d - 3) * 0.55;
+				if (d < 14 && S[k] !== 255 && H[k] < want) { H[k] = want; heaped++; }
+			}
+		}
 	}
 	const thin = rooms.filter((r) => sampleH(r.X, r.Y) < r.z + r.h + 2).map((r) => `${r.id} ${(sampleH(r.X, r.Y) - r.z - r.h).toFixed(1)} m`);
-	log(`the Hourhold: ${rooms.length} rooms about ${HX.toFixed(0)}, ${HY.toFixed(0)} (turned ${turn.toFixed(0)} deg, surface ${surface.toFixed(1)} m), sand drifted up to ${drift.toFixed(1)} m over it, ${cut} samples cut at its ${ways.length} ways${thin.length ? "; rock thin over: " + thin.join(", ") : ""}`);
+	log(`the Hourhold: ${rooms.length} rooms about ${HX.toFixed(0)}, ${HY.toFixed(0)} (turned ${turn.toFixed(0)} deg, surface ${surface.toFixed(1)} m), sand drifted up to ${drift.toFixed(1)} m over it, ${cut} samples cut at its ${ways.length} ways' stairs, ${heaped} heaped over shallow passage${thin.length ? "; rock thin over: " + thin.join(", ") : ""}`);
 	const caps = [];
 	for (const r of rooms) { const e = Math.max(0, Math.max(r.w, r.d) - Math.min(r.w, r.d)) / 2, ax = r.w >= r.d ? [1, 0] : [0, 1]; caps.push([r.X - ax[0] * e, r.Y - ax[1] * e, r.X + ax[0] * e, r.Y + ax[1] * e, Math.min(r.w, r.d) / 2 + 2]); }
 	for (const [a, b] of Hh.links || []) if (byId[a] && byId[b]) caps.push([byId[a].X, byId[a].Y, byId[b].X, byId[b].Y, 4]);
@@ -1882,11 +2147,14 @@ const ZONES = [
 	{ id: "S6", letter: "0", name: "the Willow Carr", slopeRock: [90, 88, 76], ground: [62, 74, 42], groundAlt: [74, 80, 48], layers: { moss: 0.42, litter: 0.3, soil: 0.2, grass: 0.08 } },   // (round 5: still a mown lawn under the alders; wet wood floor)
 	// The Storm peaks (slice 6): its five sub-zones' palettes (cooks/biome-lightning.md 2.2), the Spire, P7 the Crown's
 	// east face and its foothills down to the meadow.
+	// (Storm look round 5: grey granite over ~0.4 linear and bluer than it is red is snow to M_IslandGround; the gorges' floors
+	// and the Struck Crags drew white; at ~0.42 their granite read as pale concrete in the gorges, round 6. Granite's own
+	// greys, ~0.33, no bluer than red.)
 	{ id: "P1", letter: "!", name: "the Wind Passes", slopeRock: [70, 74, 82], ground: [124, 138, 106], groundAlt: [138, 146, 112], layers: { grass: 0.62, soil: 0.2, stones: 0.18 } },
-	{ id: "P2", letter: "#", name: "the Cliff Paths", slopeRock: [58, 64, 72], ground: [86, 92, 98], groundAlt: [98, 96, 88], layers: { stones: 0.6, soil: 0.3, grass: 0.1 } },
-	{ id: "P3", letter: "$", name: "the Rope Bridges", slopeRock: [96, 98, 104], ground: [120, 124, 126], groundAlt: [108, 112, 108], layers: { stones: 0.75, grass: 0.15, soil: 0.1 } },
-	{ id: "P4", letter: "%", name: "the Struck Crags", slopeRock: [118, 120, 124], ground: [132, 134, 138], groundAlt: [146, 132, 98], layers: { stones: 1 } },
-	{ id: "P5", letter: "&", name: "the Cliff Shrines", slopeRock: [104, 104, 106], ground: [126, 126, 124], groundAlt: [114, 110, 102], layers: { stones: 0.75, soil: 0.25 } },
+	{ id: "P2", letter: "#", name: "the Cliff Paths", slopeRock: [58, 64, 72], ground: [76, 80, 80], groundAlt: [84, 84, 76], layers: { stones: 0.5, soil: 0.32, grass: 0.18 } },
+	{ id: "P3", letter: "$", name: "the Rope Bridges", slopeRock: [72, 74, 78], ground: [86, 88, 86], groundAlt: [84, 86, 80], layers: { stones: 0.75, grass: 0.15, soil: 0.1 } },
+	{ id: "P4", letter: "%", name: "the Struck Crags", slopeRock: [84, 84, 84], ground: [92, 90, 86], groundAlt: [106, 96, 76], layers: { stones: 1 } },
+	{ id: "P5", letter: "&", name: "the Cliff Shrines", slopeRock: [80, 80, 82], ground: [88, 86, 82], groundAlt: [88, 84, 78], layers: { stones: 0.75, soil: 0.25 } },
 	{ id: "P6", letter: "*", name: "the Spire", slopeRock: [56, 58, 64], ground: [70, 72, 78], groundAlt: [84, 86, 92], layers: { stones: 1 } },
 	{ id: "P7", letter: "+", name: "the Crown's Foot", slopeRock: [84, 88, 94], ground: [112, 122, 96], groundAlt: [106, 108, 100], layers: { grass: 0.45, stones: 0.35, soil: 0.2 } },
 	// The Desert (slice 7): its old land's sub-zones (Data/lands/desert.json zones), the White Pan apart; D6 the Reg new,
@@ -2014,29 +2282,35 @@ const land = {
 		{ id: "d_wetsand", class: SURF.d_wetsand, soft: 1, color: [168, 151, 122], rough: 0.35, layers: { sand: 1 } },
 		{ id: "d_salt", class: SURF.d_salt, soft: 1, color: [212, 206, 192], rough: 0.6, layers: { sand: 0.9, stones: 0.1 } },
 		{ id: "d_brine", class: SURF.d_brine, soft: 1, color: [184, 178, 164], rough: 0.4, layers: { sand: 1 } },
-		{ id: "d_grass", class: SURF.d_grass, soft: 1, color: [176, 168, 118], rough: 0.92, layers: { grass: 0.5, sand: 0.5 } },
+		// (Desert look round 5: the Wreck Strand's and Oasis Reach's wide grass and oasis ground drew as olive and green
+		// grassland; the Old Island had them sand with a speck of green. Sand-coloured again, the grass a thin share.)
+		{ id: "d_grass", class: SURF.d_grass, soft: 1, color: [210, 194, 154], rough: 0.92, layers: { sand: 0.8, grass: 0.2 } },
 		{ id: "d_softsand", class: SURF.d_softsand, soft: 1, color: [206, 166, 112], rough: 0.94, layers: { sand: 1 } },
 		{ id: "d_slipface", class: SURF.d_slipface, soft: 1, color: [190, 150, 98], rough: 0.96, layers: { sand: 1 } },
 		{ id: "d_shellgrit", class: SURF.d_shellgrit, soft: 1, color: [216, 200, 168], rough: 0.9, layers: { sand: 0.7, stones: 0.3 } },
 		{ id: "d_quicksand", class: SURF.d_quicksand, soft: 1, color: [122, 100, 70], rough: 0.22, layers: { sand: 0.6, soil: 0.4 } },
-		{ id: "d_oasis", class: SURF.d_oasis, soft: 1, color: [118, 128, 72], rough: 0.88, layers: { grass: 0.6, soil: 0.4 } },
+		{ id: "d_oasis", class: SURF.d_oasis, soft: 1, color: [184, 154, 104], rough: 0.88, layers: { sand: 0.6, soil: 0.25, grass: 0.15 } },
 		{ id: "d_gravel", class: SURF.d_gravel, soft: 1, color: [168, 150, 122], rough: 0.9, layers: { stones: 0.8, sand: 0.2 } },
 		{ id: "d_hardpan", class: SURF.d_hardpan, soft: 1, color: [214, 206, 190], rough: 0.6, layers: { sand: 0.8, stones: 0.2 } },
 		{ id: "d_crack", class: SURF.d_crack, color: [168, 158, 140], rough: 0.8, layers: { sand: 0.6, stones: 0.4 } },
 		{ id: "d_redrock", class: SURF.d_redrock, soft: 1, color: [150, 86, 60], rough: 0.86, layers: { stones: 0.8, sand: 0.2 } },
 		{ id: "d_slot", class: SURF.d_slot, soft: 1, color: [200, 138, 90], rough: 0.92, layers: { sand: 0.7, stones: 0.3 } },
-		{ id: "d_glass", class: SURF.d_glass, color: [46, 58, 46], rough: 0.18, layers: { stones: 1 } },
+		// (look round 7: at 0.18 it mirrored the sky, a white sheet down the canyon's floor) dull, sand-scoured
+		{ id: "d_glass", class: SURF.d_glass, color: [40, 50, 40], rough: 0.6, layers: { stones: 1 } },
 		{ id: "d_pavement", class: SURF.d_pavement, soft: 1, color: [110, 90, 72], rough: 0.7, layers: { stones: 0.9, sand: 0.1 } },
 		{ id: "d_blown", class: SURF.d_blown, soft: 1, color: [176, 138, 96], rough: 0.94, layers: { sand: 1 } },
 		{ id: "d_nitre", class: SURF.d_nitre, soft: 1, color: [206, 202, 192], rough: 0.7, layers: { sand: 0.7, stones: 0.3 } },
 		{ id: "d_plaza", class: SURF.d_plaza, color: [204, 196, 178], rough: 0.7, layers: { stones: 0.8, sand: 0.2 } },
 		{ id: "d_spine", class: SURF.d_spine, soft: 1, color: [154, 140, 120], rough: 0.86, layers: { stones: 0.7, sand: 0.3 } },
 		// The Storm peaks' ground (slice 6), as its old landscape's bands (M_StormAuto).
-		{ id: "p_scree", class: SURF.p_scree, soft: 1, color: [76, 82, 90], rough: 0.9, layers: { stones: 0.7, soil: 0.3 } },
-		{ id: "p_granite", class: SURF.p_granite, soft: 1, color: [134, 136, 140], rough: 0.85, layers: { stones: 1 } },
-		{ id: "p_lichen", class: SURF.p_lichen, soft: 1, color: [146, 130, 92], rough: 0.88, layers: { stones: 0.85, moss: 0.15 } },
+		// (look round 7: pale and mottled in the sun on the open ground, it read as wet sand) darker, soil and a little grass
+		// in it
+		{ id: "p_scree", class: SURF.p_scree, soft: 1, color: [64, 68, 72], rough: 0.9, layers: { stones: 0.55, soil: 0.3, grass: 0.15 } },
+		{ id: "p_granite", class: SURF.p_granite, soft: 1, color: [88, 85, 80], rough: 0.85, layers: { stones: 1 } },
+		{ id: "p_lichen", class: SURF.p_lichen, soft: 1, color: [120, 108, 80], rough: 0.88, layers: { stones: 0.85, moss: 0.15 } },
 		{ id: "p_snow", class: SURF.p_snow, soft: 1, color: [206, 214, 222], rough: 0.8, layers: { sand: 0.9, stones: 0.1 } },
-		{ id: "p_glass", class: SURF.p_glass, color: [62, 68, 84], rough: 0.16, layers: { stones: 1 } },
+		// (look round 7: at 0.16-0.32 its steep faces caught the sky as a white sheen) dark, dulled by the wind's sand
+		{ id: "p_glass", class: SURF.p_glass, color: [44, 50, 56], rough: 0.55, layers: { stones: 1 } },
 		{ id: "p_rye", class: SURF.p_rye, soft: 1, color: [190, 170, 100], rough: 0.9, layers: { grass: 0.7, soil: 0.3 } },
 		{ id: "guano", class: SURF.guano, color: [128, 124, 112], rough: 0.9, layers: { soil: 0.6, sand: 0.4 } },
 		{ id: "steppe", class: SURF.steppe, soft: 1, color: [168, 148, 96], rough: 0.92, layers: { grass: 0.75, soil: 0.25 } },

@@ -27,7 +27,6 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
 const read = (p) => JSON.parse(fs.readFileSync(path.join(root, p), "utf8"));
 const { RAD, coastR, byId, bearingOf, pt, fbm, inPoly } = RI;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const COAST_IN = 40;
 
 // ---- the old lands: zone grids, their lines' extents ---------------------------------------------------------------
@@ -93,14 +92,9 @@ for (const L of Object.values(LAND)) {
 	L.filled = filled;
 }
 /** The old zone letter at an old point (filled: never sea). */
-const oldZone = (id, [x, y]) => {
+export const oldZone = (id, [x, y]) => {
 	const G = LAND[id].grid, i = clamp(Math.floor((x - G.x0) / G.cell), 0, G.width - 1), j = clamp(Math.floor((y - G.y0) / G.cell), 0, G.height - 1);
 	return LAND[id].filled[j][i];
-};
-/** The old zone letter at an old point as the old land had it ("~" for its sea). */
-export const oldZoneRaw = (id, [x, y]) => {
-	const G = LAND[id].grid, i = Math.floor((x - G.x0) / G.cell), j = Math.floor((y - G.y0) / G.cell);
-	return i < 0 || j < 0 || i >= G.width || j >= G.height ? "~" : G.rows[j][i];
 };
 
 // ---- the wedges: each land's span of bearings at every radius, from its outline -------------------------------------

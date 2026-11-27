@@ -449,21 +449,31 @@ void AWRStormProp::Build()
 	else if (Kind == TEXT("veins"))
 	{
 		// The Copperfall's copper veins in the bowl floor: branching seams from the middle out (they light in rings).
+		// (Storm look round 7: on the round island its floor is the fall's steep slot: laid ground point to ground point
+		// 2.4 m apart, copper and verdigris by turns, they bridged it as dashed lines in the air) Each vein one ore, its
+		// course sampled every 60 cm on the ground, half sunk into it: a seam in the rock.
 		const FVector Mid = GetActorLocation();
 		FRandomStream Rand(int32(FMath::RoundToInt(Mid.X * 0.01f) * 7919 + FMath::RoundToInt(Mid.Y * 0.01f)));
 		for (int32 v = 0; v < 9; ++v)
 		{
 			float A = 2.f * PI * (v + Rand.FRand() * 0.6f) / 9.f;
 			FVector P(FMath::Cos(A) * 300.f, FMath::Sin(A) * 300.f, 0.f);
+			const FSurf Ore = v % 3 ? Verd : Copper;
 			for (int32 s = 0; s < 10; ++s)
 			{
 				A += Rand.FRandRange(-0.35f, 0.35f);
 				const FVector N = P + FVector(FMath::Cos(A), FMath::Sin(A), 0.f) * Size / 11.f;
+				const int32 Sub = FMath::Max(1, FMath::CeilToInt(float(FVector::Dist2D(P, N)) / 60.f));
+				const float D = 22.f - s;
 				bool bOk = false;
-				const FVector G0 = SbGround(GetWorld(), Mid + P, bOk, 1500.f, 3000.f) - Mid;
-				const FVector G1 = SbGround(GetWorld(), Mid + N, bOk, 1500.f, 3000.f) - Mid;
-				Kit.Rod(s % 2 ? Verd : Copper, G0 + FVector(0.f, 0.f, 2.f), G1 + FVector(0.f, 0.f, 2.f), 22.f - s);
-				GlowKit.Rod(FSurf::Lit(Hex(TEXT("#7FE0FF")), 0.f), G0 + FVector(0.f, 0.f, 6.f), G1 + FVector(0.f, 0.f, 6.f), 8.f);
+				FVector G0 = SbGround(GetWorld(), Mid + P, bOk, 1500.f, 3000.f) - Mid;
+				for (int32 k = 1; k <= Sub; ++k)
+				{
+					const FVector G1 = SbGround(GetWorld(), Mid + FMath::Lerp(P, N, float(k) / Sub), bOk, 1500.f, 3000.f) - Mid;
+					Kit.Rod(Ore, G0 - FVector(0.f, 0.f, D * 0.3f), G1 - FVector(0.f, 0.f, D * 0.3f), D);
+					GlowKit.Rod(FSurf::Lit(Hex(TEXT("#7FE0FF")), 0.f), G0 + FVector(0.f, 0.f, 2.f), G1 + FVector(0.f, 0.f, 2.f), 8.f);
+					G0 = G1;
+				}
 				P = N;
 			}
 		}

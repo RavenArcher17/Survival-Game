@@ -6,11 +6,72 @@
 #include "Wildreach.h"
 #include "WRFx.h"
 #include "WRTuning.h"
+#include "Components/StaticMeshComponent.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "WRGroundTrail.h"
 
 namespace WRDesertParts
 {
 	namespace
 	{
+		/** A natural rock (the SimpleRocks set, as the Storm peaks' boulders) fitted to Size (cm), its bottom at Base (the
+		 *  actor's space), in the rock material tinted; collides. Null where the set is missing. */
+		UStaticMeshComponent* DsRockMesh(AActor* A, int32 Which, const FVector& Size, const FVector& Base, const FRotator& Rot, const FLinearColor& Tint)
+		{
+			static const TCHAR* Names[] = { TEXT("01A"), TEXT("02A"), TEXT("05A"), TEXT("08A"), TEXT("09A"), TEXT("12A") };
+			const TCHAR* N = Names[((Which % 6) + 6) % 6];
+			UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/SimpleRocks/3D_Assets/Meshes/Rocks/SM_SimpleRock_%s.SM_SimpleRock_%s"), N, N));
+			if (!Mesh) return nullptr;
+			UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(A);
+			C->SetStaticMesh(Mesh);
+			C->SetupAttachment(A->GetRootComponent());
+			const FBox Bx = Mesh->GetBoundingBox();
+			const FVector S = Bx.GetSize(), Scale(Size.X / FMath::Max(1.f, S.X), Size.Y / FMath::Max(1.f, S.Y), Size.Z / FMath::Max(1.f, S.Z));
+			C->SetRelativeScale3D(Scale);
+			C->SetRelativeRotation(Rot);
+			C->SetRelativeLocation(Base + Rot.RotateVector(FVector(-Bx.GetCenter().X * Scale.X, -Bx.GetCenter().Y * Scale.Y, -Bx.Min.Z * Scale.Z)));
+			if (A->GetNetMode() != NM_DedicatedServer)
+			{
+				if (UMaterialInterface* Rk = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Terrain/M_Rock.M_Rock")))
+				{
+					UMaterialInstanceDynamic* Mi = UMaterialInstanceDynamic::Create(Rk, A);
+					Mi->SetVectorParameterValue(TEXT("Tint"), Tint);
+					C->SetMaterial(0, Mi);
+				}
+			}
+			C->SetCollisionProfileName(TEXT("BlockAll"));
+			C->SetCanEverAffectNavigation(false);
+			C->RegisterComponent();
+			return C;
+		}
+		/** The sandstone cliff face (Tools/art/make_meshes.py cliff_face, SM_CliffFace_A: 30 m across, 20 m high, its
+		 *  front +X, a flat-ish panel) fitted to Size (across, deep, high: cm), the middle of its front foot at Foot (the
+		 *  actor's space), its front facing Yaw; in the rock material tinted, colliding. False where the mesh is missing.
+		 *  (look round 7: the Hands Wall and the Kite Cliffs were plain red boxes) */
+		bool DsCliffFace(AActor* A, const FVector& Size, const FVector& Foot, float Yaw, const FLinearColor& Tint)
+		{
+			UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Art/Gen/SM_CliffFace_A.SM_CliffFace_A"));
+			if (!Mesh) return false;
+			UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(A);
+			C->SetStaticMesh(Mesh);
+			C->SetupAttachment(A->GetRootComponent());
+			C->SetRelativeScale3D(FVector(Size.Y / 600.f, Size.X / 3000.f, Size.Z / 2000.f));
+			C->SetRelativeRotation(FRotator(0.f, Yaw, 0.f));
+			C->SetRelativeLocation(Foot);
+			if (A->GetNetMode() != NM_DedicatedServer)
+			{
+				if (UMaterialInterface* Rk = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Terrain/M_Rock.M_Rock")))
+				{
+					UMaterialInstanceDynamic* Mi = UMaterialInstanceDynamic::Create(Rk, A);
+					Mi->SetVectorParameterValue(TEXT("Tint"), Tint);
+					for (int32 m = 0; m < FMath::Max(1, C->GetNumMaterials()); ++m) C->SetMaterial(m, Mi);
+				}
+			}
+			C->SetCollisionProfileName(TEXT("BlockAll"));
+			C->SetCanEverAffectNavigation(false);
+			C->RegisterComponent();
+			return true;
+		}
 		/** A newcomer's tent half under sand: ridge pole, canvas sides, guy lines to pegs, sand drifted over one side. */
 		void DsTent(FBuild& B, const FVector& Base, float Yaw, float Bury, int32 Seed)
 		{
@@ -20,7 +81,7 @@ namespace WRDesertParts
 			B.K.Rod(DsSunBleach(0.7f), O + R.RotateVector(FVector(-170.f, 0, 190.f)), O + R.RotateVector(FVector(170.f, 0, 190.f)), 5.f);
 			for (int32 sd = -1; sd <= 1; sd += 2) B.K.Add(DsLinen(0.75f + 0.1f * B.Rand(Seed + sd)), FVector(330.f, 6.f, 230.f), O + R.RotateVector(FVector(0, sd * 80.f, 95.f)), R + FRotator(0.f, 0.f, sd * 34.f));
 			for (int32 g = 0; g < 4; ++g) B.Line(O + R.RotateVector(FVector(g < 2 ? -170.f : 170.f, 0, 190.f)), Base + R.RotateVector(FVector(g < 2 ? -320.f : 320.f, g % 2 ? 160.f : -160.f, 0.f)), 1.f, 6.f, DsRGB(0x9C, 0x84, 0x60) * 0.45f, 4);
-			B.K.Add(DsSandFill(0.95f), FVector(360.f, 200.f, 120.f), Base + R.RotateVector(FVector(0, 140.f, -20.f)), R, EWRLookMesh::Cylinder);
+			DsDrift(B.K, DsSandFill(0.95f), FVector(360.f, 200.f, 120.f), Base + R.RotateVector(FVector(0, 140.f, -20.f)), R);
 		}
 		/** A Dromad (or a horse) sunk to the neck in a dune: the head and the top of the pack showing, the sand drifted round. */
 		void DsSunkDromad(FBuild& B, const FVector& Base, float Yaw, int32 Seed)
@@ -29,8 +90,20 @@ namespace WRDesertParts
 			B.K.Add(DsHide(0.9f), FVector(140.f, 110.f, 60.f), Base + FVector(0, 0, 10.f), R);                               // the pack's top
 			B.Limb(Base + R.RotateVector(FVector(80.f, 0, 0.f)), Base + R.RotateVector(FVector(140.f, 0, 90.f)), 20.f, 14.f, DsRGB(0xB8, 0x98, 0x70) * 0.5f, 7);
 			B.M.Lathe(Base + R.RotateVector(FVector(140.f, 0, 90.f)), R.RotateVector(FVector(1, 0, -0.4f)).GetSafeNormal(), 60.f, { FVector(0.f, 16.f, 18.f), FVector(0.7f, 12.f, 14.f), FVector(1.f, 8.f, 9.f) }, 8, DsRGB(0xB8, 0x98, 0x70) * 0.48f, 0.8f);
-			B.K.Add(DsSandFill(0.95f), FVector(320.f, 260.f, 70.f), Base + FVector(0, 0, -10.f), R, EWRLookMesh::Cylinder);
+			DsDrift(B.K, DsSandFill(0.95f), FVector(320.f, 260.f, 70.f), Base + FVector(0, 0, -10.f), R);
 		}
+	}
+
+	void DsGroundPatch(FDsCtx& C, const FVector& Local, float Inner, float Outer, const FColor& Col, float Rough, std::initializer_list<float> Layers, int32 Seed)
+	{
+		if (C.B.bServer) return;
+		FWRTrailLook L;
+		L.Colour = FLinearColor(Col);
+		int32 k = 0;
+		for (const float W : Layers) if (k < 6) L.Layers[k++] = W;
+		L.Rough = Rough;
+		const FVector W3 = C.A->GetActorTransform().TransformPosition(Local);
+		WRGroundTrail::Patch(C.A, C.A->GetRootComponent(), FVector2D(W3.X, W3.Y), Inner, Outer, L, Seed);
 	}
 
 	bool Site(FDsCtx& C)
@@ -54,7 +127,7 @@ namespace WRDesertParts
 			for (int32 d = 0; d < 9; ++d) B.K.Add(DsSalt(), FVector(60.f, 40.f, 30.f), FVector(300.f + d * 140.f, 200.f + d * 40.f, B.G(300.f + d * 140.f, 200.f + d * 40.f, G) + 12.f), FRotator(10.f * d, d * 23.f, 6.f));
 			B.K.Add(DsSunBleach(0.6f), FVector(240.f, 80.f, 14.f), FVector(1600.f, 560.f, B.G(1600.f, 560.f, G) + 8.f), FRotator(0.f, 16.f, 0.f));       // the sledge
 			B.Line(FVector(1700.f, 560.f, B.G(1700.f, 560.f, G) + 20.f), FVector(1900.f, 640.f, B.G(1900.f, 640.f, G) + 4.f), 2.5f, 0.f, DsRGB(0x7A, 0x5E, 0x40) * 0.5f, 4);    // the snapped harness
-			for (int32 t = 0; t < 5; ++t) B.K.Add(DsSandFill(0.85f), FVector(500.f, 160.f, 40.f), FVector(2200.f + t * 200.f, 700.f + t * 50.f, B.G(2200.f + t * 200.f, 700.f + t * 50.f, G) - 25.f), FRotator(0.f, 16.f, 0.f), EWRLookMesh::Cylinder);
+			for (int32 t = 0; t < 5; ++t) DsDrift(B.K, DsSandFill(0.85f), FVector(500.f, 160.f, 40.f), FVector(2200.f + t * 200.f, 700.f + t * 50.f, B.G(2200.f + t * 200.f, 700.f + t * 50.f, G) - 25.f), FRotator(0.f, 16.f, 0.f));
 			B.K.Rod(DsTimber(0.8f), FVector(-300.f, 100.f, G), FVector(-260.f, 110.f, G + 110.f), 4.f);
 			B.K.Add(DsBronzeDull(), FVector(30.f, 4.f, 40.f), FVector(-302.f, 98.f, G + 4.f));                            // a salt saw
 			return true;
@@ -71,7 +144,9 @@ namespace WRDesertParts
 		{
 			// S4: a Dromad skeleton half out of a brine crust, its pack still on, salt crystals grown over the copper cargo.
 			DsDromadBones(B, FVector(0, 0, G), C.A->GetActorRotation().Yaw * 0.f, true, 9, 70.f);
-			B.K.Add(FSurf::Glaze(DsRGB(0xC8, 0xC4, 0xB8) * 0.6f, 0.35f), FVector(700.f, 600.f, 4.f), FVector(0, 0, G + 2.f), FRotator::ZeroRotator, EWRLookMesh::Cylinder);
+			// (look round 7: the crust a white disc on the slope) the brine's crust the ground's own, grey-white and a little
+			// wet, ragged at its edge
+			DsGroundPatch(C, FVector::ZeroVector, 260.f, 400.f, FColor(208, 204, 194), 0.4f, { 0.f, 0.f, 0.f, 0.f, 0.1f, 0.9f }, 41);
 			for (int32 x = 0; x < 12; ++x) B.K.Add(DsSalt(), FVector(14.f, 14.f, 20.f), FVector((B.Rand(x) - 0.5f) * 140.f, (B.Rand(x + 5) - 0.5f) * 120.f, G + 90.f), FRotator(30.f * x, 20.f * x, 0.f));
 			return true;
 		}
@@ -107,7 +182,7 @@ namespace WRDesertParts
 			// people's ship, taken by the sun people).
 			DsHull(B, FVector(0, 0, G), FRotator(-6.f, 0.f, 12.f), 2600.f, 520.f, 300.f, 2, 220.f, 0.2f, 117);
 			B.K.Disc(DsBronze(), FVector(1340.f, 0, G + 130.f), FVector(1, 0, 0.2f).GetSafeNormal(), 110.f, 8.f);
-			B.K.Add(DsSandFill(0.95f), FVector(2000.f, 900.f, 260.f), FVector(-400.f, 500.f, G - 60.f), FRotator(0.f, 10.f, 0.f), EWRLookMesh::Cylinder);
+			DsDrift(B.K, DsSandFill(0.95f), FVector(2000.f, 900.f, 260.f), FVector(-400.f, 500.f, G - 60.f), FRotator(0.f, 10.f, 0.f));
 			return true;
 		}
 		if (K == TEXT("jackal_tomb"))
@@ -118,7 +193,7 @@ namespace WRDesertParts
 			B.K.Add(DsSandstone(1.f), FVector(80.f, 200.f, 40.f), FVector(180.f, 0, G + 230.f));
 			for (int32 sd = -1; sd <= 1; sd += 2) B.K.Add(DsSandstone(0.95f), FVector(70.f, 50.f, 220.f), FVector(180.f, sd * 80.f, G + 110.f));
 			B.K.Add(FSurf::Stone(DsRGB(0x10, 0x0C, 0x0A), 0.95f), FVector(10.f, 110.f, 200.f), FVector(170.f, 0, G + 100.f));
-			B.K.Add(DsSandFill(1.f), FVector(500.f, 300.f, 50.f), FVector(500.f, 0, G - 10.f), FRotator::ZeroRotator, EWRLookMesh::Cylinder);
+			DsDrift(B.K, DsSandFill(1.f), FVector(500.f, 300.f, 50.f), FVector(500.f, 0, G - 10.f), FRotator::ZeroRotator);
 			B.K.Add(DsGold(), FVector(120.f, 80.f, 2.f), FVector(100.f, 0, G + 2.f));
 			return true;
 		}
@@ -127,7 +202,7 @@ namespace WRDesertParts
 			// S9: eight Dromads and their loads in a perfect line, each sunk to the neck; the last one gone, a 6 m trough where
 			// Ssarrok pulled it under.
 			for (int32 d = 0; d < 8; ++d) { const FVector P(d * 380.f, 0, 0); DsSunkDromad(B, FVector(P.X, P.Y, B.G(P.X, P.Y, G) - 60.f), 0.f, d); }
-			for (int32 t = 0; t < 6; ++t) B.K.Add(DsSandFill(0.75f), FVector(140.f, 600.f, 30.f), FVector(8.f * 380.f + 200.f, -200.f + t * 80.f, B.G(8.f * 380.f + 200.f, 0.f, G) - 60.f), FRotator(0.f, 5.f, 0.f), EWRLookMesh::Cylinder);
+			for (int32 t = 0; t < 6; ++t) DsDrift(B.K, DsSandFill(0.75f), FVector(140.f, 600.f, 30.f), FVector(8.f * 380.f + 200.f, -200.f + t * 80.f, B.G(8.f * 380.f + 200.f, 0.f, G) - 60.f), FRotator(0.f, 5.f, 0.f));
 			B.Line(FVector(7.f * 380.f, 0, G + 40.f), FVector(8.f * 380.f + 150.f, 0, B.G(8.f * 380.f + 150.f, 0.f, G) - 30.f), 2.f, 20.f, DsRGB(0x7A, 0x5E, 0x40) * 0.5f, 6);    // its lead rope, into the sand
 			return true;
 		}
@@ -261,7 +336,31 @@ namespace WRDesertParts
 		{
 			// S20: a salt dome eroded into arches on the Pan, cut with tool marks; a lens of salt crystal in its roof throws a
 			// moving spot of sun.
-			for (int32 a = 0; a < 6; ++a)
+			// (look round 6: six smooth tubes read as a grey inflatable) One hollow dome of rock salt worn open in six
+			// arches (Tools/art/make_meshes.py salt_dome, SM_SaltDome_A), lumpy and pitted, in the rock material salt-white.
+			UStaticMesh* Dome = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Art/Gen/SM_SaltDome_A.SM_SaltDome_A"));
+			if (Dome)
+			{
+				UStaticMeshComponent* M = NewObject<UStaticMeshComponent>(C.A);
+				M->SetStaticMesh(Dome);
+				M->SetupAttachment(C.A->GetRootComponent());
+				M->SetRelativeLocation(FVector(0, 0, G));
+				if (C.A->GetNetMode() != NM_DedicatedServer)
+				{
+					if (UMaterialInterface* Rk = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Terrain/M_Rock.M_Rock")))
+					{
+						UMaterialInstanceDynamic* Mi = UMaterialInstanceDynamic::Create(Rk, C.A);
+						// (look round 7: at 0.95, and 3.4, the rock texture under it drew the dome near black: M_Rock's texture
+						// is ~0.03 of its tint; 20 sits it a little paler than the Pan; every slot of the mesh)
+						Mi->SetVectorParameterValue(TEXT("Tint"), FLinearColor(0.95f, 0.92f, 0.86f) * 20.f);
+						for (int32 m = 0; m < FMath::Max(1, M->GetNumMaterials()); ++m) M->SetMaterial(m, Mi);
+					}
+				}
+				M->SetCollisionProfileName(TEXT("BlockAll"));
+				M->SetCanEverAffectNavigation(false);
+				M->RegisterComponent();
+			}
+			for (int32 a = 0; a < (Dome ? 0 : 6); ++a)
 			{
 				const FRotator R(0.f, a * 60.f, 0.f);
 				TArray<FVector> Arch;
@@ -299,7 +398,8 @@ namespace WRDesertParts
 				for (int32 k = 0; k <= 8; ++k) { const float T = k / 8.f * PI; Rib.Add(R.RotateVector(FVector(FMath::Cos(T) * 600.f, 0.f, G - 300.f + FMath::Sin(T) * 650.f))); }
 				B.M.Tube(Rib, 5.f, 4, DsRGB(0x4A, 0x46, 0x40) * 0.55f, 0.5f);
 			}
-			B.K.Add(FSurf::Glass(DsRGB(0xC8, 0xD8, 0xD0) * 0.5f, 0.f), FVector(1100.f, 1100.f, 300.f), FVector(0, 0, G + 200.f), FRotator::ZeroRotator, EWRLookMesh::Cylinder);
+			// (look round 7: a pale drum, a white tub from any way) the dome's glass on its ribs, sand-scoured and dark
+			B.K.Add(FSurf::Glass(DsRGB(0x58, 0x66, 0x60) * 0.3f, 0.f), FVector(1190.f, 1190.f, 1290.f), FVector(0, 0, G - 300.f), FRotator::ZeroRotator, EWRLookMesh::Sphere);
 			for (int32 p = 0; p < 6; ++p) B.Limb(FVector(-300.f + p * 120.f, 0, G), FVector(-300.f + p * 120.f, 30.f, G + 120.f), 3.f, 1.f, DsRGB(0x6A, 0x50, 0x38) * 0.5f, 4);
 			DsPear(B, FVector(300.f, 120.f, G), 0.f, 0.6f, 5);
 			return true;
@@ -318,7 +418,30 @@ namespace WRDesertParts
 		if (K == TEXT("nitre_canyon"))
 		{
 			// S24 (KEPT farm set-piece): white nitre crusts on the red walls, a scraper left in a crust, a bat roost above.
-			for (int32 n = 0; n < 14; ++n) B.K.Add(DsSalt(), FVector(200.f + 200.f * B.Rand(n), 10.f, 100.f + 120.f * B.Rand(n + 3)), FVector(-700.f + n * 100.f, (n % 2 ? 1.f : -1.f) * 500.f, G + 200.f + 300.f * B.Rand(n + 5)), FRotator(0.f, 0.f, n % 2 ? 6.f : -6.f));
+			// (look round 5: on a map file the walls aren't 5 m out where the Old Island's stood: the crusts hung in the air as
+			// white slabs) Each crust on its wall where one rises within 12 m (where the ground first stands 1.5 m over the
+			// floor, laid along the face's lean), else a crust lying on the ground.
+			for (int32 n = 0; n < 14; ++n)
+			{
+				const float X = -700.f + n * 100.f, Sd = n % 2 ? 1.f : -1.f, Floor = B.G(X, 0.f, G);
+				float A = -1.f;
+				for (float D = 150.f; D <= 1200.f && A < 0.f; D += 50.f) if (B.G(X, Sd * D, G) > Floor + 150.f) A = D - 50.f;
+				const FVector Size(200.f + 200.f * B.Rand(n), 10.f, 100.f + 120.f * B.Rand(n + 3));
+				if (A < 0.f)
+				{
+					// (laid flat as single white sheets they read as paper on the ground: a scatter of small crusts, dull
+					// and half sunk, where the nitre wept out of the ground)
+					for (int32 c = 0; c < 5; ++c)
+					{
+						const float Y = Sd * (250.f + 350.f * B.Rand(n * 5 + c)), Xc = X + 160.f * (B.Rand(n * 7 + c) - 0.5f);
+						B.K.Add(FSurf::Rock(DsRGB(0xD8, 0xD2, 0xC2) * 0.55f), FVector(40.f + 70.f * B.Rand(n + c * 3), 30.f + 50.f * B.Rand(n * 3 + c), 5.f), FVector(Xc, Y, B.G(Xc, Y, G) + 0.5f), FRotator(2.f * c, 360.f * B.Rand(n * 11 + c), 3.f));
+					}
+					continue;
+				}
+				const float Za = B.G(X, Sd * A, G), Zb = B.G(X, Sd * (A + 300.f), G), Lean = FMath::RadiansToDegrees(FMath::Atan2(300.f, FMath::Max(50.f, Zb - Za)));
+				const float Up = 60.f + 200.f * B.Rand(n + 5);
+				B.K.Add(DsSalt(), Size, FVector(X, Sd * (A + FMath::Min(300.f, 300.f * Up / FMath::Max(50.f, Zb - Za)) - 15.f), Za + Up), FRotator(0.f, 0.f, Sd * Lean));
+			}
 			B.K.Rod(DsTimber(0.75f), FVector(100.f, -480.f, G + 260.f), FVector(160.f, -440.f, G + 200.f), 4.f);
 			B.K.Add(DsBronzeDull(), FVector(4.f, 30.f, 20.f), FVector(98.f, -486.f, G + 266.f));
 			B.Loop(TEXT("desert.bats"), FVector(0, 0, G + 900.f));
@@ -327,16 +450,24 @@ namespace WRDesertParts
 		if (K == TEXT("hands_wall"))
 		{
 			// S25: hundreds of ochre hand stencils on the cliff; one newer set of small hands in blue (indigo), at child height
-			// (Amastan's people's mark: quest 3's rubbing).
+			// (Amastan's people's mark: quest 3's rubbing). (The rock behind the face is the ground's (round_ground.mjs
+			// cliffBacks on a map file): its foot from the ground in front of it, 6 m out.)
+			const float Gf = B.G(0.f, -600.f, 0.f);
 			for (int32 h = 0; h < 120; ++h)
 			{
-				const FVector P(-1200.f + (h % 30) * 80.f + 20.f * B.Rand(h), -60.f, G + 120.f + (h / 30) * 70.f + 30.f * B.Rand(h + 9));
+				const FVector P(-900.f + (h % 30) * 62.f + 20.f * B.Rand(h), -60.f, Gf + 120.f + (h / 30) * 70.f + 30.f * B.Rand(h + 9));
 				B.K.Disc(FSurf::Stone(DsRGB(0xB8, 0x5A, 0x2E) * 0.5f, 0.95f), P, FVector(0, -1, 0), 22.f, 1.f);
 				for (int32 f = 0; f < 4; ++f) B.K.Add(FSurf::Stone(DsRGB(0xB8, 0x5A, 0x2E) * 0.5f, 0.95f), FVector(4.f, 1.f, 14.f), P + FVector(-9.f + f * 6.f, 0, 18.f), FRotator(0.f, 0.f, (f - 1.5f) * 8.f));
 			}
-			for (int32 h = 0; h < 2; ++h) { const FVector P(300.f + h * 40.f, -62.f, G + 90.f); B.K.Disc(FSurf::Stone(DsRGB(0x2A, 0x34, 0x6E) * 0.6f, 0.9f), P, FVector(0, -1, 0), 14.f, 1.f); for (int32 f = 0; f < 4; ++f) B.K.Add(FSurf::Stone(DsRGB(0x2A, 0x34, 0x6E) * 0.6f, 0.9f), FVector(3.f, 1.f, 9.f), P + FVector(-6.f + f * 4.f, 0, 12.f), FRotator(0.f, 0.f, (f - 1.5f) * 8.f)); }
-			B.K.Add(DsRedRock(0.95f), FVector(2800.f, 100.f, 800.f), FVector(-100.f, 0, G + 380.f));
-			B.Box(FVector(-100.f, 0, G + 380.f), FVector(1400.f, 50.f, 400.f));
+			for (int32 h = 0; h < 2; ++h) { const FVector P(300.f + h * 40.f, -62.f, Gf + 90.f); B.K.Disc(FSurf::Stone(DsRGB(0x2A, 0x34, 0x6E) * 0.6f, 0.9f), P, FVector(0, -1, 0), 14.f, 1.f); for (int32 f = 0; f < 4; ++f) B.K.Add(FSurf::Stone(DsRGB(0x2A, 0x34, 0x6E) * 0.6f, 0.9f), FVector(3.f, 1.f, 9.f), P + FVector(-6.f + f * 4.f, 0, 12.f), FRotator(0.f, 0.f, (f - 1.5f) * 8.f)); }
+			// (look round 5: 1 m thick and standing on the ground it read as a lone brick wall, the rock behind it apart; 3 m
+			// thick, back into the rock, and 10 m into the ground, its top where it was)
+			// (look round 7: a plain red box) the sandstone face (its front at the hands, 4-10 cm behind them, facing -Y)
+			if (!DsCliffFace(C.A, FVector(3600.f, 360.f, 900.f), FVector(0.f, -52.f, Gf - 110.f), -90.f, DsRockTint() * 0.9f))
+			{
+				B.K.Add(DsRedRock(0.95f), FVector(2800.f, 300.f, 1800.f), FVector(-100.f, 100.f, Gf - 120.f));
+				B.Box(FVector(-100.f, 100.f, Gf - 120.f), FVector(1400.f, 150.f, 900.f));
+			}
 			return true;
 		}
 		if (K == TEXT("copper_drift"))
@@ -363,10 +494,34 @@ namespace WRDesertParts
 		if (K == TEXT("kite_cliffs"))
 		{
 			// S28: a cliff face of Carrion kite nests, bones dropped below in a fan (lammergeiers drop bones to break them).
-			B.K.Add(DsRedRock(0.9f), FVector(2000.f, 200.f, 2400.f), FVector(0, -400.f, G + 1100.f));
-			B.Box(FVector(0, -400.f, G + 1100.f), FVector(1000.f, 100.f, 1200.f));
-			for (int32 n = 0; n < 6; ++n) { const FVector P(-800.f + n * 320.f, -300.f, G + 900.f + 900.f * B.Rand(n)); for (int32 s = 0; s < 8; ++s) B.Limb(P + FRotator(0.f, s * 45.f, 0.f).RotateVector(FVector(120.f, 0, 0)), P + FRotator(0.f, s * 45.f + 100.f, 0.f).RotateVector(FVector(130.f, 0, 10.f)), 5.f, 3.f, DsRGB(0x6A, 0x58, 0x44) * 0.5f, 4); B.K.Add(FSurf::Stone(DsRGB(0xB8, 0x4A, 0x2E) * 0.5f, 0.95f), FVector(300.f, 10.f, 500.f), P + FVector(0, 10.f, -300.f)); }
-			for (int32 b = 0; b < 40; ++b) { const float A = (-60.f + 120.f * B.Rand(b)) * PI / 180.f, D = 200.f + 800.f * B.Rand(b + 7); B.K.Add(DsBone(0.95f), FVector(60.f, 10.f, 8.f), FVector(FMath::Sin(A) * D, FMath::Cos(A) * D * 0.6f, B.G(FMath::Sin(A) * D, FMath::Cos(A) * D * 0.6f, G) + 4.f), FRotator(0.f, b * 37.f, 0.f)); }
+			// (Its foot from the ground in front of it, 6 m out (its face, the nests', looks +Y): the rock behind is the
+			// ground's on a map file.)
+			const float Gf = B.G(0.f, 600.f, 0.f);
+			// (look round 5: it hung over a hollow where the map's ground fell away under it; 15 m into the ground and 4 m
+			// thick back into the rock behind, its face and top where they were)
+			// (look round 7: a plain red box; then, its foot at the ground 6 m out, it stood over the slope falling away along
+			// it as a block on a plinth) the sandstone face, its front where the box's was (facing +Y), its foot at the lowest
+			// ground along its front, its top 6 m over the highest ground behind it (at least 14 m up)
+			float Gmin = Gf, Gback = Gf;
+			for (float X = -1600.f; X <= 1600.f; X += 400.f)
+			{
+				Gmin = FMath::Min(Gmin, FMath::Min(B.G(X, 0.f, Gf), B.G(X, 500.f, Gf)));
+				Gback = FMath::Max(Gback, B.G(X, -900.f, Gf));
+			}
+			const float FaceH = FMath::Clamp(Gback + 600.f - Gmin, 1400.f, 3200.f);
+			if (!DsCliffFace(C.A, FVector(3600.f, 480.f, FaceH + 150.f), FVector(0, -305.f, Gmin - 150.f), 90.f, DsRockTint() * 0.85f))
+			{
+				B.K.Add(DsRedRock(0.9f), FVector(2000.f, 400.f, 3900.f), FVector(0, -500.f, Gf + 350.f));
+				B.Box(FVector(0, -500.f, Gf + 350.f), FVector(1000.f, 200.f, 1950.f));
+			}
+			// (look round 7: each nest's red stain under it, a 3 x 5 m panel, read as posters on a tower; pale streaks in
+			// their place as windows) the nests on the face, the bones below say the rest
+			for (int32 n = 0; n < 6; ++n)
+			{
+				const FVector P(-1000.f + n * 400.f + 120.f * B.Rand(n + 40), -300.f, Gmin + FaceH * (0.4f + 0.35f * B.Rand(n)));
+				for (int32 s = 0; s < 8; ++s) B.Limb(P + FRotator(0.f, s * 45.f, 0.f).RotateVector(FVector(120.f, 0, 0)), P + FRotator(0.f, s * 45.f + 100.f, 0.f).RotateVector(FVector(130.f, 0, 10.f)), 5.f, 3.f, DsRGB(0x6A, 0x58, 0x44) * 0.5f, 4);
+			}
+			for (int32 b = 0; b < 40; ++b) { const float A = (-60.f + 120.f * B.Rand(b)) * PI / 180.f, D = 200.f + 800.f * B.Rand(b + 7); B.K.Add(DsBone(0.95f), FVector(60.f, 10.f, 8.f), FVector(FMath::Sin(A) * D, FMath::Cos(A) * D * 0.6f, B.G(FMath::Sin(A) * D, FMath::Cos(A) * D * 0.6f, Gf) + 4.f), FRotator(0.f, b * 37.f, 0.f)); }
 			return true;
 		}
 		if (K == TEXT("lookout"))
@@ -374,7 +529,7 @@ namespace WRDesertParts
 			// S29: a spire-top Sunwatch watchpost: a hoodoo with a stair, a small stone hut, and a bronze signal mirror on a
 			// pivot pointing at Saltgate (it turns with the sun: the moving part).
 			const float H = 1600.f;
-			DsHoodoo(B, FVector(0, 0, G), H, 600.f, 12, false);
+			DsHoodoo(B, FVector(0, 0, G), H, 600.f, 12, false, false);   // (true round: its stair winds round it)
 			B.Box(FVector(0, 0, G + H * 0.5f), FVector(450.f, 450.f, H * 0.5f));
 			for (int32 s = 0; s < 50; ++s) { const float A = s * 14.f * PI / 180.f, Z = G + 40.f + s * (H - 80.f) / 50.f; const float R = 620.f - 180.f * (Z - G) / H + 40.f; const FVector P(FMath::Cos(A) * R, FMath::Sin(A) * R, Z); B.K.Add(DsRedRock(0.8f), FVector(100.f, 70.f, 24.f), P, FRotator(0.f, s * 14.f + 90.f, 0.f)); B.Box(P, FVector(50.f, 35.f, 12.f), FRotator(0.f, s * 14.f + 90.f, 0.f)); }
 			B.K.Add(DsCaprock(), FVector(800.f, 800.f, 50.f), FVector(0, 0, G + H), FRotator::ZeroRotator, EWRLookMesh::Cylinder);
@@ -415,7 +570,7 @@ namespace WRDesertParts
 				B.K.Add(bWindward ? DsSandFill(0.95f) : FSurf::Stone(DsRGB(0x10, 0x0C, 0x0A), 0.95f), FVector(10.f, 120.f, 180.f), R.RotateVector(FVector(302.f, 0, 0)) + FVector(0, 0, G + 500.f), R);
 			}
 			B.K.Add(DsSandstone(0.9f), FVector(680.f, 680.f, 40.f), FVector(0, 0, G + 840.f));
-			B.K.Add(DsSandFill(1.f), FVector(1600.f, 1200.f, 260.f), FVector(500.f, 0, G - 60.f), FRotator::ZeroRotator, EWRLookMesh::Cylinder);
+			DsDrift(B.K, DsSandFill(1.f), FVector(1600.f, 1200.f, 260.f), FVector(500.f, 0, G - 60.f), FRotator::ZeroRotator);
 			B.Box(FVector(0, 0, G + 400.f), FVector(300.f, 300.f, 440.f));
 			return true;
 		}
@@ -489,7 +644,7 @@ namespace WRDesertParts
 			// A creature set-piece: a kill (0), a burrow mound with a Scarab's sand ball (1), a nest of sticks (2), a herd's
 			// water trough at a seep (3). The living creatures are the populations'.
 			if (V == 0) { DsDromadBones(B, FVector(0, 0, G), 0.f, false, Seed, 20.f); B.K.Add(FSurf::Glaze(DsRGB(0x5A, 0x10, 0x0C) * 0.5f, 0.4f), FVector(300.f, 220.f, 2.f), FVector(0, 0, G + 1.f), FRotator::ZeroRotator, EWRLookMesh::Cylinder); }
-			else if (V == 1) { B.K.Add(DsSandFill(0.9f), FVector(400.f, 400.f, 120.f), FVector(0, 0, G), FRotator::ZeroRotator, EWRLookMesh::Cylinder); B.Ball(FVector(200.f, 0, G + 50.f), 50.f, DsRGB(0xB8, 0x8A, 0x50) * 0.5f, 0.95f); B.K.Add(FSurf::Stone(DsRGB(0x10, 0x0C, 0x0A), 0.95f), FVector(70.f, 70.f, 4.f), FVector(0, 0, G + 62.f), FRotator::ZeroRotator, EWRLookMesh::Cylinder); }
+			else if (V == 1) { DsDrift(B.K, DsSandFill(0.9f), FVector(400.f, 400.f, 120.f), FVector(0, 0, G), FRotator::ZeroRotator); B.Ball(FVector(200.f, 0, G + 50.f), 50.f, DsRGB(0xB8, 0x8A, 0x50) * 0.5f, 0.95f); B.K.Add(FSurf::Stone(DsRGB(0x10, 0x0C, 0x0A), 0.95f), FVector(70.f, 70.f, 4.f), FVector(0, 0, G + 62.f), FRotator::ZeroRotator, EWRLookMesh::Cylinder); }
 			else if (V == 2) { for (int32 s = 0; s < 12; ++s) B.Limb(FRotator(0.f, s * 30.f, 0.f).RotateVector(FVector(120.f, 0, G + 10.f)), FRotator(0.f, s * 30.f + 110.f, 0.f).RotateVector(FVector(140.f, 0, G + 20.f)), 5.f, 3.f, DsRGB(0x6A, 0x58, 0x44) * 0.5f, 4); for (int32 e = 0; e < 3; ++e) B.Ball(FVector(e * 20.f - 20.f, 10.f, G + 20.f), 10.f, DsRGB(0xE8, 0xD8, 0xB0) * 0.6f, 0.5f, 1.2f); }
 			else { DsSeep(B, FVector(0, 0, G), 0.f, 0, Seed); B.K.Add(DsSandstone(0.8f), FVector(400.f, 80.f, 60.f), FVector(400.f, 200.f, G + 30.f)); }
 			return true;
@@ -498,12 +653,23 @@ namespace WRDesertParts
 		if (K == TEXT("cave_mouth"))
 		{
 			// A slot's entrance in a red wall (no way through: a shallow overhang the wind cut, shade at noon, a cache of
-			// someone's sheltering).
-			B.K.Add(DsRedRock(0.9f), FVector(800.f, 300.f, 900.f), FVector(0, -300.f, G + 400.f));
-			B.K.Add(DsRedRock(0.7f), FVector(800.f, 500.f, 120.f), FVector(0, -100.f, G + 500.f));
-			B.K.Add(DsVarnish(), FVector(600.f, 10.f, 500.f), FVector(0, -148.f, G + 600.f));
-			B.Box(FVector(0, -300.f, G + 400.f), FVector(400.f, 150.f, 450.f));
-			B.Box(FVector(0, -100.f, G + 500.f), FVector(400.f, 250.f, 60.f));
+			// someone's sheltering). (look round 6: on a map file its wall stands in the open, and as three boxes it read as
+			// a brick kiosk) Two red boulders 8-9 m tall with an overhanging slab across their tops, the shade under it.
+			const FLinearColor Red(0.62f, 0.3f, 0.2f);
+			const bool bRock = DsRockMesh(C.A, Seed, FVector(470.f, 430.f, 900.f), FVector(-280.f, -300.f, G - 40.f), FRotator(0.f, 12.f, 2.f), Red) != nullptr;
+			if (bRock)
+			{
+				DsRockMesh(C.A, Seed + 1, FVector(440.f, 420.f, 820.f), FVector(300.f, -320.f, G - 40.f), FRotator(0.f, -9.f, -2.f), Red);
+				DsRockMesh(C.A, Seed + 2, FVector(980.f, 520.f, 230.f), FVector(0, -170.f, G + 640.f), FRotator(3.f, 4.f, 0.f), Red * 0.92f);
+			}
+			else
+			{
+				B.K.Add(DsRedRock(0.9f), FVector(800.f, 300.f, 900.f), FVector(0, -300.f, G + 400.f));
+				B.K.Add(DsRedRock(0.7f), FVector(800.f, 500.f, 120.f), FVector(0, -100.f, G + 500.f));
+				B.K.Add(DsVarnish(), FVector(600.f, 10.f, 500.f), FVector(0, -148.f, G + 600.f));
+				B.Box(FVector(0, -300.f, G + 400.f), FVector(400.f, 150.f, 450.f));
+				B.Box(FVector(0, -100.f, G + 500.f), FVector(400.f, 250.f, 60.f));
+			}
 			B.K.Add(FSurf::Stone(DsRGB(0x2A, 0x24, 0x20) * 0.6f, 0.95f), FVector(90.f, 90.f, 4.f), FVector(100.f, 0, G + 2.f), FRotator::ZeroRotator, EWRLookMesh::Cylinder);
 			return true;
 		}

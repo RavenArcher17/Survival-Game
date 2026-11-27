@@ -2,6 +2,7 @@
 #include "WRLand.h"
 #include "EngineUtils.h"
 #include "ProceduralMeshComponent.h"
+#include "TimerManager.h"
 
 FWRTrailLook FWRTrailLook::Ash()
 {
@@ -47,6 +48,17 @@ namespace WRGroundTrailImpl
 		}
 		if (G.Mat) G.D = D;
 		return G;
+	}
+
+	/** Where a heightfield land is there but its actor isn't up yet (the Storm's and the Desert's scenery builds before
+	 *  it, look round 7: their patches never drew), Fn again in a second, up to 30 times; true when it was put off. */
+	bool Later(AActor* Owner, const FVector2D& At, int32 Tries, TFunction<void()> Fn)
+	{
+		const FWRLandDef* D = WRLand::At(FVector(At, 0.f));
+		if (!Owner || !Owner->GetWorld() || !D || !D->bHeightfield || Tries >= 30) return false;
+		FTimerHandle H;
+		Owner->GetWorldTimerManager().SetTimer(H, FTimerDelegate::CreateWeakLambda(Owner, MoveTemp(Fn)), 1.f, false);
+		return true;
 	}
 
 	/** The ground's height (cm) under a world point; false where the land draws none (a cave's mouth). */
@@ -151,12 +163,18 @@ namespace WRGroundTrailImpl
 	float Noise(float X, int32 Seed) { return FMath::PerlinNoise1D(X + float(Seed % 997) * 3.17f); }
 }
 
-UProceduralMeshComponent* WRGroundTrail::Path(AActor* Owner, USceneComponent* Parent, const TArray<FVector2D>& WorldPts, float HalfWidth, const FWRTrailLook& Look, int32 Seed)
+static UProceduralMeshComponent* PathTry(AActor* Owner, USceneComponent* Parent, const TArray<FVector2D>& WorldPts, float HalfWidth, const FWRTrailLook& Look, int32 Seed, int32 Tries)
 {
 	using namespace WRGroundTrailImpl;
 	if (WorldPts.Num() < 2) return nullptr;
 	const FGround G = Find(Owner, WorldPts[0]);
-	if (!G.D) return nullptr;
+	if (!G.D)
+	{
+		TWeakObjectPtr<AActor> WO(Owner);
+		TWeakObjectPtr<USceneComponent> WP(Parent);
+		Later(Owner, WorldPts[0], Tries, [WO, WP, WorldPts, HalfWidth, Look, Seed, Tries]() { if (WO.IsValid()) PathTry(WO.Get(), WP.Get(), WorldPts, HalfWidth, Look, Seed, Tries + 1); });
+		return nullptr;
+	}
 	// Through the points, smoothly (Catmull-Rom), every 40 cm.
 	TArray<FVector2D> Line;
 	for (int32 i = 0; i + 1 < WorldPts.Num(); ++i)
@@ -206,11 +224,17 @@ UProceduralMeshComponent* WRGroundTrail::Path(AActor* Owner, USceneComponent* Pa
 	return Emit(Owner, Parent, G, V, Tris);
 }
 
-UProceduralMeshComponent* WRGroundTrail::Patch(AActor* Owner, USceneComponent* Parent, const FVector2D& WorldCentre, float Inner, float Outer, const FWRTrailLook& Look, int32 Seed)
+static UProceduralMeshComponent* PatchTry(AActor* Owner, USceneComponent* Parent, const FVector2D& WorldCentre, float Inner, float Outer, const FWRTrailLook& Look, int32 Seed, int32 Tries)
 {
 	using namespace WRGroundTrailImpl;
 	const FGround G = Find(Owner, WorldCentre);
-	if (!G.D) return nullptr;
+	if (!G.D)
+	{
+		TWeakObjectPtr<AActor> WO(Owner);
+		TWeakObjectPtr<USceneComponent> WP(Parent);
+		Later(Owner, WorldCentre, Tries, [WO, WP, WorldCentre, Inner, Outer, Look, Seed, Tries]() { if (WO.IsValid()) PatchTry(WO.Get(), WP.Get(), WorldCentre, Inner, Outer, Look, Seed, Tries + 1); });
+		return nullptr;
+	}
 	// Rings out from the middle, every ~60 cm, 40 round; the edge ragged (each spoke its own reach).
 	constexpr int32 NS = 40;
 	const int32 NR = FMath::Max(4, FMath::CeilToInt(Outer * 1.25f / 60.f));
@@ -244,4 +268,14 @@ UProceduralMeshComponent* WRGroundTrail::Patch(AActor* Owner, USceneComponent* P
 		}
 	}
 	return Emit(Owner, Parent, G, V, Tris);
+}
+
+UProceduralMeshComponent* WRGroundTrail::Path(AActor* Owner, USceneComponent* Parent, const TArray<FVector2D>& WorldPts, float HalfWidth, const FWRTrailLook& Look, int32 Seed)
+{
+	return PathTry(Owner, Parent, WorldPts, HalfWidth, Look, Seed, 0);
+}
+
+UProceduralMeshComponent* WRGroundTrail::Patch(AActor* Owner, USceneComponent* Parent, const FVector2D& WorldCentre, float Inner, float Outer, const FWRTrailLook& Look, int32 Seed)
+{
+	return PatchTry(Owner, Parent, WorldCentre, Inner, Outer, Look, Seed, 0);
 }

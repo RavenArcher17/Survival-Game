@@ -17,6 +17,8 @@ namespace WRLookKit
 		float Glow = 0.f;
 		float Pattern = WRLookPattern::Mottle;
 		static FSurf Stone(const FLinearColor& C, float Rough = 0.88f) { FSurf S; S.Color = C; S.Rough = Rough; return S; }
+		/** Natural rock: the stone's rock and relief with no ashlar courses (cliffs, hoodoos, crusts; 11-26). */
+		static FSurf Rock(const FLinearColor& C, float Rough = 0.88f) { FSurf S; S.Color = C; S.Rough = Rough; S.Pattern = WRLookPattern::Rock; return S; }
 		static FSurf Wood(const FLinearColor& C) { FSurf S; S.Color = C; S.Rough = 0.7f; S.Pattern = WRLookPattern::Grain; return S; }
 		static FSurf Steel(const FLinearColor& C, float Rough = 0.42f) { FSurf S; S.Color = C; S.Metal = 0.85f; S.Rough = Rough; S.Pattern = WRLookPattern::Brushed; return S; }
 		static FSurf Glass(const FLinearColor& C, float Glow = 0.f) { FSurf S; S.Color = C; S.Rough = 0.08f; S.Glow = Glow; S.Pattern = WRLookPattern::Smooth; return S; }

@@ -31,6 +31,7 @@
 #include "WRFarm.h"
 #include "WRLand.h"
 #include "ProceduralMeshComponent.h"
+#include "WRGroundTrail.h"
 #include "AbilitySystemComponent.h"
 #include "Components/BoxComponent.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
@@ -75,8 +76,11 @@ namespace WRStormLook
 	FSurf Iron() { return FSurf::Steel(FLinearColor(0.035f, 0.033f, 0.032f), 0.65f); }
 	FSurf Wood(float K = 1.f) { return FSurf::Wood(Timber * 0.45f * K); }
 	FSurf Rope() { return FSurf::Cloth(RopeTan * 0.5f); }
-	FSurf Glass(float Glow = 0.f) { return FSurf::Glass(FLinearColor(0.42f, 0.46f, 0.55f), Glow); }
-	FSurf Lime() { return FSurf::Stone(Whitewash * 0.85f, 0.94f); }
+	// (look round 6: at 0.42-0.55 the sun's glint on it drew the Glass Scar's and Strikerock's glass as white sheets; fused
+	// sand is a dark glass, green-grey)
+	FSurf Glass(float Glow = 0.f) { return FSurf::Glass(FLinearColor(0.15f, 0.18f, 0.2f), Glow); }
+	// (look round 7: at 0.85 the cells read as clean white boxes on the cliffs) old limewash, weathered grey-white
+	FSurf Lime() { return FSurf::Stone(Whitewash * 0.28f, 0.94f); }
 	FSurf BoneS() { return FSurf::Stone(BoneWhite * 0.7f, 0.8f); }
 
 	UStaticMesh* RockMesh(int32 i)
@@ -317,9 +321,6 @@ const FWRStormData& FWRStormData::Get()
 		D.FrameMin = D.ZoneOrigin;
 		D.FrameMax = D.ZoneOrigin + FVector2D(D.ZoneW, D.ZoneH) * D.ZoneCell;
 	}
-	// The sites the map file gives no yaw of their own (most hand-made sites stood square to the Old Island's axes): they
-	// take the map's turn there once the moved points are paired (below).
-	TArray<int32> NoYaw;
 	const auto ReadSites = [&](const TCHAR* Field, TArray<FSite>& Out)
 	{
 		const TArray<TSharedPtr<FJsonValue>>* Arr = nullptr;
@@ -348,8 +349,16 @@ const FWRStormData& FWRStormData::Get()
 			if (O->TryGetArrayField(TEXT("to"), A)) S.Extra2 = V3(*A);
 			if (O->TryGetArrayField(TEXT("lip"), A)) S.Extra = V3(*A);
 			if (O->TryGetArrayField(TEXT("wreck"), A)) S.Extra = V3(*A);
-			const int32 Index = Out.Add(S);
-			if (&Out == &D.Sites && !O->HasField(TEXT("yaw"))) NoYaw.Add(Index);
+			if (O->TryGetArrayField(TEXT("cells"), A))
+			{
+				for (const TSharedPtr<FJsonValue>& C : *A)
+				{
+					const TArray<TSharedPtr<FJsonValue>>& Q = C->AsArray();
+					if (Q.Num() >= 3) S.Cells.Add(FVector(Q[0]->AsNumber() * 100.0, Q[1]->AsNumber() * 100.0, Q[2]->AsNumber()));
+				}
+			}
+			if (O->TryGetArrayField(TEXT("pillar"), A) && A->Num() >= 2) S.Pillar = FVector2D((*A)[0]->AsNumber(), (*A)[1]->AsNumber()) * 100.0;
+			Out.Add(S);
 		}
 	};
 	ReadSites(TEXT("sites"), D.Sites);
@@ -433,63 +442,9 @@ const FWRStormData& FWRStormData::Get()
 		return true;
 	};
 	ReadSpire(Root, D.Spire, &D.SpireNest, &D.SpireSlab);
-	if (D.bMapFile)
-	{
-		// The Old Island's file holds the same rows in the same order (Tools/terrain/storm_desert_content.mjs moves each
-		// one onto the map): each moved point pairs with where it stood, and the map's turn and stretch round any point
-		// are fitted to them (FitAt). The camps aren't moved but snapped onto the map's own, so they don't pair.
-		const TSharedPtr<FJsonObject> Old = FWRTuning::LoadDataFile(TEXT("storm_peaks.json"));
-		const auto Collect = [&Num](const TSharedPtr<FJsonObject>& R, TArray<TArray<FVector2D>>& Out)
-		{
-			const TArray<TSharedPtr<FJsonValue>>* A = nullptr;
-			if (R->TryGetArrayField(TEXT("routes"), A))
-			{
-				for (const TSharedPtr<FJsonValue>& V : *A)
-				{
-					TArray<FVector2D>& G = Out.AddDefaulted_GetRef();
-					const TArray<TSharedPtr<FJsonValue>>* P = nullptr;
-					const TSharedPtr<FJsonObject> O = V->AsObject();
-					if (!O.IsValid() || !O->TryGetArrayField(TEXT("pts"), P)) continue;
-					for (const TSharedPtr<FJsonValue>& E : *P)
-					{
-						const TArray<TSharedPtr<FJsonValue>>& Q = E->AsArray();
-						if (Q.Num() >= 2) G.Add(FVector2D(Q[0]->AsNumber(), Q[1]->AsNumber()) * 100.0);
-					}
-				}
-			}
-			for (const TCHAR* Field : { TEXT("rods"), TEXT("kit"), TEXT("overhangs"), TEXT("sites") })
-			{
-				TArray<FVector2D>& G = Out.AddDefaulted_GetRef();
-				if (!R->TryGetArrayField(Field, A)) continue;
-				for (const TSharedPtr<FJsonValue>& V : *A)
-				{
-					const TSharedPtr<FJsonObject> O = V->AsObject();
-					FString Kind;
-					if (!O.IsValid() || (O->TryGetStringField(TEXT("kind"), Kind) && Kind == TEXT("camp"))) continue;
-					G.Add(FVector2D(Num(O, TEXT("x")), Num(O, TEXT("y"))) * 100.0);
-				}
-			}
-		};
-		TArray<TArray<FVector2D>> OldG, MapG;
-		if (Old.IsValid())
-		{
-			Collect(Old, OldG);
-			Collect(Root, MapG);
-		}
-		if (OldG.Num() == MapG.Num())
-		{
-			for (int32 g = 0; g < OldG.Num(); ++g)
-			{
-				if (OldG[g].Num() != MapG[g].Num()) continue;   // a list that changed in one file only: its rows don't pair
-				D.FitOld.Append(OldG[g]);
-				D.FitMap.Append(MapG[g]);
-			}
-		}
-		for (const int32 i : NoYaw) D.Sites[i].Yaw = D.TurnAt(D.Sites[i].At);
-		FVector OldSpire;
-		if (ReadSpire(Old, OldSpire, nullptr, nullptr) && OldSpire.Z > 1000.f && D.Spire.Z > 1000.f) D.HeightScale = float(D.Spire.Z / OldSpire.Z);
-		UE_LOG(LogWildreach, Log, TEXT("STORM %s: %d moved points paired with Data/storm_peaks.json, heights x%.3f"), *File, D.FitOld.Num(), D.HeightScale);
-	}
+	D.HeightScale = float(Num(Root, TEXT("heightScale"), 1.0));
+	if (Root->TryGetArrayField(TEXT("stormgut"), Arr) && Arr->Num() >= 2) D.Stormgut = FVector2D((*Arr)[0]->AsNumber(), (*Arr)[1]->AsNumber()) * 100.0;
+	if (D.bMapFile) UE_LOG(LogWildreach, Log, TEXT("STORM %s: heights x%.3f"), *File, D.HeightScale);
 	D.bLoaded = D.ZoneRows.Num() > 0;
 	UE_LOG(LogWildreach, Log, TEXT("STORM data: %d sites, %d kit, %d rods, %d bridges, %d routes, %d overhangs"), D.Sites.Num(), D.Kit.Num(), D.Rods.Num(), D.Bridges.Num(), D.Routes.Num(), D.Overhangs.Num());
 	return D;
@@ -507,83 +462,6 @@ const FWRStormData::FSite* FWRStormData::FindSite(FName Id) const
 {
 	for (const FSite& S : Sites) if (S.Id == Id) return &S;
 	return nullptr;
-}
-
-FWRStormData::FFit FWRStormData::FitAt(const FVector& Pos) const
-{
-	// A weighted affine fit of the old points to the moved ones round Pos: Gaussian weights out to the 12th nearest point
-	// (30 m at least), more points taken while they all lie along one line (a lone route) and can't show the turn across it.
-	FFit F;
-	if (!bMapFile || FitMap.Num() < 3) return F;
-	const FVector2D P(Pos);
-	TArray<TPair<float, int32>> Near;
-	Near.Reserve(FitMap.Num());
-	for (int32 i = 0; i < FitMap.Num(); ++i) Near.Emplace(float(FVector2D::DistSquared(FitMap[i], P)), i);
-	Near.Sort([](const TPair<float, int32>& A, const TPair<float, int32>& B) { return A.Key < B.Key; });
-	int32 K = FMath::Min(12, Near.Num());
-	while (true)
-	{
-		const double R = FMath::Max(3000.0, FMath::Sqrt(double(Near[K - 1].Key)));
-		double W = 0.0;
-		FVector2D Co = FVector2D::ZeroVector, Cn = FVector2D::ZeroVector;
-		int32 Used = 0;
-		for (; Used < Near.Num() && Near[Used].Key <= 4.0 * R * R; ++Used)
-		{
-			const double Wi = FMath::Exp(-double(Near[Used].Key) / (R * R));
-			W += Wi;
-			Co += FitOld[Near[Used].Value] * Wi;
-			Cn += FitMap[Near[Used].Value] * Wi;
-		}
-		if (W > 0.0)
-		{
-			Co /= W;
-			Cn /= W;
-			double A = 0.0, B = 0.0, C = 0.0, Px = 0.0, Qx = 0.0, Ry = 0.0, Sy = 0.0;
-			for (int32 u = 0; u < Used; ++u)
-			{
-				const double Wi = FMath::Exp(-double(Near[u].Key) / (R * R));
-				const FVector2D O = FitOld[Near[u].Value] - Co, M = FitMap[Near[u].Value] - Cn;
-				A += Wi * O.X * O.X; B += Wi * O.X * O.Y; C += Wi * O.Y * O.Y;
-				Px += Wi * M.X * O.X; Qx += Wi * M.X * O.Y; Ry += Wi * M.Y * O.X; Sy += Wi * M.Y * O.Y;
-			}
-			const double Det = A * C - B * B;
-			if (Det > 0.05 * FMath::Square((A + C) * 0.5))
-			{
-				const double Ia = C / Det, Ib = -B / Det, Ic = A / Det;
-				F.Old = Co;
-				F.Map = Cn;
-				F.J[0] = float(Px * Ia + Qx * Ib); F.J[1] = float(Px * Ib + Qx * Ic);
-				F.J[2] = float(Ry * Ia + Sy * Ib); F.J[3] = float(Ry * Ib + Sy * Ic);
-				F.bOk = true;
-				return F;
-			}
-		}
-		if (K >= Near.Num()) break;
-		K = FMath::Min(Near.Num(), FMath::CeilToInt(K * 1.5f));
-	}
-	return F;
-}
-
-float FWRStormData::TurnAt(const FVector& Pos) const
-{
-	// The turn of the old land's +X there (as the generator turns an old yaw 0: storm_desert.mjs turnAt).
-	const FFit F = FitAt(Pos);
-	return F.bOk ? FMath::RadiansToDegrees(FMath::Atan2(F.J[2], F.J[0])) : 0.f;
-}
-
-FVector2D FWRStormData::MoveOffset(const FVector& Pos, const FVector2D& OldOffset) const
-{
-	const FFit F = FitAt(Pos);
-	return F.bOk ? FVector2D(F.J[0] * OldOffset.X + F.J[1] * OldOffset.Y, F.J[2] * OldOffset.X + F.J[3] * OldOffset.Y) : OldOffset;
-}
-
-FVector2D FWRStormData::OldPoint(const FVector& Pos) const
-{
-	const FFit F = FitAt(Pos);
-	const float Det = F.J[0] * F.J[3] - F.J[1] * F.J[2];
-	if (!F.bOk || FMath::Abs(Det) < 1e-4f) return FVector2D(Pos);
-	const FVector2D M = FVector2D(Pos) - F.Map;
-	return F.Old + FVector2D(F.J[3] * M.X - F.J[1] * M.Y, -F.J[2] * M.X + F.J[0] * M.Y) / Det;
 }
 
 // ================================================================================================ WRStorm (shared calls)
@@ -872,8 +750,24 @@ void AWRStormScenery::Build()
 	const auto G = [this](float X, float Y) { return GroundZ(this, FVector2D(X, Y)); };
 	const auto At = [&](float X, float Y, float Lift = 0.f) { return FVector(X, Y, G(X, Y) + Lift); };
 	const int32 Seed = int32(GetTypeHash(GetActorLocation().ToString()) % 997u);
-	UMaterialInstanceDynamic* SlateRock = bServer ? nullptr : RockMat(this, Slate * 1.6f);
-	UMaterialInstanceDynamic* GraniteRock = bServer ? nullptr : RockMat(this, Granite * 1.2f);
+	// (look round 7: M_Rock's texture is very dark, ~0.03 of a tint of 1: measured against the ground beside them the
+	// slate and granite boulders and the arch drew at a fifth of its brightness, near black. Their tints set so they sit
+	// with the ground: granite a little paler than its scree, slate about it)
+	UMaterialInstanceDynamic* SlateRock = bServer ? nullptr : RockMat(this, Slate * 22.f);
+	UMaterialInstanceDynamic* GraniteRock = bServer ? nullptr : RockMat(this, Granite * 12.f);
+	// A patch of the ground's own surface round a local point (wet pools, stains): fades into the land at its edge, so
+	// it lies on any slope (look round 7: the pools were flat discs standing off the slopes).
+	const auto GroundPatch = [this, bServer](float X, float Y, float Inner, float Outer, const FColor& Col, float Rough, std::initializer_list<float> Mix, int32 PSeed)
+	{
+		if (bServer) return;
+		FWRTrailLook L;
+		L.Colour = FLinearColor(Col);
+		int32 k = 0;
+		for (const float W : Mix) if (k < 6) L.Layers[k++] = W;
+		L.Rough = Rough;
+		const FVector W3 = GetActorTransform().TransformPosition(FVector(X, Y, 0.f));
+		WRGroundTrail::Patch(this, RootComponent, FVector2D(W3.X, W3.Y), Inner, Outer, L, PSeed);
+	};
 	UMaterialInstanceDynamic* CharRock = bServer ? nullptr : RockMat(this, CharBlack * 6.f);
 	const FName Kd = Kind;
 
@@ -925,23 +819,36 @@ void AWRStormScenery::Build()
 	else if (Kd == TEXT("strikerock"))
 	{
 		// L3: the tor split by one strike: glass down both inner faces of the notch, the climbers' camp in the split.
+		// (look round 5: stood upright at a fixed 2.9 m, a map's wider, leaning notch left them as white fins in the air)
+		// Each panel lies on its face: from where the floor starts to rise to where the face tops out, found by walking out
+		// from the middle; the glass dark and glossy, the sky's glint on it.
+		const FSurf NotchGlass = FSurf::Glass(FLinearColor(0.15f, 0.19f, 0.24f), 0.05f);
 		for (const float Side : { -1.f, 1.f })
 		{
 			for (int32 i = 0; i < 9; ++i)
 			{
 				const float Y = -1600.f + i * 400.f;
-				const float Top = G(Side * 900.f, Y);
-				K.Add(Glass(0.08f), FVector(14.f, 380.f, FMath::Max(200.f, Top - G(0, Y))), FVector(Side * 290.f, Y, (Top + G(0, Y)) * 0.5f), FRotator(0.f, 0.f, Side * 6.f));
+				const float Floor = G(0, Y), Top = G(Side * 900.f, Y);
+				float X0 = 290.f, X1 = 290.f;
+				for (float X = 100.f; X <= 900.f; X += 20.f) if (G(Side * X, Y) > Floor + 120.f) { X0 = X - 20.f; break; }
+				for (float X = X0; X <= 900.f; X += 20.f) { X1 = X; if (G(Side * X, Y) > Top - 120.f) break; }
+				const float H = FMath::Max(200.f, Top - Floor), Lean = FMath::RadiansToDegrees(FMath::Atan2(X1 - X0, H));
+				const float Len = FMath::Sqrt(FMath::Square(X1 - X0) + FMath::Square(H));
+				K.Add(NotchGlass, FVector(14.f, 380.f, Len), FVector(Side * ((X0 + X1) * 0.5f - 25.f), Y, (Top + Floor) * 0.5f), FRotator(-Side * Lean, 0.f, Side * (i % 3 - 1) * 3.f));
 			}
 		}
 		// Ropes fixed down the faces on pitons (Vesna's, new hemp next to the Rodwardens' green chains).
 		for (int32 i = 0; i < 4; ++i)
 		{
+			// (down the west face as it leans: from its rim to its foot)
 			const float Y = -900.f + i * 600.f;
-			const float Top = G(-600.f, Y);
-			K.Rod(Rope(), FVector(-280.f, Y, Top), FVector(-280.f, Y, G(0, Y) + 20.f), 2.5f);
-			K.Rod(Green(), FVector(-282.f, Y + 80.f, Top - 100.f), FVector(-282.f, Y + 80.f, G(0, Y) + 300.f), 3.5f);
-			for (int32 p = 0; p < 5; ++p) K.Add(Iron(), FVector(16.f, 3.f, 3.f), FVector(-284.f, Y, FMath::Lerp(Top, G(0, Y), p / 5.f)), FRotator::ZeroRotator);
+			const float Floor = G(0, Y), Top = G(-900.f, Y);
+			float X0 = 280.f, X1 = 280.f;
+			for (float X = 100.f; X <= 900.f; X += 20.f) if (G(-X, Y) > Floor + 120.f) { X0 = X - 30.f; break; }
+			for (float X = X0; X <= 900.f; X += 20.f) { X1 = X - 30.f; if (G(-X, Y) > Top - 60.f) break; }
+			K.Rod(Rope(), FVector(-X1, Y, Top), FVector(-X0, Y, Floor + 20.f), 2.5f);
+			K.Rod(Green(), FVector(-X1 - 2.f, Y + 80.f, Top - 100.f), FVector(FMath::Lerp(-X1, -X0, 0.85f) - 2.f, Y + 80.f, Floor + 300.f), 3.5f);
+			for (int32 p = 0; p < 5; ++p) K.Add(Iron(), FVector(16.f, 3.f, 3.f), FVector(FMath::Lerp(-X1, -X0, p / 5.f) - 4.f, Y, FMath::Lerp(Top, Floor, p / 5.f)), FRotator::ZeroRotator);
 		}
 		// Vesna's lean-to: two A-frames of pine poles, a hide stretched over, a bedroll, a ring of fire stones.
 		const FVector L = At(120.f, 900.f);
@@ -963,21 +870,40 @@ void AWRStormScenery::Build()
 		// L4: a natural granite arch over the cliff path; from its keystone the Rodwardens' great thunderstone, an 8 m
 		// polished axe-head, hangs on two copper chains; under it the hollow where the small thunderstones are offered.
 		const float Span = 1600.f, Spring = 1200.f, R = Span * 0.5f;
-		for (const float Side : { -1.f, 1.f })
+		FVector Key = FVector(0, 0, G(0, 0) + Spring + R);
+		if (UStaticMesh* ArchMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Art/Gen/SM_GraniteArch_A.SM_GraniteArch_A")))
 		{
-			const float Y = Side * (R + 200.f);
-			const float Gz = G(0, Y);
-			K.Add(Stone(Granite * 0.62f), FVector(420.f, 400.f, Spring - Gz + 300.f), FVector(0, Y, (Gz - 150.f + Spring + 150.f + G(0, 0)) * 0.5f));
-			Block(this, FVector(0, Y, (Gz + Spring + G(0, 0)) * 0.5f), FVector(210.f, 200.f, (Spring + G(0, 0) - Gz) * 0.5f + 150.f));
-			if (!bServer) Rock(this, Seed + (Side > 0 ? 1 : 2), FVector(520, 480, 520), FVector(0, Y + Side * 120.f, Gz), FRotator(0.f, 20.f * Side, 4.f), GraniteRock, true, 60.f);
+			// (look round 5: its 13 masonry blocks read as a built ring on a bald hill) One natural arch of jointed granite
+			// (Tools/art/make_meshes.py granite_arch: feet 20 m apart along Y, legs running 5 m into the ground, its crown's
+			// underside 16.8 m up), standing on its lower foot or up to 4.5 m over it, so the axe clears the hollow.
+			const float FootZ = FMath::Min(G(0, -1000.f), G(0, 1000.f)), BaseZ = FMath::Clamp(G(0, 0) - 180.f, FootZ, FootZ + 450.f);
+			UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this);
+			C->SetStaticMesh(ArchMesh);
+			C->SetupAttachment(RootComponent);
+			C->SetRelativeLocation(FVector(0, 0, BaseZ));
+			if (GraniteRock) C->SetMaterial(0, GraniteRock);
+			C->SetCollisionProfileName(TEXT("BlockAll"));
+			C->SetCanEverAffectNavigation(false);
+			C->RegisterComponent();
+			Key = FVector(0, 0, BaseZ + 1660.f);
 		}
-		const FVector Centre(0, 0, G(0, 0) + Spring);
-		// The arch ring in the YZ plane: rotate the kit's XZ ring by 90 deg (blocks set along Y).
-		K.Frame = FTransform(FRotator(0.f, 90.f, 0.f));
-		K.Ring(Stone(Granite * 0.66f), Centre, R, 360.f, 400.f, 13, 0.f, 180.f, 0.f);
-		K.Frame = FTransform::Identity;
-		Block(this, Centre + FVector(0, 0, R + 180.f), FVector(200.f, R + 200.f, 180.f));
-		const FVector Key = Centre + FVector(0, 0, R);
+		else
+		{
+			for (const float Side : { -1.f, 1.f })
+			{
+				const float Y = Side * (R + 200.f);
+				const float Gz = G(0, Y);
+				K.Add(Stone(Granite * 0.62f), FVector(420.f, 400.f, Spring - Gz + 300.f), FVector(0, Y, (Gz - 150.f + Spring + 150.f + G(0, 0)) * 0.5f));
+				Block(this, FVector(0, Y, (Gz + Spring + G(0, 0)) * 0.5f), FVector(210.f, 200.f, (Spring + G(0, 0) - Gz) * 0.5f + 150.f));
+				if (!bServer) Rock(this, Seed + (Side > 0 ? 1 : 2), FVector(520, 480, 520), FVector(0, Y + Side * 120.f, Gz), FRotator(0.f, 20.f * Side, 4.f), GraniteRock, true, 60.f);
+			}
+			const FVector Centre(0, 0, G(0, 0) + Spring);
+			// The arch ring in the YZ plane: rotate the kit's XZ ring by 90 deg (blocks set along Y).
+			K.Frame = FTransform(FRotator(0.f, 90.f, 0.f));
+			K.Ring(Stone(Granite * 0.66f), Centre, R, 360.f, 400.f, 13, 0.f, 180.f, 0.f);
+			K.Frame = FTransform::Identity;
+			Block(this, Centre + FVector(0, 0, R + 180.f), FVector(200.f, R + 200.f, 180.f));
+		}
 		const FVector Hang = Key - FVector(0, 0, 360.f);
 		for (const float Y : { -120.f, 120.f })
 		{
@@ -1033,53 +959,55 @@ void AWRStormScenery::Build()
 	{
 		// L7: a 90 m fall stained green-blue by copper into a scree bowl of verdigris pools; old mine props half-buried.
 		const FVector Lip = T.InverseTransformPosition(Extra);
-		UMaterialInterface* RiverMat = !bServer && FWRStormData::Get().bMapFile ? LoadObject<UMaterialInterface>(nullptr, *FWRTuning::Get().Str(TEXT("hazards.water.material"), TEXT("/Game/WaterMaterials/Materials/M_River.M_River"))) : nullptr;
-		if (RiverMat)
+		TArray<FVector2D> FallPath;
+		const bool bMapFall = !bServer && FWRStormData::Get().bMapFile;
+		if (bMapFall)
 		{
-			// (on the round island the fall's effect read as a few coloured lines down a slope: the water runs down a ribbon
-			// over the ground from the lip to the pools, a point every 3 m, the rivers' water stained copper green-blue)
-			UMaterialInstanceDynamic* Mi = UMaterialInstanceDynamic::Create(RiverMat, this);
-			Mi->SetVectorParameterValue(TEXT("Colour"), FLinearColor(0.03f, 0.15f, 0.13f));
-			Mi->SetVectorParameterValue(TEXT("ColourDeep"), FLinearColor(0.01f, 0.06f, 0.055f));
-			Mi->SetScalarParameterValue(TEXT("River_Speed"), WRTune(TEXT("storm.copperfallSpeed"), 2.2f));
+			// (look round 7: as a ribbon of the rivers' water lying over the slot's rock it showed only where it crossed the
+			// ground, thin copper-and-green lines: the river material is clear where its water is shallow) The fall is the rock
+			// it runs down, wet and dark, stained verdigris, in the ground itself along the water's way, the spray at its foot.
 			const FVector2D L2(Lip.X, Lip.Y);
 			const float Len = FMath::Max(1.f, float(L2.Size()) * 0.8f), Width = WRTune(TEXT("storm.copperfallWidth"), 700.f);
-			const FVector2D Dir = -L2.GetSafeNormal(), Side(-Dir.Y, Dir.X);
-			TArray<FVector> V, Nm;
-			TArray<int32> Tr;
-			TArray<FVector2D> Uv;
-			TArray<FColor> Cl;
-			const int32 NP = FMath::Max(2, FMath::CeilToInt(Len / 300.f) + 1);
-			for (int32 Face = 0; Face < 2; ++Face)
+			// (look round 7: laid straight from the lip toward the bowl it crossed the slot it falls down, under the ground
+			// but for thin lines) The water's way: from the lip down the steepest way, 3 m a step, never turning back, until
+			// the ground stops falling (the bowl's floor) or twice the straight run.
+			FallPath.Add(L2);
 			{
-				const int32 Start = V.Num();
-				for (int32 i = 0; i < NP; ++i)
+				// (the first step any way down: the bowl isn't always downhill of the lip on the map)
+				FVector2D Prev = FVector2D::ZeroVector;
+				const int32 MaxN = 2 * (FMath::CeilToInt(Len / 300.f) + 1);
+				for (int32 i = 1; i < MaxN; ++i)
 				{
-					const float A = Len * i / (NP - 1), W = Width * FMath::Lerp(0.6f, 1.2f, float(i) / (NP - 1));
-					for (int32 c = 0; c < 3; ++c)
+					const FVector2D C = FallPath.Last();
+					float Best = G(C.X, C.Y) - 8.f;
+					FVector2D BestP = C;
+					for (int32 a = 0; a < 16; ++a)
 					{
-						const FVector2D P = L2 + Dir * A + Side * ((c - 1) * 0.5f * W);
-						V.Add(FVector(P.X, P.Y, G(P.X, P.Y) + 35.f + (c == 1 ? 10.f : 0.f)));
-						Nm.Add(Face == 0 ? FVector::UpVector : -FVector::UpVector);
-						Uv.Add(FVector2D(A / 800.f, c * 0.5f));
-						Cl.Add(FColor::White);
+						const FVector2D D(FMath::Cos(a * PI / 8.f), FMath::Sin(a * PI / 8.f));
+						if (!Prev.IsZero() && FVector2D::DotProduct(D, Prev) < 0.3f) continue;
+						const FVector2D Q = C + D * 300.f;
+						const float Gq = G(Q.X, Q.Y);
+						if (Gq < Best) { Best = Gq; BestP = Q; }
 					}
-				}
-				for (int32 i = 0; i + 1 < NP; ++i) for (int32 c = 0; c < 2; ++c)
-				{
-					const int32 V0 = Start + i * 3 + c, V1 = V0 + 1, V2 = V0 + 3, V3 = V0 + 4;
-					if (Face == 0) Tr.Append({ V0, V2, V1, V1, V2, V3 });
-					else Tr.Append({ V0, V1, V2, V1, V3, V2 });
+					if (BestP == C) break;
+					Prev = (BestP - C).GetSafeNormal();
+					FallPath.Add(BestP);
 				}
 			}
-			UProceduralMeshComponent* M = NewObject<UProceduralMeshComponent>(this);
-			M->SetupAttachment(RootComponent);
-			M->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-			M->SetCastShadow(false);
-			M->RegisterComponent();
-			M->CreateMeshSection(0, V, Tr, Nm, Uv, Cl, TArray<FProcMeshTangent>(), false);
-			M->SetMaterial(0, Mi);
-			if (USceneComponent* Spray = WRFx::Attach(RootComponent, TEXT("storm.spray"))) Spray->SetRelativeLocation(FVector(Lip.X * 0.2f, Lip.Y * 0.2f, G(Lip.X * 0.2f, Lip.Y * 0.2f) + 50.f));
+			if (FallPath.Num() > 1)
+			{
+				FWRTrailLook Wet;
+				Wet.Colour = FLinearColor(FColor(34, 70, 64));
+				const float Mix[6] = { 0.f, 0.f, 0.f, 0.f, 0.85f, 0.15f };
+				for (int32 k = 0; k < 6; ++k) Wet.Layers[k] = Mix[k];
+				Wet.Rough = 0.08f;
+				TArray<FVector2D> Way;
+				for (const FVector2D& P : FallPath) { const FVector W3 = GetActorTransform().TransformPosition(FVector(P.X, P.Y, 0.f)); Way.Add(FVector2D(W3.X, W3.Y)); }
+				WRGroundTrail::Path(this, RootComponent, Way, Width * 0.3f, Wet, 91);
+			}
+			UE_LOG(LogWildreach, Log, TEXT("STORM copperfall: its water %d steps down from the lip, %.0f m"), FallPath.Num(), FallPath.Num() > 1 ? float(FVector2D::Distance(FallPath[0], FallPath.Last())) / 100.f : 0.f);
+			const FVector2D Foot = FallPath.Last();
+			if (USceneComponent* Spray = WRFx::Attach(RootComponent, TEXT("storm.spray"))) Spray->SetRelativeLocation(FVector(Foot.X, Foot.Y, G(Foot.X, Foot.Y) + 50.f));
 		}
 		else if (!bServer)
 		{
@@ -1090,7 +1018,22 @@ void AWRStormScenery::Build()
 			}
 			if (USceneComponent* Spray = WRFx::Attach(RootComponent, TEXT("storm.spray"))) Spray->SetRelativeLocation(FVector(Lip.X * 0.6f, Lip.Y * 0.6f, G(Lip.X * 0.6f, Lip.Y * 0.6f) + 50.f));
 		}
-		for (int32 i = 0; i < 6; ++i)
+		if (FallPath.Num() > 1)
+		{
+			// (look round 7: flat discs on the slot's slopes, standing off them) the verdigris pools where the water comes to
+			// rest at the fall's foot: on the near-level ground round it, wet and green-blue, fading into the scree
+			const FVector2D Foot = FallPath.Last();
+			const float Gf = G(Foot.X, Foot.Y);
+			int32 Pools = 0;
+			for (int32 i = 0; i < 12 && Pools < 4; ++i)
+			{
+				const FVector2D Q = Foot + FVector2D(FMath::Cos(i * 2.4f), FMath::Sin(i * 2.4f)) * (i == 0 ? 0.f : 350.f + 90.f * (i % 4));
+				if (FMath::Abs(G(Q.X, Q.Y) - Gf) > 150.f) continue;
+				GroundPatch(Q.X, Q.Y, 170.f + 60.f * (i % 3), 300.f + 80.f * (i % 3), FColor(30, 84, 76), 0.06f, { 0.f, 0.f, 0.2f, 0.f, 0.6f, 0.2f }, 71 + i);
+				++Pools;
+			}
+		}
+		else for (int32 i = 0; i < 6; ++i)
 		{
 			const FVector P = At(FMath::Cos(i * 1.1f + 0.4f) * (600.f + 300.f * (i % 3)), FMath::Sin(i * 1.1f + 0.4f) * (500.f + 250.f * (i % 2)), 2.f);
 			FSurf Pool = FSurf::Glaze(FLinearColor(0.02f, 0.18f, 0.16f), 0.06f);
@@ -1142,15 +1085,18 @@ void AWRStormScenery::Build()
 		// burn for good once the Hanging Shrine is lit.
 		struct FC { FVector2D W; float Yaw; bool bRoof; };
 		const FC Cells[] = { { FVector2D(-83000.f, -330000.f), 180.f, true }, { FVector2D(-76000.f, -329000.f), 185.f, true }, { FVector2D(-80000.f, -333000.f), 180.f, true }, { FVector2D(-70000.f, -333000.f), 175.f, true } };
-		// (A map file: each ledge where the map moved it, from the Old Island's monastery site at -800, -3300 m; the cells'
-		// yaws turn with this site's own, the map's turn here.)
-		const FWRStormData& SD = FWRStormData::Get();
-		const FVector2D OldSite(-80000.f, -330000.f);
-		FVector Prev = FVector::ZeroVector;
-		for (const FC& C : Cells)
+		// (A map file: its site holds each ledge where the map carried it, the yaws against the site's own.)
+		const FWRStormData::FSite* Me = FWRStormData::Get().FindSite(SiteId);
+		TArray<FC> Ledges(Cells, UE_ARRAY_COUNT(Cells));
+		if (Me && Me->Cells.Num() > 0)
 		{
-			const FVector2D CellW = SD.bMapFile ? FVector2D(GetActorLocation()) + SD.MoveOffset(GetActorLocation(), C.W - OldSite) : C.W;
-			const FVector L = T.InverseTransformPosition(FVector(CellW, 0.f));
+			Ledges.Reset();
+			for (const FVector& C : Me->Cells) Ledges.Add({ FVector2D(C), float(C.Z), true });
+		}
+		FVector Prev = FVector::ZeroVector;
+		for (const FC& C : Ledges)
+		{
+			const FVector L = T.InverseTransformPosition(FVector(C.W, 0.f));
 			const FVector Base = At(L.X, L.Y, 4.f);
 			Cell(K, Base, C.Yaw, C.bRoof);
 			Block(this, Base + FVector(0, 0, 170.f), FVector(220.f, 260.f, 170.f), FRotator(0.f, C.Yaw, 0.f));
@@ -1313,6 +1259,24 @@ void AWRStormScenery::Build()
 		Block(this, Base + FVector(0, 0, 170.f), FVector(220.f, 260.f, 170.f), FRotator(0.f, 180.f, 0.f));
 		Fern(K, Base + FVector(0, 0, 2.f), 520.f, Seed);
 		K.Add(FSurf::Steel(Copper * 0.4f, 0.25f), FVector(40.f, 30.f, 5.f), Base + FVector(0, 0, 3.f), FRotator(0.f, 20.f, 0.f), EWRLookMesh::Cylinder);
+		// (look round 6: a clean white box from any distance) The strike's marks: scorch running up the walls inside and
+		// out from the floor's burn, the wall tops broken off and their stones fallen round the cell, glass run down from
+		// the melted tops in dark tears.
+		const FRotator R(0.f, 180.f, 0.f);
+		const auto P = [&](float X, float Y, float Z) { return Base + R.RotateVector(FVector(X, Y, Z)); };
+		for (int32 s = 0; s < 14; ++s)
+		{
+			const float Sd = s % 2 ? 1.f : -1.f, Along = -180.f + 26.f * s, Hs = 120.f + 160.f * K.Rand(FVector(s, 3, 0), 2);
+			for (const float Face : { -17.f, 17.f }) K.Add(Stone(CharBlack, 0.98f), FVector(34.f + 30.f * K.Rand(FVector(s, 5, 0), 2), 2.f, Hs), P(Along * 0.9f, Sd * (250.f + Face), Hs * 0.5f + 4.f), FRotator(0.f, 180.f, 6.f * (K.Rand(FVector(s, 7, 0), 2) - 0.5f)));
+		}
+		for (int32 b = 0; b < 9; ++b)
+		{
+			const float Sd = b % 2 ? 1.f : -1.f, X = -170.f + 42.f * b;
+			K.Add(Lime(), FVector(30.f + 20.f * K.Rand(FVector(b, 9, 0), 2), 34.f, 30.f + 50.f * K.Rand(FVector(b, 11, 0), 2)), P(X, Sd * 250.f, 340.f + 10.f), FRotator(12.f * (K.Rand(FVector(b, 13, 0), 2) - 0.5f), 180.f, 0.f));
+			const FVector Fall = P(X + 60.f * (K.Rand(FVector(b, 15, 0), 2) - 0.5f), Sd * (340.f + 120.f * K.Rand(FVector(b, 17, 0), 2)), 0.f);
+			K.Add(Lime(), FVector(40.f, 30.f, 22.f), FVector(Fall.X, Fall.Y, G(Fall.X, Fall.Y) + 10.f), FRotator(20.f * b, 37.f * b, 9.f * b));
+			K.Add(Glass(0.02f), FVector(8.f, 14.f, 60.f + 70.f * K.Rand(FVector(b, 19, 0), 2)), P(X, Sd * 268.f, 290.f), FRotator(0.f, 180.f, 0.f));
+		}
 	}
 	else if (Kd == TEXT("kitchens"))
 	{
@@ -1366,13 +1330,14 @@ void AWRStormScenery::Build()
 		for (const float Side : { -1.f, 1.f })
 		{
 			const FVector Tw = At(0, Side * 1100.f);
-			for (int32 c = 0; c < 8; ++c) K.Hex(Stone(Granite * (0.62f + 0.04f * (c % 2))), Tw.X, Tw.Y, Tw.Z - 60.f + c * 150.f, Tw.Z + 90.f + c * 150.f, 360.f, c * 4.f);
-			for (int32 m = 0; m < 6; ++m) K.Add(Stone(Granite * 0.6f), FVector(90.f, 90.f, 90.f), Tw + FVector(0, 0, 1290.f) + FRotator(0.f, 60.f * m, 0.f).Vector() * 300.f);
+			// (look round 7: at 0.6 of the granite the towers read white against the gut's rock)
+			for (int32 c = 0; c < 8; ++c) K.Hex(Stone(Granite * (0.28f + 0.03f * (c % 2))), Tw.X, Tw.Y, Tw.Z - 60.f + c * 150.f, Tw.Z + 90.f + c * 150.f, 360.f, c * 4.f);
+			for (int32 m = 0; m < 6; ++m) K.Add(Stone(Granite * 0.27f), FVector(90.f, 90.f, 90.f), Tw + FVector(0, 0, 1290.f) + FRotator(0.f, 60.f * m, 0.f).Vector() * 300.f);
 			RodLook(K, Tw + FVector(0, 0, 1240.f), 900.f, 10.f);
 			Block(this, Tw + FVector(0, 0, 600.f), FVector(330.f, 330.f, 660.f));
 			const float WallLen = 1100.f - 380.f - 260.f;
 			const FVector Wm = At(0, Side * (260.f + WallLen * 0.5f));
-			K.Add(Stone(Granite * 0.66f), FVector(260.f, WallLen, 760.f), Wm + FVector(0, 0, 330.f));
+			K.Add(Stone(Granite * 0.3f), FVector(260.f, WallLen, 760.f), Wm + FVector(0, 0, 330.f));
 			Block(this, Wm + FVector(0, 0, 330.f), FVector(130.f, WallLen * 0.5f, 380.f));
 			for (int32 h = 0; h < 6; ++h)
 			{
@@ -1433,8 +1398,8 @@ void AWRStormScenery::Build()
 		for (int32 i = 0; i < 4; ++i)
 		{
 			const FVector P = At(-600.f + 400.f * i, 200.f * FMath::Sin(i * 1.7f), 3.f);
-			K.Disc(FSurf::Glaze(Rust * 0.45f, 0.2f), P, FVector::UpVector, 380.f + 90.f * (i % 2), 7.f);
-			K.Disc(FSurf::Stone(Rust * 0.3f, 0.95f), P - FVector(0, 0, 3.f), FVector::UpVector, 470.f + 90.f * (i % 2), 4.f);
+			// (look round 7: orange discs lying on the ledge) the pools the ground's own: iron-red mud, wet, ragged
+			GroundPatch(P.X, P.Y, 200.f + 40.f * (i % 2), 250.f + 50.f * (i % 2), FColor(88, 46, 24), 0.3f, { 0.f, 0.f, 0.8f, 0.f, 0.2f, 0.f }, 81 + i);
 			const FVector F = P + FVector(120.f, -60.f, 0.f);
 			K.Add(FSurf::Cloth(Slate * 0.4f), FVector(16.f, 60.f, 260.f), F + FVector(0, 0, 120.f), FRotator(18.f, 40.f * i, 6.f));
 			K.Rod(BoneS(), F, F + FRotator(72.f, 40.f * i, 0.f).Vector() * 250.f, 4.f);
@@ -1523,8 +1488,10 @@ void AWRStormScenery::Build()
 		ThunderMark(K, P(-92.f, -160.f, 660.f), -Face.Vector(), 26.f);
 		ThunderMark(K, P(-92.f, 160.f, 660.f), -Face.Vector(), 26.f);
 		K.Add(Stone(CharBlack), FVector(40.f, 430.f, 600.f), P(60.f, 0, 300.f), Face);
-		K.Add(BronzeS(), FVector(14.f, 210.f, 580.f), P(-40.f, -110.f, 292.f), FRotator(0.f, Face.Yaw - 50.f, 0.f));
-		K.Add(BronzeS(), FVector(14.f, 210.f, 580.f), P(-10.f, 105.f, 292.f), Face);
+		// (look round 7: bright bronze in the sun read as a yellow board) old bronze, dark, its patina in the rain's runs
+		const FSurf Leaf = FSurf::Steel(FMath::Lerp(Bronze, Verdigris, 0.3f) * 0.3f, 0.66f);
+		K.Add(Leaf, FVector(14.f, 210.f, 580.f), P(-40.f, -110.f, 292.f), FRotator(0.f, Face.Yaw - 50.f, 0.f));
+		K.Add(Leaf, FVector(14.f, 210.f, 580.f), P(-10.f, 105.f, 292.f), Face);
 		Block(this, P(40.f, 0, 340.f), FVector(80.f, 340.f, 360.f), Face);
 	}
 	else if (Kd == TEXT("ring_west"))
@@ -1690,7 +1657,7 @@ void AWRStormScenery::Build()
 	{
 		// The mouth: timbered for the Copper Adit, salt-pink for the Halite Cave, wet slate for the grotto. The cave
 		// itself is the server's AWRCave.
-		const FLinearColor Tone = Extra.Z > 0.f ? FLinearColor(0.5f, 0.3f, 0.3f) : Slate;
+		const FLinearColor Tone = Extra.Z > 0.f ? FLinearColor(0.5f, 0.3f, 0.3f) * 5.f : Slate * 16.f;   // (the rock's dark texture: GraniteRock)
 		if (!bServer) for (int32 i = 0; i < 4; ++i) Rock(this, Seed + i, FVector(420, 380, 360), At(-300.f + 200.f * i, i % 2 ? 380.f : -380.f), FRotator(0.f, 40.f * i, 5.f), RockMat(this, Tone * 1.4f), true, 60.f);
 		// (A map whose land lays the cave underground, WRLand::FindCaveBySite: no shell's tunnel runs out from the site, the
 		// site is the mouth facing out, so the timber frame stands at it.)
@@ -2526,10 +2493,13 @@ void UWRStormWorld::Land(const FPending& P)
 		const TCHAR Zone = WRStorm::ZoneAt(this, Call.Spot);
 		if (Call.bGroundEffects && Zone >= TCHAR('1') && Zone <= TCHAR('6'))
 		{
-			// (A map file: granite from the same height of its 0.7x land, the sand where the old land's far north lay.)
+			// (A map file: granite from the same height of its 0.7x land, the sand where the Desert lies near, as the old
+			// land's far north lay by it.)
 			const FWRStormData& D = FWRStormData::Get();
-			const bool bGranite = Call.Spot.Z > WRTune(TEXT("storm.graniteFrom"), 56000.f) * D.HeightScale
-				|| (D.bMapFile ? D.OldPoint(Call.Spot).Y : Call.Spot.Y) < WRTune(TEXT("storm.sandBelowY"), -525000.f);
+			bool bGranite = Call.Spot.Z > WRTune(TEXT("storm.graniteFrom"), 56000.f) * D.HeightScale;
+			if (!bGranite && !D.bMapFile) bGranite = Call.Spot.Y < WRTune(TEXT("storm.sandBelowY"), -525000.f);
+			const float SandWithin = WRTune(TEXT("storm.sandWithin"), 45000.f);
+			for (int32 a = 0; a < 8 && !bGranite && D.bMapFile; ++a) bGranite = WRLand::BiomeAt(Call.Spot + FRotator(0.f, a * 45.f, 0.f).Vector() * SandWithin) == TEXT("desert");
 			float Chance = WRTune(TEXT("storm.nodeChance"), 0.35f) * (WRStorm::GreatStorm(this) ? WRTune(TEXT("storm.greatStormNodes"), 3.f) : 1.f);
 			if (bGranite && FMath::FRand() < FMath::Min(1.f, Chance)) SpawnNode(Call.Spot, false);
 		}

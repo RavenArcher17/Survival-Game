@@ -16,6 +16,8 @@ Run: UnrealEditor-Cmd Wildreach.uproject -run=pythonscript -script="<full path>/
                           ridge (the door at -X), 280 cm long, 290 across the hem, the ridge 150 cm up. M_BuildTinted
                           (cloth) as an instanced block (WRBuildLook EWRLookMesh::Tent).
   SM_IceArch_A            a natural ice bridge 72 m across, 13 m high, icicles under it (the Ice Arch); collides.
+  SM_GraniteArch_A        the Thunderstone Arch (the Storm peaks): a natural granite arch 20 m across, 21 m high, jointed.
+  SM_SaltDome_A           the Salt Cathedral (the Desert): a hollow dome of rock salt 18 m across, worn open in six arches.
   SM_Pingo_A              an ice-cored mound 26 m across, 10.5 m high, a cracked crown, one flank broken open.
   SM_IceBlock_A..C        a block of glacier ice 4 m each way, top broken at a slant, faces split (ice fallen into the
                           Crevasse Maze's crevasses).
@@ -451,6 +453,141 @@ def ice_arch(name, seed):
         ln = rnd.uniform(70, 260)
         GS.append_cone(mesh, opts(), xf((x, c[1], c[2] - hh * 0.8), (180, 0, 0)), rnd.uniform(18, 45), 1.0, ln, 6, 2, False, unreal.GeometryScriptPrimitiveOriginMode.BASE)
     save(mesh, name)
+
+
+def granite_arch(name, seed):
+    """The Thunderstone Arch (the Storm peaks, round island look round 5: its 13 masonry blocks read as a built ring): a
+    natural granite arch, the ice bridge's sweep made tall and narrow, a squarer section split in joints (each ring of it
+    pushed out or back a little in steps, so the stone reads as blocks), its legs thick and running on 5 m into the
+    ground. Along Y, its feet at Y = +-1000, z = 0 there; the underside of its crown 16.8 m up (the axe-head's chains hang
+    from it). Collides as its shape."""
+    raw = Raw()
+    NS, NR = 56, 20
+    SPAN, RISE, OVER = 1000.0, 1900.0, 1.18
+
+    def centre(u):
+        a = abs(u)
+        z = RISE * (1.0 - min(a, 1.0) ** 2.2) ** 0.55 if a <= 1.0 else -(a - 1.0) / (OVER - 1.0) * 500.0
+        return (0.0, SPAN * u, z)
+
+    rings = []
+    for i in range(NS + 1):
+        u = -OVER + 2 * OVER * i / NS
+        c = centre(u)
+        c1, c0 = centre(min(OVER, u + 0.01)), centre(max(-OVER, u - 0.01))
+        t = (c1[1] - c0[1], c1[2] - c0[2])
+        tl = math.hypot(*t)
+        ny, nz = -t[1] / tl, t[0] / tl
+        if nz < 0:
+            ny, nz = -ny, -nz
+        foot = smooth(0.5, 1.05, abs(u))
+        hw = 250.0 + 170.0 * foot + 25.0 * fbm(u * 3, 0, 0, seed + 1)
+        hh = 220.0 + 150.0 * foot
+        # (joints: every ~1.6 m along the sweep the section steps out or in by up to 22 cm)
+        step = 22.0 * fbm(math.floor(u * SPAN / 160.0) * 1.7, 0, 0, seed + 5)
+        ring = []
+        for j in range(NR):
+            th = 2 * math.pi * j / NR
+            cx, cz = math.cos(th), math.sin(th)
+            e = 3.2
+            sx = math.copysign(abs(cx) ** (2 / e), cx)
+            sz = math.copysign(abs(cz) ** (2 / e), cz)
+            px, pz = sx * hw, sz * hh
+            p = (c[0] + px, c[1] + ny * pz, c[2] + nz * pz)
+            nrm = (cx, ny * cz, nz * cz)
+            d = step + 55.0 * fbm(p[0] / 260, p[1] / 260, p[2] / 260, seed + 2) + 18.0 * fbm(p[0] / 70, p[1] / 70, p[2] / 70, seed + 3)
+            ring.append(raw.pt((p[0] + nrm[0] * d, p[1] + nrm[1] * d, p[2] + nrm[2] * d)))
+        rings.append((ring, c))
+    ids = [r for r, _ in rings]
+    cs = [c for _, c in rings]
+
+    def out_of(p):
+        best = min(cs, key=lambda c: (c[0] - p[0]) ** 2 + (c[1] - p[1]) ** 2 + (c[2] - p[2]) ** 2)
+        return (p[0] - best[0], p[1] - best[1], p[2] - best[2])
+    raw.grid(ids, out_of)
+    raw.fan(ids[0], cs[0], (0.0, -1.0, 0.0))
+    raw.fan(ids[-1], cs[-1], (0.0, 1.0, 0.0))
+    save(raw.mesh(), name)
+
+
+def salt_dome(name, seed):
+    """The Salt Cathedral (the Desert's S20, round island look round 6: six smooth tubes read as an inflatable): a dome of
+    rock salt 18 m across and 9.5 m high over the ground, hollow, worn open in six arches round it (about 3.6 m wide and
+    5 m high), its skin pitted and lumpy, its inside a vault. Origin at the middle of its foot (it runs on 4 m into the
+    ground); collides as its shape."""
+    rnd = random.Random(seed)
+
+    def lumps(p):
+        return 55.0 * fbm(p[0] / 380, p[1] / 380, p[2] / 380, seed + 1) + 18.0 * fbm(p[0] / 110, p[1] / 110, p[2] / 110, seed + 2)
+    outer = Raw()
+    ellipsoid(outer, (0.0, 0.0, -400.0), (900.0, 900.0, 1350.0), nu=24, nv=48, disp=lumps)
+    mesh = outer.mesh()
+    inner = Raw()
+    ellipsoid(inner, (0.0, 0.0, -450.0), (730.0, 730.0, 1180.0), nu=18, nv=36,
+              disp=lambda p: 30.0 * fbm(p[0] / 250, p[1] / 250, p[2] / 250, seed + 3))
+    boolean(mesh, inner.mesh(), unreal.GeometryScriptBooleanOperation.SUBTRACT)
+    for a in range(6):
+        th = math.radians(a * 60.0 + rnd.uniform(-8, 8))
+        out = (math.cos(th), math.sin(th), 0.0)
+        side = (-math.sin(th), math.cos(th), 0.0)
+        arch = Raw()
+        w, h = rnd.uniform(160.0, 200.0), rnd.uniform(460.0, 540.0)
+        ellipsoid(arch, (out[0] * 820.0, out[1] * 820.0, -40.0), (360.0, w, h), axes=(out, side, (0.0, 0.0, 1.0)), nu=10, nv=20,
+                  disp=lambda p, a=a: 22.0 * fbm(p[0] / 90, p[1] / 90, p[2] / 90, seed + 4 + a))
+        boolean(mesh, arch.mesh(), unreal.GeometryScriptBooleanOperation.SUBTRACT)
+    save(mesh, name)
+
+
+def cliff_face(name, seed):
+    """A sandstone cliff face (the Desert's Hands Wall and Kite Cliffs, round island look round 7: their faces were plain
+    red boxes): a slab of rock 30 m across (Y) and 20 m high over its foot, 6 m deep, its front (+X) a flat-ish panel
+    (painted hands and nests sit on it: under 6 cm of relief, set back only) crossed by faint bedding lines, its top
+    ragged and rounded back, its ends falling away to a quarter of its height and back into the ground (round 7b: at
+    55% the Kite Cliffs' stood over the slope as a rounded box), its foot running on 8 m into it. Front at X = 0, origin
+    at the middle of its front foot; scaled to each wall (the rock material is world-aligned)."""
+    raw = Raw()
+    W, H, D, SINK = 3000.0, 2000.0, 600.0, 800.0
+    NS, NR = 90, 64
+    rings, cs = [], []
+    for i in range(NS + 1):
+        y = -W / 2 + W * i / NS
+        a = abs(y) / (W / 2)
+        end = smooth(0.72, 1.0, a)
+        top = H * (1.0 - 0.75 * end ** 1.3) + 160.0 * fbm(y / 420, 0, 0, seed + 1) + 25.0 * fbm(y / 260, 0, 0, seed + 2)
+        front = -400.0 * end ** 1.5 + 80.0 * end * fbm(y / 200, 0, 0, seed + 3)
+        hx, hz = (D + front) / 2.0, (top + SINK) / 2.0
+        cx, cz = -D + hx, -SINK + hz
+        ring = []
+        for j in range(NR):
+            th = 2 * math.pi * j / NR
+            ct, st = math.cos(th), math.sin(th)
+            e = 5.0
+            sx = math.copysign(abs(ct) ** (2 / e), ct)
+            sz = math.copysign(abs(st) ** (2 / e), st)
+            px, pz = cx + sx * hx, cz + sz * hz
+            if ct > 0.35 and pz < top - 60.0:
+                # the panel: under 6 cm, set back only; bedding lines every ~70 cm, fainter on the panel
+                panel = (1.0 - smooth(0.55, 0.75, a)) * (1.0 - smooth(0.7 * H, 0.85 * H, pz))
+                bed = -3.0 * (0.5 - 0.5 * math.cos(2 * math.pi * pz / (68.0 + 6.0 * fbm(y / 500, 0, 0, seed + 4))))
+                fine = -3.0 * (0.5 + 0.5 * fbm(y / 60, pz / 60, 0, seed + 5))
+                rough = 45.0 * fbm(y / 280, pz / 280, 0, seed + 6) + 16.0 * fbm(y / 80, pz / 80, 0, seed + 7) - 25.0
+                px += panel * (bed + fine) + (1.0 - panel) * (rough + 2.0 * bed)
+            else:
+                d = 50.0 * fbm(px / 260, y / 260, pz / 260, seed + 8) + 15.0 * fbm(px / 70, y / 70, pz / 70, seed + 9)
+                # (round 7b: lifted 0.6 of it the top's edge went to a sawtooth)
+                px += sx * d
+                pz += max(0.0, sz) * d * 0.25
+            ring.append(raw.pt((px, y, pz)))
+        rings.append(ring)
+        cs.append((cx, y, cz))
+
+    def out_of(p):
+        best = min(cs, key=lambda c: abs(c[1] - p[1]))
+        return (p[0] - best[0], 0.0, p[2] - best[2])
+    raw.grid(rings, out_of)
+    raw.fan(rings[0], cs[0], (0.0, -1.0, 0.0))
+    raw.fan(rings[-1], cs[-1], (0.0, 1.0, 0.0))
+    save(raw.mesh(), name)
 
 
 def pingo(name, seed):
@@ -1883,6 +2020,12 @@ if want("tent"):
     tent("SM_TentRidge_A", 501, 48.0)
 if want("arch"):
     ice_arch("SM_IceArch_A", 701)
+if want("granitearch"):
+    granite_arch("SM_GraniteArch_A", 711)
+if want("saltdome"):
+    salt_dome("SM_SaltDome_A", 721)
+if want("cliffface"):
+    run("cliffface", cliff_face, "SM_CliffFace_A", 731)
 if want("pingo"):
     pingo("SM_Pingo_A", 801)
 if want("iceblock"):

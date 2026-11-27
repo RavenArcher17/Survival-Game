@@ -28,7 +28,9 @@ class FJsonObject;
  *  schema), parsed once per file. Metres in the file; world cm here. */
 struct WILDREACH_API FWRStormData
 {
-	struct FSite { FName Id, Kind; FString Name; FVector At; float Yaw = 0.f; int32 Variant = 0; bool bLandmark = false; TMap<FName, int32> Loot; FName Cave; FVector Extra = FVector::ZeroVector, Extra2 = FVector::ZeroVector; };
+	/** Cells: a map file's Hanging Monastery cells (x, y cm where the map carried their ledges; Z their yaw against the
+	 *  site's). Pillar: a map file's Grovekin pillar on the Ring (cm; zero = the old offset from the Ring's stone). */
+	struct FSite { FName Id, Kind; FString Name; FVector At; float Yaw = 0.f; int32 Variant = 0; bool bLandmark = false; TMap<FName, int32> Loot; FName Cave; FVector Extra = FVector::ZeroVector, Extra2 = FVector::ZeroVector; TArray<FVector> Cells; FVector2D Pillar = FVector2D::ZeroVector; };
 	struct FRod { FVector Base; float Height = 700.f; FName Kind; FName Route; };
 	struct FBridge { FName Id; FString Name; FVector From, To; int32 Spans = 1; TArray<int32> Broken; bool bWinches = false; };
 	struct FPath { FName Id; FName Kind; float Width = 600.f; TArray<FVector> Points; };
@@ -36,7 +38,8 @@ struct WILDREACH_API FWRStormData
 
 	bool bLoaded = false;
 	/** Read from a map's own file (the round island): its land is the map land's zones (WRLand::BiomeAt), its ground the
-	 *  land's height (WRLand::GroundZAt), and the old land's shapes stand on it moved, turned and stretched (FitAt). */
+	 *  land's height (WRLand::GroundZAt); Tools/terrain/storm_desert_content.mjs moved, turned and stretched the old
+	 *  land's shapes onto it and writes what the game needs of that (yaws, cells, the pillar, Stormgut, heightScale). */
 	bool bMapFile = false;
 	FString File;
 	TSharedPtr<FJsonObject> Root;
@@ -57,31 +60,18 @@ struct WILDREACH_API FWRStormData
 	TArray<FVector> Bellwether;
 	/** The Spire's top, Kharvox's nest and his ossuary slab (arenas.kharvox: x/y/z, nest, ossuary). */
 	FVector Spire = FVector(-20000.f, -330000.f, 160000.f), SpireNest = FVector(-20000.f, -331800.f, 0.f), SpireSlab = FVector(-18200.f, -330400.f, 0.f);
-	/** The land's heights against the Old Island's (the Spire's over the old file's): 1 there; a map file's land is the
-	 *  old landscape at 0.7x (the Spire ~1,120 m, not 1,600), so heights tuned on the Old Island scale by it. */
+	/** The land's heights against the Old Island's (a map file's heightScale: the Spire's over the old file's): 1 there;
+	 *  a map file's land is the old landscape at 0.7x (the Spire ~1,120 m, not 1,600), so heights tuned on the Old Island
+	 *  scale by it. */
 	float HeightScale = 1.f;
+	/** Stormgut's pass, the middle of its music (cm; a map file's stormgut). */
+	FVector2D Stormgut = FVector2D(-30000.f, -490000.f);
 
 	static const FWRStormData& Get();
 	TCHAR ZoneAt(const FVector& Pos) const;
 	bool InFrame(const FVector& Pos) const { return Pos.X >= FrameMin.X && Pos.Y >= FrameMin.Y && Pos.X <= FrameMax.X && Pos.Y <= FrameMax.Y; }
 	const FSite* FindSite(FName Id) const;
 
-	/** How a map file moved the old land near a map point (Tools/terrain/storm_desert.mjs warps it, turning and stretching
-	 *  it differently everywhere): fitted to the points both files hold (the routes', rods', kit's, overhangs' and sites',
-	 *  the same rows in the same order) round it. Old / Map: the middle of those points in each (cm); J: old offset -> map
-	 *  offset there (row-major 2x2). bOk false on the Old Island (and where too few points stand). */
-	struct FFit { FVector2D Old = FVector2D::ZeroVector, Map = FVector2D::ZeroVector; float J[4] = { 1.f, 0.f, 0.f, 1.f }; bool bOk = false; };
-	FFit FitAt(const FVector& Pos) const;
-	/** The map's turn at a point (degrees added to an old yaw; 0 on the Old Island). */
-	float TurnAt(const FVector& Pos) const;
-	/** An offset (cm) of the old land from the old point under Pos, carried onto the map there (itself on the Old Island). */
-	FVector2D MoveOffset(const FVector& Pos, const FVector2D& OldOffset) const;
-	/** The old land's point (cm) a map point came from (itself on the Old Island). */
-	FVector2D OldPoint(const FVector& Pos) const;
-
-private:
-	/** The moved points' pairs (cm), a map file only. */
-	TArray<FVector2D> FitOld, FitMap;
 };
 
 /** The one replicated actor for Storm peaks' moments: strike tells, landings, gusts, rockfall, the after-storm glow. */

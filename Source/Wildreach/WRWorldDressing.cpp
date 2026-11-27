@@ -434,10 +434,8 @@ void AWRDressing::Build(const TSharedPtr<FJsonObject>& Instances)
 		{ TEXT("granite_rock"), { { Sphere, FLinearColor(0.2f, 0.2f, 0.21f), FVector(240, 210, 150), 30, true, 24000, FVector(8, 0, 0) } } },
 		{ TEXT("slate_scree"), { { Sphere, FLinearColor(0.05f, 0.055f, 0.065f), FVector(380, 320, 220), 40, false, 30000, FVector(10, 0, 0) } } },
 		{ TEXT("storm_shrub"), { { Sphere, FLinearColor(0.12f, 0.15f, 0.1f), FVector(100, 100, 50), 12, false, 12000, FVector::ZeroVector } } },
-		// (the round island's Storm peaks, slice 6: its lichened granite, and its crag panels on the steep faces: decoration
-		// only, the faces stay walls)
+		// (the round island's Storm peaks, slice 6: its lichened granite)
 		{ TEXT("storm_granite"), { { Sphere, FLinearColor(0.2f, 0.2f, 0.21f), FVector(240, 210, 150), 30, true, 24000, FVector(8, 0, 0) } } },
-		{ TEXT("storm_crag"), { { Sphere, FLinearColor(0.1f, 0.1f, 0.11f), FVector(500, 1000, 820), 60, false, 60000, FVector(4, 0, 0) } } },
 		// The Swamp (cooks/biome-swamp.md 2.2): bald cypress on its flared buttress with the flat feathery crown in tiers and
 		// grey Spanish moss hanging off it (drawn over the art tree too); dead cypress weathered grey, limbs snapped and
 		// reaching up; red mangrove on its arching prop roots; reed clumps with cattails; pitcher plants, red-veined, lids
@@ -528,6 +526,7 @@ void AWRDressing::Build(const TSharedPtr<FJsonObject>& Instances)
 		{ TEXT("ice_boulder"), { { Cube, FLinearColor(0.55f, 0.7f, 0.85f), FVector(220, 190, 170), 50, true, 24000, FVector(12, 0, 18) } } },
 		// The coast (round 7): drawn only by their art (our own meshes; the marram the MW pack's grass), nothing in their place.
 		{ TEXT("beach_pebbles"), {} }, { TEXT("black_pebbles"), {} }, { TEXT("frost_pebbles"), {} }, { TEXT("wrack"), {} },
+		{ TEXT("storm_pebbles"), {} },
 		{ TEXT("driftwood"), {} }, { TEXT("dune_grass"), {} }, { TEXT("shore_ice"), {} },
 	};
 	// Real meshes from the art packs / AI props replace the shapes above where we have them.
@@ -629,13 +628,13 @@ void AWRDressing::Build(const TSharedPtr<FJsonObject>& Instances)
 		{ TEXT("storm_pine"), { { Prop(TEXT("PineB"), TEXT("pine_b_textured")), Prop(TEXT("PineC"), TEXT("pine_c_textured")), Prop(TEXT("PineB"), TEXT("pine_b_textured")),
 		    Prop(TEXT("PineC"), TEXT("pine_c_textured")) }, FVector(0, 0, 1000), 25, false, 24000, FVector::ZeroVector, true, nullptr, {}, {}, true } },
 		// The round island's Storm peaks (slice 6): their granite as the Old Island's boulders but lichened, not snowed on
-		// (it lies by the sea), and their steep faces in the Tundra's crag panels at twice the size, granite grey with
-		// lichen on the faces turned up (Tools/terrain/storm_desert_dressing.mjs lays them down the slope).
-		{ TEXT("storm_granite"), { Rocks, FVector(240, 210, 150), 25, true, 24000, FVector(8, 0, 0), false, RockMat, { { TEXT("Tint"), FLinearColor(0.6f, 0.61f, 0.63f) } }, { { TEXT("Lichen"), 0.15f } } } },
-		{ TEXT("storm_crag"), { Gen(TEXT("SM_Crag"), TEXT("ABCD")), FVector(500, 1000, 820), 90, true, 120000, FVector(0, 0, 4), false, RockMat, { { TEXT("Tint"), FLinearColor(0.58f, 0.59f, 0.62f) } }, { { TEXT("Lichen"), 0.06f } }, false, 0.75f } },
+		// (it lies by the sea).
+		// (look round 7: at 0.6 the Storm's boulders read black on its grey ground: M_Rock's texture is very dark, ~0.03 of
+		// its tint; at 4 a little paler than the scree round them)
+		{ TEXT("storm_granite"), { Rocks, FVector(240, 210, 150), 25, true, 24000, FVector(8, 0, 0), false, RockMat, { { TEXT("Tint"), FLinearColor(4.f, 4.05f, 4.2f) } }, { { TEXT("Lichen"), 0.15f } } } },
 		// (lighter than the rock is: against the snow, with the eye set for the snow, 0.42 read pitch black, 11-22)
 		{ TEXT("granite_rock"), { Rocks, FVector(240, 210, 150), 25, true, 24000, FVector(8, 0, 0), false, RockMat, { { TEXT("Tint"), FLinearColor(0.62f, 0.63f, 0.66f) } }, { { TEXT("Snow"), 0.35f } } } },
-		{ TEXT("slate_scree"), { Rocks, FVector(420, 360, 260), 120, false, 30000, FVector(12, 0, 18), false, RockMat, { { TEXT("Tint"), FLinearColor(0.14f, 0.16f, 0.2f) } }, {} } },
+		{ TEXT("slate_scree"), { Rocks, FVector(420, 360, 260), 120, false, 30000, FVector(12, 0, 18), false, RockMat, { { TEXT("Tint"), FLinearColor(1.f, 1.15f, 1.45f) } }, {} } },   // (round 7: at 0.14 black)
 		{ TEXT("storm_shrub"), { Shrubs, FVector(0, 0, 200), 5, false, 12000, FVector::ZeroVector, true, nullptr,
 			{ { TEXT("Snow Color"), FLinearColor(0.42f, 0.45f, 0.38f) } },
 			{ { TEXT("Amount Min"), 0.f }, { TEXT("Amount Max"), WRTune(TEXT("world.stormCoatMax"), 0.6f) } } } },
@@ -661,6 +660,9 @@ void AWRDressing::Build(const TSharedPtr<FJsonObject>& Instances)
 			{ { TEXT("Tint"), FLinearColor(0.16f, 0.15f, 0.145f) } }, { { TEXT("Dust"), 0.f } }, false, 0.f, true, true, true } },
 		{ TEXT("frost_pebbles"), { Gen(TEXT("SM_Pebbles"), TEXT("ABC")), FVector::ZeroVector, 0, false, 9000, FVector::ZeroVector, false, RockMat,
 			{ { TEXT("Tint"), FLinearColor(0.8f, 0.81f, 0.85f) } }, { { TEXT("Snow"), 0.3f } }, false, 0.f, true, true, true } },
+		// (Storm look round 7: its high open ground a bare grey mottle) broken granite lying in patches, lichened
+		{ TEXT("storm_pebbles"), { Gen(TEXT("SM_Pebbles"), TEXT("ABC")), FVector::ZeroVector, 0, false, 9000, FVector::ZeroVector, false, RockMat,
+			{ { TEXT("Tint"), FLinearColor(3.6f, 3.65f, 3.8f) } }, { { TEXT("Lichen"), 0.12f } }, false, 0.f, true, true, true } },
 		{ TEXT("wrack"), { Gen(TEXT("SM_Wrack"), TEXT("ABC")), FVector::ZeroVector, 0, false, 8000, FVector::ZeroVector, false, TEXT("/Game/Building/M_BuildTinted.M_BuildTinted"),
 			{}, {}, false, 0.f, true, true, true, false, { 0.5f, 0.f, 1.f, 0.03f, 0.028f, 0.012f, 0.f, 0.62f, 0.f, 0.f } } },
 		{ TEXT("driftwood"), { Gen(TEXT("SM_Driftwood"), TEXT("ABC")), FVector::ZeroVector, 4, true, 14000, FVector::ZeroVector, false, TEXT("/Game/Building/M_BuildTinted.M_BuildTinted"),
@@ -1972,7 +1974,8 @@ void AWRCave::BuildShell()
 		UMaterialInstanceDynamic* MID = UMaterialInstanceDynamic::Create(Mat, this);
 		// Storm peaks: slate, pink rock salt in the Halite Cave (cooks/biome-lightning.md 2.4 #18-20).
 		const bool bStorm = Biome == TEXT("storm_peaks");
-		const FLinearColor StormTint = Theme == TEXT("halite") ? FLinearColor(0.62f, 0.42f, 0.42f) : FLinearColor(0.11f, 0.125f, 0.15f);
+		// (look round 7: at 0.62 the rock texture under it drew the Halite Cave's mouth stones brown) pink rock salt
+		const FLinearColor StormTint = Theme == TEXT("halite") ? FLinearColor(7.5f, 5.2f, 5.f) : FLinearColor(0.11f, 0.125f, 0.15f);
 		// The Swamp's karst (cooks/biome-swamp.md 2.6): wet grey limestone, the Peat Cellar's walls dark peat.
 		const bool bSwampRock = Biome == TEXT("swamp");
 		const FLinearColor SwampTint = Theme == TEXT("peat_cellar") ? FLinearColor(0.07f, 0.05f, 0.038f) : FLinearColor(0.19f, 0.18f, 0.15f);

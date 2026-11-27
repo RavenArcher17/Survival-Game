@@ -18,7 +18,8 @@ exec(_src[: _src.index("# ======================================================
 # One material for every tinted block (WRBuildLook EWRLookMat::Tinted): per-instance custom data
 #   0 shade (0..1)  1 grain axis (0 X, 1 Y, 2 Z)  2 brightness  3..5 colour (linear RGB)  6 metallic  7 roughness
 #   8 glow (emissive x colour)  9 pattern: 0 mottled stone, 1 wood grain, 2 brushed metal, 3 smooth (glass, glaze),
-#   4 plaster, 5 clay pantiles, 6 thatch, 7 wooden shingles, 8 slate (the roofs, 11-22), 9 cloth (canvas, wool), 10 ice
+#   4 plaster, 5 clay pantiles, 6 thatch, 7 wooden shingles, 8 slate (the roofs, 11-22), 9 cloth (canvas, wool), 10 ice,
+#   11 natural rock (the stone's rock without its courses: cliffs, hoodoos, crusts; 11-26)
 # So 13 building tiers and every set's furniture share one material and one draw per shape.
 begin("/Game/Building/M_BuildTinted")
 shade, axis_raw, dim = custom(0, 0.5), custom(1, 0.0), custom(2, 1.0)
@@ -39,9 +40,11 @@ def w_of(k):
     return sat(unary(unreal.MaterialExpressionOneMinus, unary(unreal.MaterialExpressionAbs, add(pattern, k=-float(k)))))
 w_mottle, w_grain, w_brush, w_smooth = w_of(0), w_of(1), w_of(2), w_of(3)
 w_plaster, w_tile, w_thatch, w_shingle, w_slate, w_cloth, w_ice = w_of(4), w_of(5), w_of(6), w_of(7), w_of(8), w_of(9), w_of(10)
+# (11-26: natural rock is the stone's rock and relief with no ashlar courses: a canyon wall drew as a brick wall)
+w_stone = add(w_mottle, w_of(11))
 w_roof = add(add(add(w_tile, w_thatch), w_shingle), w_slate)
 # (any other pattern number: plain, as smooth; a pattern with no weight at all would leave the normal zero, black)
-w_none = sat(op(unreal.MaterialExpressionSubtract, None, add(add(add(add(w_mottle, w_grain), add(w_brush, w_smooth)), add(w_plaster, w_roof)), add(w_of(9), w_of(10))), const_a=1.0))
+w_none = sat(op(unreal.MaterialExpressionSubtract, None, add(add(add(add(w_stone, w_grain), add(w_brush, w_smooth)), add(w_plaster, w_roof)), add(w_of(9), w_of(10))), const_a=1.0))
 # Real surfaces under the tint (11-22, "everything as good as the caves"): the stone pattern SimpleRocks' rock, the wood
 # the scanned boards when the pack is there (texture parameters set at run time, FWRBuildLook::Material; else the old
 # noise), the metal hammered iron (the outfits' texture, in git); each lends its light and dark as the detail and its
@@ -90,7 +93,7 @@ d_ice = sat(add(mul(ice_strata, k=0.45), add(mul(sat(mul(add(ice_knots, k=-0.6),
 uv_s = append(mul(ui, k=1.0 / 340.0), mul(vi, k=1.0 / 340.0))
 ice_n = tex("/Game/MWLandscapeAutoMaterial/Textures/Ground/TEX_MWAM_Stones_nrm", uv_s)
 ice_snow = mul(w_ice, sat(mul(add(mask(nrm, "b"), k=-0.6), k=4.0)))
-n = add(add(add(mul(d_rock, w_mottle), mul(d_wood, w_grain)), mul(mul(d_iron, w_brush), k=0.8)),
+n = add(add(add(mul(d_rock, w_stone), mul(d_wood, w_grain)), mul(mul(d_iron, w_brush), k=0.8)),
         add(add(mul(d_plaster, w_plaster), mul(w_roof, const(0.5))), add(mul(d_cloth, w_cloth), mul(d_ice, w_ice))))
 # ---- roofs
 wp = expr(unreal.MaterialExpressionWorldPosition)
@@ -151,7 +154,7 @@ roof_mul = lerp(const(1.0), roof_mul, w_roof)
 roof_nrm = add(add(mul(tile_nrm, w_tile), mul(thatch_nrm, w_thatch)), mul(nrm, add(w_shingle, w_slate)))
 roof_nrm = lerp(nrm, roof_nrm, sloped)
 plaster_nrm = bumped(nrm, ti, bi, rock_n, 0.18)
-normal = normalized(add(add(add(mul(bumped(nrm, ti, bi, rock_n, 0.8), w_mottle), mul(bumped(nrm, bi, ti, wood_n, 0.8), mul(w_grain, scan))),
+normal = normalized(add(add(add(mul(bumped(nrm, ti, bi, rock_n, 0.8), w_stone), mul(bumped(nrm, bi, ti, wood_n, 0.8), mul(w_grain, scan))),
                             mul(nrm, mul(w_grain, op(unreal.MaterialExpressionSubtract, None, scan, const_a=1.0)))),
                         add(add(add(mul(bumped(nrm, ti, bi, iron_n, 0.6), w_brush), mul(nrm, w_smooth)), add(mul(plaster_nrm, w_plaster), mul(roof_nrm, w_roof))),
                             add(add(mul(bumped(nrm, ti, bi, cloth_n, 0.5), w_cloth), mul(nrm, w_none)), mul(bumped(nrm, ti, bi, ice_n, -0.25), w_ice)))))

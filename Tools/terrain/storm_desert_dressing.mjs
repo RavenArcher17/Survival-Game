@@ -54,13 +54,6 @@ const CELL = 64, grid = new Map();
 for (const c of CLEAR) for (let i = Math.floor((c[0] - c[2]) / CELL); i <= Math.floor((c[0] + c[2]) / CELL); i++) for (let j = Math.floor((c[1] - c[2]) / CELL); j <= Math.floor((c[1] + c[2]) / CELL); j++) { const k = i + "," + j; if (!grid.has(k)) grid.set(k, []); grid.get(k).push(c); }
 const onPlace = (x, y) => (grid.get(Math.floor(x / CELL) + "," + Math.floor(y / CELL)) || []).some(([cx, cy, r]) => Math.hypot(x - cx, y - cy) < r);
 const meadow = (x, y) => Math.hypot(x, y) < RI.meadowR(RI.bearingOf(x, y)) + 30;
-// (the ways alone, for the crags: a landmark's own faces are rock too)
-const WAYS = [];
-for (const r of SP.routes || []) for (let i = 0; i < r.pts.length; i++) WAYS.push([r.pts[i][0], r.pts[i][1], (r.w || 5) / 2 + 3]);
-for (const b of SP.bridges || []) for (let q = 0; q <= 1; q += 0.05) WAYS.push([b.from[0] + (b.to[0] - b.from[0]) * q, b.from[1] + (b.to[1] - b.from[1]) * q, 6]);
-const wgrid = new Map();
-for (const c of WAYS) { const k = Math.floor(c[0] / CELL) + "," + Math.floor(c[1] / CELL); if (!wgrid.has(k)) wgrid.set(k, []); wgrid.get(k).push(c); }
-const onWay = (x, y) => { for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const [cx, cy, r] of wgrid.get((Math.floor(x / CELL) + a) + "," + (Math.floor(y / CELL) + b)) || []) if (Math.hypot(x - cx, y - cy) < r) return true; return false; };
 
 // ---- one piece: where it may stand --------------------------------------------------------------------------------------
 const MAXSLOPE = { storm_pine: 32, storm_shrub: 36, granite_rock: 42, slate_scree: 62 };
@@ -127,35 +120,34 @@ for (const kind of ["storm_pine", "granite_rock", "slate_scree", "storm_shrub"])
 		}
 	}
 }
-// ---- the steep faces: rock ------------------------------------------------------------------------------------------------
-// (11-26 first look: at the round island's 4 m the Storm's cliffs, gorge walls and needles were smooth grey felt) Its
-// faces over 42 degrees wear the Tundra's crag panels at twice their size (storm_crag, 10-24 m across), facing down the
-// slope, about one to every 230 m2 of face; none on a road, a place, a bridge or in front of a cave's mouth.
+// ---- the high zones' fill (look round 7) --------------------------------------------------------------------------------
+// (the Cliff Paths, the Rope Bridges, the Struck Crags and the Cliff Shrines kept only the old island's few pieces, moved:
+// their open ground a bare grey mottle from any height, read as wet sand) Alpine scrub thinning out with height, boulders
+// in clumps, and patches of broken granite on the gentler ground (storm_pebbles: the coast's pebble patches, in granite).
 {
-	const CAVES = (LAND.caves || []).filter((c) => landOf(c.mouth[0], c.mouth[1]) === "storm_peaks");
-	const STEP = 6, DEG = 42, AREA = 230;
-	let n = 0;
-	const xs = RI.byId.storm_peaks.polygon.map((p) => p[0]), ys = RI.byId.storm_peaks.polygon.map((p) => p[1]);
-	for (let gx = Math.min(...xs); gx < Math.max(...xs); gx += STEP) for (let gy = Math.min(...ys); gy < Math.max(...ys); gy += STEP) {
-		const ci = Math.round(gx / STEP), cj = Math.round(gy / STEP), sl0 = slopeDeg(gx + STEP / 2, gy + STEP / 2);
-		if (sl0 < DEG - 3) continue;
-		// (the sheerest faces closer: between panels 230 m2 apart a gorge's wall showed the ground's own stretched face)
-		const want = STEP * STEP / Math.max(0.12, Math.cos(Math.min(83, sl0) * RAD)) / (AREA * (sl0 > 60 ? 0.65 : 1)), tries = Math.floor(want) + (rnd(ci, cj, 905) < want - Math.floor(want) ? 1 : 0);
-		for (let q = 0; q < tries; q++) {
-			const x = gx + STEP * rnd(ci, cj, 901 + q * 11), y = gy + STEP * rnd(ci, cj, 902 + q * 11);
-			if (landOf(x, y) !== "storm_peaks" || slopeDeg(x, y) < DEG || hAt(x, y) < 2 || BARE.has(surfAt(x, y)) || onWay(x, y)) continue;
-			if (CAVES.some((c) => Math.hypot(x - c.mouth[0], y - c.mouth[1]) < 26)) continue;
-			const gxh = hAt(x + 3, y) - hAt(x - 3, y), gyh = hAt(x, y + 3) - hAt(x, y - 3), gl = Math.hypot(gxh, gyh) || 1;
-			// (on a thin feature, a pier or a needle's top, the big panels stood off it as stacked boxes: their size follows how
-			// much steep face there is round them, a third of the ring 14 m out)
-			let steep = 0; for (let a2 = 0; a2 < 8; a2++) if (slopeDeg(x + 14 * Math.cos(a2 * Math.PI / 4), y + 14 * Math.sin(a2 * Math.PI / 4)) > DEG - 6) steep++;
-			const big = Math.min(1, steep / 4);
-			(out.storm_crag ||= []).push(Math.round(x * 100), Math.round(y * 100), Math.round(hAt(x, y) * 100), Math.round(Math.atan2(-gyh / gl, -gxh / gl) / RAD + (rnd(ci, cj, 903 + q * 11) - 0.5) * 18), +((0.8 + 0.8 * big) + (0.4 + 0.4 * big) * rnd(ci, cj, 904 + q * 11)).toFixed(3));
-			n++;
+	out.storm_pebbles = [];
+	const plan = [["storm_shrub", 16, 0.5, 0.95, 0.6], ["granite_rock", 2.5, 0.45, 1.2, 0.7], ["storm_pebbles", 7, 0.7, 1.25, 0.55]];
+	const step = 25, xs = RI.byId.storm_peaks.polygon.map((p) => p[0]), ys = RI.byId.storm_peaks.polygon.map((p) => p[1]);
+	for (let gx = Math.min(...xs); gx < Math.max(...xs); gx += step) for (let gy = Math.min(...ys); gy < Math.max(...ys); gy += step) {
+		const cx = gx + step / 2, cy = gy + step / 2, zl = zoneLetter(cx, cy);
+		if (zl !== "#" && zl !== "$" && zl !== "%" && zl !== "&") continue;
+		const ci = Math.round(gx / step), cj = Math.round(gy / step), field = 0.5 + 0.5 * RI.fbm(cx / 140, cy / 140, 937, 3), hc = hAt(cx, cy);
+		for (let k = 0; k < plan.length; k++) {
+			const [kind, perHa, s0, s1, clump] = plan[k];
+			const alt = kind === "storm_shrub" ? Math.max(0.15, 1 - Math.max(0, hc - 250) / 450) : 1;
+			const want = perHa * alt * step * step / 1e4 * (1 - clump + clump * 2 * field), n = Math.floor(want) + (rnd(ci, cj, 61 + k) < want - Math.floor(want) ? 1 : 0);
+			for (let q = 0; q < n; q++) {
+				const x = gx + step * rnd(ci, cj, 400 + k * 17 + q * 3), y = gy + step * rnd(ci, cj, 401 + k * 17 + q * 3);
+				if (!ok(kind === "storm_pebbles" ? "storm_shrub" : kind, x, y)) continue;
+				if (kind === "storm_pebbles" && slopeDeg(x, y) > 24) continue;
+				const h = hAt(x, y), sc = s0 + (s1 - s0) * rnd(ci, cj, 500 + k * 17 + q);
+				out[kind].push(Math.round(x * 100), Math.round(y * 100), Math.round(h * 100), Math.round(360 * rnd(ci, cj, 600 + k * 17 + q)), +sc.toFixed(3));
+			}
 		}
 	}
-	console.log(`storm crags: ${n} panels on faces over ${DEG} degrees`);
 }
+// (the steep faces: their rock is the ground's own, round_ground.mjs stormRock; look round 5 took off the crag panels
+// laid over them, ~41,000 of them, that read as stacked boxes as the Volcanic's did)
 // (its boulders lichened, not snowed on: storm_granite)
 out.storm_granite = out.granite_rock; delete out.granite_rock;
 for (const k of Object.keys(out)) counts[k] = out[k].length / 5;
@@ -166,7 +158,7 @@ const W = read("Data/wildreach_dressing.json");
 // its border, the meadow's and the tundra's kinds) comes off; their beaches keep their pebbles, wrack, driftwood and marram
 let off = 0;
 for (const [kind, arr] of Object.entries(W.instances)) {
-	if (/^(storm_pine|slate_scree|storm_shrub|storm_granite|storm_crag)$/.test(kind)) { delete W.instances[kind]; continue; }
+	if (/^(storm_pine|slate_scree|storm_shrub|storm_granite|storm_crag|storm_pebbles)$/.test(kind)) { delete W.instances[kind]; continue; }
 	const keep = [];
 	for (let q = 0; q + 4 < arr.length; q += 5) {
 		const x = arr[q] / 100, y = arr[q + 1] / 100, L = landOf(x, y);
