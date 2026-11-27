@@ -1,5 +1,6 @@
 #include "WRDesertWorld.h"
 #include "WRDesertHazards.h"
+#include "Components/LocalFogVolumeComponent.h"
 #include "Wildreach.h"
 #include "WRAttributeSet.h"
 #include "WRBoss.h"
@@ -845,6 +846,10 @@ void UWRDesertWorld::StepLights(float Dt)
 	if (LightClock > 0.f) return;
 	LightClock = 0.5f;
 	const bool bNight = AWRGameState::IsNightIn(GetWorld());
+	// (look round 7: the Haboob Wall's dust stood tan against the night sky, lit as by day) its dust darkens and greys
+	// with the night, over 20 s
+	NightBlend = FMath::Clamp(NightBlend + (bNight ? 0.5f : -0.5f) / 20.f, 0.f, 1.f);
+	const float Ease = NightBlend * NightBlend * (3.f - 2.f * NightBlend);
 	for (const TWeakObjectPtr<AWRDesertScenery>& W : Scenery)
 	{
 		AWRDesertScenery* S = W.Get();
@@ -855,6 +860,15 @@ void UWRDesertWorld::StepLights(float Dt)
 			if (UPointLightComponent* L = S->NightLights[i]) L->SetIntensity(bLit ? (S->NightPower.IsValidIndex(i) ? S->NightPower[i] : 1000.f) : 0.f);
 		}
 		if (S->NightRoot && S->NightRoot->IsVisible() != bLit) S->NightRoot->SetVisibility(bLit, true);
+		if (S->WallFogs.Num() > 0)
+		{
+			const FLinearColor Night = FLinearColor(S->WallDust.GetLuminance() * 0.8f, S->WallDust.GetLuminance() * 0.85f, S->WallDust.GetLuminance()) * 0.18f;
+			const FLinearColor Want = FMath::Lerp(S->WallDust, Night, Ease);
+			for (ULocalFogVolumeComponent* V : S->WallFogs)
+			{
+				if (V && !V->FogAlbedo.Equals(Want, 0.004f)) { V->FogAlbedo = Want; V->MarkRenderStateDirty(); }
+			}
+		}
 	}
 }
 

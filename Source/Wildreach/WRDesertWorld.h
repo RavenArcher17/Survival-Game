@@ -119,6 +119,10 @@ public:
 	UPROPERTY(Transient) TArray<TObjectPtr<USceneComponent>> Shafts;
 	/** A dust devil's column (spins about its own axis: the hazards move the whole actor). */
 	UPROPERTY(Transient) TObjectPtr<USceneComponent> Spin;
+	/** The Haboob Wall's fog volumes on a map file and their day colour (UWRDesertWorld::StepLights darkens them at
+	 *  night: lit as by day they stood tan against the night sky). */
+	UPROPERTY(Transient) TArray<TObjectPtr<class ULocalFogVolumeComponent>> WallFogs;
+	FLinearColor WallDust = FLinearColor::White;
 	float MoveClock = 0.f;
 };
 
@@ -223,6 +227,8 @@ private:
 	int32 PiecesBuilt = 0;
 	bool bActive = false, bQueued = false, bSceneryDone = false, bServerDone = false;
 	float WaitClock = 0.f, LightClock = 0.f, ServerClock = 0.f;
+	/** 0 by day, 1 by night, eased over 20 s (the Haboob Wall's dust darkens with it). */
+	float NightBlend = 0.f;
 	TArray<TWeakObjectPtr<AWRDesertScenery>> Scenery;
 	TArray<TWeakObjectPtr<AWRDesertSpot>> Spots;
 	TArray<TWeakObjectPtr<AWRWorldCache>> Caches;

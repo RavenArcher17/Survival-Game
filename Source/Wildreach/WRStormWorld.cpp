@@ -1473,7 +1473,8 @@ void AWRStormScenery::Build()
 			const FVector P = At(-400.f + 400.f * i, 250.f);
 			RodLook(K, P, 500.f, 8.f);
 			for (int32 s = 0; s < 3; ++s) K.Add(Stone(CharBlack * 2.f), FVector(60.f - 12.f * s, 55.f - 10.f * s, 36.f), P + FVector(150.f, 0, 18.f + 36.f * s), FRotator(0.f, s * 41.f, 0.f));
-			K.Disc(FSurf::Stone(FLinearColor(0.06f, 0.06f, 0.06f), 0.98f), At(-400.f + 400.f * i, -100.f, 1.f), FVector::UpVector, 380.f, 3.f);
+			// (look round 7: flat discs off the slope) the ash drifted on the road, the ground's own
+			GroundPatch(-400.f + 400.f * i, -100.f, 220.f, 400.f, FColor(58, 58, 60), 0.95f, { 0.f, 0.f, 0.5f, 0.f, 0.2f, 0.3f }, 101 + i);
 		}
 	}
 	else if (Kd == TEXT("warden_door"))
@@ -1483,13 +1484,14 @@ void AWRStormScenery::Build()
 		const FVector B = At(0, 0);
 		const FRotator Face = T.InverseTransformVectorNoScale((FWRStormData::Get().Spire - GetActorLocation()).GetSafeNormal2D()).GetSafeNormal2D().Rotation();
 		const auto P = [&](float X, float Y, float Z) { return B + Face.RotateVector(FVector(X, Y, Z)); };
-		for (const float Y : { -260.f, 260.f }) K.Add(Stone(Granite * 0.6f), FVector(160.f, 90.f, 620.f), P(0, Y, 310.f), Face);
-		K.Add(Stone(Granite * 0.62f), FVector(180.f, 640.f, 110.f), P(0, 0, 660.f), Face);
+		// (look round 7: at 0.6 of the granite the frame read white on the cliff)
+		for (const float Y : { -260.f, 260.f }) K.Add(Stone(Granite * 0.3f), FVector(160.f, 90.f, 620.f), P(0, Y, 310.f), Face);
+		K.Add(Stone(Granite * 0.32f), FVector(180.f, 640.f, 110.f), P(0, 0, 660.f), Face);
 		ThunderMark(K, P(-92.f, -160.f, 660.f), -Face.Vector(), 26.f);
 		ThunderMark(K, P(-92.f, 160.f, 660.f), -Face.Vector(), 26.f);
 		K.Add(Stone(CharBlack), FVector(40.f, 430.f, 600.f), P(60.f, 0, 300.f), Face);
 		// (look round 7: bright bronze in the sun read as a yellow board) old bronze, dark, its patina in the rain's runs
-		const FSurf Leaf = FSurf::Steel(FMath::Lerp(Bronze, Verdigris, 0.3f) * 0.3f, 0.66f);
+		const FSurf Leaf = FSurf::Steel(FMath::Lerp(Bronze, Verdigris, 0.35f) * 0.12f, 0.8f);
 		K.Add(Leaf, FVector(14.f, 210.f, 580.f), P(-40.f, -110.f, 292.f), FRotator(0.f, Face.Yaw - 50.f, 0.f));
 		K.Add(Leaf, FVector(14.f, 210.f, 580.f), P(-10.f, 105.f, 292.f), Face);
 		Block(this, P(40.f, 0, 340.f), FVector(80.f, 340.f, 360.f), Face);
@@ -1575,7 +1577,8 @@ void AWRStormScenery::Build()
 			const float H = 20.f + 50.f * K.Rand(P, 1);
 			K.Rod(Glass(0.05f), P - FVector(0, 0, 10.f), P + FRotator(70.f + 15.f * K.Jit(P, 2), i * 47.f, 0.f).Vector() * H, 5.f + 4.f * K.Rand(P, 3));
 		}
-		for (int32 i = 0; i < 5; ++i) K.Disc(Glass(0.02f), At(FMath::Cos(i * 1.3f) * 400.f, FMath::Sin(i * 1.3f) * 300.f, 1.f), FVector::UpVector, 120.f + 40.f * i, 2.f);
+		// (look round 7: glass discs lying on the ground caught the sky as pale ovals) the fused sand the ground's own
+		for (int32 i = 0; i < 5; ++i) GroundPatch(FMath::Cos(i * 1.3f) * 400.f, FMath::Sin(i * 1.3f) * 300.f, 60.f + 20.f * i, 120.f + 40.f * i, FColor(44, 50, 56), 0.45f, { 0.f, 0.f, 0.f, 0.f, 1.f, 0.f }, 111 + i);
 	}
 	else if (Kd == TEXT("outcrop"))
 	{
@@ -1620,7 +1623,7 @@ void AWRStormScenery::Build()
 		K.Add(FSurf::Cloth(FLinearColor(0.75f, 0.74f, 0.7f)), FVector(120.f, 80.f, 50.f), C, FRotator(0.f, 30.f, 0.f), EWRLookMesh::Cylinder);
 		for (int32 r = 0; r < 6; ++r) for (const float S : { -1.f, 1.f }) K.Rod(BoneS(), C + FVector(-40.f + 14.f * r, 0, 26.f), C + FVector(-40.f + 14.f * r, S * 40.f, 50.f), 2.f);
 		for (int32 i = 0; i < 14; ++i) K.Add(FSurf::Cloth(FLinearColor(0.7f, 0.7f, 0.66f)), FVector(20.f, 18.f, 8.f), At(FMath::Cos(i * 1.9f) * (80.f + 20.f * i), FMath::Sin(i * 1.9f) * (70.f + 18.f * i), 4.f));
-		K.Disc(Stone(FLinearColor(0.12f, 0.01f, 0.01f), 0.4f), C - FVector(0, 0, 8.f), FVector::UpVector, 200.f, 2.f);
+		GroundPatch(0.f, 0.f, 90.f, 200.f, FColor(70, 14, 10), 0.35f, { 0.f, 0.f, 0.7f, 0.3f, 0.f, 0.f }, 121);   // (round 7: a disc)
 		Fern(K, C - FVector(0, 0, 8.f), 220.f, Seed);
 	}
 	else if (Kd == TEXT("struck_tree"))

@@ -458,21 +458,28 @@ void AWRStormProp::Build()
 		{
 			float A = 2.f * PI * (v + Rand.FRand() * 0.6f) / 9.f;
 			FVector P(FMath::Cos(A) * 300.f, FMath::Sin(A) * 300.f, 0.f);
-			const FSurf Ore = v % 3 ? Verd : Copper;
+			// (bright polished metal, the seams read as coloured lines drawn on the slot: ore in the rock, dull)
+			const FSurf Ore = v % 3 ? FSurf::Rock(Hex(TEXT("#4E9A84")) * 0.32f, 0.8f) : FSurf::Rock(Hex(TEXT("#B87333")) * 0.32f, 0.7f);
 			for (int32 s = 0; s < 10; ++s)
 			{
 				A += Rand.FRandRange(-0.35f, 0.35f);
 				const FVector N = P + FVector(FMath::Cos(A), FMath::Sin(A), 0.f) * Size / 11.f;
 				const int32 Sub = FMath::Max(1, FMath::CeilToInt(float(FVector::Dist2D(P, N)) / 60.f));
 				const float D = 22.f - s;
-				bool bOk = false;
-				FVector G0 = SbGround(GetWorld(), Mid + P, bOk, 1500.f, 3000.f) - Mid;
+				// (the slot falls 55 m: within 15 m up and 30 m down of the bowl's middle the ground went unfound and the
+				// vein ran on level in the air; now 80 m up and 120 m down, and a step with no ground under it is left out)
+				bool bOk0 = false, bOk1 = false;
+				FVector G0 = SbGround(GetWorld(), Mid + P, bOk0, 8000.f, 12000.f) - Mid;
 				for (int32 k = 1; k <= Sub; ++k)
 				{
-					const FVector G1 = SbGround(GetWorld(), Mid + FMath::Lerp(P, N, float(k) / Sub), bOk, 1500.f, 3000.f) - Mid;
-					Kit.Rod(Ore, G0 - FVector(0.f, 0.f, D * 0.3f), G1 - FVector(0.f, 0.f, D * 0.3f), D);
-					GlowKit.Rod(FSurf::Lit(Hex(TEXT("#7FE0FF")), 0.f), G0 + FVector(0.f, 0.f, 2.f), G1 + FVector(0.f, 0.f, 2.f), 8.f);
+					const FVector G1 = SbGround(GetWorld(), Mid + FMath::Lerp(P, N, float(k) / Sub), bOk1, 8000.f, 12000.f) - Mid;
+					if (bOk0 && bOk1)
+					{
+						Kit.Rod(Ore, G0 - FVector(0.f, 0.f, D * 0.3f), G1 - FVector(0.f, 0.f, D * 0.3f), D);
+						GlowKit.Rod(FSurf::Lit(Hex(TEXT("#7FE0FF")), 0.f), G0 + FVector(0.f, 0.f, 2.f), G1 + FVector(0.f, 0.f, 2.f), 8.f);
+					}
 					G0 = G1;
+					bOk0 = bOk1;
 				}
 				P = N;
 			}
@@ -530,6 +537,8 @@ void AWRStormProp::Tick(float DeltaSeconds)
 	if (GlowRoot && Kind == TEXT("veins"))
 	{
 		const float Glow = T < PulseUntil ? 3.f + 2.f * FMath::Sin(float(T) * 40.f) : 0.f;
+		// (look round 7: unlit, the glow's cyan rods lay over the seams as pale blue lines: hidden till a ring runs)
+		if (GlowRoot->IsVisible() != (Glow > 0.f)) GlowRoot->SetVisibility(Glow > 0.f, true);
 		TArray<USceneComponent*> Kids;
 		GlowRoot->GetChildrenComponents(false, Kids);
 		for (USceneComponent* C : Kids)

@@ -497,6 +497,13 @@ map files of their own (WRBiome::FromMapFile), creatures held off.
   the gullies on the Storm's and the Desert's faces wander in spacing (18-36 m) and come and go (a pleated curtain), the
   Glass Canyon's steep ground is glass (`p_glass`), and the Storm's high zones get their own scrub, boulders and
   granite pebble patches (`storm_pebbles`), the Erg's low flats and the Haboob's ground tufts and gravel.
+- **Memory (slices 6-7):** procedural meshes keep a CPU copy of every vertex (`obj list -countsort`: 7,723 of them,
+  3.0 GB). The Desert's decoration cells built each plant's lumps and stubs as unique geometry, 6.3 million vertices;
+  they're the look kit's instanced shapes now (WRDesertLook `DsBlob`, palm leaf-scars as blocks): 1.05 million, client
+  private bytes 20.7 -> 19.3 GB with both lands live (18.2 GB without their content). `-wrscenerycost` logs each
+  Desert scenery kind's vertices and blocks. Repeated small shapes belong in the kit's blocks, not the mesh builder.
+  The Haboob Wall's fog volumes darken at night (UWRDesertWorld::StepLights); arena props on steep map ground need a
+  wide ground search (AWRStormProp veins: 80 m up, 120 m down) or they draw level in the air.
 - **Run order now:** `round_island.mjs` (layout changes only), `fire_frost.mjs`, `forest_swamp.mjs`,
   `storm_desert.mjs`, `round_ground.mjs`, `fire_frost_dressing.mjs`, `forest_swamp_content.mjs`,
   `storm_desert_content.mjs`, `forest_swamp_dressing.mjs`, `storm_desert_dressing.mjs`, `hearthmoot.mjs`,

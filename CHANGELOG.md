@@ -41,6 +41,13 @@ Old Island's own land moved into its wedge with everything in it; their creature
   Warden Door weathered (they read as white boxes and a yellow board); the Last Stair over the summit's rim through a
   saddle (it was a sheer slot); the gullies on its faces irregular (a pleated curtain); scrub, boulders and broken
   granite over its high ground, tufts and gravel between the Erg's dunes.
+- **Last fixes and the memory pass:** the Copperfall arena's copper seams lie in the rock (they hung across its slot as
+  dashed coloured lines, and their boss glow showed at rest); the Kite Cliffs' face meets the slope under it, no red
+  panels on it; the Copper Drift's malachite bands on a rock face; the Neck road's ash, the fulgurite glass and the
+  kill scene's blood in the ground, not discs; the Warden Door old dark bronze; the Glass Canyon dull glass, not a
+  white sheen; no snow under the rust pools; the Haboob Wall's dust darkens at night (it stood tan against the night
+  sky). The Desert's palms, thorn trees, saltbush and prickly pear are drawn instanced (6.3 million unique vertices
+  down to 1.05 million): the game uses about 1.4 GB less memory, the same look. Frame times 8.7-9.0 ms on both lands.
 
 ### Round island: the Ancient forest and the Swamp, finished (11-25)
 

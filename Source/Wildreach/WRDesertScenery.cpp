@@ -192,6 +192,8 @@ namespace WRDesertParts
 					V->HeightFogOffset = WRTune(TEXT("desertWorld.wallFogOffset"), 0.f);
 					V->FogAlbedo = Dust;
 					V->RegisterComponent();
+					C.A->WallFogs.Add(V);
+					C.A->WallDust = Dust;
 				}
 			}
 			return;
@@ -1182,7 +1184,7 @@ namespace WRDesertParts
 			if (W.Kind == TEXT("dig"))
 			{
 				// The expedition's spoil heap and the shovel left upright in it.
-				DsDrift(B.K, DsPaleSand(0.95f), FVector(400.f, 300.f, 120.f), Mouth + FVector(-500.f, 200.f, 80.f), FRotator::ZeroRotator);
+				DsDrift(B.K, DsSandFill(0.85f), FVector(400.f, 300.f, 120.f), Mouth + FVector(-500.f, 200.f, 80.f), FRotator::ZeroRotator);   // (round 7: pale, an igloo)
 				B.K.Rod(DsTimber(0.7f), Mouth + FVector(-480.f, 200.f, 200.f), Mouth + FVector(-470.f, 210.f, 330.f), 4.f);
 				B.K.Add(DsBronzeDull(), FVector(4.f, 26.f, 34.f), Mouth + FVector(-482.f, 198.f, 180.f));
 			}
@@ -1250,7 +1252,7 @@ namespace WRDesertParts
 			B.SegBox(P - Dir * 160.f * D.Scale + FVector(0, 0, 14.f), P + Dir * 160.f * D.Scale + FVector(0, 0, 12.f), 14.f * D.Scale, 12.f * D.Scale);
 		}
 		for (const auto& D : C.D.Shells) if (In(D.At)) { const FVector P = Lp(D.At); for (int32 s = 0; s < 6; ++s) B.K.Add(DsBone(1.05f), FVector(12.f, 9.f, 4.f), P + FVector((B.Rand(s + n) - 0.5f) * 60.f, (B.Rand(s * 3 + n) - 0.5f) * 60.f, 2.f), FRotator(70.f, s * 60.f, 0.f), EWRLookMesh::Cone); ++n; }
-		for (const auto& D : C.D.Saltbush) if (In(D.At)) { const FVector P = Lp(D.At); for (int32 b = 0; b < 4; ++b) B.Ball(P + FVector((b - 1.5f) * 30.f * D.Scale, (b % 2) * 25.f * D.Scale, 25.f * D.Scale), 40.f * D.Scale, DsRGB(0x8A, 0x9A, 0x86) * 0.45f, 0.95f, 0.6f); }
+		for (const auto& D : C.D.Saltbush) if (In(D.At)) { const FVector P = Lp(D.At); for (int32 b = 0; b < 4; ++b) DsBlob(B, P + FVector((b - 1.5f) * 30.f * D.Scale, (b % 2) * 25.f * D.Scale, 25.f * D.Scale), 40.f * D.Scale, DsRGB(0x8A, 0x9A, 0x86) * 0.45f, 0.95f, 0.6f); }
 		for (const auto& D : C.D.Palms) if (In(D.At)) DsPalm(B, Lp(D.At), D.Yaw, D.Scale, n++, (n % 3) == 0);
 		for (const auto& D : C.D.Reeds) if (In(D.At)) { const FVector P = Lp(D.At); for (int32 b = 0; b < 6; ++b) B.K.Spike(FSurf::Cloth(DsRGB(0x6E, 0x86, 0x46) * 0.45f), P + FVector(b * 5.f, (b % 2) * 6.f, 0.f), FVector(0.05f * (b - 3), 0.03f * b, 1.f), 3.f, 130.f * D.Scale); }
 		for (const auto& D : C.D.Acacias) if (In(D.At)) DsAcacia(B, Lp(D.At), D.Yaw, D.Scale, n++);
@@ -1312,6 +1314,11 @@ namespace WRDesertParts
 		else if (!Site(C) && !Kit(C))
 		{
 			UE_LOG(LogWildreach, Warning, TEXT("DESERT scenery: no builder for %s (%s)"), *K.ToString(), *A->SiteId.ToString());
+		}
+		// (what each kind costs in drawn geometry and look blocks: -wrscenerycost logs it, for the memory budget)
+		if (FParse::Param(FCommandLine::Get(), TEXT("wrscenerycost")))
+		{
+			UE_LOG(LogWildreach, Log, TEXT("SCENERY COST desert %s: %d mesh verts, %d blocks"), *K.ToString(), C.B.M.Verts.Num() + C.B.MB.Verts.Num(), C.B.Day.Num() + C.B.Night.Num());
 		}
 		C.B.Finish();
 	}

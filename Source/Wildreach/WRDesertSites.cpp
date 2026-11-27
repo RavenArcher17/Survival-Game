@@ -474,7 +474,11 @@ namespace WRDesertParts
 		{
 			// S26: a Sunwatch copper mine: green malachite banded walls, wooden ladders down a shaft, a cage of bones where a
 			// Glasstail nest took the miners.
-			for (int32 b = 0; b < 10; ++b) B.K.Add(FSurf::Stone(DsRGB(0x3A, 0x8A, 0x5A) * 0.5f, 0.7f), FVector(600.f, 20.f, 30.f), FVector(-300.f, -400.f, G + 100.f + b * 50.f), FRotator(0.f, 0.f, 3.f * b));
+			// (look round 7: with no wall on the map the bands stood in the open as a green fence) the drift's face, a
+			// sandstone outcrop, the malachite bands in it
+			const float Gw = FMath::Min(B.G(-300.f, -300.f, G), B.G(-300.f, -150.f, G));
+			const bool bFace = DsCliffFace(C.A, FVector(1100.f, 400.f, 800.f), FVector(-300.f, -330.f, Gw - 120.f), 90.f, DsRockTint() * 0.8f);
+			for (int32 b = 0; b < 9; ++b) B.K.Add(FSurf::Rock(DsRGB(0x3A, 0x8A, 0x5A) * 0.45f, 0.7f), FVector(560.f + 120.f * B.Rand(b), bFace ? 6.f : 20.f, 14.f + 18.f * B.Rand(b + 9)), FVector(-300.f + 60.f * (B.Rand(b + 3) - 0.5f), bFace ? -327.f : -400.f, Gw + 60.f + b * 55.f), FRotator(0.f, 0.f, 2.f * (B.Rand(b + 5) - 0.5f)));
 			for (int32 sd = -1; sd <= 1; sd += 2) B.K.Rod(DsTimber(0.7f), FVector(200.f, sd * 30.f, G - 200.f), FVector(200.f, sd * 30.f, G + 300.f), 6.f);
 			for (int32 r = 0; r < 14; ++r) B.K.Rod(DsTimber(0.65f), FVector(200.f, -30.f, G - 180.f + r * 35.f), FVector(200.f, 30.f, G - 180.f + r * 35.f), 4.f);
 			for (int32 c = 0; c < 8; ++c) B.K.Rod(DsBronzeDull(), FVector(-100.f + FMath::Cos(c * 0.785f) * 80.f, 300.f + FMath::Sin(c * 0.785f) * 80.f, G), FVector(-100.f + FMath::Cos(c * 0.785f) * 80.f, 300.f + FMath::Sin(c * 0.785f) * 80.f, G + 200.f), 3.f);

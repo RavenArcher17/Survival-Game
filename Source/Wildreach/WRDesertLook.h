@@ -73,6 +73,16 @@ namespace WRDesertLook
 		K.Add(S, FVector(Size.X / 0.745f, Size.Y / 0.745f, H * 6.f), Centre - FVector(0, 0, H * 2.f), R, EWRLookMesh::Sphere);
 	}
 
+	/** A rounded lump of the look kit (an instanced sphere: a crown of foliage, a bush, a fruit, a pad), centred at Centre,
+	 *  R across and Squash of that tall, mottled. (Memory pass, 11-26: as the mesh builder's lathe balls the Desert's
+	 *  2,800 bushes and trees drew 6.3 million unique vertices, ~1 GB; instanced they cost next to nothing.) */
+	inline void DsBlob(FBuild& B, const FVector& Centre, float R, const FLinearColor& C, float Rough = 0.95f, float Squash = 1.f, const FRotator& Rot = FRotator::ZeroRotator)
+	{
+		FSurf S = FSurf::Stone(C, Rough);
+		S.Pattern = WRLookPattern::Mottle;
+		B.K.Add(S, FVector(2.f * R, 2.f * R, 2.f * R * Squash), Centre, Rot, EWRLookMesh::Sphere);
+	}
+
 	// ---- a moving part: a pivot of its own (every machine turns it), built from blocks in its own space
 	inline USceneComponent* DsPart(FBuild& B, const FVector& At, const FRotator& Rot, TArray<FWRLookBlock>& Blocks)
 	{
@@ -181,9 +191,11 @@ namespace WRDesertLook
 			const FVector P = FMath::Lerp(Spine[Si], Spine[Si + 1], T * 8.f - Si);
 			for (int32 s = 0; s < 4; ++s)
 			{
+				// (instanced blocks: as mesh-builder limbs the 100 stubs were 3,600 vertices a palm)
 				const float A = (r * 45.f + s * 90.f) * PI / 180.f;
-				const FVector Dir(FMath::Cos(A), FMath::Sin(A), 0.25f);
-				B.Limb(P, P + Dir * (12.f + 4.f * Scale), 9.f * Scale + 3.f, 3.f, DsPalmTrunkC() * 1.15f, 4);
+				const FVector Dir = FVector(FMath::Cos(A), FMath::Sin(A), 0.25f).GetSafeNormal();
+				const float L = 12.f + 4.f * Scale, W = 2.f * (9.f * Scale + 3.f);
+				B.K.Add(FSurf::Wood(DsPalmTrunkC() * 1.15f), FVector(L, W, W * 0.55f), P + Dir * (L * 0.5f), Dir.Rotation());
 			}
 		}
 		const FVector Crown = Spine.Last();
@@ -228,7 +240,7 @@ namespace WRDesertLook
 				const float Az = (d * 90.f + 40.f + Seed * 13.f) * PI / 180.f;
 				const FVector Hang = Crown + FVector(FMath::Cos(Az), FMath::Sin(Az), 0.f) * 50.f * Scale - FVector(0, 0, 60.f * Scale);
 				B.Limb(Crown - FVector(0, 0, 10.f), Hang, 3.f, 2.f, DsRGB(0xD8, 0xA0, 0x40) * 0.5f, 4);
-				B.Ball(Hang - FVector(0, 0, 40.f * Scale), 34.f * Scale, DsDateC(), 0.6f, 1.6f);
+				DsBlob(B, Hang - FVector(0, 0, 40.f * Scale), 34.f * Scale, DsDateC(), 0.6f, 1.6f);
 			}
 		}
 		if (Collide > 0.f) B.Box(Base + FVector(0, 0, 300.f), FVector(24.f * Scale + 8.f, 24.f * Scale + 8.f, 300.f));
@@ -257,8 +269,9 @@ namespace WRDesertLook
 		// The crown: flat discs of foliage (squashed balls) over the limb tips, one wide layer, a few smaller above.
 		for (int32 i = 0; i < Tops.Num(); ++i)
 		{
-			B.Ball(Tops[i] + FVector(0, 0, 30.f * Scale), 260.f * Scale + 20.f, DsAcaciaLeafC() * (0.9f + 0.2f * B.Rand(i + Seed)), 0.95f, 0.22f);
-			if (i % 2 == 0) B.Ball(Tops[i] + FVector(40.f, -30.f, 110.f * Scale), 170.f * Scale + 10.f, DsAcaciaLeafC() * 1.08f, 0.95f, 0.25f);
+			const float R0 = 260.f * Scale + 20.f, R1 = 170.f * Scale + 10.f;
+			DsBlob(B, Tops[i] + FVector(0, 0, 30.f * Scale), R0, DsAcaciaLeafC() * (0.9f + 0.2f * B.Rand(i + Seed)), 0.95f, 0.22f);
+			if (i % 2 == 0) DsBlob(B, Tops[i] + FVector(40.f, -30.f, 110.f * Scale), R1, DsAcaciaLeafC() * 1.08f, 0.95f, 0.25f);
 		}
 		B.Box(Base + FVector(0, 0, H * 0.2f), FVector(26.f * Scale + 6.f, 26.f * Scale + 6.f, H * 0.2f));
 	}
@@ -286,11 +299,13 @@ namespace WRDesertLook
 		{
 			const FPad& P = Pads[i];
 			const FRotator R(P.Tilt, P.Yaw, 0.f);
-			B.M.Lathe(P.At - R.RotateVector(FVector(0, 0, 28.f * Scale)), R.RotateVector(FVector(0, 0, 1)), 56.f * Scale,
-				{ FVector(0.f, 4.f, 2.f), FVector(0.3f, 22.f * Scale, 5.f * Scale), FVector(0.7f, 22.f * Scale, 5.f * Scale), FVector(1.f, 4.f, 2.f) }, 8, DsPearPadC() * (0.9f + 0.2f * B.Rand(i)), 0.7f);
+			// (a flat oval pad: an instanced sphere, 44 x 10 x 56 cm at Scale 1)
+			FSurf Pad = FSurf::Stone(DsPearPadC() * (0.9f + 0.2f * B.Rand(i)), 0.7f);
+			Pad.Pattern = WRLookPattern::Mottle;
+			B.K.Add(Pad, FVector(44.f, 10.f, 56.f) * Scale, P.At, R, EWRLookMesh::Sphere);
 			if (P.Gen == 2 && B.Rand(Seed + i) > 0.35f)
 			{
-				for (int32 f = 0; f < 3; ++f) B.Ball(P.At + R.RotateVector(FVector((f - 1) * 12.f * Scale, 0.f, 30.f * Scale)), 6.f * Scale + 1.f, f == 1 && B.Rand(i * 3) > 0.7f ? DsRGB(0xE8, 0xC8, 0x40) * 0.7f : DsPearFruitC(), 0.6f, 1.2f);
+				for (int32 f = 0; f < 3; ++f) DsBlob(B, P.At + R.RotateVector(FVector((f - 1) * 12.f * Scale, 0.f, 30.f * Scale)), 6.f * Scale + 1.f, f == 1 && B.Rand(i * 3) > 0.7f ? DsRGB(0xE8, 0xC8, 0x40) * 0.7f : DsPearFruitC(), 0.6f, 1.2f);
 			}
 		}
 	}
