@@ -50,6 +50,7 @@ its wedge with everything in it; their creatures stay off until the creatures pa
     - The Watchers' Vault's shrine keeps its standing stones in the room, where they used to stand on the grass 40 m above. Its runes are dimmed underground.
     - The Graveyard's shrines have guttered candles round the dais instead of the volcano's sulfur crust.
   - **Play:** both roads walk clear end to end (the churchyard wall and a seeded kit place stood in them); the crypt M1 has a floor round its stairwell; the Rift's void takes a body only in the rift.
+  - **Their camps start their paths:** Necromancy and Void players wake at their land's camps, which have their safe zones and starter stations (they woke at Hearthmoot).
   - **Memory:** the catacombs' skulls and bones are a quarter of the geometry they were (the ossuary's walls hold thousands), and every land's rounded shapes drop their hidden end caps: the generated meshes went from 3.2 GB to 2.4 GB, the game's memory from 22.2 to about 20.9 GB.
   - **Dev:** `wr.MeshMem` logs what the generated meshes hold by actor; `-wrscenerycost` logs each Graveyard place's cost; `WRCmd tp x y z` drops you from a height (into a room under the ground).
   - **Cleanup:** dead code is out of both lands' code and generators: unused helpers and parameters, map-file mends the generator made redundant, and copied helpers shared. The generated ground, places and dressing are byte-identical, apart from four data keys nothing read.

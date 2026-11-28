@@ -2861,7 +2861,9 @@ const land = {
 		.concat(HOURHOLD ? HOURHOLD.caps.map((w) => w.map((v) => +v.toFixed(1))) : [])
 		.concat(GW_UNDER.map((w) => w.map((v) => +v.toFixed(1)))) },
 	camps: { tag: "hearthmoot", safeRadius: 40, stationsAt: -1, list: [[0, 34, 0], [30, -17, 120], [-30, -17, 240]],
-		groups: ["volcanic", "tundra", "forest", "swamp", "storm_peaks", "desert"].map((id) => ({ tag: id, safeRadius: 40, stationsAt: 1, stations: ["forge", "armorer", "alchemy_table", "workbench"], stationsBack: 25,
+		// (slices 8-9 left the Graveyard and the Wasteland out: Necromancy and Void players woke at Hearthmoot, their camps
+		// with no starts, safe zones or stations)
+		groups: ["volcanic", "tundra", "forest", "swamp", "storm_peaks", "desert", "graveyard", "wasteland"].map((id) => ({ tag: id, safeRadius: 40, stationsAt: 1, stations: ["forge", "armorer", "alchemy_table", "workbench"], stationsBack: 25,
 			list: RI.byId[id].camps.map((c) => { const p = Array.isArray(c) ? c : c.at; return [Math.round(p[0]), Math.round(p[1]), Math.round(Math.atan2(p[1], p[0]) * 180 / Math.PI)]; }) })) },
 };
 fs.writeFileSync(path.join(root, "Data/lands/island.json"), JSON.stringify(land));
