@@ -1879,7 +1879,9 @@ void AWRPlayerController::RunServerCommand(const FString& Command)
 		bool bHit = GetWorld()->LineTraceSingleByChannel(Ground, Top, Top - FVector(0.f, 0.f, 400000.f), ECC_WorldStatic, Query);
 		// (On a map with lands of its own, far from players the land has no collision yet: its height, then.)
 		if (WRLand::OwnLandMap() && !bFromZ) { const float Z = WRLand::GroundZAt(Top, -1.0e9f); if (Z > -1.0e8f && (!bHit || Ground.ImpactPoint.Z < Z - 50.f)) { Ground.ImpactPoint = FVector(Top.X, Top.Y, Z); bHit = true; } }
-		const FVector Dest = bHit ? Ground.ImpactPoint + FVector(0.f, 0.f, 120.f) : FVector(Top.X, Top.Y, 1000.f);
+		// (dropped from a height with no collision under it yet, the deep sea floor far from anyone: at that height, not 10 m over
+		// the sea: a dive to the Whale Fall came up at the surface)
+		const FVector Dest = bHit ? Ground.ImpactPoint + FVector(0.f, 0.f, 120.f) : bFromZ ? Top : FVector(Top.X, Top.Y, 1000.f);
 		Survivor->TeleportTo(Dest, Survivor->GetActorRotation());
 		Result = FString::Printf(TEXT("at %s (ground %s)"), *Dest.ToCompactString(), bHit ? TEXT("found") : TEXT("NOT found"));
 	}

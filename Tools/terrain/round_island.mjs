@@ -100,8 +100,10 @@ const ROAD_VIA = {
 	// valley beside the stream, through the gap in the Spine and down the Saltgate Vale 60 m east of the stream (further out the Spine's inner
 	// face still rises: 270 m out it cut 47 m into it) to the crossroads;
 	// straight in, it ran over the Spine's ridge and crossed the stream twice)
-	ocean: [[1849, 4585], [1799, 4371], [1777, 4168], [1779, 4001], [1777, 3879], [1795, 3787], [1755, 3682], [1704, 3575], [1673, 3473],
-		[1654, 3375], [1626, 3276], [1586, 3174], [1530, 3067], [1377, 2925], [1305, 2743], [1195, 2546], [1057, 2300], [920, 2054],
+	// (walk test 1: its first stretch, 45 m off the Gate Inlet's line, lay in the inlet itself (145 m wide, under the high
+	// tide): along the terraces' foot south of it, then the valley's south bank 3.5 m over its floor)
+	ocean: [[2009, 4694], [1908, 4502], [1864, 4324], [1824, 4136], [1826, 3984], [1845, 3838], [1806, 3714], [1754, 3588], [1708, 3464],
+		[1683, 3347], [1629, 3221], [1572, 3095], [1440, 2960], [1377, 2925], [1305, 2743], [1195, 2546], [1057, 2300], [920, 2054],
 		[1150, 1870], [1450, 1620], [1749, 1421]],
 	wasteland: [[-3263, 3826], [-2846, 3849], [-2544, 3716], [-2087, 3527], [-1616, 3364], [-1300, 3114], [-1176, 2784], [-1150, 2600], [-1120, 2400],
 		[-1110, 2200], [-1180, 2000], [-1300, 1820]],

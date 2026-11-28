@@ -201,8 +201,10 @@ namespace WROceanParts
 		if (K == TEXT("sluiceway_bridge"))
 		{
 			// A Saltkin stone bridge over the Sluiceway: two abutments, two piers in the channel, three spans with the
-			// middle one fallen into the water (its blocks in the channel bed). Tidecoils nest in the piers' gaps.
-			const float Deck = G + 400.f;
+			// middle one fallen into the water (its blocks in the channel bed). Tidecoils nest in the piers' gaps. (Its deck level
+			// with its banks, the abutments' ground: at 4 m over the ground under its middle it stood in the air beside the
+			// channel it was 30 m off; on the channel that middle is its bed.)
+			const float Deck = FMath::Max(G, FMath::Max(Gz(B, 0.f, -1400.f), Gz(B, 0.f, 1400.f))) + 60.f;
 			for (int32 p = -2; p <= 2; ++p)
 			{
 				const float Y = p * 700.f;

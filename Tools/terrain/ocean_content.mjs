@@ -46,7 +46,8 @@ const OWN = { "1": "s", "2": "h", "3": "t", "4": "k", "5": "r", "6": "v", "7": "
 const D = OCM.OLD_OCEAN, BBOX = [-650, -8000, 4450, -5600];
 const inBox = (x, y) => x >= BBOX[0] && x <= BBOX[2] && y >= BBOX[1] && y <= BBOX[3];
 const isPt = (a) => Array.isArray(a) && a.length >= 2 && a.length <= 5 && a.every((v) => typeof v === "number") && inBox(a[0], a[1]);
-const lift = (x, y, z) => z - OCM.oceanOldHeight([x, y]);
+// (over the old land's own ground: the Spine's is scaled in the wedge (oceanOldHeight), and its rocks stood 100 m over it)
+const lift = (x, y, z) => z - OCM.oceanRaw(x, y);
 const xy = (x, y) => OCM.toRound([x, y]).map(r1);
 const yaw = (x, y, a) => Math.round(OCM.yawToRound([x, y], a));
 const mvPt = (a) => {
@@ -89,6 +90,20 @@ out.landmarks = D.landmarks.map((l) => mvObj(l));
 // (on land on the new ground itself: where the old land's edge was filled (the straits) the old ground under a site isn't
 // its ground, the Mangrove Mouth stood 12 m under it)
 out.sites = D.sites.map((s) => { const o = mvObj(s); if (!s.sea) o.z = r2(hAt(o.x, o.y)); return o; });
+// (the Sluiceway Bridge stood 30 m off its channel on the Old Island too, spanning dry ground beside it: on the channel's
+// line here, at its nearest point, spanning it)
+{
+	const b = out.sites.find((q) => q.id === "sluiceway_bridge"), L = out.sluiceway;
+	if (b && L && L.length > 1) {
+		let best = null;
+		for (let i = 1; i < L.length; i++) {
+			const [ax, ay] = L[i - 1], [bx, by] = L[i], l2 = (bx - ax) ** 2 + (by - ay) ** 2 || 1e-6, t = Math.max(0, Math.min(1, ((b.x - ax) * (bx - ax) + (b.y - ay) * (by - ay)) / l2));
+			const px = ax + t * (bx - ax), py = ay + t * (by - ay), d = Math.hypot(b.x - px, b.y - py);
+			if (!best || d < best.d) best = { d, px, py, yaw: Math.atan2(by - ay, bx - ax) / RAD };
+		}
+		Object.assign(b, { x: r1(best.px), y: r1(best.py), z: r2(hAt(best.px, best.py)), yaw: Math.round(best.yaw) });
+	}
+}
 // the camps: the round island's, nearest first, each facing the sea
 {
 	const C = RI.byId.ocean.camps.map((c) => { const p = Array.isArray(c) ? c : c.at; return { x: r1(p[0]), y: r1(p[1]), z: r2(hAt(p[0], p[1])), yaw: Math.round(Math.atan2(p[1], p[0]) / RAD), used: false }; });

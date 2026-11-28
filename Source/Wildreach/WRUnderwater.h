@@ -21,6 +21,10 @@ namespace WRUnderwater
 	WILDREACH_API APhysicsVolume* WaterAt(const UWorld* World, const FVector& Point);
 	/** The surface Z (cm) of that water over the point (its brush's top at the point), or -BIG when not in water. */
 	WILDREACH_API float SurfaceZ(const APhysicsVolume* Water, const FVector& Point);
+	/** The local view is under water: the camera's point is in water (a third-person camera rides over the head: on the
+	 *  surface it looked at the air through the blue grade, and dipped under it looked up through clear water at the sky).
+	 *  OutPoint: the camera's point (for the visibility there). */
+	WILDREACH_API bool ViewUnder(const UWorld* World, FVector* OutPoint = nullptr);
 	/** The character's head is under water (server and owner: the dive component's replicated flag; elsewhere worked out). */
 	WILDREACH_API bool IsUnder(const AActor* Who);
 	/** Swimming with the capsule wholly under the surface (CharacterMovement's immersion): the movement rules' "under". */

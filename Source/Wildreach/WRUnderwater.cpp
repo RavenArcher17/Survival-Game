@@ -18,6 +18,8 @@
 #include "WROceanTypes.h"
 #include "WRTide.h"
 #include "WRSurvival.h"
+#include "Camera/PlayerCameraManager.h"
+#include "GameFramework/PlayerController.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/BrushComponent.h"
 #include "PhysicsEngine/BodySetup.h"
@@ -77,6 +79,15 @@ float WRUnderwater::SurfaceZ(const APhysicsVolume* Water, const FVector& Point)
 		}
 	}
 	return B->Bounds.GetBox().Max.Z;
+}
+
+bool WRUnderwater::ViewUnder(const UWorld* World, FVector* OutPoint)
+{
+	const APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr;
+	if (!PC || !PC->PlayerCameraManager) return false;
+	const FVector Cam = PC->PlayerCameraManager->GetCameraLocation();
+	if (OutPoint) *OutPoint = Cam;
+	return WaterAt(World, Cam) != nullptr;
 }
 
 bool WRUnderwater::IsUnder(const AActor* Who)
@@ -234,9 +245,9 @@ void WRUnderwater::ApplyFog(UExponentialHeightFogComponent* Fog, UWorld* World, 
 {
 	static float Blend = 0.f;
 	static float SavedFalloff = -1.f, SavedMax = -1.f, SavedStart = -1.f;
-	const APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr;
-	const APawn* Me = PC ? PC->GetPawn() : nullptr;
-	const bool bUnder = Me && IsUnder(Me);
+	// (by the camera's point, not the head: ViewUnder)
+	FVector View = FVector::ZeroVector;
+	const bool bUnder = ViewUnder(World, &View);
 	Blend = FMath::FInterpTo(Blend, bUnder ? 1.f : 0.f, Dt, 5.f);
 	if (Blend < 0.002f)
 	{
@@ -256,7 +267,7 @@ void WRUnderwater::ApplyFog(UExponentialHeightFogComponent* Fog, UWorld* World, 
 		SavedStart = Fog->StartDistance;
 	}
 	const FWRTuning& T = FWRTuning::Get();
-	const float Vis = Me ? WRUnderwaterFog::VisibilityAt(World, Me->GetActorLocation(), nullptr) : T.Num(TEXT("underwater.visShallow"), 40.f);
+	const float Vis = bUnder ? WRUnderwaterFog::VisibilityAt(World, View, nullptr) : T.Num(TEXT("underwater.visShallow"), 40.f);
 	// Exponential fog: density so the view is ~95% gone at Vis metres (UE's density is per 100 m-ish units).
 	const float Density = T.Num(TEXT("underwater.fogPerVis"), 3.0f) / FMath::Max(4.f, Vis);
 	Fog->SetFogDensity(FMath::Lerp(Fog->FogDensity, Density, Blend));

@@ -667,9 +667,8 @@ void UWROceanWorld::TickLocalWater(float Dt)
 {
 	// The camera under the surface: a blue grade and a vignette blended in (the murk itself is the sky's fog, which
 	// WRUnderwater::ApplyFog thickens while the local head is under).
-	const APlayerController* PC = GetWorld()->GetFirstPlayerController();
-	const APawn* Me = PC ? PC->GetPawn() : nullptr;
-	const bool bUnder = Me && WRUnderwater::IsUnder(Me);
+	// (by the camera's point: WRUnderwater::ViewUnder)
+	const bool bUnder = WRUnderwater::ViewUnder(GetWorld());
 	UnderBlend = FMath::FInterpTo(UnderBlend, bUnder ? 1.f : 0.f, Dt, 6.f);
 	if (!UnderPost && UnderBlend > 0.001f)
 	{

@@ -45,6 +45,7 @@ const ROAD_GRADE = 0.11;        // steepest a road climbs
 const SEA_FLOOR = -30;          // m: open sea floor below this isn't built (the sea covers it; the deep floor is dark)
 const SEA_LEVEL = -0.2;         // m: the sea's surface (tuning sea.level -20 cm): the shore's profile passes through it
 const LAND_ABOVE = 1.5;         // m: a sea-mask cell whose lowest corner is above this is dry land
+const OCEAN_LAND_ABOVE = 2.8;   // m: the same in the Ocean, whose tide stands 1.2 m over the mean (slice 10)
 // Each land's first-pass character (its own slice redoes it): a base, a highland peak inland, and its own shapes.
 const LAND_INDEX = Object.fromEntries(LANDS.map((l, i) => [l.id, i]));
 const CLIFFS = [[315.3, 6], [266.6, 7], [94.2, 7]];          // bearings (and widths) where the coast is cliff, not beach
@@ -694,7 +695,7 @@ const SURF = { bed: 1, bank: 2, sand: 3, shore_rock: 6, road: 7, main_road: 10, 
 	// The Ocean's (slice 10): its old land's ground classes with none of the island's to stand for them (Data/lands/ocean.json
 	// surfaces; its sand, mud, marsh, road and dune are the island's own).
 	o_wetsand: 113, o_shelf: 114, o_wetrock: 115, o_pool: 116, o_terrace: 117, o_salt: 118, o_shallows: 119, o_kelp: 120,
-	o_barren: 121, o_reef: 122, o_slope: 123, o_wall: 124, o_ooze: 125, o_granite: 126, o_oyster: 127 };
+	o_barren: 121, o_reef: 122, o_slope: 123, o_wall: 124, o_ooze: 125, o_granite: 126, o_oyster: 127, o_road: 128 };
 // The Graveyard's old surface classes as the round island's (3, the flags, never painted: none).
 const GRAVE_SURF = [0, SURF.g_chalk, SURF.g_soil, 0, SURF.g_bone, SURF.g_lime, SURF.g_pave, SURF.g_shingle, SURF.g_cliff,
 	SURF.g_bed, SURF.g_asphodel, SURF.g_grey, SURF.g_litter];
@@ -704,7 +705,7 @@ const DESERT_SURF = [0, 0, SURF.d_wetsand, SURF.d_salt, SURF.d_brine, SURF.d_gra
 	SURF.d_blown, SURF.road, SURF.d_nitre, SURF.d_plaza, 0, SURF.d_spine];
 // The Ocean's old surface classes (ocean.mjs: 1 sand .. 20 dune) as the round island's.
 const OCEAN_SURF = [0, SURF.sand, SURF.o_wetsand, SURF.o_shelf, SURF.o_wetrock, SURF.o_pool, SURF.o_terrace, SURF.o_salt, SURF.o_shallows,
-	SURF.o_kelp, SURF.o_barren, SURF.o_reef, SURF.o_slope, SURF.o_wall, SURF.o_ooze, SURF.mud, SURF.marsh, SURF.road, SURF.o_granite,
+	SURF.o_kelp, SURF.o_barren, SURF.o_reef, SURF.o_slope, SURF.o_wall, SURF.o_ooze, SURF.mud, SURF.marsh, SURF.o_road, SURF.o_granite,
 	SURF.o_oyster, SURF.dune];
 for (let j = 0; j < N; j++) {
 	const y = -HALF + j * STEP;
@@ -1309,11 +1310,17 @@ for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
 		const x = -HALF + i * STEP, y = -HALF + j * STEP;
 		if (Math.hypot(x, y) < meadowAt(bearingOf(x, y))) continue;
 		const cur = S[k];
-		if (cur === SURF.bed || cur === SURF.bank || cur === SURF.road || cur === SURF.main_road || cur === SURF.verge) continue;
+		if (cur === SURF.bed || cur === SURF.bank || cur === SURF.main_road || cur === SURF.verge) continue;
 		const o = OCM.fromRound([x, y]), sl = Math.hypot(H[k + 1] - H[k - 1], H[k + N] - H[k - N]) / (2 * STEP);
+		// (its old surfaces looked up a little off the point, so their lines wander: the old land's were straight lines of x
+		// and y (the shelf, the strand and the terraces met in a right-angled corner, a hard L on the ground))
+		const wx = o.at[0] + 24 * fbm(x / 140, y / 140, 1621, 3) + 8 * fbm(x / 30, y / 30, 1623, 2), wy = o.at[1] + 24 * fbm(x / 140, y / 140, 1622, 3) + 8 * fbm(x / 30, y / 30, 1624, 2);
+		const os = OCM.oceanOldSurface(wx, wy);
+		// (the round island's road over the old sand, the Strand: a pale track, soft-edged, as the old coast road; in the
+		// island's dark road class its 4 m cells drew a jagged dark band across the white sand)
+		if (cur === SURF.road) { if (o.beyond <= 0 && (os === 1 || os === 2 || os === 20 || os === 17)) S[k] = SURF.o_road; continue; }
 		// O6 the Saltgate Vale: grass, granite where it steepens (the Spine's inner face)
 		if (o.beyond > 0) { S[k] = sl > 0.62 + 0.1 * fbm(x / 22, y / 22, 1611, 2) ? SURF.o_granite : cur; continue; }
-		const os = OCM.oceanOldSurface(o.at[0], o.at[1]);
 		S[k] = os > 0 && os < OCEAN_SURF.length ? OCEAN_SURF[os] || cur : cur;
 		continue;
 	}
@@ -2891,7 +2898,9 @@ const land = {
 		{ id: "o_wetsand", class: SURF.o_wetsand, soft: 1, color: [200, 192, 174], rough: 0.4, layers: { sand: 1 } },
 		{ id: "o_shelf", class: SURF.o_shelf, soft: 1, color: [196, 160, 104], rough: 0.82, layers: { stones: 0.7, sand: 0.3 } },
 		{ id: "o_wetrock", class: SURF.o_wetrock, color: [46, 46, 44], rough: 0.35, layers: { stones: 1 } },
-		{ id: "o_pool", class: SURF.o_pool, color: [62, 132, 116], rough: 0.3, layers: { stones: 0.6, sand: 0.4 } },
+		// (survey 1: the old teal read as paint on the dry shelf: its pools are wet hollows in the rock, the sea's water in them
+		// at high tide)
+		{ id: "o_pool", class: SURF.o_pool, soft: 1, color: [70, 88, 84], rough: 0.3, layers: { stones: 0.7, sand: 0.3 } },
 		{ id: "o_terrace", class: SURF.o_terrace, soft: 1, color: [156, 130, 96], rough: 0.9, layers: { soil: 0.5, stones: 0.3, grass: 0.2 } },
 		{ id: "o_salt", class: SURF.o_salt, soft: 1, color: [226, 220, 206], rough: 0.6, layers: { sand: 1 } },
 		{ id: "o_shallows", class: SURF.o_shallows, soft: 1, color: [226, 218, 200], rough: 0.9, layers: { sand: 1 } },
@@ -2903,6 +2912,9 @@ const land = {
 		{ id: "o_ooze", class: SURF.o_ooze, soft: 1, color: [30, 36, 42], rough: 0.95, layers: { soil: 1 } },
 		{ id: "o_granite", class: SURF.o_granite, color: [140, 136, 128], rough: 0.85, layers: { stones: 1 } },
 		{ id: "o_oyster", class: SURF.o_oyster, soft: 1, color: [94, 88, 72], rough: 0.55, layers: { soil: 0.6, stones: 0.4 } },
+		// (survey 1: the old coast road was the island's dark road class, a jagged dark band across the White Strand: a pale
+		// trodden track in the sand, soft-edged)
+		{ id: "o_road", class: SURF.o_road, soft: 1, color: [196, 184, 156], rough: 0.92, layers: { sand: 0.6, stones: 0.4 } },
 		{ id: "guano", class: SURF.guano, color: [128, 124, 112], rough: 0.9, layers: { soil: 0.6, sand: 0.4 } },
 		{ id: "steppe", class: SURF.steppe, soft: 1, color: [168, 148, 96], rough: 0.92, layers: { grass: 0.75, soil: 0.25 } },
 		{ id: "ash_pale", class: SURF.ash_pale, soft: 1, color: [118, 118, 122], rough: 0.95, layers: { soil: 0.5, stones: 0.25, sand: 0.25 } },
@@ -2974,7 +2986,9 @@ fs.writeFileSync(path.join(root, "Data/lands/island.json"), JSON.stringify(land)
 	const W = N - 1, sea = new Uint8Array(W * W), low = new Uint8Array(W * W);
 	for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
 		const k = j * N + i;
-		low[j * W + i] = Math.min(H[k], H[k + 1], H[k + N], H[k + N + 1]) < LAND_ABOVE ? 1 : 0;
+		// (slice 10: the Ocean's tide rises 1.2 m over the mean and its beaches are flat: at LAND_ABOVE the sea's mesh ended on
+		// the sand under the high water in 4 m steps; there it reaches the highest tide's line, the sand hides the rest)
+		low[j * W + i] = Math.min(H[k], H[k + 1], H[k + N], H[k + N + 1]) < (OWN[k] === LAND_INDEX.ocean ? OCEAN_LAND_ABOVE : LAND_ABOVE) ? 1 : 0;
 		// (slice 5: the Swamp's water is its own, its surface at +0.6 m drawn by the swamp, not the sea's; past the first
 		// ~100 m in from its coast none of it is sea)
 		if (low[j * W + i] && LANDS[OWN[k]].id === "swamp" && FS.fromRound("swamp", [-HALF + (i + 0.5) * STEP, -HALF + (j + 0.5) * STEP]).u > 0.03) low[j * W + i] = 0;
