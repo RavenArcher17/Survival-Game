@@ -22,6 +22,7 @@ its wedge with everything in it; their creatures stay off until the creatures pa
     - Rootgrave's pass is carved to the road's grade.
     - The Ash-cast Cage, the Hollow Fort and the Root-split Tombs stand on level shelves (the Tombs' set into its slope as a terrace).
     - The road up Rootgrave's cleft no longer has a levee along its downhill edge.
+    - The Grey Strand's shingle blends into its sand (its patches had hard, stepped edges that read as shadows by the Black Beacon).
     - The Wasteland's flats are grey crust, char and ash in drifts (it was one tan from shore to rift, with sand-pale blotches).
   - **The Graveyard's places:**
     - The Chapel of Nhal is a roofless ruin with moulded vault ribs, set in a walled churchyard of graves, tombs and yews.
@@ -36,8 +37,20 @@ its wedge with everything in it; their creatures stay off until the creatures pa
     - Built from carved meshes: the Throat's bent horn, the Colossus, the Broken Knee's femur, the viaduct's piers and arches, the Ash Cage's crystal bars, the Glass Sea's fused plates, and stone laid wall by wall.
     - The camps are beached hulls.
     - The Great Rift's walls are lined in strata, with its stair cut into them and the Beacon's beam by night.
+  - **The catacombs:**
+    - Their air is their own: near-black and thin, with no daylight or ground mist in it (the deep rooms were flat grey-lilac boxes in the land's haze).
+    - Candles to see by: two corners lit in every room; candle stands by the skull walls and round the Starfall meteorite; lanterns over the sorting tables and at the quarry face; candles down the bone river's banks and in the cisterns' halls.
+    - The Starfall Pit's shaft rises 15 m to its plug, with boulders jammed under it. The meteorite is a heaved black mass with the floor broken round it and star iron glinting.
+    - No more lines of light through the walls, along their feet, round the shafts or at the gallery bends.
+    - Every gallery meets its room's floor, the Chandelier Hall's included.
+    - Every kit room opens off its gallery through a door with a lintel and threshold stones. 33 of the 72 were walled off or stood askew.
+    - Niche walls are rows of dark niches with a shelf for the bones (they were black blocks jutting out of the wall), and none stand across a door.
+    - Doors are square-headed where a gallery meets a room, with no vault stones showing in their corners and no stone shelf over the Chandelier Hall's doors.
+    - The floor at a gallery's turn is no longer a round landing over the stairs. Where a long stair met a sharp turn, the turn is on the level.
+    - The Watchers' Vault's shrine keeps its standing stones in the room, where they used to stand on the grass 40 m above. Its runes are dimmed underground.
+    - The Graveyard's shrines have guttered candles round the dais instead of the volcano's sulfur crust.
   - **Play:** both roads walk clear end to end (the churchyard wall and a seeded kit place stood in them); the crypt M1 has a floor round its stairwell; the Rift's void takes a body only in the rift.
-  - **Memory:** the catacombs' skulls and bones are a quarter of the geometry they were (the ossuary's walls hold thousands), and every land's rounded shapes drop their hidden end caps: the generated meshes went from 3.2 GB to 2.4 GB.
+  - **Memory:** the catacombs' skulls and bones are a quarter of the geometry they were (the ossuary's walls hold thousands), and every land's rounded shapes drop their hidden end caps: the generated meshes went from 3.2 GB to 2.4 GB, the game's memory from 22.2 to about 20.9 GB.
   - **Dev:** `wr.MeshMem` logs what the generated meshes hold by actor; `-wrscenerycost` logs each Graveyard place's cost; `WRCmd tp x y z` drops you from a height (into a room under the ground).
 
 ### Round island: the Storm peaks and the Desert (11-26)

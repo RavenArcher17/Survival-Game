@@ -121,10 +121,13 @@ namespace WRSiteLook
 		const FVector W = T.TransformPosition(FVector(Local, 0.f));
 		// On a runtime land (the Wasteland) the ground is its height function: its chunks may not have collision yet.
 		const float LandZ = WRLand::GroundZAt(W, TNumericLimits<float>::Lowest());
-		if (LandZ > TNumericLimits<float>::Lowest()) return T.InverseTransformPosition(FVector(W.X, W.Y, LandZ)).Z;
+		// (an actor deep under the land's ground, the Watchers' Vault's shrine in the catacombs, stands on its room's floor:
+		// its standing stones and cairns stood on the downs' grass 40 m over it, a ring of stones in the open with no shrine)
+		const bool bUnder = LandZ > TNumericLimits<float>::Lowest() && LandZ - W.Z > 1500.f;
+		if (LandZ > TNumericLimits<float>::Lowest() && !bUnder) return T.InverseTransformPosition(FVector(W.X, W.Y, LandZ)).Z;
 		FHitResult Hit;
 		FCollisionQueryParams Q(SCENE_QUERY_STAT(WRSiteGround), false, Owner);
-		if (Owner->GetWorld()->LineTraceSingleByChannel(Hit, W + FVector(0, 0, 1500), W - FVector(0, 0, 3000), ECC_WorldStatic, Q) && Cast<APawn>(Hit.GetActor()) == nullptr)
+		if (Owner->GetWorld()->LineTraceSingleByChannel(Hit, W + FVector(0, 0, bUnder ? 150.f : 1500.f), W - FVector(0, 0, bUnder ? 600.f : 3000.f), ECC_WorldStatic, Q) && Cast<APawn>(Hit.GetActor()) == nullptr)
 		{
 			return T.InverseTransformPosition(Hit.ImpactPoint).Z;
 		}
@@ -475,6 +478,22 @@ void AWRShrine::BuildLook()
 			K.Add(Ash, FVector(90.f, 46.f, 5.f), At + FVector(0, 0, SiteGroundZ(this, FVector2D(At)) + 1.f), FRotator(0.f, A, 0.f));
 		}
 	}
+	else if (Biome == TEXT("graveyard"))
+	{
+		// (look round 4: the Graveyard's shrines took the sulfur crust below, its pale green scabs read as tiles dropped on
+		// the turf, and on the Watchers' Vault's flags) The mourners' candles guttered out at the dais foot: pools of old wax,
+		// stubs burned down to them, a few still standing near full height.
+		const FSurf Wax = FSurf::Glaze(FLinearColor(FColor(214, 200, 168)) * 0.5f, 0.5f);
+		for (int32 i = 0; i < 11; ++i)
+		{
+			const float A = 33.f * i + 14.f + 8.f * K.Jit(FVector(i, 5, 0), 1);
+			const FVector At = FRotator(0.f, A, 0.f).Vector() * (R + 30.f + 40.f * K.Rand(FVector(A, 2, 0), 3));
+			const float Gz = SiteGroundZ(this, FVector2D(At));
+			const float Stub = 3.f + 20.f * K.Rand(FVector(A, 4, 0), 5);
+			K.Add(Wax, FVector(20.f + 16.f * K.Rand(At, 6), 16.f + 10.f * K.Rand(At, 7), 2.f), At + FVector(0, 0, Gz + 0.5f), FRotator(0.f, A * 2.f, 0.f), EWRLookMesh::Cylinder);
+			K.Add(Wax, FVector(5.f, 5.f, Stub), At + FVector(0, 0, Gz + 1.f + Stub * 0.5f), FRotator::ZeroRotator, EWRLookMesh::Cylinder);
+		}
+	}
 	else if (Biome == TEXT("storm_peaks"))
 	{
 		// Thunder marks (six-petal rosettes) cut into flat stones laid at the dais foot.
@@ -528,7 +547,7 @@ void AWRShrine::BuildLook()
 		const FVector At = Out * (R + 110.f * Sc);
 		const float H = 140.f + 100.f * FWRBuildLook::Hash01(GetActorTransform().TransformPosition(Out * 100.f), 9) * Sc;
 		SiteRock(this, RootComponent, i + 3, FVector(70.f * Sc, 46.f * Sc, H), At + FVector(0, 0, SiteGroundZ(this, FVector2D(At))), FRotator(4.f * FMath::Sin(i * 1.7f), A, 3.f * FMath::Cos(i * 2.3f)), RockMat, true, 18.f);
-		Runes.Add(SiteLight(this, RootComponent, At - Out * 60.f + FVector(0, 0, H * 0.55f), FLinearColor(0.6f, 0.75f, 1.f), 450.f, 260.f));
+		Runes.Add(SiteLight(this, RootComponent, At - Out * 60.f + FVector(0, 0, H * 0.55f), FLinearColor(0.6f, 0.75f, 1.f), 450.f * RuneScale(), 260.f));
 	}
 	if (Biome == TEXT("swamp"))
 	{
@@ -550,6 +569,16 @@ void AWRShrine::BuildLook()
 	}
 }
 
+float AWRShrine::RuneScale() const
+{
+	// (look round 4: the Watchers' Vault's runes lit its floor a hard blue-white, seven lights set for the night outdoors
+	// in a room the eye had opened up to candlelight)
+	const FVector At = GetActorLocation() + FVector(0, 0, 100.f);
+	const float LandZ = WRLand::GroundZAt(At, TNumericLimits<float>::Lowest());
+	const bool bUnder = WRGrave::InCatacombs(At) || (LandZ > TNumericLimits<float>::Lowest() && LandZ - At.Z > 1500.f);
+	return bUnder ? WRTune(TEXT("world.shrineUnderLight"), 0.25f) : 1.f;
+}
+
 void AWRShrine::OnRep_Fire()
 {
 	if (GetNetMode() == NM_DedicatedServer) return;
@@ -564,7 +593,7 @@ void AWRShrine::OnRep_Fire()
 		Fire = WRFx::Attach(RootComponent, bStorm ? FName(TEXT("shrine.storm")) : FName(TEXT("shrine.fire")), NAME_None, (bGreat ? 2.4f : 1.9f) * (bSwamp ? WRTune(TEXT("swampWorld.shrineFireScale"), 0.65f) : 1.f));
 		if (Fire) Fire->SetRelativeLocation(BowlLocation() - GetActorLocation() + (bStorm ? FVector(0, 0, 680.f) : FVector::ZeroVector));
 		FireLight = SiteLight(this, RootComponent, BowlLocation() - GetActorLocation() + FVector(0, 0, 80.f), bSwamp ? FLinearColor(0.85f, 0.16f, 0.07f) : bVoid ? FLinearColor(1.f, 0.72f, 0.5f) : FLinearColor(1.f, 0.55f, 0.2f),
-			WRTune(TEXT("world.shrineLight"), 9000.f) * (bSwamp ? 0.6f : bVoid ? 0.75f : 1.f), bGreat ? 2600.f : 2000.f);
+			WRTune(TEXT("world.shrineLight"), 9000.f) * (bSwamp ? 0.6f : bVoid ? 0.75f : 1.f) * (RuneScale() < 1.f ? 0.4f : 1.f), bGreat ? 2600.f : 2000.f);
 	}
 	else if (!bBurning && Fire)
 	{
@@ -573,7 +602,7 @@ void AWRShrine::OnRep_Fire()
 		if (FireLight) { FireLight->DestroyComponent(); FireLight = nullptr; }
 	}
 	// The runes glow brighter on a dark shrine: the cold silhouette you find at night.
-	for (UPointLightComponent* L : Runes) if (L) L->SetIntensity(bBurning ? 220.f : 650.f);
+	for (UPointLightComponent* L : Runes) if (L) L->SetIntensity((bBurning ? 220.f : 650.f) * RuneScale());
 	for (UActorComponent* C : GetComponents())
 	{
 		UPointLightComponent* L = Cast<UPointLightComponent>(C);

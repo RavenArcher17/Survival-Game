@@ -609,7 +609,22 @@ They run on the round island from map files of their own (WRBiome::FromMapFile),
   lathe balls and two jaw limbs, ~870 vertices. A skull is now ~200 (fewer sides on its small parts) and a long bone half
   what it was; FBuild::Ball takes its sides and rings and leaves its 0.5 cm poles open (FWRToolMesh::Lathe bCaps: the two
   cap fans were nearly half of every ball's vertices, in every land). The Graveyard's scenery is 2.1M vertices (339 MB);
-  all procedural meshes 2.4 GB. The caves (7.7M vertices) are the next budget item.
+  all procedural meshes 2.4 GB; the client's private bytes 20.8-21.0 GB (memG / memW spots). The caves (7.7M vertices)
+  are the next budget item.
+- **Nights (look round 3):** the Wasteland reads by moonlight, its crystals, the Beacon's beam and the camps' fires;
+  the Graveyard is moonless by design (cooks/biome-graveyard.md 2.7, WRSky GraveMoonless): only its lanterns, chapel
+  windows, shrines and grave-lights. The Grey Strand (W2) has its own soft shingle (w_shingle, class 112, a third sand):
+  the shore's hard-edged shingle drew stepped 4 m outlines on its pale ground, read as blocky shadows by the Beacon.
+- **The catacombs (look round 4):**
+  - **Air:** under the ground the air is its own (AWRSky GraveUnder, eased off WRGrave::InCatacombs). The fog is near-black and thin at the camera at any depth (`graveyardWorld.sky.underFogColor`, `underFogDensity`, with code defaults). The sky's ambient light and the sun's glow are out of it, and there's no ground mist.
+  - **Light:** candles and lanterns, every one an `UnderLamp`, which isn't drawn past 50 m (a hundred and more burn all day).
+  - **Seams:** every coursed wall has a backing slab, so its joints are grooves, not slits onto the ground's culled underside.
+  - **Gallery ends:** `grave_waste_content.mjs` levels each one to its room's floor, square to its wall for 3 m. Each kit room sits on its stub's floor and turns square to its gallery.
+  - **Stubs:** each runs from StubFoot, where its line leaves the gallery's inner face (or a corridor room's), to its room's wall. That gallery's wall gets a cut door with a lintel.
+  - **Rooms:** a niche wall leaves out the niches across a door (the room's gaps). Where a gallery meets a room square, its vault starts 15 cm past the wall with a door head over the lintel's height.
+  - **Bends:** a gallery's bend is closed by a slab only as long as the wedge it covers (not a round one 3 m across). A sharp turn onto a long stair has the turn on the level, with the stair starting a landing on.
+  - **Watchers' Vault:** its shrine stands on the room's floor (SiteGroundZ under the land's ground traces to the floor, not the downs' grass), and its runes and fire are dimmed underground (`AWRShrine::RuneScale`, `world.shrineUnderLight`).
+  - **Shrines:** the Graveyard's shrines have their own dressing, guttered candles round the dais.
 
 ## How it is built (from slice 1, 11-19)
 

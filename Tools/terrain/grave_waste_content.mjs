@@ -165,6 +165,185 @@ function campSites(id, sites) {
 		if (S && NS) { NS.x = sx; NS.y = sy; NS.z = sz; NS.yaw = Math.round(GW.yawToRound(id, [L1.x, L1.y], S.yaw)); if (typeof S.bottom === "number") NS.bottom = r2(sz - (S.z - S.bottom)); }
 	}
 	out.catacombs = { ...D.catacombs, rooms, links: D.catacombs.links.map((l) => ({ ...l, pts: l.pts.map((p) => M.mvPt(p)) })) };
+	const kitTurn = new Map();   // kit rooms swung square to their galleries below: the turn (degrees) their rows turn with
+	// (look round 4, the catacombs: the passages kept their depth point by point and the rooms theirs at their middles, so
+	// a gallery met its room's wall up to 5 m off the floor (the Chandelier Hall's three came in 2-5 m under it, their
+	// doorways open onto the dark over them), ran on 10 m over a corridor room's floor inside it (the Niches of the Unnamed
+	// are level for 200 m) and a kit room's stub, level with its gallery, met the room's door up to 5.5 m off its floor.
+	// Now a passage lies on its room's floor inside the room (in a corridor room on its line: it wandered a metre or two
+	// either side of the 3 m corridor, in and out of its walls), from its first point outside the room too (so it meets
+	// the door level), and eases back to its own depth beyond, about 1 in 10 over what it had (up to 100 m from the
+	// corridor's ends); then a kit room sits at its stub's floor, the stub level from its gallery to the room's door,
+	// where the room's roof keeps its cover under the ground.)
+	{
+		const C = out.catacombs, RM = Object.fromEntries(C.rooms.map((r) => [r.id, r]));
+		// (the chapel crypt's passage to its stair: the stair moved with the chapel, whole, 30 m from where the passage
+		// still ended, open on the dark (the sky through the ground's culled underside showed down it from the crypt). It
+		// runs straight from the crypt to the stair's foot, a point every 6 m.)
+		{
+			const S = C.links.find((l) => (l.a === "C12" && l.b === "C12S") || (l.a === "C12S" && l.b === "C12")), A = RM.C12, B = RM.C12S;
+			if (S && A && B) {
+				const n = Math.max(2, Math.ceil(Math.hypot(B.x - A.x, B.y - A.y) / 6)), pts = [];
+				for (let q = 0; q <= n; q++) pts.push([r1(A.x + (B.x - A.x) * q / n), r1(A.y + (B.y - A.y) * q / n), A.z]);
+				S.pts = S.a === "C12" ? pts : pts.reverse();
+			}
+		}
+		const loc = (r, p) => { const dx = p[0] - r.x, dy = p[1] - r.y, c = Math.cos(r.yaw * RAD), s = Math.sin(r.yaw * RAD); return [dx * c + dy * s, -dx * s + dy * c]; };
+		const unloc = (r, x, y) => { const c = Math.cos(r.yaw * RAD), s = Math.sin(r.yaw * RAD); return [r1(r.x + x * c - y * s), r1(r.y + x * s + y * c)]; };
+		const isIn = (r, p) => { const [x, y] = loc(r, p); return r.round ? Math.hypot(x, y) <= r.w / 2 : Math.abs(x) <= r.w / 2 && Math.abs(y) <= r.l / 2 + (r.corridor ? 2.5 : 0); };
+		const len2 = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]);
+		const level = (P, r, total) => {
+			if (!isIn(r, P[0])) return;
+			let k = 1;
+			while (k < P.length && isIn(r, P[k])) k++;
+			if (k >= P.length) return;
+			for (let q = 0; q < k; q++) {
+				P[q][2] = r.z;
+				if (r.corridor) [P[q][0], P[q][1]] = unloc(r, loc(r, P[q])[0], 0);
+			}
+			const dz = P[k][2] - r.z, run = Math.min(Math.max(4, Math.abs(dz) / 0.1), 100, total * 0.45);
+			for (let q = k, s = 0; q < P.length && s < run; q++) {
+				if (q > k) s += len2(P[q - 1], P[q]);
+				P[q][2] = r2(P[q][2] - dz * Math.max(0, 1 - s / run));
+			}
+		};
+		// (and out of its room square to the wall for 3 m: the map's squeeze turned galleries up to 40 degrees off the
+		// square they left their rooms at, and a slanting gallery's walls, ending square to itself, stood one into the room
+		// and one clear of the room's wall, the dark (the sky through the ground's culled underside) seen past it through
+		// the door; the gallery turns at the 3 m point, where its bend's piers close the turn)
+		const square = (P, r) => {
+			const exact = (p) => { const [x, y] = loc(r, p); return r.round ? Math.hypot(x, y) <= r.w / 2 : Math.abs(x) <= r.w / 2 && Math.abs(y) <= r.l / 2; };
+			let k = 1;
+			while (k < P.length && exact(P[k])) k++;
+			if (k >= P.length) return P;
+			const a = P[k - 1], b = P[k];
+			let t0 = 0, t1 = 1;
+			for (let s = 0; s < 20; s++) { const t = (t0 + t1) / 2; if (exact([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t])) t0 = t; else t1 = t; }
+			const [cx, cy] = loc(r, [a[0] + (b[0] - a[0]) * t1, a[1] + (b[1] - a[1]) * t1]);
+			let nx = 0, ny = 0;
+			if (r.round) { const l = Math.hypot(cx, cy) || 1; nx = cx / l; ny = cy / l; }
+			else if (Math.abs(cx) / (r.w / 2) > Math.abs(cy) / (r.l / 2)) nx = Math.sign(cx); else ny = Math.sign(cy);
+			const [ax, ay] = loc(r, a), [bx, by] = loc(r, b), dl = Math.hypot(bx - ax, by - ay) || 1;
+			if (((bx - ax) * nx + (by - ay) * ny) / dl > Math.cos(8 * RAD)) return P;
+			const inP = [...unloc(r, cx - nx * 0.6, cy - ny * 0.6), r.z], outP = [...unloc(r, cx + nx * 3.2, cy + ny * 3.2), r.z];
+			let j = k;
+			while (j < P.length - 1) { const [px, py] = loc(r, P[j]); if ((px - cx) * nx + (py - cy) * ny < 4.2) j++; else break; }
+			// (no steeper than 1 in 2 on from the turn, where the gallery climbed hard outside the room)
+			while (j < P.length - 1 && Math.abs(P[j][2] - r.z) > 0.5 * len2(outP, P[j]) && len2(outP, P[j]) < 12) j++;
+			squared++;
+			return [...P.slice(0, k), inP, outP, ...P.slice(j)];
+		};
+		let eased = 0, squared = 0;
+		const Z0 = new Map();
+		for (const L of C.links) for (const p of L.pts) Z0.set(p, p[2]);
+		for (const L of C.links) {
+			if (L.stub) continue;
+			let total = 0;
+			for (let q = 1; q < L.pts.length; q++) total += len2(L.pts[q - 1], L.pts[q]);
+			for (const [id, rev] of [[L.a, false], [L.b, true]]) {
+				const r = RM[id];
+				if (!r || r.spiral || r.ramp) continue;
+				const P = rev ? [...L.pts].reverse() : L.pts;
+				level(P, r, total);
+				const Q = square(P, r);
+				L.pts = rev ? Q.reverse() : Q;
+				eased++;
+			}
+		}
+		// the kit rooms on their stubs' floors: the stub's first point on its gallery (the nearest gallery of its level by its
+		// line, within 6 m of its floor as it was; a corridor room's floor where it leaves one), the room and the stub's end
+		// at that floor where the roof keeps 1.5 m of cover
+		let sat = 0, kept = [], pushed = [], skewed = [], slid = [];
+		for (const L of C.links.filter((l) => l.stub)) {
+			const r = RM[L.a], p0 = L.pts[0];
+			let best = null;
+			for (const G of C.links) {
+				if (G.stub || G.level !== L.level) continue;
+				for (let q = 1; q < G.pts.length; q++) {
+					const a = G.pts[q - 1], b = G.pts[q], l2 = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2 || 1e-6;
+					const t = Math.max(0, Math.min(1, ((p0[0] - a[0]) * (b[0] - a[0]) + (p0[1] - a[1]) * (b[1] - a[1])) / l2));
+					const za = Z0.has(a) ? Z0.get(a) : a[2], zb = Z0.has(b) ? Z0.get(b) : b[2];
+					const was = za + (zb - za) * t, d = Math.hypot(p0[0] - a[0] - t * (b[0] - a[0]), p0[1] - a[1] - t * (b[1] - a[1]));
+					if (Math.abs(was - p0[2]) < 6 && (!best || d < best.d)) best = { d, z: a[2] + (b[2] - a[2]) * t, foot: [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], ang: Math.atan2(b[1] - a[1], b[0] - a[0]), G };
+				}
+			}
+			const hall = C.rooms.find((h) => h !== r && h.corridor && h.level === L.level && isIn(h, p0) && Math.abs(p0[2] - h.z) < 12);
+			if (hall) p0[2] = hall.z;
+			else if (best) p0[2] = r2(best.z);
+			if (!r) continue;
+			// (and square to its gallery: the map's squeeze of the land had turned the stubs 30-60 degrees off the square
+			// they left their galleries at on the Old Island, so a stub cut across its gallery's wall and floor at a slant,
+			// its walls standing into the gallery. The room swings about the stub's foot on its gallery, as far out, turned
+			// as much (square to the stub as it was); not where it would then stand in another room or gallery.)
+			{
+				const e = L.pts[L.pts.length - 1];
+				const foot = hall ? (() => { const [x] = loc(hall, p0); return unloc(hall, x, 0); })() : best ? best.foot : null;
+				const ang = hall ? hall.yaw * RAD : best ? best.ang : 0;
+				if (foot) {
+					let nx = -Math.sin(ang), ny = Math.cos(ang);
+					if ((e[0] - foot[0]) * nx + (e[1] - foot[1]) * ny < 0) { nx = -nx; ny = -ny; }
+					const dist = Math.hypot(e[0] - foot[0], e[1] - foot[1]);
+					// (and the room square to the stub: some stood 10 degrees off it, the door askew in the wall it comes in by)
+					const nAng = Math.atan2(ny, nx) / RAD, sq = (y) => nAng + Math.round((y - nAng) / 90) * 90;
+					const rot = (nAng - Math.atan2(e[1] - foot[1], e[0] - foot[0]) / RAD + 540) % 360 - 180;
+					const turn = sq(r.yaw + rot) - r.yaw, off = Math.max(Math.abs(rot), Math.abs(turn), Math.hypot(p0[0] - foot[0], p0[1] - foot[1]) * 20);
+					const at = [r1(foot[0] + nx * dist), r1(foot[1] + ny * dist)], yaw = Math.round(r.yaw + turn);
+					// clear of the other rooms (1.5 m round them) and the galleries (2 m) at its height, the room and its stub
+					const box = { ...r, x: at[0], y: at[1], yaw, w: r.w + 4, l: r.l + 4, round: false, corridor: false };
+					const edge = (q, g) => { const out = [[q.x, q.y]], cq = Math.cos(q.yaw * RAD), sq = Math.sin(q.yaw * RAD), hw = q.w / 2 + g, hl = (q.round ? q.w : q.l) / 2 + g; for (const [u, v] of [[1, 1], [1, -1], [-1, 1], [-1, -1], [1, 0], [-1, 0], [0, 1], [0, -1]]) out.push([q.x + u * hw * cq - v * hl * sq, q.y + u * hw * sq + v * hl * cq]); return out; };
+					const line = [];
+					for (let k = 0; k <= dist; k += 1) line.push([foot[0] + nx * k, foot[1] + ny * k]);
+					const mine = [...edge(box, 0), ...line];
+					const clash = C.rooms.find((h) => h !== r && Math.abs(h.z - p0[2]) < 6 && (mine.some((p) => isIn({ ...h, w: h.w + 3, l: (h.round ? h.w : h.l) + 3, corridor: false }, p)) || edge(h, 0).some((p) => isIn(box, p))))
+						|| C.links.find((G) => G !== L && G.pts.some((p) => Math.abs(p[2] - p0[2]) < 5 && !(G === (best && best.G) && Math.hypot(p[0] - foot[0], p[1] - foot[1]) < 8)
+							&& (isIn(box, p) || line.some((m) => Math.hypot(m[0] - p[0], m[1] - p[1]) < 3.5))));
+					if (off > 2 && !clash) {
+						p0[0] = r1(foot[0]); p0[1] = r1(foot[1]);
+						r.x = at[0]; r.y = at[1]; r.yaw = ((yaw + 540) % 360) - 180;
+						e[0] = r.x; e[1] = r.y;
+						kitTurn.set(r.id, turn);
+					}
+					else if (off > 2) {
+						// (where it can't swing, the stub's foot slides along its gallery to square below the room, which stays and
+						// turns to face it)
+						let f2 = null;
+						if (hall) { const [x] = loc(hall, [r.x, r.y]); f2 = unloc(hall, x, 0); }
+						else if (best) for (let q = 1; q < best.G.pts.length; q++) {
+							const a = best.G.pts[q - 1], b = best.G.pts[q], l2 = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2 || 1e-6;
+							const t = Math.max(0, Math.min(1, ((r.x - a[0]) * (b[0] - a[0]) + (r.y - a[1]) * (b[1] - a[1])) / l2));
+							const P = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t], d = Math.hypot(r.x - P[0], r.y - P[1]);
+							if (Math.abs(P[2] - p0[2]) < 3 && (!f2 || d < f2.d)) f2 = Object.assign(P, { d });
+						}
+						const a2 = f2 ? Math.atan2(r.y - f2[1], r.x - f2[0]) / RAD : 0, rot2 = f2 ? (a2 - Math.atan2(e[1] - p0[1], e[0] - p0[0]) / RAD + 540) % 360 - 180 : 0;
+						const turn2 = f2 ? a2 + Math.round((r.yaw + rot2 - a2) / 90) * 90 - r.yaw : 0;
+						if (f2 && Math.abs(rot2) < 70) {
+							if (!hall && f2.length > 2) p0[2] = r2(f2[2]);
+							p0[0] = r1(f2[0]); p0[1] = r1(f2[1]);
+							r.yaw = ((Math.round(r.yaw + turn2) + 540) % 360) - 180;
+							kitTurn.set(r.id, turn2);
+							slid.push(r.id);
+						}
+						else skewed.push(r.id);
+					}
+				}
+			}
+			const c = Math.cos(r.yaw * RAD), s = Math.sin(r.yaw * RAD);
+			// (and out along its stub where it stood in its gallery: K142's end wall lay 3.5 m into K6-K5 and K107's into
+			// K7-C2, walling them across; at least 1.5 m between the gallery's side and the room's, room for the two walls)
+			{
+				const e = L.pts[L.pts.length - 1], len = Math.hypot(e[0] - p0[0], e[1] - p0[1]), dx = (e[0] - p0[0]) / len, dy = (e[1] - p0[1]) / len;
+				const lx = dx * c + dy * s, ly = -dx * s + dy * c;
+				const half = Math.min(Math.abs(lx) > 1e-3 ? r.w / 2 / Math.abs(lx) : 1e9, Math.abs(ly) > 1e-3 ? r.l / 2 / Math.abs(ly) : 1e9);
+				const free = len - (best && !hall ? 1.4 : 1.6) - half;
+				if (free < 1.2) { r.x = r1(r.x + dx * (1.5 - free)); r.y = r1(r.y + dy * (1.5 - free)); e[0] = r.x; e[1] = r.y; pushed.push(r.id); }
+			}
+			let ground = hAt(r.x, r.y);
+			for (const [u, v] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) ground = Math.min(ground, hAt(r.x + (u * r.w / 2) * c - (v * r.l / 2) * s, r.y + (u * r.w / 2) * s + (v * r.l / 2) * c));
+			if (ground - (p0[2] + r.h + 0.4) >= 1.5) { r.z = p0[2]; L.pts[L.pts.length - 1][2] = p0[2]; sat++; }
+			else kept.push(`${r.id} (${r2(ground - (p0[2] + r.h + 0.4))} m cover)`);
+		}
+		console.log(`graveyard: ${eased} catacomb passage ends eased onto their rooms' floors (${squared} turned square to their walls), ${sat} kit rooms set on their stubs' floors, ${kitTurn.size - slid.length} swung square to their galleries${slid.length ? `, ${slid.length} squared by their feet (${slid.join(", ")})` : ""}${skewed.length ? ` (left skewed, no room: ${skewed.join(", ")})` : ""}${kept.length ? `, kept: ${kept.join(", ")}` : ""}${pushed.length ? `, moved out of their galleries: ${pushed.join(", ")}` : ""}`);
+	}
 	// crypts: the mouth on the ground (x, y, z, yaw), its drop to its room's floor and its flight's run at 33 degrees, the
 	// hole the land cuts for it in the mouth's own frame (2.5 m on along the flight; round_ground.mjs cuts the same)
 	out.crypts = D.crypts.map((c) => {
@@ -193,7 +372,10 @@ function campSites(id, sites) {
 			const [x, y, z, owner] = row;
 			const o = owner && (roomOld[owner] ? [roomOld[owner], roomNew[owner]] : kitOld[owner] ? [kitOld[owner], kitNew[owner]] : siteOld[owner] ? [siteOld[owner], siteNew[owner]] : null);
 			if (o && o[1]) {
-				const [a, b] = rigid(id, [o[0].x, o[0].y])(x - o[0].x, y - o[0].y);
+				let [a, b] = rigid(id, [o[0].x, o[0].y])(x - o[0].x, y - o[0].y);
+				// (a kit room swung square to its gallery turns its rows with it)
+				const tk = (kitTurn.get(owner) || 0) * RAD;
+				if (tk) [a, b] = [a * Math.cos(tk) - b * Math.sin(tk), a * Math.sin(tk) + b * Math.cos(tk)];
 				return [r1(o[1].x + a), r1(o[1].y + b), r2(z + (o[1].z - o[0].z)), owner];
 			}
 			const [X, Y] = M.xy(x, y);

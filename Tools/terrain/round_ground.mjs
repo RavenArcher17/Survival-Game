@@ -666,7 +666,7 @@ const SURF = { bed: 1, bank: 2, sand: 3, shore_rock: 6, road: 7, main_road: 10, 
 	// The Graveyard's (slice 8): its old land's ground classes (Data/lands/graveyard.json surfaces 1..12), and the
 	// Wasteland's (slice 9): the glass at its rifts and the Glass Sea, the burned stand, the Grey Strand's black sand.
 	g_chalk: 96, g_soil: 97, g_flag: 98, g_bone: 99, g_lime: 100, g_pave: 101, g_shingle: 102, g_cliff: 103, g_bed: 104,
-	g_asphodel: 105, g_grey: 106, g_litter: 107, w_glass: 108, w_burnt: 109, w_blacksand: 110, w_crack: 111 };
+	g_asphodel: 105, g_grey: 106, g_litter: 107, w_glass: 108, w_burnt: 109, w_blacksand: 110, w_crack: 111, w_shingle: 112 };
 // The Graveyard's old surface classes as the round island's.
 const GRAVE_SURF = [0, SURF.g_chalk, SURF.g_soil, SURF.g_flag, SURF.g_bone, SURF.g_lime, SURF.g_pave, SURF.g_shingle, SURF.g_cliff,
 	SURF.g_bed, SURF.g_asphodel, SURF.g_grey, SURF.g_litter];
@@ -1337,7 +1337,9 @@ for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
 			// (W3's cracked flats were the Desert's d_crack: its sand-pale tan read as beach sand in blotches on the Quire)
 			else if (zw === "W3") s = n > 0.26 ? SURF.w_crack : n < -0.3 ? SURF.ash_pale : cur;
 			else if (zw === "W4") s = rift < 45 + 15 * n2 ? SURF.ash : n > 0.18 ? SURF.ash_pale : n2 > 0.45 ? SURF.charcoal : cur;
-			else if (zw === "W2") s = n > 0.28 ? SURF.shingle : cur;
+			// (look round 3: the shore's hard-edged shingle stood on the Grey Strand's pale ground as dark blots with stepped
+			// 4 m edges, read as shadows by the Black Beacon: its own soft shingle, sandier, blends out)
+			else if (zw === "W2") s = n > 0.28 ? SURF.w_shingle : cur;
 			// (the Gauntlet Road's flats were one pale tan for hundreds of metres: grey crust and char in drifts across them)
 			else if (zw === "W5") s = n2 > 0.35 ? SURF.ash_pale : n > 0.3 ? SURF.w_crack : n < -0.38 ? SURF.charcoal : cur;
 		}
@@ -2802,6 +2804,7 @@ const land = {
 		{ id: "w_burnt", class: SURF.w_burnt, soft: 1, color: [40, 38, 37], rough: 0.95, layers: { soil: 0.6, litter: 0.4 } },
 		{ id: "w_blacksand", class: SURF.w_blacksand, soft: 1, color: [44, 44, 48], rough: 0.4, layers: { sand: 1 } },
 		{ id: "w_crack", class: SURF.w_crack, soft: 1, color: [124, 121, 118], rough: 0.95, layers: { stones: 0.6, soil: 0.4 } },
+		{ id: "w_shingle", class: SURF.w_shingle, soft: 1, color: [122, 124, 124], rough: 0.85, layers: { stones: 0.65, sand: 0.35 } },
 		{ id: "guano", class: SURF.guano, color: [128, 124, 112], rough: 0.9, layers: { soil: 0.6, sand: 0.4 } },
 		{ id: "steppe", class: SURF.steppe, soft: 1, color: [168, 148, 96], rough: 0.92, layers: { grass: 0.75, soil: 0.25 } },
 		{ id: "ash_pale", class: SURF.ash_pale, soft: 1, color: [118, 118, 122], rough: 0.95, layers: { soil: 0.5, stones: 0.25, sand: 0.25 } },

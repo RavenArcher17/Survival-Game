@@ -192,11 +192,11 @@ UStaticMeshComponent* WRVoidLook::Place(AActor* Owner, USceneComponent* Parent, 
 const TCHAR* WRVoidLook::WallKind(float Ruin, int32 K, int32 Seed)
 {
 	const uint32 H = HashCombine(GetTypeHash(K * 7919 + 13), GetTypeHash(Seed * 104729 + 7));
-	const float U = float(H % 1000u) / 1000.f;
-	if (Ruin < 0.08f) return U < 0.8f ? TEXT("SM_VoidWall_A") : TEXT("SM_VoidWall_B");
-	if (Ruin < 0.3f) return U < 0.25f ? TEXT("SM_VoidWall_A") : U < 0.85f ? TEXT("SM_VoidWall_B") : TEXT("SM_VoidWall_C");
-	if (Ruin < 0.6f) return U < 0.6f ? TEXT("SM_VoidWall_B") : TEXT("SM_VoidWall_C");
-	return U < 0.2f ? TEXT("SM_VoidWall_B") : TEXT("SM_VoidWall_C");
+	const float Pick = float(H % 1000u) / 1000.f;
+	if (Ruin < 0.08f) return Pick < 0.8f ? TEXT("SM_VoidWall_A") : TEXT("SM_VoidWall_B");
+	if (Ruin < 0.3f) return Pick < 0.25f ? TEXT("SM_VoidWall_A") : Pick < 0.85f ? TEXT("SM_VoidWall_B") : TEXT("SM_VoidWall_C");
+	if (Ruin < 0.6f) return Pick < 0.6f ? TEXT("SM_VoidWall_B") : TEXT("SM_VoidWall_C");
+	return Pick < 0.2f ? TEXT("SM_VoidWall_B") : TEXT("SM_VoidWall_C");
 }
 
 void WRVoidLook::Wall(AActor* Owner, USceneComponent* Parent, const FVector& A, const FVector& B, float H, float Thick, float Ruin, UMaterialInterface* Mat, bool bCollide, int32 Seed)

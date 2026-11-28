@@ -638,7 +638,10 @@ void AWRSky::ApplyAtmosphere(float DeltaSeconds, float Daylight)
 	// or two of going in, so only carried light, tames and crystals woken by sound light the caves (the caves' rock is
 	// procedural mesh, which the sky light's occlusion can't see).
 	// (and in the Graveyard's catacombs, on either island: their rooms drew lit as by day)
-	CrystalCave = FMath::FInterpTo(CrystalCave, (!bRoundIsland && (WRCrystal::InCave(View) || WRFungal::UnderRock(View))) || (bRoundIsland && WRLand::InLandCave(View)) || WRGrave::InCatacombs(View) ? 1.f : 0.f, DeltaSeconds, T.Num(TEXT("crystalWorld.sky.caveFadeSpeed"), 1.5f));
+	const bool bCatacombs = WRGrave::InCatacombs(View);
+	CrystalCave = FMath::FInterpTo(CrystalCave, (!bRoundIsland && (WRCrystal::InCave(View) || WRFungal::UnderRock(View))) || (bRoundIsland && WRLand::InLandCave(View)) || bCatacombs ? 1.f : 0.f, DeltaSeconds, T.Num(TEXT("crystalWorld.sky.caveFadeSpeed"), 1.5f));
+	// (look round 4, the catacombs: their own air below, GraveUnder; the fog's part is with the Graveyard's haze)
+	GraveUnder = FMath::FInterpTo(GraveUnder, bCatacombs ? 1.f : 0.f, DeltaSeconds, T.Num(TEXT("crystalWorld.sky.caveFadeSpeed"), 1.5f));
 	// The Graveyard's air west of the Spine (cooks/biome-graveyard.md 2.7): a bruise-violet haze by day that never quite
 	// clears, a sickly yellow-green rim on the dusk instead of gold, and its two mists: Ground mist pooled knee-deep over
 	// the graves by day, Corpse fog standing chest-high at night (the second fog layer, its floor at your feet).
@@ -658,7 +661,8 @@ void AWRSky::ApplyAtmosphere(float DeltaSeconds, float Daylight)
 				if (W->Kind == TEXT("corpsefog")) { MistTarget = Str; TopTarget = T.Num(TEXT("graveyardWorld.sky.chestTop"), 150.f); }
 			}
 		}
-		GraveMist = FMath::FInterpTo(GraveMist, MistTarget * GA, DeltaSeconds, 0.5f);
+		// (no mist in the catacombs: its floor at your feet stood a lit grey layer through the rooms)
+		GraveMist = FMath::FInterpTo(GraveMist, MistTarget * GA * (1.f - GraveUnder), DeltaSeconds, 0.5f);
 		GraveMistTop = MistTarget > 0.f ? TopTarget : GraveMistTop;
 	}
 	{
@@ -782,10 +786,12 @@ void AWRSky::ApplyAtmosphere(float DeltaSeconds, float Daylight)
 			// ochre dust read purple-grey at noon. BeltAir is the last frame's, set with the Desert's air below.)
 			const float BeltThick = bRoundIsland ? BeltAir * T.Num(TEXT("sky.weatherSkyTint"), 0.9f) : 0.f;
 			const float Thick = FMath::Max(WeatherThick, BeltThick);
-			if (FMath::Abs(Thick - WeatherSkySet) > 0.004f)
+			// (and none of the sky's light in the catacombs' air: it lit their haze as the open sky's by day)
+			const float AmbientOff = FMath::Max(Thick, GraveUnder);
+			if (FMath::Abs(AmbientOff - WeatherSkySet) > 0.004f)
 			{
-				WeatherSkySet = Thick;
-				F->SetSkyAtmosphereAmbientContributionColorScale(FMath::Lerp(FogAmbientBase, FLinearColor::Black, Thick));
+				WeatherSkySet = AmbientOff;
+				F->SetSkyAtmosphereAmbientContributionColorScale(FMath::Lerp(FogAmbientBase, FLinearColor::Black, AmbientOff));
 			}
 			if (USkyAtmosphereComponent* Air = Atmosphere.Get())
 			{
@@ -867,6 +873,19 @@ void AWRSky::ApplyAtmosphere(float DeltaSeconds, float Daylight)
 			F->SetFogDensity(FMath::Lerp(F->FogDensity, FMath::Max(GraveDensity, WeatherFogDensity * WeatherAmount), GA));
 			F->SetDirectionalInscatteringColor(FMath::Lerp(SRGB(TEXT("sky.sunGlowColor"), FColor(255, 150, 80)), SRGB(TEXT("graveyardWorld.sky.duskColor"), FColor(196, 204, 92)), GA)
 				* (Low * T.Num(TEXT("sky.sunGlow"), 0.6f)));
+		}
+		if (GraveUnder > 0.001f)
+		{
+			// (look round 4, the catacombs: their rooms 40-140 m under the downs took the Graveyard's haze, its bruise colour
+			// lit as by day and the thicker the lower they lie (the height fog), so the deep ones read as flat grey-lilac
+			// boxes. Under the ground it is always night: the air of a closed vault, near black and thin, the far end of a long
+			// hall fading into the dark beyond the candles (graveyardWorld.sky.underFogColor, underFogDensity as it is at
+			// the camera, whatever its depth: the height fog's exp2 falloff undone there), no sun's glow in it.)
+			const float AtView = FMath::Pow(2.f, -F->FogHeightFalloff * 0.001f * float(View.Z - F->GetComponentLocation().Z));
+			const float Want = T.Num(TEXT("graveyardWorld.sky.underFogDensity"), 0.02f) / FMath::Max(AtView, 0.01f);
+			F->SetFogInscatteringColor(FMath::Lerp(F->FogInscatteringLuminance, SRGB(TEXT("graveyardWorld.sky.underFogColor"), FColor(9, 8, 7)), GraveUnder));
+			F->SetFogDensity(FMath::Lerp(F->FogDensity, Want, GraveUnder));
+			F->SetDirectionalInscatteringColor(F->DirectionalInscatteringLuminance * (1.f - GraveUnder));
 		}
 		if (GraveMist > 0.001f && !WRSwamp::IsLive())
 		{

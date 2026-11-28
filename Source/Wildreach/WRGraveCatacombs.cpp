@@ -137,16 +137,23 @@ namespace WRGraveCatacombsImpl
 			}
 			else
 			{
+				// (look round 4: the joints went through the wall, and seen along one, edge on at eye height, a bright line
+				// crossed every coursed wall: the dark behind it is the ground's culled underside, the sky. A slab inside the
+				// wall, 8 cm back from either face, closes them: a joint is a shadowed groove.)
+				B.K.Add(Limestone(0.5f), FVector(S1 - S0, WallT - 16.f, H), Mid + FVector(0, 0, H * 0.5f), R);
 				int32 Course = 0;
 				for (float Z = 0.f; Z < H - 1.f; Z += 60.f, ++Course)
 				{
 					const float Ch = FMath::Min(60.f, H - Z);
+					// (the first course stands 2 cm into the floor: its 1 cm joint over the flags drew a lit line along the foot of
+					// every wall, the light on the backing behind it)
+					const float Zb = Course == 0 ? -2.f : Z + 1.f, Hc = Z + Ch - 1.f - Zb;
 					float S = S0 + (Course % 2) * 40.f;
-					if (Course % 2) B.K.Add(Limestone(0.75f + 0.15f * B.Rand(Salt + Course)), FVector(40.f, WallT, Ch - 2.f), A + U * (S0 + 20.f) + FVector(0, 0, Z + Ch * 0.5f), R);
+					if (Course % 2) B.K.Add(Limestone(0.75f + 0.15f * B.Rand(Salt + Course)), FVector(40.f, WallT, Hc), A + U * (S0 + 20.f) + FVector(0, 0, Zb + Hc * 0.5f), R);
 					while (S < S1 - 1.f)
 					{
 						const float L = FMath::Min(S1 - S, 80.f + 60.f * B.Rand(Salt + int32(S) + Course * 97));
-						B.K.Add(Limestone(0.72f + 0.2f * B.Rand(Salt + int32(S * 3) + Course)), FVector(L - 2.f, WallT, Ch - 2.f), A + U * (S + L * 0.5f) + FVector(0, 0, Z + Ch * 0.5f), R);
+						B.K.Add(Limestone(0.72f + 0.2f * B.Rand(Salt + int32(S * 3) + Course)), FVector(L - 2.f, WallT, Hc), A + U * (S + L * 0.5f) + FVector(0, 0, Zb + Hc * 0.5f), R);
 						S += L;
 					}
 				}
@@ -170,7 +177,7 @@ namespace WRGraveCatacombsImpl
 	}
 
 	/** A floor of flags over a rectangle (or a disc), and its collision; a ceiling slab (collision) and the vault's ribs. */
-	void FloorAndRoof(FBuild& B, float HX, float HY, float H, bool bRound, bool bVault, int32 Salt, bool bQuarry = false)
+	void FloorAndRoof(FBuild& B, float HX, float HY, float H, bool bRound, bool bVault, int32 Salt, bool bQuarry = false, bool bRoof = true)
 	{
 		// (round 2: the flags were 2 m squares from the room's edge, so a room 3 m across had a metre strip with no floor
 		// along one wall, and the joints between them showed the sky through the ground's hole: a white strip and white
@@ -188,9 +195,13 @@ namespace WRGraveCatacombsImpl
 		}
 		B.K.Add(Limestone(0.3f), FVector(HX * 2.f + WallT, bRound ? HX * 2.f + WallT : HY * 2.f + WallT, 12.f), FVector(0.f, 0.f, -14.f), FRotator::ZeroRotator, bRound ? EWRLookMesh::Cylinder : EWRLookMesh::Cube);
 		B.Box(FVector(0, 0, -30.f), FVector(HX + WallT, HY + WallT, 25.f));
-		// The ceiling: a slab of chalk (dark, unlit side) and, under it, the vault.
-		B.K.Add(Limestone(0.45f), FVector(HX * 2.f + WallT * 2.f, HY * 2.f + WallT * 2.f, 40.f), FVector(0, 0, H + 20.f));
-		B.Box(FVector(0, 0, H + 30.f), FVector(HX + WallT, HY + WallT, 30.f));
+		// The ceiling: a slab of chalk (dark, unlit side) and, under it, the vault. (Not over a shaft that goes on up, the
+		// Starfall Pit's: its own walls and plug close it.)
+		if (bRoof)
+		{
+			B.K.Add(Limestone(0.45f), FVector(HX * 2.f + WallT * 2.f, HY * 2.f + WallT * 2.f, 40.f), FVector(0, 0, H + 20.f));
+			B.Box(FVector(0, 0, H + 30.f), FVector(HX + WallT, HY + WallT, 30.f));
+		}
 		if (bVault)
 		{
 			// Transverse ribs every 2 m across the short span.
@@ -204,38 +215,95 @@ namespace WRGraveCatacombsImpl
 					const float Rise = FMath::Min(Span * 0.5f, 120.f);
 					const FVector Pt = bAlongX ? FVector(S, -FMath::Cos(Am) * Span, H - Rise + FMath::Sin(Am) * Rise) : FVector(-FMath::Cos(Am) * Span, S, H - Rise + FMath::Sin(Am) * Rise);
 					const float Chord = 2.f * Span * FMath::Sin((A1 - A0) * 0.5f);
-					const FRotator Rr = bAlongX ? FRotator(0.f, 90.f, FMath::RadiansToDegrees(Am) - 90.f) : FRotator(0.f, 0.f, FMath::RadiansToDegrees(Am) - 90.f);
 					B.K.Add(Limestone(0.8f), FVector(Chord, 26.f, 22.f), Pt, (FRotationMatrix::MakeFromXZ(bAlongX ? FVector(0.f, FMath::Sin(Am), FMath::Cos(Am) * Rise / Span) : FVector(FMath::Sin(Am), 0.f, FMath::Cos(Am) * Rise / Span), FVector::UpVector).Rotator()));
-					(void)Rr;
 				}
 			}
 		}
 	}
 
+	/** A light under the ground (look round 4): the build's lamp, drawn only within 50 m (a hundred and more candles burn
+	 *  under the downs, all day; none is seen from further through the rock). */
+	void UnderLamp(FBuild& B, const FVector& At, const FLinearColor& Colour, float Power, float Radius)
+	{
+		B.Lamp(At, Colour, Power, Radius);
+		if (B.bServer || B.Act->NightLights.Num() == 0) return;
+		if (UPointLightComponent* L = B.Act->NightLights.Last())
+		{
+			L->MaxDrawDistance = 5000.f;
+			L->MaxDistanceFadeRange = 1500.f;
+			L->MarkRenderStateDirty();
+		}
+	}
+
 	/** A candle in a wall niche (the Mourners lit the way): a small recess and a lit stub; a lamp now and then. */
-	void NicheCandle(FBuild& B, const FVector& At, const FRotator& Facing, bool bLamp)
+	void NicheCandle(FBuild& B, const FVector& At, const FRotator& Facing, bool bLamp, float Power = 700.f, float Radius = 900.f)
 	{
 		B.K.Add(Black(0.4f), FVector(18.f, 26.f, 30.f), At, Facing);
 		B.K.Add(Wax(1.f), FVector(5.f, 5.f, 12.f), At + FVector(0, 0, -6.f), Facing, EWRLookMesh::Cylinder);
 		B.K.Add(WRGraveLook::Candle(6.f), FVector(2.5f, 2.5f, 5.f), At + FVector(0, 0, 3.f), Facing, EWRLookMesh::Cone);
 		// Wax run down the niche's sill.
 		B.K.Add(Wax(0.9f), FVector(14.f, 10.f, 3.f), At + FVector(0, 0, -14.f), Facing);
-		if (bLamp) B.Lamp(At + Facing.Vector() * 30.f, CandleC(), 700.f, 900.f);
+		if (bLamp) UnderLamp(B, At + Facing.Vector() * 30.f, CandleC(), Power, Radius);
+	}
+
+	/** An iron candle stand (look round 4: the deep rooms' ideas stood in the dark, one corner candle each): a foot, a stem
+	 *  H tall, a bar with three candles guttered down to stubs, wax heaped at the foot; its light. */
+	void CandleStand(FBuild& B, const FVector& Base, float Yaw, float H, int32 Salt, float Power = 1200.f, float Radius = 900.f)
+	{
+		const FRotator R(0.f, Yaw, 0.f);
+		B.K.Add(Iron(), FVector(34.f, 34.f, 5.f), Base + FVector(0, 0, 2.5f), R, EWRLookMesh::Cylinder);
+		B.K.Add(Iron(), FVector(5.f, 5.f, H), Base + FVector(0, 0, H * 0.5f), R, EWRLookMesh::Cylinder);
+		B.K.Add(Iron(), FVector(5.f, 56.f, 4.f), Base + FVector(0, 0, H), R);
+		for (int32 c = -1; c <= 1; ++c)
+		{
+			const FVector Cup = Base + R.RotateVector(FVector(0.f, c * 26.f, H + 4.f));
+			const float Stub = 6.f + 10.f * B.Rand(Salt + c * 7);
+			B.K.Add(Iron(), FVector(10.f, 10.f, 3.f), Cup, R, EWRLookMesh::Cylinder);
+			B.K.Add(Wax(1.f), FVector(5.f, 5.f, Stub), Cup + FVector(0, 0, 1.5f + Stub * 0.5f), R, EWRLookMesh::Cylinder);
+			B.K.Add(WRGraveLook::Candle(6.f), FVector(2.5f, 2.5f, 5.f), Cup + FVector(0, 0, 4.f + Stub), R, EWRLookMesh::Cone);
+			B.K.Add(Wax(0.9f), FVector(3.f, 3.f, 8.f + 6.f * B.Rand(Salt + c)), Cup + FVector(4.f, 0.f, -3.f), R, EWRLookMesh::Cylinder);
+		}
+		B.K.Add(Wax(0.85f), FVector(26.f, 22.f, 4.f), Base + FVector(8.f, 4.f, 2.f), R + FRotator(0.f, 30.f, 0.f), EWRLookMesh::Cylinder);
+		B.Box(Base + FVector(0, 0, H * 0.5f), FVector(8.f, 8.f, H * 0.5f), R);
+		UnderLamp(B, Base + FVector(0, 0, H + 30.f), CandleC(), Power, Radius);
+	}
+
+	/** A lantern hung on a chain from the vault at Top (look round 4: over the sorting tables, by the quarry's face). */
+	void HangingLantern(FBuild& B, const FVector& At, float Top, float Power = 1000.f, float Radius = 750.f)
+	{
+		B.K.Rod(Iron(), At + FVector(0, 0, 22.f), FVector(At.X, At.Y, Top), 1.2f);
+		B.K.Add(Iron(), FVector(22.f, 22.f, 3.f), At + FVector(0, 0, 20.f));
+		B.K.Add(Iron(), FVector(22.f, 22.f, 3.f), At + FVector(0, 0, -16.f));
+		for (int32 p = 0; p < 4; ++p) B.K.Add(Iron(), FVector(2.f, 2.f, 36.f), At + FRotator(0.f, 45.f + 90.f * p, 0.f).Vector() * 14.f);
+		B.K.Add(Wax(1.f), FVector(6.f, 6.f, 14.f), At + FVector(0, 0, -7.f), FRotator::ZeroRotator, EWRLookMesh::Cylinder);
+		B.K.Add(WRGraveLook::Candle(7.f), FVector(3.f, 3.f, 6.f), At + FVector(0, 0, 3.f), FRotator::ZeroRotator, EWRLookMesh::Cone);
+		UnderLamp(B, At + FVector(0, 0, -10.f), CandleC(), Power, Radius);
 	}
 
 	/** A loculus niche wall: rows of 0.5 m niches along a wall run (A to B, inside face toward Inside), Rows high,
-	 *  each with Fill: 0 empty, 1 bones, 2 a lantern lit, 3 a coffin end. */
-	void Niches(FBuild& B, const FVector& A, const FVector& E, const FVector& Inside, int32 Rows, int32 Fill, int32 Salt, float Every = 120.f)
+	 *  each with Fill: 0 empty, 1 bones, 2 a lantern lit, 3 a coffin end. None across a door in the run: Doors, the room's
+	 *  gaps, those on wall Wall (a wall along X: a gap's Pos is its X). */
+	void Niches(FBuild& B, const FVector& A, const FVector& E, const FVector& Inside, int32 Rows, int32 Fill, int32 Salt, float Every = 120.f, const TArray<FGap>* Doors = nullptr, int32 Wall = -1)
 	{
 		const float Len = float(FVector::Dist2D(A, E));
 		const FVector U = (E - A).GetSafeNormal2D();
 		const FRotator Face = Inside.Rotation();
 		for (float S = 60.f; S < Len - 40.f; S += Every)
 		{
+			// (look round 4: the rows ran on across the doors, C2's niches stood in the doorway to K104, free-standing in the
+			// gap with the stub behind them)
+			bool bDoor = false;
+			if (Doors) for (const FGap& Gp : *Doors) bDoor |= Gp.Wall == Wall && FMath::Abs(float((A + U * S).X) - Gp.Pos) < Gp.Half + 55.f;
+			if (bDoor) continue;
 			for (int32 r = 0; r < Rows; ++r)
 			{
 				const FVector C = A + U * S + Inside * 2.f + FVector(0, 0, 50.f + r * 62.f);
-				B.K.Add(Black(0.35f), FVector(10.f, 90.f, 46.f), C, Face + FRotator(0.f, 90.f, 0.f));
+				// (look round 4: the dark of the niche was turned a quarter round, 90 cm out into the room and 10 along the wall:
+				// the niche walls were rows of black blocks jutting into the gallery. Now its dark lies in the wall's face, a
+				// shelf under it (the bones lie on it), a hood stone over the top row's.)
+				B.K.Add(Black(0.35f), FVector(10.f, 90.f, 46.f), C, Face);
+				B.K.Add(Limestone(0.7f + 0.12f * B.Rand(Salt + int32(S) + r * 13)), FVector(30.f, 102.f, 6.f), C + Inside * 13.f + FVector(0, 0, -26.f), Face);
+				if (r == Rows - 1) B.K.Add(Limestone(0.62f + 0.1f * B.Rand(Salt + int32(S) * 7 + r)), FVector(14.f, 102.f, 5.f), C + Inside * 6.f + FVector(0, 0, 25.5f), Face);
 				const int32 What = Fill == 1 ? (B.Rand(Salt + int32(S) + r) < 0.7f ? 1 : 0) : Fill;
 				if (What == 1)
 				{
@@ -245,9 +313,10 @@ namespace WRGraveCatacombsImpl
 				else if (What == 2)
 				{
 					B.K.Add(Paper(0.9f), FVector(14.f, 14.f, 18.f), C + Inside * 12.f + FVector(0, 0, -12.f), FRotator::ZeroRotator, EWRLookMesh::Cylinder);
-					B.K.Add(GraveLight(3.f), FVector(15.f, 15.f, 18.f), C + Inside * 12.f + FVector(0, 0, -12.f), FRotator::ZeroRotator, EWRLookMesh::Cylinder);
+					// (a soft glow: at 3 every lantern down C2 burned a blown white can in the dark)
+					B.K.Add(GraveLight(1.4f), FVector(15.f, 15.f, 18.f), C + Inside * 12.f + FVector(0, 0, -12.f), FRotator::ZeroRotator, EWRLookMesh::Cylinder);
 				}
-				else if (What == 3) B.K.Add(OldWood(0.6f), FVector(6.f, 50.f, 38.f), C + Inside * 6.f, Face + FRotator(0.f, 90.f, 0.f));
+				else if (What == 3) B.K.Add(OldWood(0.6f), FVector(6.f, 50.f, 38.f), C + Inside * 10.f, Face);
 			}
 		}
 	}
@@ -302,7 +371,9 @@ namespace WRGraveCatacombsImpl
 				if (bOpen) continue;
 				const FVector Dir = FRotator(0.f, Ang, 0.f).Vector();
 				const float Chord = 2.f * (R + WallT * 0.5f) * FMath::Sin(PI / Ring) + 4.f;
-				B.K.Add(Limestone(0.7f + 0.15f * B.Rand(Salt + k + int32(Z))), FVector(WallT, Chord, Hb - 2.f), Dir * (R + WallT * 0.5f) + FVector(0, 0, Z + Hb * 0.5f), FRotator(0.f, Ang, 0.f));
+				// (look round 4: a band 2 cm short of the next left a slit round the shaft every 3 m, a bright ring onto the
+				// sky through the ground's culled underside; the bands now overlap)
+				B.K.Add(Limestone(0.7f + 0.15f * B.Rand(Salt + k + int32(Z))), FVector(WallT, Chord, Hb + 2.f), Dir * (R + WallT * 0.5f) + FVector(0, 0, Z + Hb * 0.5f), FRotator(0.f, Ang, 0.f));
 				B.Box(Dir * (R + WallT * 0.5f) + FVector(0, 0, Z + Hb * 0.5f), FVector(WallT * 0.5f, Chord * 0.5f, Hb * 0.5f), FRotator(0.f, Ang, 0.f));
 				if (k % 6 == 0 && FMath::Fmod(Z - Bottom, 900.f) < 1.f && (!bHoused || Z + 160.f < WallTop)) NicheCandle(B, Dir * (R - 4.f) + FVector(0, 0, Z + 160.f), FRotator(0.f, Ang + 180.f, 0.f), k == 0);
 			}
@@ -313,6 +384,46 @@ namespace WRGraveCatacombsImpl
 			B.Box(FVector(0, 0, Top + 330.f), FVector(R + 60.f, R + 60.f, 30.f));
 		}
 		B.Box(FVector(0, 0, Bottom - 30.f), FVector(R + 60.f, R + 60.f, 25.f));
+	}
+
+	/** Where a kit stub leaves its gallery (look round 4): the nearest point on a main gallery's line to the stub's first
+	 *  point (within 3 m across and 2 m of its floor), and the way out to that gallery's wall from there (its half width;
+	 *  a corridor room's, where the stub leaves one: the galleries' stretch inside it is the room's). The gallery, or none. */
+	const FWRGraveData::FLink* StubFoot(const FWRGraveData& D, const FWRGraveData::FLink& S, FVector& Foot, float& Half, const FWRGraveData::FRoom** InRoom = nullptr)
+	{
+		if (S.Points.Num() < 2) return nullptr;
+		const FVector St = S.Points[0], Dir = (S.Points.Last() - St).GetSafeNormal2D();
+		const FWRGraveData::FLink* Main = nullptr;
+		float Best = 300.f;
+		for (const FWRGraveData::FLink& L : D.Links)
+		{
+			if (L.bStub) continue;
+			for (int32 i = 0; i + 1 < L.Points.Num(); ++i)
+			{
+				const FVector& A = L.Points[i];
+				const FVector& E = L.Points[i + 1];
+				if (FMath::Abs(A.X - St.X) > 1500.f || FMath::Abs(A.Y - St.Y) > 1500.f) continue;
+				const FVector2D Ab(E.X - A.X, E.Y - A.Y);
+				const float L2 = float(Ab.SizeSquared());
+				const float T = L2 > 1.f ? FMath::Clamp(float(FVector2D::DotProduct(FVector2D(St.X - A.X, St.Y - A.Y), Ab)) / L2, 0.f, 1.f) : 0.f;
+				const FVector P = FMath::Lerp(A, E, T);
+				const float Dd = float(FVector::Dist2D(P, St));
+				if (Dd < Best && FMath::Abs(P.Z - St.Z) < 200.f) { Best = Dd; Main = &L; Foot = P; }
+			}
+		}
+		if (!Main) return nullptr;
+		Half = Main->Width * 0.5f;
+		for (const FWRGraveData::FRoom& R : D.Rooms)
+		{
+			const FVector Up(0.f, 0.f, 50.f);
+			if (R.bSpiral || R.bRamp || R.Id == S.A || !R.Contains(Foot + Up)) continue;
+			float In = 0.f, Out = 2000.f;
+			for (int32 s = 0; s < 14; ++s) { const float Mid = (In + Out) * 0.5f; (R.Contains(Foot + Dir * Mid + Up) ? In : Out) = Mid; }
+			Half = Out;
+			if (InRoom) *InRoom = &R;
+			break;
+		}
+		return Main;
 	}
 }
 
@@ -352,7 +463,7 @@ namespace WRGraveCatacombs
 			return;
 		}
 		const float HX = R.W * 0.5f, HY = R.bRound ? R.W * 0.5f : R.L * 0.5f, H = R.H;
-		FloorAndRoof(B, HX, HY, H, R.bRound, !R.bRound && FMath::Min(HX, HY) < 700.f, Salt, bQuarry);
+		FloorAndRoof(B, HX, HY, H, R.bRound, !R.bRound && FMath::Min(HX, HY) < 700.f, Salt, bQuarry, K != TEXT("starfall_pit"));
 		// Walls with their door gaps.
 		if (R.bRound)
 		{
@@ -423,7 +534,8 @@ namespace WRGraveCatacombs
 			WallRun(B, FVector(-HX - WallT - Ext0[3], -HY - O, 0.f), FVector(HX + WallT + Ext1[3], -HY - O, 0.f), H, W[3], Salt + 4, bQuarry);
 		}
 		// Every room: candles in the corners (the dark beyond them is the hazard; a lantern is the key).
-		if (!R.bRound) for (int32 c = 0; c < 4; ++c) NicheCandle(B, FVector((c % 2 ? 1.f : -1.f) * (HX - 30.f), (c < 2 ? -1.f : 1.f) * (HY - 30.f), 170.f), FRotator(0.f, 45.f + 90.f * c + 180.f, 0.f), c == 0 && K != TEXT("brood_gallery"));
+		// (look round 4: two of the four lit, across the room from each other: one left the room's far half dark)
+		if (!R.bRound) for (int32 c = 0; c < 4; ++c) NicheCandle(B, FVector((c % 2 ? 1.f : -1.f) * (HX - 30.f), (c < 2 ? -1.f : 1.f) * (HY - 30.f), 170.f), FRotator(0.f, 45.f + 90.f * c + 180.f, 0.f), (c == 0 || c == 3) && K != TEXT("brood_gallery"));
 
 		// ---- the room's one idea ----
 		if (K == TEXT("watchers_vault"))
@@ -440,7 +552,7 @@ namespace WRGraveCatacombs
 			}
 			B.K.Add(OldWood(0.65f), FVector(200.f, 90.f, 6.f), FVector(HX - 300.f, HY - 200.f, 80.f));
 			for (int32 l = 0; l < 3; ++l) { const FVector Lp(HX - 360.f + l * 60.f, HY - 200.f, 98.f); B.K.Add(Black(0.6f), FVector(18.f, 18.f, 30.f), Lp); B.K.Add(WRGraveLook::Candle(3.f), FVector(12.f, 12.f, 18.f), Lp); }
-			B.Lamp(FVector(HX - 300.f, HY - 200.f, 160.f), CandleC(), 1200.f, 1200.f);
+			UnderLamp(B, FVector(HX - 300.f, HY - 200.f, 160.f), CandleC(), 1200.f, 1200.f);
 			for (const float S : { -1.f, 1.f })
 			{
 				B.K.Add(Iron(), FVector(12.f, 160.f, 300.f), FVector(-HX + 60.f + S * 0.f, S * 220.f, 150.f), FRotator(0.f, S * 60.f, 0.f));
@@ -450,9 +562,9 @@ namespace WRGraveCatacombs
 		else if (K == TEXT("niches_unnamed"))
 		{
 			// C2: a 200 m gallery of empty niches, each with a lantern and no name: the only lit corridor of L1.
-			Niches(B, FVector(-HX, -HY + 2.f, 0.f), FVector(HX, -HY + 2.f, 0.f), FVector(0, 1, 0), 3, 2, Salt, 130.f);
-			Niches(B, FVector(-HX, HY - 2.f, 0.f), FVector(HX, HY - 2.f, 0.f), FVector(0, -1, 0), 3, 2, Salt + 7, 130.f);
-			for (float X = -HX + 1000.f; X < HX; X += 2500.f) B.Lamp(FVector(X, 0.f, 200.f), GraveLightC(), 900.f, 1600.f);
+			Niches(B, FVector(-HX, -HY + 2.f, 0.f), FVector(HX, -HY + 2.f, 0.f), FVector(0, 1, 0), 3, 2, Salt, 130.f, &G, 3);
+			Niches(B, FVector(-HX, HY - 2.f, 0.f), FVector(HX, HY - 2.f, 0.f), FVector(0, -1, 0), 3, 2, Salt + 7, 130.f, &G, 2);
+			for (float X = -HX + 1000.f; X < HX; X += 2500.f) UnderLamp(B, FVector(X, 0.f, 200.f), GraveLightC(), 900.f, 1600.f);
 		}
 		else if (K == TEXT("chapel_crypt"))
 		{
@@ -463,14 +575,14 @@ namespace WRGraveCatacombs
 				B.K.Add(Limestone(0.8f), FVector(220.f, 80.f, 30.f), P + FVector(0, 0, -15.f));
 				Coffin(B, P + FVector(0, 0, 22.f), FRotator(0.f, 0.f, 0.f), true, true, OldWood(0.55f));
 			}
-			B.Lamp(FVector(0.f, 0.f, 300.f), GraveLightC(), 900.f, 1600.f);
+			UnderLamp(B, FVector(0.f, 0.f, 300.f), GraveLightC(), 900.f, 1600.f);
 		}
 		else if (K == TEXT("family_vault"))
 		{
 			// A family's vault: coffin shelves (three high) on the long walls, a stone sarcophagus in the middle, the
 			// family's grave goods (the cache by the end wall).
-			Niches(B, FVector(-HX + 40.f, -HY + 2.f, 0.f), FVector(HX - 40.f, -HY + 2.f, 0.f), FVector(0, 1, 0), 3, 3, Salt, 160.f);
-			Niches(B, FVector(-HX + 40.f, HY - 2.f, 0.f), FVector(HX - 40.f, HY - 2.f, 0.f), FVector(0, -1, 0), 3, 3, Salt + 5, 160.f);
+			Niches(B, FVector(-HX + 40.f, -HY + 2.f, 0.f), FVector(HX - 40.f, -HY + 2.f, 0.f), FVector(0, 1, 0), 3, 3, Salt, 160.f, &G, 3);
+			Niches(B, FVector(-HX + 40.f, HY - 2.f, 0.f), FVector(HX - 40.f, HY - 2.f, 0.f), FVector(0, -1, 0), 3, 3, Salt + 5, 160.f, &G, 2);
 			B.K.Add(GreyStone(0.85f), FVector(240.f, 100.f, 90.f), FVector(0, 0, 45.f));
 			B.K.Add(GreyStone(0.95f), FVector(260.f, 116.f, 16.f), FVector(0, 0, 98.f));
 			B.K.Add(Bone(0.9f), FVector(150.f, 50.f, 8.f), FVector(0, 0, 108.f));
@@ -478,8 +590,8 @@ namespace WRGraveCatacombs
 		}
 		else if (K == TEXT("niche_corridor"))
 		{
-			Niches(B, FVector(-HX, -HY + 2.f, 0.f), FVector(HX, -HY + 2.f, 0.f), FVector(0, 1, 0), 4, 1, Salt);
-			Niches(B, FVector(-HX, HY - 2.f, 0.f), FVector(HX, HY - 2.f, 0.f), FVector(0, -1, 0), 4, 1, Salt + 3);
+			Niches(B, FVector(-HX, -HY + 2.f, 0.f), FVector(HX, -HY + 2.f, 0.f), FVector(0, 1, 0), 4, 1, Salt, 120.f, &G, 3);
+			Niches(B, FVector(-HX, HY - 2.f, 0.f), FVector(HX, HY - 2.f, 0.f), FVector(0, -1, 0), 4, 1, Salt + 3, 120.f, &G, 2);
 		}
 		else if (K == TEXT("wickbeetle_nest"))
 		{
@@ -487,7 +599,7 @@ namespace WRGraveCatacombs
 			// hexagonal combs by the back wall, a soft yellow glow from the beetles' own lights.
 			for (int32 k = 0; k < 40; ++k) B.Ball(FVector((B.Rand(Salt + k) - 0.5f) * R.W * 0.9f, (B.Rand(Salt + k + 50) - 0.5f) * HY * 1.8f, B.Rand(Salt + k + 90) < 0.5f ? 4.f : 40.f + 200.f * B.Rand(Salt + k + 7)), 10.f + 22.f * B.Rand(Salt + k + 3), Rgb(232, 221, 176) * 0.62f, 0.5f, 0.7f);
 			for (int32 c = 0; c < 14; ++c) B.K.Hex(Wax(1.05f), -HX + 60.f, -HY + 100.f + c * 34.f, 20.f + (c % 3) * 34.f, 50.f + (c % 3) * 34.f, 16.f, 0.f);
-			B.Lamp(FVector(0, 0, 80.f), FLinearColor(FColor(255, 200, 112)), 500.f, 700.f);
+			UnderLamp(B, FVector(0, 0, 80.f), FLinearColor(FColor(255, 200, 112)), 500.f, 700.f);
 		}
 		else if (K == TEXT("cryptstalker_lair"))
 		{
@@ -533,7 +645,7 @@ namespace WRGraveCatacombs
 					B.K.Add(Soulstone(1.4f), FVector(7.f, 7.f, 16.f), P + FVector(-10.f, 0, 10.f), FRotator(-60.f, 0.f, 20.f * (B.Rand(k + 7) - 0.5f)), EWRLookMesh::Cone);
 				}
 			}
-			if (!bSilver) B.Lamp(FVector(HX - 120.f, 0.f, 150.f), FLinearColor(FColor(159, 227, 192)), 400.f, 600.f);
+			if (!bSilver) UnderLamp(B, FVector(HX - 120.f, 0.f, 150.f), FLinearColor(FColor(159, 227, 192)), 400.f, 600.f);
 		}
 		else if (K == TEXT("skull_wall_puzzle") || K == TEXT("skull_wheel"))
 		{
@@ -554,6 +666,9 @@ namespace WRGraveCatacombs
 				if (bSkull) Skull(B, FVector(HX - 12.f, Y, Z), 1.f, 180.f, BoneC() * (0.85f + 0.15f * B.Rand(int32(Y * 3 + Z))));
 				else B.K.Disc(Bone(0.85f), FVector(HX - 10.f, Y, Z), FVector(-1.f, 0.f, 0.f), 8.f, 8.f);
 			}
+			// (look round 4: with the haze gone the skull wall stood in the dark, one corner candle at the room's far end:
+			// a candle stand either side of it, its light grazing the skulls; the puzzle rooms' walls the same)
+			for (const float S : { -1.f, 1.f }) CandleStand(B, FVector(HX - 110.f, S * (HY - 70.f), 0.f), 0.f, 150.f, Salt + int32(S) * 5, K == TEXT("skull_wheel") ? 1300.f : 1000.f, 1000.f);
 		}
 		else if (K == TEXT("chandelier_hall"))
 		{
@@ -607,7 +722,7 @@ namespace WRGraveCatacombs
 				}
 			}
 			B.K.Disc(Iron(), FVector(0, 0, H + 120.f), FVector(1, 0, 0), 120.f, 20.f);
-			for (int32 l = 0; l < 6; ++l) B.Lamp(FRotator(0.f, 60.f * l, 0.f).Vector() * (HX - 300.f) + FVector(0, 0, 400.f), CandleC(), 1500.f, 1800.f);
+			for (int32 l = 0; l < 6; ++l) UnderLamp(B, FRotator(0.f, 60.f * l, 0.f).Vector() * (HX - 300.f) + FVector(0, 0, 400.f), CandleC(), 1500.f, 1800.f);
 		}
 		else if (K == TEXT("bone_river"))
 		{
@@ -620,7 +735,11 @@ namespace WRGraveCatacombs
 				if (k % 9 == 0) B.K.Add(Soulstone(2.f), FVector(6.f, 6.f, 10.f), P + FVector(0, 0, 4.f), FRotator::ZeroRotator, EWRLookMesh::Cone);
 			}
 			WaterPond(A, FVector(0, 0, 45.f), HX - 20.f, 200.f, 0.f, true);
-			for (int32 l = 0; l < 3; ++l) B.Lamp(FVector(-HX + 1000.f + l * 2500.f, 0.f, 40.f), FLinearColor(FColor(159, 227, 192)), 600.f, 900.f);
+			// (look round 4: the soulstone's glow up through the water a little stronger, and candles in niches down both
+			// banks, so the stream reads its length without the haze that lit it)
+			for (int32 l = 0; l < 3; ++l) UnderLamp(B, FVector(-HX + 1000.f + l * 2500.f, 0.f, 40.f), FLinearColor(FColor(159, 227, 192)), 900.f, 1300.f);
+			float Bank = 1.f;
+			for (float X = -HX + 600.f; X < HX - 300.f; X += 1100.f, Bank = -Bank) NicheCandle(B, FVector(X, Bank * (HY - 10.f), 170.f), FRotator(0.f, Bank > 0.f ? -90.f : 90.f, 0.f), true, 900.f);
 		}
 		else if (K == TEXT("sorting_room"))
 		{
@@ -632,6 +751,8 @@ namespace WRGraveCatacombs
 				B.K.Add(GreyStone(0.85f), FVector(260.f, 120.f, 12.f), C + FVector(0, 0, 90.f));
 				for (const float S : { -1.f, 1.f }) B.K.Add(GreyStone(0.8f), FVector(30.f, 100.f, 84.f), C + FVector(S * 100.f, 0.f, 42.f));
 				B.Box(C + FVector(0, 0, 50.f), FVector(130.f, 60.f, 50.f));
+				// (look round 4: a lantern over each table: the sorted bones were shapes in the dark)
+				HangingLantern(B, C + FVector(0, 0, 235.f), H, 900.f, 700.f);
 				for (int32 k = 0; k < 8; ++k)
 				{
 					const FVector P = C + FVector(-100.f + (k % 4) * 66.f, -30.f + (k / 4) * 60.f, 100.f);
@@ -649,18 +770,43 @@ namespace WRGraveCatacombs
 		{
 			// C8: the shaft from the surface sealed long ago (its mound above), at the bottom a black meteorite fused into
 			// the quarry floor; star iron (the nodes) round it. The deepest point in the biome.
-			for (float Z = H; Z < H + 2400.f; Z += 300.f)
+			for (float Z = H; Z < H + 1500.f; Z += 300.f)
 			{
 				for (int32 k = 0; k < 24; ++k)
 				{
 					const float Ang = 15.f * k;
-					B.K.Add(Limestone(0.6f), FVector(WallT, 2.f * PI * HX / 24.f + 6.f, 298.f), FRotator(0.f, Ang, 0.f).Vector() * (HX + WallT * 0.5f) + FVector(0, 0, Z + 150.f), FRotator(0.f, Ang, 0.f));
+					// (look round 4: 302 cm bands, overlapping: at 298 a slit ringed the shaft every 3 m, as the spirals')
+					B.K.Add(Limestone(0.6f), FVector(WallT, 2.f * PI * HX / 24.f + 6.f, 302.f), FRotator(0.f, Ang, 0.f).Vector() * (HX + WallT * 0.5f) + FVector(0, 0, Z + 150.f), FRotator(0.f, Ang, 0.f));
 				}
 			}
-			B.K.Add(Limestone(0.4f), FVector(HX * 2.f, HX * 2.f, 200.f), FVector(0, 0, H + 2500.f), FRotator::ZeroRotator, EWRLookMesh::Cylinder);
-			B.Rock(3, FVector(420.f, 360.f, 220.f), FVector(0, 0, -60.f), FRotator(8.f, 30.f, 5.f), FLinearColor(0.02f, 0.02f, 0.025f), true, 40.f);
+			// (the plug as wide as the shaft's walls are out: at the shaft's own width the walls' corners stood clear of its
+			// rim and a ring of sky showed round it from below)
+			B.K.Add(Limestone(0.4f), FVector(HX * 2.f + WallT * 2.f, HX * 2.f + WallT * 2.f, 200.f), FVector(0, 0, H + 1600.f), FRotator::ZeroRotator, EWRLookMesh::Cylinder);
+			// (the plug within the eye's reach overhead, a roof: with the room's own roof gone the shaft read as open sky to the
+			// exposure (AWRSky's shelter trace), which held the room dark as a day outdoors; 15 m of shaft, not 24)
+			B.Box(FVector(0, 0, H + 1600.f), FVector(HX + WallT, HX + WallT, 100.f));
+			UnderLamp(B, FVector(0, 0, H + 700.f), FLinearColor(0.55f, 0.6f, 0.85f), 900.f, 2000.f);
+			// (look round 4: the room's roof is gone (FloorAndRoof) so the shaft is seen going up into the dark to its plug,
+			// boulders jammed under the plug; the meteorite a heaved black mass with the floor broken up round it, star iron
+			// glinting cold in it, its glow washing up the shaft; three candle stands round it where the Mourners kept watch.
+			// It was a flat black stone in a dark round room.)
+			for (int32 k = 0; k < 3; ++k) B.Rock(k, FVector(380.f + 120.f * B.Rand(Salt + k), 340.f, 300.f), FRotator(0.f, 120.f * k + 20.f, 0.f).Vector() * (HX * 0.45f) + FVector(0, 0, H + 1380.f), FRotator(20.f * B.Rand(k), 70.f * k, 15.f), FLinearColor(0.09f, 0.085f, 0.08f), false, 0.f);
+			B.Rock(3, FVector(520.f, 440.f, 330.f), FVector(0, 0, -60.f), FRotator(8.f, 30.f, 5.f), FLinearColor(0.02f, 0.02f, 0.025f), true, 40.f);
+			for (int32 k = 0; k < 14; ++k)
+			{
+				const float Ang = 360.f * k / 14.f + 9.f * B.Rand(Salt + k);
+				const FVector Dir = FRotator(0.f, Ang, 0.f).Vector();
+				B.K.Add(Limestone(0.62f + 0.12f * B.Rand(Salt + k * 3)), FVector(110.f, 80.f + 30.f * B.Rand(k + 2), 14.f), Dir * (310.f + 30.f * B.Rand(k + 5)) + FVector(0, 0, 10.f), FRotator(-12.f - 10.f * B.Rand(k + 7), Ang, 6.f * (B.Rand(k + 9) - 0.5f)));
+				B.K.Add(Black(0.5f), FVector(160.f + 120.f * B.Rand(k + 11), 3.f, 1.f), Dir * (460.f + 80.f * B.Rand(k + 13)) + FVector(0, 0, 0.6f), FRotator(0.f, Ang + 10.f * (B.Rand(k + 15) - 0.5f), 0.f));
+			}
 			for (int32 k = 0; k < 10; ++k) B.K.Add(FSurf::Steel(Rgb(150, 160, 190) * 0.6f, 0.2f), FVector(10.f, 10.f, 4.f), FVector((B.Rand(k) - 0.5f) * 300.f, (B.Rand(k + 4) - 0.5f) * 260.f, 120.f + 60.f * B.Rand(k + 8)));
-			B.Lamp(FVector(0, 0, 500.f), FLinearColor(0.6f, 0.65f, 0.9f), 500.f, 1200.f);
+			for (int32 k = 0; k < 9; ++k)
+			{
+				const FVector Dir = FRotator(0.f, 40.f * k + 15.f * B.Rand(Salt + k * 7), 0.f).Vector();
+				B.K.Add(FSurf::Lit(Rgb(170, 190, 255) * 0.6f, 4.f), FVector(4.f, 4.f, 14.f + 12.f * B.Rand(k + 3)), Dir * (200.f + 40.f * B.Rand(k + 1)) + FVector(0, 0, 30.f + 90.f * B.Rand(k + 2)), FRotator(-50.f, 40.f * k, 0.f), EWRLookMesh::Cone);
+			}
+			UnderLamp(B, FVector(0, 0, 420.f), FLinearColor(0.6f, 0.65f, 0.9f), 1100.f, 2600.f);
+			for (int32 k = 0; k < 3; ++k) CandleStand(B, FRotator(0.f, 120.f * k + 60.f, 0.f).Vector() * (HX - 220.f), 120.f * k + 150.f, 140.f, Salt + k * 11, 1000.f, 900.f);
 		}
 		else if (K == TEXT("brood_gallery"))
 		{
@@ -700,6 +846,17 @@ namespace WRGraveCatacombs
 			// The banks: a walkway of flags along one side above the water.
 			B.K.Add(Limestone(0.7f), FVector(R.W - 100.f, 140.f, 160.f), FVector(0.f, -HY + 70.f, 80.f));
 			B.Box(FVector(0.f, -HY + 70.f, 80.f), FVector(R.W * 0.5f - 50.f, 70.f, 80.f));
+			// (look round 4: candles in niches over the walkway, their light on the black water and the halls' walls, and the
+			// bell's bronze a dull glint on the bottom: with the haze gone the cisterns were black)
+			// (C10: two in each hall over the walkway, one on its far wall over the water, each hall lit from both sides; a little
+			// stronger than a gallery's, the halls still read as black past the water)
+			if (bThree) for (const float Xc : { -HX * 2.f / 3.f, 0.f, HX * 2.f / 3.f })
+			{
+				for (const float Dx : { -280.f, 280.f }) NicheCandle(B, FVector(Xc + Dx, -HY + 10.f, 330.f), FRotator(0.f, 90.f, 0.f), true, 1600.f, 1700.f);
+				NicheCandle(B, FVector(Xc, HY - 10.f, 260.f), FRotator(0.f, -90.f, 0.f), true, 1500.f, 1700.f);
+			}
+			else for (float X = -HX + 300.f; X < HX - 200.f; X += 900.f) NicheCandle(B, FVector(X, -HY + 10.f, 330.f), FRotator(0.f, 90.f, 0.f), true, 1100.f, 1300.f);
+			if (bThree) UnderLamp(B, FVector(HX - 600.f, 0.f, 150.f), FLinearColor(FColor(150, 190, 160)), 450.f, 700.f);
 		}
 		else if (K == TEXT("quarry_face"))
 		{
@@ -716,6 +873,8 @@ namespace WRGraveCatacombs
 			for (int32 w = 0; w < 3; ++w) B.K.Spike(Iron(), FVector(HX - 300.f + w * 20.f, -100.f, 6.f), FVector(1.f, 0.f, 0.2f), 5.f, 18.f);
 			B.K.Add(Sackcloth(0.7f), FVector(36.f, 30.f, 16.f), FVector(HX - 420.f, -260.f, 8.f));
 			B.K.Add(FSurf::Cloth(Rgb(150, 140, 120) * 0.4f), FVector(60.f, 50.f, 2.f), FVector(HX - 420.f, -260.f, 1.f));
+			// (look round 4: the quarrymen's lanterns still hang on their chains by the face, the work lit as they left it)
+			for (const float S : { -1.f, 1.f }) HangingLantern(B, FVector(HX - 280.f, S * (HY - 320.f), 230.f), H, 1200.f, 900.f);
 		}
 		else if (K == TEXT("draught_corridor"))
 		{
@@ -744,25 +903,78 @@ namespace WRGraveCatacombs
 		float Since = 0.f;
 		// A stub runs from the main gallery's wall to its kit room's wall (the room is along the stub's line).
 		TArray<FVector> Pts = L.Points;
+		// The rooms a stub's two ends meet: the corridor room it leaves, if it leaves one (not a gallery), and its kit room.
+		const FWRGraveData::FRoom* StubRoom[2] = { nullptr, nullptr };
 		if (L.bStub && Pts.Num() >= 2 && RA)
 		{
+			// (look round 4: the stub began 2 m on from its first point, which lies up to 3 m to the side of its gallery's
+			// line, and ended a half width short of its room's middle whichever way it came in: it stood off the gallery's
+			// wall or into it, and short of the room's door or through it. Now from its gallery's inner face where its line
+			// leaves the gallery (StubFoot) to the room's wall along it, a threshold stone across the gallery's wall.)
 			const FVector Dir = (Pts.Last() - Pts[0]).GetSafeNormal2D();
-			const float MainHalf = 140.f + 60.f;
-			const float RoomHalf = RA->W * 0.5f;
-			const FVector P0 = Pts[0] + Dir * MainHalf, P1 = Pts.Last() - Dir * RoomHalf;
-			Pts = { P0, FVector(P1.X, P1.Y, P0.Z) };
+			FVector Foot = Pts[0];
+			float MainHalf = 200.f;
+			StubFoot(D, L, Foot, MainHalf, &StubRoom[0]);
+			StubRoom[1] = RA;
+			const FVector Lr = FRotator(0.f, -RA->Yaw, 0.f).RotateVector(Dir);
+			const float RoomHalf = RA->bRound ? RA->W * 0.5f : FMath::Min(FMath::Abs(Lr.X) > 1e-3f ? RA->W * 0.5f / FMath::Abs(float(Lr.X)) : 1e9f, FMath::Abs(Lr.Y) > 1e-3f ? RA->L * 0.5f / FMath::Abs(float(Lr.Y)) : 1e9f);
+			const FVector P0 = Foot + Dir * (MainHalf + 4.f), P1 = Pts.Last() - Dir * RoomHalf;
+			const float Z = Pts[0].Z;
+			Pts = { FVector(P0.X, P0.Y, Z), FVector(P1.X, P1.Y, Z) };
 			if (FVector::Dist2D(P0, P1) < 30.f || FVector::DotProduct(P1 - P0, Dir) <= 0.f) return;
+			// (the threshold stones: across the gallery's wall at its foot and the room's at its door, 1.5 cm proud of both
+			// floors, where they meet)
+			const FRotator Rs(0.f, FMath::RadiansToDegrees(FMath::Atan2(Dir.Y, Dir.X)), 0.f);
+			B.K.Add(Limestone(0.82f), FVector(80.f, W + 40.f, 12.f), B.Local(FVector(Foot.X, Foot.Y, Z) + Dir * (MainHalf + 30.f)) + FVector(0, 0, -4.5f), Rs);
+			B.K.Add(Limestone(0.82f), FVector(80.f, W + 40.f, 12.f), B.Local(FVector(P1.X, P1.Y, Z) - Dir * 25.f) + FVector(0, 0, -4.5f), Rs);
 			RA = nullptr;
 		}
-		// Where a stub leaves this gallery: its first point (on this gallery's line) opens the wall on its side.
-		TArray<TPair<FVector, FVector>> Doors;   // where, which way out
+		// (look round 4: at a sharp turn, over 15 degrees each way, where the gallery goes on up or down a stair, the turn's
+		// round of floor stood out over the next steps as a landing with a curved edge (C5 to C6, eight turns in all). The
+		// stair now starts a landing on from the turn, the turn itself on the level; not where the stair left would grow
+		// steeper than 3 in 4.)
+		if (!L.bStub)
+		{
+			for (int32 i = 1; i + 1 < Pts.Num(); ++i)
+			{
+				const FVector Da = (Pts[i] - Pts[i - 1]).GetSafeNormal2D(), Db = (Pts[i + 1] - Pts[i]).GetSafeNormal2D();
+				const float HalfTurn = FMath::Acos(FMath::Clamp(float(FVector::DotProduct(Da, Db)), -1.f, 1.f)) * 0.5f;
+				if (HalfTurn < FMath::DegreesToRadians(15.f)) continue;
+				const float Land = W * 0.5f / FMath::Max(0.35f, FMath::Cos(HalfTurn)) + 40.f;
+				const auto Landing = [&](int32 Far, int32 At)
+				{
+					const float Run = float(FVector::Dist2D(Pts[i], Pts[Far])), Rise = FMath::Abs(float(Pts[Far].Z - Pts[i].Z));
+					if (Run < Land * 3.f || Rise / Run < 0.2f || Rise / (Run - Land) > 0.75f) return false;
+					const FVector P = Pts[i] + (Pts[Far] - Pts[i]).GetSafeNormal2D() * Land;
+					Pts.Insert(FVector(P.X, P.Y, Pts[i].Z), At);
+					return true;
+				};
+				Landing(i + 1, i + 1);
+				if (Landing(i - 1, i)) ++i;
+			}
+		}
+		// Where a stub leaves this gallery: its door in the wall on that side (look round 4: from StubFoot, the stub's own
+		// line, as wide as the stub between its walls; it was the whole segment's wall left out where the stub's first point
+		// lay within 2.2 m of the segment's middle, else none: 33 of the 72 kit rooms were walled off).
+		const FWRGraveData::FRoom* EndRooms[2] = { L.bStub ? StubRoom[0] : RA, L.bStub ? StubRoom[1] : RB };
+		// How far a point lies out from a room's inner wall face (inside: below 0), and that wall's outward normal.
+		const auto OutOf = [](const FWRGraveData::FRoom& Rm, const FVector& P, FVector* Normal = nullptr)
+		{
+			const FVector Lc = FRotator(0.f, -Rm.Yaw, 0.f).RotateVector(P - Rm.At);
+			const float Ox = FMath::Abs(float(Lc.X)) - Rm.W * 0.5f, Oy = FMath::Abs(float(Lc.Y)) - Rm.L * 0.5f;
+			if (Normal) *Normal = FRotator(0.f, Rm.Yaw, 0.f).RotateVector(Rm.bRound ? FVector(Lc.X, Lc.Y, 0.f).GetSafeNormal() : Ox > Oy ? FVector(FMath::Sign(Lc.X), 0.f, 0.f) : FVector(0.f, FMath::Sign(Lc.Y), 0.f));
+			return Rm.bRound ? float(FVector2D(Lc.X, Lc.Y).Size()) - Rm.W * 0.5f : FMath::Max(Ox, Oy);
+		};
+		struct FDoor { FVector At, Out; float Half = 145.f; };
+		TArray<FDoor> Doors;
 		if (!L.bStub)
 		{
 			for (const FWRGraveData::FLink& S2 : D.Links)
 			{
 				if (!S2.bStub || S2.Points.Num() < 2) continue;
-				const FVector St = S2.Points[0];
-				for (const FVector& P : L.Points) if (FVector::Dist2D(P, St) < 250.f && FMath::Abs(P.Z - St.Z) < 200.f) { Doors.Add({ St, (S2.Points.Last() - St).GetSafeNormal2D() }); break; }
+				FVector Foot;
+				float Half = 0.f;
+				if (StubFoot(D, S2, Foot, Half) == &L) Doors.Add({ Foot, (S2.Points.Last() - S2.Points[0]).GetSafeNormal2D(), S2.Width * 0.5f + 25.f });
 			}
 		}
 		for (int32 i = 0; i + 1 < Pts.Num(); ++i)
@@ -816,28 +1028,78 @@ namespace WRGraveCatacombs
 			}
 			else B.K.Add(Limestone(0.68f + 0.18f * B.Rand(Salt + i)), FVector(SegL, W, 10.f), M + FVector(0, 0, -5.f), Rp);
 			B.Box(M + FVector(0, 0, -25.f), FVector(SegL * 0.5f, W * 0.5f + 40.f, 22.f), Rp);
-			for (const float S : { -1.f, 1.f })
+			// The side walls, open where a kit room's stub leaves (Doors): the stretch along this segment its door takes (its
+			// line's crossing of the wall, as wide as the stub's walls are apart over the slant), a lintel over it at the stub's
+			// springing; the wall's runs either side.
+			const FVector Ul = Dl / Len;
+			TArray<FVector2D> Cuts[2];
+			for (const FDoor& Dr : Doors)
 			{
-				// A kit room's door in this wall here: leave it open (a lintel over it).
-				bool bDoor = false;
-				const FVector SideW = (B.T.TransformVector(R.RotateVector(FVector(0.f, S, 0.f)))).GetSafeNormal2D();
-				for (const TPair<FVector, FVector>& Dr : Doors) bDoor |= FVector::Dist2D(Dr.Key, Mw) < 220.f && FVector::DotProduct(Dr.Value, SideW) > 0.5f;
-				if (bDoor)
+				const FVector Fl = B.Local(Dr.At) - Pa, Ol = B.T.InverseTransformVectorNoScale(Dr.Out);
+				const float Along = float(Fl.X * Ul.X + Fl.Y * Ul.Y), Across = float(Fl.X * -Ul.Y + Fl.Y * Ul.X);
+				const float Side = float(Ol.X * -Ul.Y + Ol.Y * Ul.X);
+				if (FMath::Abs(Across) > 150.f || FMath::Abs(Side) < 0.3f) continue;
+				const float Half = Dr.Half / FMath::Max(0.5f, FMath::Abs(Side));
+				// (the door's middle where the stub's line meets this wall, W/2 + 25 out from where it left the line)
+				const float Mid = Along + float(Ol.X * Ul.X + Ol.Y * Ul.Y) / FMath::Abs(Side) * (W * 0.5f + 25.f - Across * FMath::Sign(Side));
+				const float C0 = FMath::Max(0.f, Mid - Half), C1 = FMath::Min(Len, Mid + Half);
+				if (C1 - C0 > 5.f) Cuts[Side > 0.f ? 1 : 0].Add(FVector2D(C0, C1));
+			}
+			const float Slope = (SegL - 8.f) / Len;
+			for (int32 Sd = 0; Sd < 2; ++Sd)
+			{
+				const float S = Sd ? 1.f : -1.f;
+				const FVector Side = R.RotateVector(FVector(0.f, S * (W * 0.5f + 25.f), 0.f));
+				Cuts[Sd].Sort([](const FVector2D& X, const FVector2D& Y) { return X.X < Y.X; });
+				const auto Run = [&](float U0, float U1, int32 k)
 				{
-					B.K.Add(Limestone(0.85f), FVector(SegL, 60.f, 30.f), M + R.RotateVector(FVector(0.f, S * (W * 0.5f + 25.f), 0.f)) + FVector(0, 0, 275.f), Rp);
-					continue;
+					if (U1 - U0 < 5.f) return;
+					const FVector Wc = FMath::Lerp(Pa, Pb, (U0 + U1) * 0.5f / Len) + Side;
+					const float Rl = (U1 - U0) * Slope + 8.f;
+					// (its foot 15 cm under the floor: where the floor turns or breaks to a slope a sliver of the dark showed under it)
+					B.K.Add(Limestone(0.66f + 0.14f * B.Rand(Salt + i * 3 + int32(S) + k * 31)), FVector(Rl, 50.f, H * 0.62f + 15.f), Wc + FVector(0, 0, H * 0.31f - 7.5f), Rp);
+					B.K.Add(Limestone(0.6f + 0.14f * B.Rand(Salt + i * 5 + int32(S) + k * 37)), FVector(Rl, 50.f, H * 0.4f), Wc + FVector(0, 0, H * 0.62f + H * 0.2f), Rp);
+					B.Box(Wc + FVector(0, 0, H * 0.5f), FVector(Rl * 0.5f, 25.f, H * 0.5f + 20.f), Rp);
+				};
+				float From = 0.f;
+				int32 k = 0;
+				for (const FVector2D& Cut : Cuts[Sd])
+				{
+					Run(From, Cut.X, k++);
+					const FVector Lc = FMath::Lerp(Pa, Pb, (Cut.X + Cut.Y) * 0.5f / Len) + Side;
+					B.K.Add(Limestone(0.85f), FVector((Cut.Y - Cut.X) * Slope + 24.f, 54.f, H * 1.02f - 215.f), Lc + FVector(0, 0, (H * 1.02f + 215.f) * 0.5f), Rp);
+					From = FMath::Max(From, Cut.Y);
 				}
-				const FVector Wc = M + R.RotateVector(FVector(0.f, S * (W * 0.5f + 25.f), 0.f));
-				B.K.Add(Limestone(0.66f + 0.14f * B.Rand(Salt + i * 3 + int32(S))), FVector(SegL, 50.f, H * 0.62f), Wc + FVector(0, 0, H * 0.31f), Rp);
-				B.K.Add(Limestone(0.6f + 0.14f * B.Rand(Salt + i * 5 + int32(S))), FVector(SegL, 50.f, H * 0.4f), Wc + FVector(0, 0, H * 0.62f + H * 0.2f), Rp);
-				B.Box(Wc + FVector(0, 0, H * 0.5f), FVector(SegL * 0.5f, 25.f, H * 0.5f + 20.f), Rp);
+				Run(From, Len, k);
+			}
+			// (look round 4: where a gallery meets a room the vault ran to the room's wall face, and its lowest stones hung
+			// below the door's lintel (2.6 m): their cut ends showed in the door's top corners, ragged, off C2 most of all.
+			// Where it meets the wall square (within 12 degrees) the vault now starts 15 cm past the wall, and a door head
+			// over the lintel's height closes the stretch between; a slanting end is left as it was, its head would stand out
+			// of the room's wall.)
+			// (A segment may end a few cm past the wall, where the gallery bends at its door: the trim runs on into the next.)
+			float Trim[2] = { 0.f, 0.f };
+			for (const FWRGraveData::FRoom* Rm : EndRooms)
+			{
+				if (!Rm || Rm->bSpiral || Rm->bRamp || H < 290.f) continue;
+				FVector N;
+				const float Oa = OutOf(*Rm, Wa), Ob = OutOf(*Rm, Wb);
+				const int32 e = Oa <= Ob ? 0 : 1;
+				const float On = OutOf(*Rm, e ? Wb : Wa, &N);
+				if (On > WallT + 15.f || On < -10.f || FVector::DotProduct((e ? Wa - Wb : Wb - Wa).GetSafeNormal2D(), N) < 0.978f) continue;
+				Trim[e] = FMath::Max(Trim[e], FMath::Min(SegL, WallT + 15.f - On));
+				const FVector End = e ? Pb : Pa, In = FVector(Dl.X, Dl.Y, 0.f).GetSafeNormal() * (e ? -1.f : 1.f);
+				const float From = FMath::Max(0.f, WallT * 0.5f - On), To = Trim[e] + 12.f;
+				if (To - From > 5.f) B.K.Add(Limestone(0.55f + 0.1f * B.Rand(Salt + i * 29 + e)), FVector(To - From, W + 90.f, H + 20.f - 258.f), End + In * ((From + To) * 0.5f) + FVector(0, 0, (H + 20.f + 258.f) * 0.5f), R);
 			}
 			// The vault: five voussoirs in a half-round over the gallery, every segment (a rib each 2 m).
-			for (int32 v = 0; v < 5; ++v)
+			const float VaultL = SegL - Trim[0] - Trim[1];
+			const FVector VaultM = M + Rp.RotateVector(FVector((Trim[0] - Trim[1]) * 0.5f, 0.f, 0.f));
+			for (int32 v = 0; v < (VaultL > 10.f ? 5 : 0); ++v)
 			{
 				const float Av = PI * (v + 0.5f) / 5.f;
 				const FVector Off(0.f, -FMath::Cos(Av) * W * 0.5f, H * 0.78f + FMath::Sin(Av) * W * 0.22f);
-				B.K.Add(Limestone(0.58f + 0.1f * (v % 2)), FVector(SegL, W * 0.34f, 30.f), M + R.RotateVector(Off), Rp + FRotator(0.f, 0.f, FMath::RadiansToDegrees(Av) - 90.f));
+				B.K.Add(Limestone(0.58f + 0.1f * (v % 2)), FVector(VaultL, W * 0.34f, 30.f), VaultM + R.RotateVector(Off), Rp + FRotator(0.f, 0.f, FMath::RadiansToDegrees(Av) - 90.f));
 			}
 			B.Box(M + FVector(0, 0, H + 30.f), FVector(SegL * 0.5f, W * 0.5f + 40.f, 25.f), Rp);
 			// A candle niche every 16 m, alternating walls; every other one casts light.
@@ -846,7 +1108,11 @@ namespace WRGraveCatacombs
 			{
 				Since = 0.f;
 				const float S = (i % 2) ? 1.f : -1.f;
-				NicheCandle(B, M + R.RotateVector(FVector(0.f, S * (W * 0.5f - 4.f), 160.f)), R + FRotator(0.f, S > 0 ? -90.f : 90.f, 0.f), (i / 4) % 2 == 0);
+				// (not in a door's way: on the other wall then)
+				bool bInDoor = false;
+				for (const FVector2D& Cut : Cuts[S > 0.f ? 1 : 0]) bInDoor |= Len * 0.5f > Cut.X - 30.f && Len * 0.5f < Cut.Y + 30.f;
+				const float Sn = bInDoor ? -S : S;
+				NicheCandle(B, M + R.RotateVector(FVector(0.f, Sn * (W * 0.5f - 4.f), 160.f)), R + FRotator(0.f, Sn > 0 ? -90.f : 90.f, 0.f), (i / 4) % 2 == 0);
 			}
 			// Bones stacked along the walls in places (hagues): the Ossuary's galleries are walled with them.
 			if (L.Level == 2 && B.Rand(Salt + i * 11) < 0.6f)
@@ -857,6 +1123,10 @@ namespace WRGraveCatacombs
 				{
 					for (float u = -Len * 0.5f + 12.f; u < Len * 0.5f; u += 24.f)
 					{
+						// (none across a kit room's door)
+						bool bInDoor = false;
+						for (const FVector2D& Cut : Cuts[S > 0.f ? 1 : 0]) bInDoor |= u + Len * 0.5f > Cut.X - 10.f && u + Len * 0.5f < Cut.Y + 10.f;
+						if (bInDoor) continue;
 						const FVector P = Wc + R.RotateVector(FVector(u, 0.f, 20.f + c * 26.f));
 						if (c == 2) Skull(B, P, 0.95f, R.Yaw + (S > 0 ? -90.f : 90.f), BoneC());
 						else B.K.Disc(Bone(0.85f + 0.1f * (c % 2)), P, R.RotateVector(FVector(0.f, -S, 0.f)), 9.f, 8.f);
@@ -877,17 +1147,43 @@ namespace WRGraveCatacombs
 			const FVector SideW(-Avg.Y, Avg.X, 0.f);
 			const FVector Jl = B.Local(J);
 			const FVector Sl = B.T.InverseTransformVectorNoScale(SideW);
-			B.K.Add(Limestone(0.66f + 0.1f * B.Rand(Salt + i * 17)), FVector(W + 30.f, W + 30.f, 10.f), Jl + FVector(0, 0, -5.f), FRotator::ZeroRotator, EWRLookMesh::Cylinder);
+			// (look round 4: its top 5 mm under the flags', which it met in the same plane and flickered with; and as wide as
+			// a sharp turn's outer corner reaches, as the cap: the galleries now turn square out of their rooms, up to 60 degrees)
+			const float HalfTurn = FMath::Acos(FMath::Clamp(float(FVector::DotProduct(Da, Db)), -1.f, 1.f)) * 0.5f;
+			const float Reach = 1.f / FMath::Max(0.35f, FMath::Cos(HalfTurn));
+			// (tilted to the two runs' mean slope: flat on a ramp, its downhill rim stood out of the floor as a step)
+			const float SlopeA = FMath::Atan2(float(Pts[i].Z - Pts[i - 1].Z), float(FVector::Dist2D(Pts[i], Pts[i - 1]))), SlopeB = FMath::Atan2(float(Pts[i + 1].Z - Pts[i].Z), float(FVector::Dist2D(Pts[i + 1], Pts[i])));
+			const FVector Al = B.T.InverseTransformVectorNoScale(Avg);
+			// (a stair's treads are level: a run of steps counts as flat, the slab tilted toward it stood out of the flat side)
+			const float Ramp = (FMath::Abs(SlopeA) < 0.2f ? SlopeA : 0.f) + (FMath::Abs(SlopeB) < 0.2f ? SlopeB : 0.f);
+			const FRotator Rf(FMath::RadiansToDegrees(FMath::Clamp(Ramp * 0.5f, -0.2f, 0.2f)), FMath::RadiansToDegrees(FMath::Atan2(Al.Y, Al.X)), 0.f);
+			// (A slab across the joint only as long as the wedge it closes: the round one reached 1.5 m along each run, out
+			// through a room's door as a curved lip on its floor, and over the next steps as a landing.)
+			const bool bMild = HalfTurn < FMath::DegreesToRadians(15.f);
+			const float Lj = 2.f * (W * 0.5f + 20.f) * FMath::Tan(HalfTurn) + 40.f;
+			B.K.Add(Limestone(0.66f + 0.1f * B.Rand(Salt + i * 17)), FVector(Lj, W * Reach + 30.f, 10.f), Jl + FVector(0, 0, -6.5f), Rf);
+			const float Outer = FVector::DotProduct(Db - Da, SideW) > 0.f ? -1.f : 1.f;
 			for (const float S : { -1.f, 1.f })
 			{
 				bool bDoor = false;
-				for (const TPair<FVector, FVector>& Dr : Doors) bDoor |= FVector::Dist2D(Dr.Key, J) < 320.f && FVector::DotProduct(Dr.Value, SideW * S) > 0.3f;
+				for (const FDoor& Dr : Doors) bDoor |= FVector::Dist2D(Dr.At, J) < 320.f && FVector::DotProduct(Dr.Out, SideW * S) > 0.3f;
 				if (bDoor) continue;
 				const FVector Pc = Jl + Sl * S * (W * 0.5f + 25.f);
-				B.K.Add(Limestone(0.62f + 0.1f * B.Rand(Salt + i * 19 + int32(S))), FVector(76.f, 76.f, H + 20.f), Pc + FVector(0, 0, (H + 20.f) * 0.5f), FRotator::ZeroRotator, EWRLookMesh::Cylinder);
+				B.K.Add(Limestone(0.62f + 0.1f * B.Rand(Salt + i * 19 + int32(S))), FVector(76.f, 76.f, H + 50.f), Pc + FVector(0, 0, (H + 50.f) * 0.5f - 30.f), FRotator::ZeroRotator, EWRLookMesh::Cylinder);
 				B.Box(Pc + FVector(0, 0, H * 0.5f), FVector(30.f, 30.f, H * 0.5f));
+				// (look round 4: on a sharp turn's outer side the two runs part wider than the pier: the dark, the sky through
+				// the ground's culled underside, showed in the slit. A wall piece along the turn's middle closes it.)
+				if (S == Outer && HalfTurn > FMath::DegreesToRadians(10.f))
+				{
+					const float Span = 2.f * (W * 0.5f + 50.f) * FMath::Tan(HalfTurn) + 40.f;
+					const FRotator Ra(0.f, FMath::RadiansToDegrees(FMath::Atan2(Sl.X, -Sl.Y)), 0.f);
+					B.K.Add(Limestone(0.64f + 0.1f * B.Rand(Salt + i * 23)), FVector(Span, 50.f, H + 50.f), Jl + Sl * S * (W * 0.5f * Reach + 25.f) + FVector(0, 0, (H + 50.f) * 0.5f - 30.f), Ra);
+					B.Box(Jl + Sl * S * (W * 0.5f * Reach + 25.f) + FVector(0, 0, H * 0.5f), FVector(Span * 0.5f, 25.f, H * 0.5f), Ra);
+				}
 			}
-			B.K.Add(Limestone(0.56f), FVector(W + 110.f, W + 110.f, 46.f), Jl + FVector(0, 0, H + 8.f), FRotator::ZeroRotator, EWRLookMesh::Cylinder);
+			// (the cap the same: the round one stood out of the Chandelier Hall's wall over a door, a stone shelf)
+			if (bMild) B.K.Add(Limestone(0.56f), FVector(Lj + 40.f, W * Reach + 110.f, 46.f), Jl + FVector(0, 0, H + 8.f), FRotator(0.f, Rf.Yaw, 0.f));
+			else B.K.Add(Limestone(0.56f), FVector(W * Reach + 110.f, W * Reach + 110.f, 46.f), Jl + FVector(0, 0, H + 8.f), FRotator::ZeroRotator, EWRLookMesh::Cylinder);
 		}
 	}
 

@@ -224,6 +224,8 @@ private:
 	void BuildLook();
 	void StepGuards();
 	void FinishKindle();
+	/** The runes' light under the ground (the catacombs' shrine): a fraction, the dark there wants far less. */
+	float RuneScale() const;
 	UPROPERTY(Transient) TObjectPtr<USceneComponent> Fire;
 	UPROPERTY(Transient) TObjectPtr<UPointLightComponent> FireLight;
 	UPROPERTY(Transient) TArray<TObjectPtr<UPointLightComponent>> Runes;
