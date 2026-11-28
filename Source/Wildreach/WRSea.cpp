@@ -489,14 +489,22 @@ bool AWRSea::BuildMesh()
 			{
 				TT.Tile = TileIndex;
 				TT.Rest = Tile.Verts;
-				TT.Normals = Normals;
-				TT.UVs = UVs;
-				TT.Tangents = Tangents;
 				TideTiles.Add(MoveTemp(TT));
 			}
 		}
 	}
 	UE_LOG(LogWildreach, Log, TEXT("SEA mesh: %d squares, %d triangles in %d tiles, %.0f ms"), Leaves.Num(), Triangles, Tiles.Num(), (FPlatformTime::Seconds() - Began) * 1000.0);
+	if (TideTiles.Num() > 0)
+	{
+		int32 Alike = 0, Bending = 0;
+		for (const FTideTile& TT : TideTiles)
+		{
+			const bool bAlike = !TT.Weight.ContainsByPredicate([&TT](float W) { return W != TT.Weight[0]; });
+			if (bAlike) ++Alike; else Bending += TT.Rest.Num();
+		}
+		UE_LOG(LogWildreach, Log, TEXT("SEA under the tide (x %.0f..%.0f m, y %.0f..%.0f m, ramp %.0f m): %d tiles, %d lifted whole, %d vertices in the rest"),
+			TideBox.Min.X / 100.f, TideBox.Max.X / 100.f, TideBox.Min.Y / 100.f, TideBox.Max.Y / 100.f, TideRamp / 100.f, TideTiles.Num(), Alike, Bending);
+	}
 	return true;
 }
 
@@ -516,9 +524,23 @@ void AWRSea::SetRegionOffset(float Cm)
 	{
 		UProceduralMeshComponent* Mesh = Tiles.IsValidIndex(TT.Tile) ? Tiles[TT.Tile].Get() : nullptr;
 		if (!Mesh) continue;
+		// A tile the tide lifts all alike (wholly inside the region: the coast's fine squares are most of the vertices)
+		// moves whole, its vertices never re-sent; only the ramp's tiles bend.
+		const float First = TT.Weight.Num() > 0 ? TT.Weight[0] : 0.f;
+		bool bAlike = true;
+		for (const float W : TT.Weight)
+		{
+			if (W != First) { bAlike = false; break; }
+		}
+		if (bAlike)
+		{
+			Mesh->SetRelativeLocation(FVector(0.f, 0.f, Cm * First));
+			continue;
+		}
 		Verts = TT.Rest;
 		for (int32 i = 0; i < Verts.Num(); ++i) Verts[i].Z += Cm * TT.Weight[i];
-		Mesh->UpdateMeshSection(0, Verts, TT.Normals, TT.UVs, TArray<FColor>(), TT.Tangents);
+		// (Positions only: the normals, UVs and tangents never change.)
+		Mesh->UpdateMeshSection(0, Verts, TArray<FVector>(), TArray<FVector2D>(), TArray<FColor>(), TArray<FProcMeshTangent>());
 	}
 }
 

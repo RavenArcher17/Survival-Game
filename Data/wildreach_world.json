@@ -611,6 +611,85 @@
     "map": "L_Wildreach",
     "land": "island",
     "yaw": -79
+   },
+   {
+    "id": "ocean_mirror_pool",
+    "name": "Great Shrine of the Mirror Pool",
+    "biome": "ocean",
+    "great": true,
+    "at": [
+     1435.6,
+     4505.8
+    ],
+    "map": "L_Wildreach",
+    "land": "island",
+    "yaw": -7,
+    "floor": 0.85
+   },
+   {
+    "id": "ocean_driftwood",
+    "name": "Driftwood Shrine",
+    "biome": "ocean",
+    "guards": {
+     "spinecrab": 2,
+     "gullraider": 3
+    },
+    "at": [
+     2235.8,
+     4534.2
+    ],
+    "map": "L_Wildreach",
+    "land": "island",
+    "yaw": 9
+   },
+   {
+    "id": "ocean_gate",
+    "name": "Gate Shrine",
+    "biome": "ocean",
+    "guards": {
+     "spinecrab": 3
+    },
+    "at": [
+     1814.8,
+     3889.4
+    ],
+    "map": "L_Wildreach",
+    "land": "island",
+    "yaw": -165
+   },
+   {
+    "id": "ocean_kelp_stack",
+    "name": "Kelp Stack Shrine",
+    "biome": "ocean",
+    "guards": {
+     "reefjaw": 1,
+     "tidecoil": 2
+    },
+    "at": [
+     1904.4,
+     5066.7
+    ],
+    "map": "L_Wildreach",
+    "land": "island",
+    "yaw": 83,
+    "floor": 14.82
+   },
+   {
+    "id": "ocean_lighthouse",
+    "name": "Lighthouse Shrine",
+    "biome": "ocean",
+    "guards": {
+     "tidecoil": 2,
+     "reefjaw": 1
+    },
+    "at": [
+     1501.7,
+     5713.7
+    ],
+    "map": "L_Wildreach",
+    "land": "island",
+    "yaw": 75,
+    "floor": 14.3
    }
   ]
  },
@@ -1032,6 +1111,40 @@
     168,
     240
    ]
+  },
+  "ocean": {
+   "name": "Ocean and reefs",
+   "path": "tide",
+   "signature": "tidecoral",
+   "essence": "tide_essence",
+   "faction": "",
+   "centre": [
+    1989.5,
+    4619.2
+   ],
+   "land": "island",
+   "waymark": "shell_chime",
+   "rock": [
+    201,
+    164,
+    106
+   ],
+   "rockAlt": [
+    142,
+    116,
+    78
+   ],
+   "accent": [
+    30,
+    140,
+    134
+   ],
+   "glow": [
+    90,
+    224,
+    200
+   ],
+   "_why": "cooks/biome-ocean.md 2.1-2.2: coral limestone gold #C9A46A and its shade, accent the Tide path's sea-green #1E8C86, glow the phosphor paint / Glowray blue-green #5AE0C8; centre = the Inlet camp by the Dyke Head and the Gate Inlet."
   }
  },
  "masters": [
@@ -1083,6 +1196,17 @@
    ],
    "yaw": -146,
    "land": "island"
+  },
+  {
+   "id": "haewon",
+   "map": "L_Wildreach",
+   "at": [
+    1465.7,
+    4480
+   ],
+   "yaw": -1,
+   "land": "island",
+   "floor": 3.99
   }
  ]
 }

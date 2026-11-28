@@ -626,6 +626,50 @@ They run on the round island from map files of their own (WRBiome::FromMapFile),
   - **Watchers' Vault:** its shrine stands on the room's floor (SiteGroundZ under the land's ground traces to the floor, not the downs' grass), and its runes and fire are dimmed underground (`AWRShrine::RuneScale`, `world.shrineUnderLight`).
   - **Shrines:** the Graveyard's shrines have their own dressing, guttered candles round the dais.
 
+## Slice 10: the Ocean shore (from 11-28)
+
+The last land above ground (the standing plan: every above-ground land all the way through, creatures last with
+Raven). The Old Island's Ocean & reefs (Tools/terrain/ocean.mjs: Data/ocean.json, Data/lands/ocean.json +
+ocean_ground.bin) is a strip of its east coast and as much sea: the Spine's ridge at its back (430-480 m), the Salt
+Terraces in benches, the Blowhole Shelf and the White Strand, then the kelp, the reef crest (650-950 m out), the slope,
+the Blue Wall (-35 to -70 m) and the abyss (-90 m) 2.55 km out; most of its places are in that sea.
+
+- **Map (Tools/terrain/ocean_map.mjs):** as grave_waste.mjs, v across and u in from the coast to the Spine's crest
+  (DEPTH 2200 m), **mirrored** (its old south, the Mangrove Mouth and the estuary, beside the Swamp's delta; its north,
+  the Blowhole Shelf and Siren's Hollow, by the Graveyard). New: **the sea maps too** (u < 0): its first SEA_KEEP
+  1000 m as it was, the rest pressed into the room inside the island's heightfield (x0.26 by the Graveyard .. x0.64 by
+  the Swamp). Heights: the Spine's excess over its 60 m foot x SPINE_K 0.62 (crest ~320 m, the Graveyard's Spine face
+  312 m), eased away over 1.2 km of the old land toward the Swamp's side; the terraces, shore and sea keep theirs.
+  Things laid out about a middle move whole (`rigidAt`: the caves', the Hall's rooms, the Pound).
+- **Ground (round_ground.mjs landO):** the old ground and sea floor where they map; past the crest **O6 the Saltgate
+  Vale** falls to the meadow (O_FOOT 950). The Ocean has its own coast and sea: the generic beach and floor only at its
+  borders, eased out over BLEND_W. The Pound's ground is stamped round (rigid, 145 m). Holes and underground ways for its
+  caves and the Hall's rooms (`OC_UNDER`, a room's radius + 6 m), the Saltkin Mine's adit and Lazarus Deep's mouth cut
+  as porches at their floors, the Spouting Horn's vent. Sub-zones O1-O7 on the digits 1-7 (each land's own letter before
+  its sub-zones; only the Ocean's 6 was still drawn), its sea sector O4/O5 out to the island's edge; surfaces o_* 113-127.
+- **The stream (round_island.mjs + ocean_stream.json):** the Spine stands across the lake's stream's way, and Saltgate (the
+  pass, its saddle at 61 m) lands where the stream met the bay, so the stream now runs straight from the lake's outlet down
+  the Vale to Saltgate's mapped saddle and on down its valley and the Gate Inlet (ocean_map.mjs streamWay); in the Ocean
+  its valley is its own (banks 7 degrees, steepening to meet any ground by 560 m: the old 0.17 bank ended in a step
+  against the Spine), carving the saddle to ~7 m: a water gap. The Ocean's road (ROAD_VIA.ocean) climbs the valley's east
+  bank and runs 60 m east of the stream down the Vale; it keeps its ground (no pass lowering).
+- **Layout changes:** the reef bay's four islets are gone (the Drowned Hall lay under one, the Reef Lighthouse on another);
+  BOSS_AT.ocean is Thalassor's Pound.
+- **Content (ocean_content.mjs -> Data/wildreach_ocean.json):** the same schema; heights over the ground except what the
+  sea's level sets (caves' floors and roofs, the Hall's rooms, air pockets, the Pound's flat, nodes in the Hall and caves);
+  land sites on the new ground; `turn` on the caves and the Hall (their offsets already turned), the Pound's stairs,
+  mirrors and sluices as world yaws (the old file wrote compass bearings: yaw = bearing - 90), rips' seaward `dir`, the
+  King Tide's `bore` line and inland bearing, the tide region's `tide.outline`, `mirrored`; Hae-won's floor from her
+  house's ground. World rows: 5 shrines, Hae-won, the biome row. Dressing (ocean_dressing.mjs): the old land keeps only
+  its own decor (WROceanScenery) and the shore's wrack and pebbles; the Vale gets wind-bent scrub and granite.
+- **Code:** FWROceanData per map (WRBiome::DataFile, the zone grid for Contains/ZoneAt/InSea, BelowTsunamiLine without
+  Old Island x), the world gated by LandHere and waiting for the map's land, caves and Hall turned with their data, the
+  Pound's bearings shared by its builder and the boss's mirrors, rips by `dir`, the King Tide by its bore, creatures held
+  (Life, the King Tide's strandings, the boss spawners; the arena's props stand). The tide region per map
+  (WRTide: the outline's distance field, a still volume to -110 m and moving bands over it, one volume a frame), the sea's
+  detail following it, underwater sight by the island's zones on a map file, sea-floor chunks kept under the Ocean's sea
+  (34 more), and the deep rescue (WRGameMode) skips a body over a land's own ground.
+
 ## How it is built (from slice 1, 11-19)
 
 - **Its own map:** `L_Wildreach` (sky, sun, fog and clouds only; everything else is built by code at runtime). The Old

@@ -377,9 +377,13 @@ void UWROceanWorld::OnWorldBeginPlay(UWorld& InWorld)
 	Super::OnWorldBeginPlay(InWorld);
 	FString Map = UWorld::RemovePIEPrefix(InWorld.GetMapName());
 	Map.RemoveFromStart(InWorld.StreamingLevelsPrefix);
-	if (!Map.EndsWith(FWRTuning::Get().Str(TEXT("oceanWorld.map"), TEXT("L_Island"))) || !WROcean::Live()) return;
+	// The island's map, or a map that brings the Ocean by its own file (slice 10, the round island: WRBiome::LandHere,
+	// Data/wildreach_ocean.json on the island land's ground).
+	const bool bHere = Map.EndsWith(FWRTuning::Get().Str(TEXT("oceanWorld.map"), TEXT("L_Island")))
+		|| (WRBiome::FromMapFile(WROcean::Biome()) && WRBiome::LandHere(WROcean::Biome(), Map, TEXT("oceanWorld.map")));
+	if (!bHere || !WROcean::Live()) return;
 	bActive = true;
-	UE_LOG(LogWildreach, Log, TEXT("OCEAN live on %s: waiting for the coast's ground"), *Map);
+	UE_LOG(LogWildreach, Log, TEXT("OCEAN live on %s from Data/%s: waiting for the coast's ground"), *Map, *FWROceanData::Get().File);
 }
 
 void UWROceanWorld::BuildScenery()
@@ -390,8 +394,10 @@ void UWROceanWorld::BuildScenery()
 	for (int32 i = 0; i < D.Landmarks.Num(); ++i) { const auto& P = D.Landmarks[i]; Pieces.Add({ P.Kind, P.Id, P.Zone, P.At, P.Yaw, i, P.Variant, P.Size }); }
 	for (int32 i = 0; i < D.Sites.Num(); ++i) { const auto& P = D.Sites[i]; Pieces.Add({ P.Kind, P.Id, P.Zone, P.At, P.Yaw, i, P.Variant, P.Size }); }
 	for (int32 i = 0; i < D.Kit.Num(); ++i) { const auto& P = D.Kit[i]; Pieces.Add({ P.Kind, NAME_None, P.Zone, P.At, P.Yaw, i, P.Variant, P.Lean }); }
-	for (int32 i = 0; i < D.Caves.Num(); ++i) { const auto& C = D.Caves[i]; Pieces.Add({ TEXT("cave"), C.Id, C.Zone, C.At, C.MouthYaw, i, 0, 0.f }); }
-	Pieces.Add({ TEXT("hall"), TEXT("drowned_hall"), TEXT("O5"), D.HallAt, 0.f, 0, 0, 0.f });
+	// (The caves and the Hall stand turned as the map turned them there: their builders lay out their own straight lines in
+	// that frame; on the Old Island the caves' builder turns them back to the world's axes.)
+	for (int32 i = 0; i < D.Caves.Num(); ++i) { const auto& C = D.Caves[i]; Pieces.Add({ TEXT("cave"), C.Id, C.Zone, C.At, D.bMapFile ? C.Turn : C.MouthYaw, i, 0, 0.f }); }
+	Pieces.Add({ TEXT("hall"), TEXT("drowned_hall"), TEXT("O5"), D.HallAt, D.HallTurn, 0, 0, 0.f });
 	for (int32 i = 0; i < D.TsunamiStones.Num(); ++i) Pieces.Add({ TEXT("tsunami_stone"), NAME_None, TEXT("O3"), D.TsunamiStones[i], D.TsunamiYaw.IsValidIndex(i) ? D.TsunamiYaw[i] : 0.f, i, 0, 0.f });
 	// The decoration: one actor a 250 m cell (its instances drawn as a handful of instanced parts).
 	const float Cell = Tn(TEXT("oceanWorld.decorCell"), 25000.f);
@@ -417,11 +423,14 @@ void UWROceanWorld::StepBuild()
 	if (!bQueued)
 	{
 		WaitClock += World->GetDeltaSeconds();
-		const FWRLandDef* Def = WRLand::Find(TEXT("ocean"));
+		// (A map that brings the Ocean by its own file, the round island: its ground is the map's land; the Old Island's
+		// ocean land is parsed on every map but stands only on the island's.)
+		const bool bMapFile = FWROceanData::Get().bMapFile;
+		const FWRLandDef* Def = bMapFile ? WRLand::MapLand() : WRLand::Find(TEXT("ocean"));
 		AWRLand* Land = Def ? UWRLandSubsystem::FindLand(World, Def->Id) : nullptr;
-		if (!Land || !Land->IsGroundReady())
+		if (!(bMapFile && !Def) && (!Land || !Land->IsGroundReady()))
 		{
-			if (WaitClock > 60.f) { WaitClock = 0.f; UE_LOG(LogWildreach, Warning, TEXT("OCEAN still waiting for the coast's ground (Data/lands/ocean.json)")); }
+			if (WaitClock > 60.f) { WaitClock = 0.f; UE_LOG(LogWildreach, Warning, TEXT("OCEAN still waiting for the coast's ground (%s)"), bMapFile ? TEXT("the map's land") : TEXT("Data/lands/ocean.json")); }
 			return;
 		}
 		BuildScenery();
@@ -567,36 +576,20 @@ void UWROceanWorld::SpawnServerActors()
 			QuestEvent(Who, TEXT("gather"), Item, 1);
 		};
 	}
-	// ---- the spots and caches (cook 2.4, 2.5, 2.20) from ocean.json ----
-	const TSharedPtr<FJsonObject> File = FWRTuning::LoadDataFile(TEXT("ocean.json"));
-	const TArray<TSharedPtr<FJsonValue>>* A = nullptr;
+	// ---- the spots and caches (cook 2.4, 2.5, 2.20) from the map's data file ----
 	int32 NSpots = 0, NCaches = 0;
-	if (File.IsValid() && File->TryGetArrayField(TEXT("spots"), A))
+	for (const FWROceanData::FSpot& Sp : D.Spots)
 	{
-		for (const auto& V : *A)
-		{
-			const TSharedPtr<FJsonObject> O = V->AsObject();
-			const FVector At = FVector(O->GetNumberField(TEXT("x")), O->GetNumberField(TEXT("y")), O->GetNumberField(TEXT("z"))) * 100.0 + FVector(0, 0, 60.f);
-			AWROceanSpot* S = SpawnSpot(FName(*O->GetStringField(TEXT("kind"))), FName(*O->GetStringField(TEXT("id"))), At, O->GetStringField(TEXT("title")), O->GetStringField(TEXT("verb")), float(O->GetNumberField(TEXT("seconds"))));
-			if (!S) continue;
-			++NSpots;
-			const TSharedPtr<FJsonObject>* G = nullptr;
-			if (O->TryGetObjectField(TEXT("gives"), G)) for (const auto& KV : (*G)->Values) S->Gives.Add(FName(*KV.Key), int32(KV.Value->AsNumber()));
-			S->Lore = O->GetStringField(TEXT("lore"));
-			S->RespawnHours = float(O->GetNumberField(TEXT("respawnHours")));
-		}
+		AWROceanSpot* S = SpawnSpot(Sp.Kind, Sp.Id, Sp.At + FVector(0, 0, 60.f), Sp.Title, Sp.Verb, Sp.Seconds);
+		if (!S) continue;
+		++NSpots;
+		S->Gives = Sp.Gives;
+		S->Lore = Sp.Lore;
+		S->RespawnHours = Sp.RespawnHours;
 	}
-	if (File.IsValid() && File->TryGetArrayField(TEXT("caches"), A))
+	for (const FWROceanData::FCache& Cc : D.Caches)
 	{
-		for (const auto& V : *A)
-		{
-			const TSharedPtr<FJsonObject> O = V->AsObject();
-			const FVector At = FVector(O->GetNumberField(TEXT("x")), O->GetNumberField(TEXT("y")), O->GetNumberField(TEXT("z"))) * 100.0;
-			TMap<FName, int32> Items;
-			const TSharedPtr<FJsonObject>* I = nullptr;
-			if (O->TryGetObjectField(TEXT("items"), I)) for (const auto& KV : (*I)->Values) Items.Add(FName(*KV.Key), int32(KV.Value->AsNumber()));
-			if (SpawnCache(At, float(O->GetNumberField(TEXT("yaw"))), O->GetStringField(TEXT("title")), Items, O->GetStringField(TEXT("lore")), float(O->GetNumberField(TEXT("refillHours"))))) ++NCaches;
-		}
+		if (SpawnCache(Cc.At, Cc.Yaw, Cc.Title, Cc.Items, Cc.Lore, Cc.RefillHours)) ++NCaches;
 	}
 	// The castaway hulls and drowned houses each keep a little (cook 2.4 kit: "a cache"); the anchors' sunk barrels too.
 	for (const FWROceanData::FPlace& K : D.Kit)

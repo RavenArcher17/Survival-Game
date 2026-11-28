@@ -160,8 +160,9 @@ bool WRBiome::IsLive(FName Biome)
 {
 	if (Biome.IsNone() || Biome == TEXT("any")) return true;
 	// The Old Island's lands aren't on the round island's map: nothing of theirs is placed there, unless the map brings
-	// the land with a data file of its own (FromMapFile: the forest, the Swamp, the Storm peaks, the Desert, the Graveyard
-	// and the Corrupted wasteland from wildreach_forest/_swamp/_storm_peaks/_desert/_graveyard/_wasteland.json).
+	// the land with a data file of its own (FromMapFile: the forest, the Swamp, the Storm peaks, the Desert, the Graveyard,
+	// the Corrupted wasteland and the Ocean from wildreach_forest/_swamp/_storm_peaks/_desert/_graveyard/_wasteland/
+	// _ocean.json).
 	if (WRLand::OwnLandMap()) return IsContentLive(Biome) && FromMapFile(Biome);
 	return IsContentLive(Biome);
 }
@@ -170,7 +171,7 @@ bool WRBiome::FromMapFile(FName Biome)
 {
 	// The lands whose every system picks the map's own data file (WRBiome::DataFile): the rest still read only the Old
 	// Island's file, so a map file of theirs would place the Old Island's spots on this map's ground.
-	static const FName Brought[] = { FName(TEXT("forest")), FName(TEXT("swamp")), FName(TEXT("storm_peaks")), FName(TEXT("desert")), FName(TEXT("graveyard")), FName(TEXT("wasteland")) };
+	static const FName Brought[] = { FName(TEXT("forest")), FName(TEXT("swamp")), FName(TEXT("storm_peaks")), FName(TEXT("desert")), FName(TEXT("graveyard")), FName(TEXT("wasteland")), FName(TEXT("ocean")) };
 	bool bCan = false;
 	for (const FName& B : Brought) bCan |= B == Biome;
 	if (!bCan || !WRLand::OwnLandMap()) return false;

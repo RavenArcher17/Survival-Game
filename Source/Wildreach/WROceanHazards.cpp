@@ -7,6 +7,7 @@
 #include "WRCharacter.h"
 #include "WRCombatLibrary.h"
 #include "WRCreature.h"
+#include "WRFarm.h"
 #include "WRFx.h"
 #include "WRGameplayTags.h"
 #include "WRGameState.h"
@@ -68,6 +69,15 @@ namespace WROceanHzImpl
 		UWRCombatLibrary::ApplyHit(V, Hit);
 	}
 	bool HzLive(const UWorld* W) { return W && WROcean::Live(); }
+	/** P in a rip's own frame: how far out along its seaward lane (Along, cm) and to its left of the lane's line (Across). */
+	void HzRipFrame(const FWROceanData::FRip& R, const FVector& P, float& OutAlong, float& OutAcross)
+	{
+		const FVector Rel = P - R.At;
+		OutAlong = float(Rel.X * R.Dir.X + Rel.Y * R.Dir.Y);
+		OutAcross = float(Rel.Y * R.Dir.X - Rel.X * R.Dir.Y);
+	}
+	/** The King Tide's way in to the shore (the bore's run, the flocks' lift): the map file's, else -X. */
+	FVector HzInland() { const FWROceanData& D = FWROceanData::Get(); return D.BoreLine.Num() >= 2 ? D.BoreInland : FVector(-1.f, 0.f, 0.f); }
 	/** Every survivor and creature alive in the world (the hazards don't care which). */
 	template <typename F> void HzEachBody(UWorld* W, F&& Fn)
 	{
@@ -117,9 +127,9 @@ bool UWROceanHazards::InRip(const UObject* WorldContext, const FVector& P, int32
 	for (int32 i = 0; i < D.Rips.Num(); ++i)
 	{
 		const FWROceanData::FRip& R = D.Rips[i];
-		// Each runs straight out to sea (+X) from its bar gap.
-		const float Along = P.X - R.At.X;
-		const float Across = P.Y - R.At.Y;
+		// Each runs straight out to sea from its bar gap (along its Dir: +X on the Old Island).
+		float Along = 0.f, Across = 0.f;
+		HzRipFrame(R, P, Along, Across);
 		if (Along < 0.f || Along > R.Length || FMath::Abs(Across) > R.Width * 0.5f) continue;
 		OutIndex = i;
 		OutAlong = Along;
@@ -142,7 +152,7 @@ FVector UWROceanHazards::CurrentAt(const UObject* WorldContext, const FVector& P
 	// Full in the lane, easing over its last fifth out past the bar and over its edges' last metre.
 	const float AlongK = FMath::Clamp((R.Length - Along) / (R.Length * 0.2f), 0.f, 1.f);
 	const float EdgeK = FMath::Clamp((R.Width * 0.5f - FMath::Abs(Across)) / 100.f, 0.f, 1.f);
-	return FVector(1.f, 0.f, 0.f) * Speed * AlongK * EdgeK;
+	return R.Dir * Speed * AlongK * EdgeK;
 }
 
 float UWROceanHazards::RipStaminaMult(const AActor* Who)
@@ -197,12 +207,14 @@ void UWROceanHazards::Setup()
 	// Every drawing machine: the rips' tells (foam and kelp drifting out along the lane, the hiss) and the fleets.
 	for (const FWROceanData::FRip& R : D.Rips)
 	{
-		AActor* Look = World->SpawnActor<AActor>(AActor::StaticClass(), FTransform(FVector(R.At.X + R.Length * 0.5f, R.At.Y, WRTide::MeanZ())), SP);
+		// (halfway out along its lane, turned along it)
+		const FVector Mid = R.At + R.Dir * (R.Length * 0.5f);
+		AActor* Look = World->SpawnActor<AActor>(AActor::StaticClass(), FTransform(FVector(Mid.X, Mid.Y, WRTide::MeanZ())), SP);
 		if (!Look) continue;
 		USceneComponent* Root = NewObject<USceneComponent>(Look, TEXT("Root"));
 		Look->SetRootComponent(Root);
 		Root->RegisterComponent();
-		Look->SetActorLocation(FVector(R.At.X + R.Length * 0.5f, R.At.Y, WRTide::MeanZ()));
+		Look->SetActorLocationAndRotation(FVector(Mid.X, Mid.Y, WRTide::MeanZ()), FRotator(0.f, R.DirYaw, 0.f));
 		if (USceneComponent* Fx = WRFx::Attach(Root, TEXT("ocean.rip_foam"), NAME_None, R.Length / 6000.f)) Fx->SetRelativeLocation(FVector::ZeroVector);
 		RipLooks.Add(Look);
 	}
@@ -250,8 +262,11 @@ FVector UWROceanHazards::ManAt(int32 Index, double T) const
 		const FWROceanData& D = FWROceanData::Get();
 		if (D.Rips.Num() > 0)
 		{
+			// (6 m back up the beach from its bar gap, 15 m along the shore: in the rip's frame, -X and +Y on the Old Island)
 			const FWROceanData::FRip& Rip = D.Rips[(Index / 6) % D.Rips.Num()];
-			At = FVector(Rip.At.X - 600.f + M.Offset.X * 0.05f, Rip.At.Y + 1500.f + M.Offset.Y * 0.1f, 0.f);
+			const FVector Shore(-Rip.Dir.Y, Rip.Dir.X, 0.f);
+			At = Rip.At - Rip.Dir * 600.f + Shore * 1500.f + FVector(M.Offset.X * 0.05f, M.Offset.Y * 0.1f, 0.f);
+			At.Z = 0.f;
 		}
 	}
 	const float Surface = WRTide::SurfaceAt(this, At);
@@ -304,8 +319,8 @@ void UWROceanHazards::StepRips(float Dt)
 		if (D.Rips.IsValidIndex(Was->Index))
 		{
 			const FWROceanData::FRip& R = D.Rips[Was->Index];
-			const float NowAlong = C->GetActorLocation().X - R.At.X;
-			const float NowAcross = C->GetActorLocation().Y - R.At.Y;
+			float NowAlong = 0.f, NowAcross = 0.f;
+			HzRipFrame(R, C->GetActorLocation(), NowAlong, NowAcross);
 			if (NowAlong > 0.f && NowAlong < R.Length && FMath::Abs(NowAcross) >= R.Width * 0.5f)
 			{
 				HzQuest(C, TEXT("event"), TEXT("rip_escape"));
@@ -528,23 +543,34 @@ void UWROceanHazards::StepKingTide(float Dt)
 		{
 			AWRCreature* C = W.IsValid() ? Cast<AWRCreature>(W->GetOwner()) : nullptr;
 			if (!C || C->IsTamed() || !C->IsAlive()) continue;
-			if (C->CreatureId == TEXT("tidefowl") || C->CreatureId == TEXT("gullraider")) { C->SetHome(C->GetActorLocation() - FVector(8000.f, 0, 0)); W->Home = C->GetHome(); }
+			if (C->CreatureId == TEXT("tidefowl") || C->CreatureId == TEXT("gullraider")) { C->SetHome(C->GetActorLocation() + HzInland() * 8000.f); W->Home = C->GetHome(); }
 		}
 		UE_LOG(LogWildreach, Log, TEXT("OCEAN the King Tide's warning: the sea draws back"));
 	}
 	if (Want >= 2 && Was < 2) StartLow();
+	// (A map file's bore line, the old x 3000 m moved, and its run in to the shore; the Old Island's: x = lineX, -X.)
+	const bool bBoreLine = D.BoreLine.Num() >= 2;
 	if (Want == 3)
 	{
 		// T-10 min: a white line of breaking water forms out past the reef and a roar builds.
 		const float ReefX = HzTn(TEXT("kingTide.lineX"), 300000.f);
-		for (int32 k = 0; k < 8; ++k) WRFx::Broadcast(World, TEXT("ocean.bore_line"), FVector(ReefX, FMath::Lerp(-790000.f, -580000.f, k / 7.f), WRTide::MeanZ() - KtTn(TEXT("drop"), 600.f)), FRotator(0.f, 180.f, 0.f), 4.f, k == 0 ? FName(TEXT("ocean.bore_roar")) : NAME_None, 420.f);
+		for (int32 k = 0; k < 8; ++k)
+		{
+			const FVector At = bBoreLine ? D.BorePoint(k / 7.f) : FVector(ReefX, FMath::Lerp(-790000.f, -580000.f, k / 7.f), 0.f);
+			WRFx::Broadcast(World, TEXT("ocean.bore_line"), FVector(At.X, At.Y, WRTide::MeanZ() - KtTn(TEXT("drop"), 600.f)), FRotator(0.f, bBoreLine ? D.BoreInlandYaw : 180.f, 0.f), 4.f, k == 0 ? FName(TEXT("ocean.bore_roar")) : NAME_None, 420.f);
+		}
 		UE_LOG(LogWildreach, Log, TEXT("OCEAN the King Tide's Return: the white line"));
 	}
 	if (Want == 4)
 	{
 		BoreHitSet.Reset();
 		PiecesHit.Reset();
-		for (int32 k = 0; k < 4; ++k) WRFx::Broadcast(World, NAME_None, FVector(HzTn(TEXT("kingTide.lineX"), 300000.f) - 60000.f, FMath::Lerp(-780000.f, -600000.f, k / 3.f), WRTide::MeanZ()), FRotator::ZeroRotator, 1.f, TEXT("ocean.bore_roar"));
+		for (int32 k = 0; k < 4; ++k)
+		{
+			// (the roar 600 m in from the line)
+			const FVector At = bBoreLine ? D.BorePoint(0.05f + 0.9f * k / 3.f) + D.BoreInland * 60000.f : FVector(HzTn(TEXT("kingTide.lineX"), 300000.f) - 60000.f, FMath::Lerp(-780000.f, -600000.f, k / 3.f), 0.f);
+			WRFx::Broadcast(World, NAME_None, FVector(At.X, At.Y, WRTide::MeanZ()), FRotator::ZeroRotator, 1.f, TEXT("ocean.bore_roar"));
+		}
 		UE_LOG(LogWildreach, Log, TEXT("OCEAN the bore is coming in"));
 	}
 }
@@ -564,15 +590,25 @@ void UWROceanHazards::StartLow()
 		{
 			if (It->ItemId == TEXT("tidecoral") && It->IsDepleted()) It->RegrowNow();
 		}
-		for (int32 k = 0; k < 10; ++k) WRFx::Broadcast(World, TEXT("ocean.spawning"), FVector(FMath::FRandRange(220000.f, 300000.f), FMath::FRandRange(-780000.f, -600000.f), WRTide::MeanZ() - 400.f), FRotator::ZeroRotator, 3.f, NAME_None, 600.f);
+		for (int32 k = 0; k < 10; ++k)
+		{
+			// (over the reef: the Old Island's x 2200-3000 m, a map file's up to 800 m in from the bore's line)
+			const FVector At = D.BoreLine.Num() >= 2 ? D.BorePoint(FMath::FRand()) + D.BoreInland * FMath::FRandRange(0.f, 80000.f)
+				: FVector(FMath::FRandRange(220000.f, 300000.f), FMath::FRandRange(-780000.f, -600000.f), 0.f);
+			WRFx::Broadcast(World, TEXT("ocean.spawning"), FVector(At.X, At.Y, WRTide::MeanZ() - 400.f), FRotator::ZeroRotator, 3.f, NAME_None, 600.f);
+		}
 	}
-	if (!Life) return;
+	// (Nothing spawns while the Ocean's creatures are held: a map's own file, WRBiome::CreaturesHeld.)
+	if (!Life || WRBiome::CreaturesHeld(WROcean::Biome())) return;
 	// Stranded Kelpgrazers and Driftbacks on the flats; pool-bound Reefjaws in the deep pools left behind; crabs swarm.
 	auto Flat = [&](bool bWet, FVector& Out) -> bool
 	{
-		for (int32 Try = 0; Try < 40; ++Try)
+		// (The Kelp Forest's flats: the Old Island's strip east of the coast; a map file's anywhere in its grid's O4.)
+		const int32 Tries = D.bMapFile ? 400 : 40;
+		for (int32 Try = 0; Try < Tries; ++Try)
 		{
-			const FVector P(FMath::FRandRange(D.CoastX(-700000.f) + 500.f, 230000.f), FMath::FRandRange(-780000.f, -580000.f), 0.f);
+			const FVector P = D.bMapFile ? FVector(FMath::FRandRange(D.Frame.Min.X, D.Frame.Max.X), FMath::FRandRange(D.Frame.Min.Y, D.Frame.Max.Y), 0.f)
+				: FVector(FMath::FRandRange(D.CoastX(-700000.f) + 500.f, 230000.f), FMath::FRandRange(-780000.f, -580000.f), 0.f);
 			if (WROcean::ZoneAt(P) != TEXT("O4")) continue;
 			const float Surface = WRTide::SurfaceAt(this, P);
 			const float Ground = WRLand::GroundZAt(P, Surface - 10000.f);
@@ -619,24 +655,44 @@ void UWROceanHazards::BoreHit(double T)
 	AWROceanState* S = AWROceanState::Get(this);
 	if (!S || S->BoreStart < 0.0) return;
 	UWorld* World = GetWorld();
-	// The bore's front: from the reef toward the land at 600 cm/s, 3 m high, to the Tsunami Line and no further.
+	// The bore's front: from the reef toward the land at 600 cm/s, 3 m high, to the Tsunami Line and no further. On the Old
+	// Island it runs -X from x = lineX; on a map file in along BoreInland from its white line (Run in from it).
+	const FWROceanData& D = FWROceanData::Get();
+	const bool bBoreLine = D.BoreLine.Num() >= 2;
 	const float Speed = KtTn(TEXT("boreSpeed"), 600.f);
 	const float StartX = HzTn(TEXT("kingTide.lineX"), 300000.f);
-	const float FrontX = StartX - float(T - S->BoreStart) * Speed;
+	const float Run = float(T - S->BoreStart) * Speed;
+	const float FrontX = StartX - Run;
 	const float Line = TsunamiLineZ();
+	const FVector In = HzInland();
+	// How far P is from the front along its run (cm; positive: the front hasn't reached it yet), or false: not in its path.
+	const auto FromFront = [&](const FVector& P, float& Out) -> bool
+	{
+		if (!bBoreLine) { Out = FrontX - P.X; return true; }
+		float Inland = 0.f;
+		if (!D.BoreInlandOf(P, Inland)) return false;
+		Out = Inland - Run;
+		return true;
+	};
 	if (FMath::Fmod(float(T - S->BoreStart), 1.f) < 0.06f)
 	{
-		for (int32 k = 0; k < 6; ++k) WRFx::Broadcast(World, TEXT("ocean.bore"), FVector(FrontX, FMath::Lerp(-790000.f, -580000.f, (k + 0.5f) / 6.f), WRTide::MeanZ()), FRotator(0.f, 180.f, 0.f), 4.f, NAME_None);
+		for (int32 k = 0; k < 6; ++k)
+		{
+			const FVector At = bBoreLine ? D.BorePoint((k + 0.5f) / 6.f) + In * Run : FVector(FrontX, FMath::Lerp(-790000.f, -580000.f, (k + 0.5f) / 6.f), 0.f);
+			WRFx::Broadcast(World, TEXT("ocean.bore"), FVector(At.X, At.Y, WRTide::MeanZ()), FRotator(0.f, bBoreLine ? D.BoreInlandYaw : 180.f, 0.f), 4.f, NAME_None);
+		}
 	}
 	HzEachBody(World, [&](AWRCharacterBase* V)
 	{
 		const FVector P = V->GetActorLocation();
 		if (!WROcean::Contains(P) || UWROceanBody::Get(V)) return;
+		float Off = 0.f;
+		if (!FromFront(P, Off)) return;
 		const float Feet = P.Z - V->GetSimpleCollisionHalfHeight();
 		// Above the line: safe (Hae-won's fifth asks you to stand there when it comes).
 		if (Feet >= Line)
 		{
-			if (V->GetPlayerState() && FMath::Abs(P.X - FrontX) < 6000.f && !LineStood.Contains(HzName(V)))
+			if (V->GetPlayerState() && FMath::Abs(Off) < 6000.f && !LineStood.Contains(HzName(V)))
 			{
 				LineStood.Add(HzName(V));
 				HzQuest(V, TEXT("event"), TEXT("stones_say"));
@@ -644,16 +700,17 @@ void UWROceanHazards::BoreHit(double T)
 			}
 			return;
 		}
-		if (FMath::Abs(P.X - FrontX) > 300.f || BoreHitSet.Contains(V)) return;
+		if (FMath::Abs(Off) > 300.f || BoreHitSet.Contains(V)) return;
 		BoreHitSet.Add(V);
-		HzHit(V, KtTn(TEXT("boreDamage"), 80.f), FVector(FrontX, P.Y, P.Z), { { TEXT("soak"), 100.f } });
-		WRSkyAir::Push(V, FVector(-KtTn(TEXT("boreCarry"), 2000.f) / 1.0f, 0.f, 100.f), 1.0f, TEXT("bore"), nullptr);
+		HzHit(V, KtTn(TEXT("boreDamage"), 80.f), P - In * Off, { { TEXT("soak"), 100.f } });
+		WRSkyAir::Push(V, In * (KtTn(TEXT("boreCarry"), 2000.f) / 1.0f) + FVector(0.f, 0.f, 100.f), 1.0f, TEXT("bore"), nullptr);
 	});
 	// Pieces below the line in its path: 200 once.
 	for (TActorIterator<AWRBuildPiece> It(World); It; ++It)
 	{
 		const FVector P = It->GetActorLocation();
-		if (!WROcean::Contains(P) || P.Z >= Line || PiecesHit.Contains(*It) || FMath::Abs(P.X - FrontX) > 300.f) continue;
+		float Off = 0.f;
+		if (!WROcean::Contains(P) || P.Z >= Line || PiecesHit.Contains(*It) || !FromFront(P, Off) || FMath::Abs(Off) > 300.f) continue;
 		PiecesHit.Add(*It);
 		It->TakeBuildDamage(KtTn(TEXT("pieceDamage"), 200.f), nullptr);
 	}

@@ -54,8 +54,10 @@ const FEATURES = [
 	[61.0, 4.0, -0.05, "a forest inlet"],
 ];
 const COAST_NOISE = 0.06;          // a slow wobble on top, so no stretch of coast is a clean arc
-// Islets off the coast: bearing, metres out past the coast, radius.
-const ISLETS = [[157.8, 620, 170], [165.8, 860, 120], [161.8, 1120, 90], [152.8, 980, 70], [319.3, 380, 90], [322.3, 560, 60], [253.6, 760, 150], [105.2, 480, 80], [341.0, 520, 70]];
+// Islets off the coast: bearing, metres out past the coast, radius. (Slice 10: the reef bay's four are gone: they stood
+// on the Ocean's own reef crest as it maps, the Drowned Hall under one and the Reef Lighthouse on another; the reef's
+// stacks, the Kelp Stack and the Lighthouse stand across the bay's mouth instead.)
+const ISLETS = [[319.3, 380, 90], [322.3, 560, 60], [253.6, 760, 150], [105.2, 480, 80], [341.0, 520, 70]];
 // Borders that wander (Raven 11-19): each place is moved sideways by a slow, smooth amount, so borders bend along
 // ridges, rivers and valleys; the build blends the two lands over BLEND metres either side of a border.
 const WARP = 950, WARP_SCALE = 2600, BLEND = 200;
@@ -94,10 +96,18 @@ const ROAD_VIA = {
 	// the Spine's crest hasn't begun (its edge there ~110 m), and down the Spine's foot east of the forest's shoulder to the
 	// crossroads; straight in, it ran at the crest's 330 m and was graded through it in a trench up to 138 m deep, and
 	// along the shoulder (130-140 m) it cut 50 m going down to the crossroads)
+	// (slice 10: the Ocean's, Tools/terrain/ocean_map.mjs: from the middle camp up the Gate Inlet's east bank and Saltgate's
+	// valley beside the stream, through the gap in the Spine and down the Saltgate Vale 60 m east of the stream (further out the Spine's inner
+	// face still rises: 270 m out it cut 47 m into it) to the crossroads;
+	// straight in, it ran over the Spine's ridge and crossed the stream twice)
+	ocean: [[1849, 4585], [1799, 4371], [1777, 4168], [1779, 4001], [1777, 3879], [1795, 3787], [1755, 3682], [1704, 3575], [1673, 3473],
+		[1654, 3375], [1626, 3276], [1586, 3174], [1530, 3067], [1377, 2925], [1305, 2743], [1195, 2546], [1057, 2300], [920, 2054],
+		[1150, 1870], [1450, 1620], [1749, 1421]],
 	wasteland: [[-3263, 3826], [-2846, 3849], [-2544, 3716], [-2087, 3527], [-1616, 3364], [-1300, 3114], [-1176, 2784], [-1150, 2600], [-1120, 2400],
 		[-1110, 2200], [-1180, 2000], [-1300, 1820]],
 };
-const BOSS_AT = { volcanic: [-4650, 276], tundra: [4064, 213] };   // fire_frost.mjs: Vulkarn's crater and Skaldrith's bowl, moved
+// fire_frost.mjs: Vulkarn's crater and Skaldrith's bowl, moved; ocean_map.mjs (slice 10): Thalassor's Pound
+const BOSS_AT = { volcanic: [-4650, 276], tundra: [4064, 213], ocean: [1220, 3780] };
 const SHALLOWS = 300, REEFS = 1200;  // off the coast: calm shallows by the camps, reefs, then deep water
 const MAP_HALF = 8000;             // the level's square: 16 km, the deep sea round the island
 const CELL = 40;                   // the grid that measures every land's area
@@ -226,6 +236,21 @@ const stream = [];
 		const [x, y] = pt(d, r), a = d * Math.PI / 180;
 		stream.push([x + Math.cos(a) * m, y + Math.sin(a) * m]);
 		if (r > coastR(d) + 60) break;
+	}
+	// (slice 10: the Ocean's Spine stands across its way to the sea; the stream goes down the Saltgate Vale to the gap
+	// Saltgate cuts through it and on down its valley and the Gate Inlet to the sea: the way past the gap is the old
+	// valley's, as Tools/terrain/ocean_map.mjs maps it (ocean_stream.json). From the lake's outlet it runs straight for
+	// the gap, meandering either side as before, the bends easing out where it enters the gap.)
+	let way = null;
+	try { way = JSON.parse(fs.readFileSync(path.join(root, "Tools/terrain/ocean_stream.json"), "utf8")); } catch { /* not mapped yet */ }
+	if (way) {
+		const p0 = pt(LAKE.bearing, r0), g = way.gap, L = Math.hypot(g[0] - p0[0], g[1] - p0[1]), ux = (g[0] - p0[0]) / L, uy = (g[1] - p0[1]) / L;
+		stream.length = 0;
+		for (let s = 0; s < L; s += 12) {
+			const ease = Math.min(1, s / 120) * Math.min(1, (L - s) / 200), m = ease * (22 * Math.sin(s / 105 + 0.7) + 9 * Math.sin(s / 43 + 2.1));
+			stream.push([p0[0] + ux * s - uy * m, p0[1] + uy * s + ux * m]);
+		}
+		for (const p of way.way) stream.push([p[0], p[1]]);
 	}
 }
 let streamLen = 0; for (let j = 1; j < stream.length; j++) streamLen += dist(stream[j - 1], stream[j]);

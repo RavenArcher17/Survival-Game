@@ -42,7 +42,9 @@ namespace WRUnderwater
 	WILDREACH_API void SpreadLightning(AWRCharacterBase* Target, const FWRHit& Hit);
 	/** Every drawing machine, from the sky's tick: while the local head is under water the height fog thickens to the
 	 *  water's murk (visibility by band: 40 m in the shallows and kelp, 25 m on the reef face, 12 m past the drop; x0.5 in
-	 *  Sea fog), blue-green, flat (no height falloff); it eases back out when you surface. */
+	 *  Sea fog), blue-green, flat (no height falloff); it eases back out when you surface. "Past the drop" is the Old
+	 *  Island's x underwater.dropX, or on a map with a land of its own (the round island) the Reef and the Drop's zone where
+	 *  its floor is deeper than underwater.dropFloor. */
 	WILDREACH_API void ApplyFog(UExponentialHeightFogComponent* Fog, UWorld* World, float Dt);
 }
 

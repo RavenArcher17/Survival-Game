@@ -377,7 +377,8 @@ void AWRGameMode::RescueUnderground()
 		// height is a function, so anyone well under it fell through (a chunk whose collision was still cooking). The
 		// places a body rightly stands under it (the forest's Hollow Root, its squeezes) were skipped by InHole above.
 		float LandZ = 0.f;
-		if (!bRescued && WRLand::GroundUnder(L, LandZ) && LandZ > L.Z + Need)
+		const bool bLandUnder = !bRescued && WRLand::GroundUnder(L, LandZ);
+		if (bLandUnder && LandZ > L.Z + Need)
 		{
 			const float Half = C->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
 			C->TeleportTo(FVector(L.X, L.Y, LandZ + Half + 30.f), C->GetActorRotation(), false, true);
@@ -385,7 +386,9 @@ void AWRGameMode::RescueUnderground()
 			UE_LOG(LogWildreach, Warning, TEXT("RESCUE %s was %.0f m under a land's ground at %s: put back on top"), *C->GetName(), (LandZ - L.Z) / 100.f, *L.ToString());
 			bRescued = true;
 		}
-		if (!bRescued && L.Z < VoidZ)
+		// (a body over a land's own ground isn't under the world, however deep: the Ocean's abyss lies 90 m down on the round
+		// island (slice 10), and the hold lifted every diver there to voidZ)
+		if (!bRescued && L.Z < VoidZ && !bLandUnder)
 		{
 			C->TeleportTo(FVector(L.X, L.Y, VoidZ), C->GetActorRotation(), false, true);
 			C->GetCharacterMovement()->Velocity = FVector::ZeroVector;

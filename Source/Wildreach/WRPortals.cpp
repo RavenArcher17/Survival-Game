@@ -22,6 +22,7 @@
 #include "WRGameplayTags.h"
 #include "WRGear.h"
 #include "WRInventory.h"
+#include "WROceanTypes.h"
 #include "WRPlayerController.h"
 #include "WRPlayerState.h"
 #include "WRSocial.h"
@@ -928,13 +929,19 @@ bool UWRPortalSystem::FindSpot(FName Biome, int32 Rank, FVector& OutAt, float& O
 		// (A map that brings the Storm peaks by its own file: its land's box, FWRStormData's zone grid; its own ground by
 		// WRBiome::At below.)
 		const FWRStormData& StormD = FWRStormData::Get();
+		// (A map that brings the Ocean by its own file: its zone grid's box, kept to the grid's land by WROcean::Contains and
+		// to dry ground by the trace's height below.)
+		const bool bOceanMap = Biome == TEXT("ocean") && FWROceanData::Get().bMapFile;
+		const FBox2D& OceanF = FWROceanData::Get().Frame;
 		const FVector2D P = Biome == TEXT("swamp") ? FVector2D(FMath::FRandRange(SwampD.FrameMin.X, SwampD.FrameMax.X), FMath::FRandRange(SwampD.FrameMin.Y, SwampD.FrameMax.Y))
 			: Biome == TEXT("forest") ? FVector2D(FMath::FRandRange(ForestD.FrameMin.X, ForestD.FrameMax.X), FMath::FRandRange(ForestD.FrameMin.Y, ForestD.FrameMax.Y))
 			: Biome == TEXT("storm_peaks") && StormD.bMapFile ? FVector2D(FMath::FRandRange(StormD.FrameMin.X, StormD.FrameMax.X), FMath::FRandRange(StormD.FrameMin.Y, StormD.FrameMax.Y))
 			: Biome == TEXT("storm_peaks") ? FVector2D(FMath::FRandRange(-290000.f, 100000.f), FMath::FRandRange(-580000.f, -205000.f))
+			: bOceanMap ? FVector2D(FMath::FRandRange(OceanF.Min.X, OceanF.Max.X), FMath::FRandRange(OceanF.Min.Y, OceanF.Max.Y))
 			: FVector2D(Side * FMath::FRandRange(10000.f, 260000.f), FMath::FRandRange(-200000.f, 200000.f));
 		if (Biome == TEXT("swamp") && (!SwampD.bLoaded || SwampD.BaseWaterAt(FVector(P, 0.f)) != EWRSwampWater::Dry)) continue;
 		if (Biome == TEXT("forest") && !WRForest::Contains(FVector(P, 0.f))) continue;
+		if (bOceanMap && !WROcean::Contains(FVector(P, 0.f))) continue;
 		if (!WRWildlife::CanStand(As, P)) continue;
 		const FVector Probe(P, 0.f);
 		if (WRBiome::At(World, Probe) != Biome || !SpotOk(Biome, Probe, Rank, nullptr)) continue;

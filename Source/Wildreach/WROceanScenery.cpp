@@ -118,17 +118,19 @@ namespace WROceanParts
 					B.M.Tri(P00, P01, P11, Cc, FVector2D(0, 0), FVector2D(0, 1), FVector2D(1, 1));
 				}
 			}
-			B.M.Lathe(FVector(0, 0, Flat - 60.f), FVector::UpVector, H + 60.f, Out, Segs, Lime * 0.95f, 0.9f);
+			// (no end caps: a cap at the wall's top would roof the whole lagoon over)
+			B.M.Lathe(FVector(0, 0, Flat - 60.f), FVector::UpVector, H + 60.f, Out, Segs, Lime * 0.95f, 0.9f, 0.f, 0.f, false);
 		}
-		// The walkway's paving (4 m) and its parapets, a little lower on the lagoon side (you look in over it).
+		// The walkway's paving (4 m) and its parapets, a little lower on the lagoon side (you look in over it). Each block
+		// runs radially its thickness and round the wall its chord, as its collision does.
 		for (int32 s = 0; s < Segs; ++s)
 		{
 			const float A = (s + 0.5f) / Segs * 360.f;
 			const FRotator Ry(0.f, A, 0.f);
 			const float Chord = 2.f * PI * (R + Thick * 0.5f) / Segs + 6.f;
-			B.K.Add(OcLime(0.95f + 0.1f * B.Rand(s)), FVector(Thick, Chord, 30.f), Ry.RotateVector(FVector(R + Thick * 0.5f, 0, Flat + H - 15.f)), Ry + FRotator(0, 90.f, 0));
-			B.K.Add(OcLime(0.9f), FVector(50.f, Chord * 0.96f, 80.f), Ry.RotateVector(FVector(R + 25.f, 0, Flat + H + 40.f)), Ry + FRotator(0, 90.f, 0));
-			B.K.Add(OcLime(0.9f), FVector(60.f, Chord * 0.96f, 110.f), Ry.RotateVector(FVector(R + Thick - 30.f, 0, Flat + H + 55.f)), Ry + FRotator(0, 90.f, 0));
+			B.K.Add(OcLime(0.95f + 0.1f * B.Rand(s)), FVector(Thick, Chord, 30.f), Ry.RotateVector(FVector(R + Thick * 0.5f, 0, Flat + H - 15.f)), Ry);
+			B.K.Add(OcLime(0.9f), FVector(50.f, Chord * 0.96f, 80.f), Ry.RotateVector(FVector(R + 25.f, 0, Flat + H + 40.f)), Ry);
+			B.K.Add(OcLime(0.9f), FVector(60.f, Chord * 0.96f, 110.f), Ry.RotateVector(FVector(R + Thick - 30.f, 0, Flat + H + 55.f)), Ry);
 			// Collision: the wall body, the walkway on top, the parapets.
 			B.Box(Ry.RotateVector(FVector(R + Thick * 0.5f, 0, Flat + H * 0.5f - 30.f)), FVector(Thick * 0.5f, Chord * 0.5f, H * 0.5f + 30.f), Ry);
 			B.Box(Ry.RotateVector(FVector(R + 25.f, 0, Flat + H + 40.f)), FVector(25.f, Chord * 0.5f, 40.f), Ry);
@@ -140,12 +142,20 @@ namespace WROceanParts
 				B.Box(Ry.RotateVector(FVector(R + Thick + 120.f, 0, Flat + (H - 300.f) * 0.5f)), FVector(130.f, 150.f, (H - 300.f) * 0.5f), Ry);
 			}
 		}
-		// The sluice gates (east, cook 2.14): four openings 6 m wide and 8 m tall through the wall's foot, a bronze sill
-		// beam at +1.4 m, two leaves each on hinge drums; the north-east one burst outward long ago (its leaves bent like
-		// foil), the other three shut until Thalassor's transition swings them out (AWROceanScenery::Leaves).
-		const float GateAngles[4] = { -24.f, -8.f, 8.f, 24.f };
+		// The data's bearings (world yaws: FWROceanData::PoundBearings, the boss's mirrors ask the same) in this piece's frame.
+		const float PieceYaw = float(C.A->GetActorRotation().Yaw);
+		const auto LocalBearings = [&](const TCHAR* Key)
+		{
+			TArray<float> Out;
+			for (const float W : C.D.PoundBearings(Key)) Out.Add(FRotator::NormalizeAxis(W - PieceYaw));
+			return Out;
+		};
+		// The sluice gates (east, toward the sea, cook 2.14): four openings 6 m wide and 8 m tall through the wall's foot, a
+		// bronze sill beam at +1.4 m, two leaves each on hinge drums; the north-east one burst outward long ago (its leaves
+		// bent like foil), the other three shut until Thalassor's transition swings them out (AWROceanScenery::Leaves).
+		const TArray<float> GateAngles = LocalBearings(TEXT("sluices"));
 		const int32 Burst = 0;
-		for (int32 g = 0; g < 4; ++g)
+		for (int32 g = 0; g < GateAngles.Num(); ++g)
 		{
 			const FRotator Ry(0.f, GateAngles[g], 0.f);
 			const FVector Mid = Ry.RotateVector(FVector(R + Thick * 0.5f, 0, Flat));
@@ -189,10 +199,10 @@ namespace WROceanParts
 				B.Box(Hinge + Ry.RotateVector(FVector(0, -s * 150.f, 380.f)), FVector(15.f, 150.f, 380.f), Ry);
 			}
 		}
-		// The stair towers (N, W, S): an outer flight from the terraces up to the walkway, an inner flight down the
-		// lagoon face to the flat; 2 m wide, 30 cm risers, the treads of dressed slabs.
-		const float StairAt[3] = { -90.f, 180.f, 90.f };
-		for (int32 st = 0; st < 3; ++st)
+		// The stair towers (N, W, S on the Old Island): an outer flight from the terraces up to the walkway, an inner flight
+		// down the lagoon face to the flat; 2 m wide, 30 cm risers, the treads of dressed slabs.
+		const TArray<float> StairAt = LocalBearings(TEXT("stairs"));
+		for (int32 st = 0; st < StairAt.Num(); ++st)
 		{
 			const FRotator Ry(0.f, StairAt[st], 0.f);
 			const FVector Radial = Ry.Vector(), Tangent = FRotator(0.f, StairAt[st] + 90.f, 0.f).Vector();
@@ -241,7 +251,7 @@ namespace WROceanParts
 			const FVector P(FMath::Cos(A) * D, FMath::Sin(A) * D, 0.f);
 			OcHarpoon(B, FVector(P.X, P.Y, B.G(P.X, P.Y, Flat) - 60.f), FVector(B.Rand(h) - 0.5f, B.Rand(h + 9) - 0.5f, 1.6f), 240.f, true);
 		}
-		B.Loop(TEXT("ocean.pound_spray"), FVector(R + Thick, 0, Flat + H), FRotator::ZeroRotator, 2.f);
+		B.Loop(TEXT("ocean.pound_spray"), C.L(C.A->GetActorLocation() + C.D.PoundSluiceDir() * (R + Thick)) * FVector(1.f, 1.f, 0.f) + FVector(0, 0, Flat + H), FRotator::ZeroRotator, 2.f);
 	}
 
 	// ------------------------------------------------------------------------------------------------ the Colossus
@@ -736,14 +746,19 @@ namespace WROceanParts
 		FBuild& B = C.B;
 		const FWROceanData::FCave* Cv = C.D.Caves.IsValidIndex(C.A->Index) ? &C.D.Caves[C.A->Index] : nullptr;
 		if (!Cv) return;
-		// The actor stands at the cave's first point (floor level), not turned (the rooms' offsets are world-aligned).
-		C.A->SetActorRotation(FRotator::ZeroRotator);
+		// The actor stands at the cave's first point (floor level), turned as the map turned the cave (0 on the Old Island:
+		// the world's axes). The data's offsets (rooms, mouth, islands) are in world axes: each is brought into the piece's
+		// frame, and the builder's own straight lines (the mine's adit) turn with it.
+		C.A->SetActorRotation(FRotator(0.f, Cv->Turn, 0.f));
+		const FRotator Turn(0.f, Cv->Turn, 0.f);
+		const auto In = [&Turn](const FVector& WorldOffset) { return Turn.UnrotateVector(FVector(WorldOffset.X, WorldOffset.Y, 0.f)); };
+		const auto RoomAt = [&](int32 i) { return In(Cv->Rooms[i]); };
 		const FLinearColor Rock = OcSRGB(0xC9, 0xA4, 0x6A) * 0.36f, RockWet = OcSRGB(0x5A, 0x50, 0x40) * 0.4f;
 		const bool bMound = Cv->Id == TEXT("pearl_cave") || Cv->Id == TEXT("sirens_hollow");
 		for (int32 i = 0; i < Cv->Rooms.Num(); ++i)
 		{
 			const FVector R = Cv->Rooms[i];
-			const FVector Centre(R.X, R.Y, 0.f);
+			const FVector Centre = RoomAt(i);
 			const float Rad = R.Z, H = Cv->Roof;
 			OcDomeInward(B, Centre, Rad, H, 22, (Cv->bDry ? Rock : RockWet), 0.18f);
 			OcRoomCollision(B, Centre, Rad, H);
@@ -763,7 +778,7 @@ namespace WROceanParts
 			// The passage to the next room: a short tube (inward) and its collision.
 			if (i + 1 < Cv->Rooms.Num())
 			{
-				const FVector N(Cv->Rooms[i + 1].X, Cv->Rooms[i + 1].Y, 0.f);
+				const FVector N = RoomAt(i + 1);
 				const FVector D = (N - Centre).GetSafeNormal2D();
 				const FVector From = Centre + D * (Rad * 0.8f), To = N - D * (Cv->Rooms[i + 1].Z * 0.8f);
 				const float W = 260.f;
@@ -776,12 +791,12 @@ namespace WROceanParts
 			}
 		}
 		// The way in.
-		const FVector Mouth = Cv->MouthOffset;
-		const FRotator My(0.f, Cv->MouthYaw, 0.f);
+		const FVector Mouth = In(Cv->MouthOffset);
 		if (Cv->Id == TEXT("saltkin_mine"))
 		{
 			// An adit into the Spine's face: timber sets (posts and caps) every 2 m down a 30 m drift to the first room,
-			// cart rails on sleepers, a tide-tablet on the wall at the first room (story: the Saltkin mined here).
+			// cart rails on sleepers, a tide-tablet on the wall at the first room (story: the Saltkin mined here). Into the
+			// face is -X in the piece's frame (the world's -X on the Old Island; turned with the cave on a map file).
 			const FVector Dir(-1.f, 0.f, 0.f);
 			for (int32 s = 0; s < 15; ++s)
 			{
@@ -807,9 +822,9 @@ namespace WROceanParts
 		if (bMound)
 		{
 			// The rock outcrop round the rooms (the Pearl Cave's reef mound, Siren's Hollow's headland), its mouth an arch.
-			const FVector R0(Cv->Rooms[0].X, Cv->Rooms[0].Y, 0.f);
+			const FVector R0 = RoomAt(0);
 			OcMoundOutward(B, R0 - FVector(0, 0, 300.f), Cv->Rooms[0].Z + 600.f, Cv->Roof + 900.f, OcSRGB(0xC9, 0xA4, 0x6A) * 0.45f, C.A->Index * 17);
-			for (int32 k = 1; k < Cv->Rooms.Num(); ++k) OcMoundOutward(B, FVector(Cv->Rooms[k].X, Cv->Rooms[k].Y, -300.f), Cv->Rooms[k].Z + 500.f, Cv->Roof + 600.f, OcSRGB(0xC9, 0xA4, 0x6A) * 0.45f, C.A->Index * 17 + k);
+			for (int32 k = 1; k < Cv->Rooms.Num(); ++k) OcMoundOutward(B, RoomAt(k) - FVector(0, 0, 300.f), Cv->Rooms[k].Z + 500.f, Cv->Roof + 600.f, OcSRGB(0xC9, 0xA4, 0x6A) * 0.45f, C.A->Index * 17 + k);
 			B.K.Ring(OcLime(0.8f), Mouth + FVector(0, 0, 0), Cv->MouthW * 0.5f, 160.f, 300.f, 9, 0.f, 180.f, 6.f);
 			// Coral and weed on the outcrop's flanks (it's in the sea).
 			for (int32 k = 0; k < 18; ++k)
@@ -821,11 +836,13 @@ namespace WROceanParts
 			{
 				// The arena: five rock islands in the lake, a ring ledge round its edge 4 m up, the stalactites she brings
 				// down (the boss's), phosphor in the water.
+				// (The islands are parsed in cm, (dx, dy, radius): each a rock 1.2 x its radius at its foot, from 2 m under the
+				// lake's floor to 3.5 m over the sea; SeaZ is already in the piece's frame.)
 				for (const FVector& I : Cv->Islands)
 				{
-					const FVector P(I.X * 100.f, I.Y * 100.f, 0.f);
-					B.M.Lathe(P - FVector(0, 0, 200.f), FVector::UpVector, -Cv->At.Z + C.SeaZ() + 350.f, { FVector(0.f, I.Z * 120.f, I.Z * 110.f), FVector(0.85f, I.Z * 100.f, I.Z * 90.f), FVector(1.f, I.Z * 60.f, I.Z * 55.f) }, 12, OcSRGB(0x5A, 0x50, 0x40) * 0.45f, 0.5f);
-					B.Box(P + FVector(0, 0, (-Cv->At.Z + C.SeaZ() + 150.f) * 0.5f), FVector(I.Z * 80.f, I.Z * 80.f, (-Cv->At.Z + C.SeaZ() + 150.f) * 0.5f));
+					const FVector P = In(I);
+					B.M.Lathe(P - FVector(0, 0, 200.f), FVector::UpVector, C.SeaZ() + 350.f + 200.f, { FVector(0.f, I.Z * 1.2f, I.Z * 1.1f), FVector(0.85f, I.Z * 1.f, I.Z * 0.9f), FVector(1.f, I.Z * 0.6f, I.Z * 0.55f) }, 12, OcSRGB(0x5A, 0x50, 0x40) * 0.45f, 0.5f);
+					B.Box(P + FVector(0, 0, (C.SeaZ() + 150.f) * 0.5f), FVector(I.Z * 0.8f, I.Z * 0.8f, (C.SeaZ() + 150.f) * 0.5f));
 				}
 				const float LedgeZ = C.SeaZ() + 400.f;
 				for (int32 s = 0; s < 40; ++s)
@@ -841,13 +858,16 @@ namespace WROceanParts
 		}
 		// The grotto's sea mouth (an arch in the shelf edge under the water's reach) and Lazarus Deep's in the Blue Wall.
 		B.K.Ring(OcLime(0.7f), Mouth, Cv->MouthW * 0.5f, 140.f, 260.f, 9, 0.f, 180.f, 6.f);
-		for (int32 sd = -1; sd <= 1; sd += 2) B.SegBox(Mouth + FVector(0, sd * (Cv->MouthW * 0.5f + 40.f), 200.f), FVector(Cv->Rooms[0].X * 100.f, Cv->Rooms[0].Y * 100.f, 0.f) + FVector(0, sd * (Cv->MouthW * 0.5f + 40.f), 200.f), 50.f, 300.f);
+		// (the walls of the way in, from the mouth to the first room: the rooms are parsed in cm)
+		for (int32 sd = -1; sd <= 1; sd += 2) B.SegBox(Mouth + FVector(0, sd * (Cv->MouthW * 0.5f + 40.f), 200.f), (Cv->Rooms.Num() ? RoomAt(0) : FVector::ZeroVector) + FVector(0, sd * (Cv->MouthW * 0.5f + 40.f), 200.f), 50.f, 300.f);
 		if (Cv->Id == TEXT("lazarus_deep"))
 		{
 			// The black pool at the back (the Lazarus Fish), and the side pocket at 40 m a Pearldiver finds (O-S5).
-			const FVector Back(Cv->Rooms.Last().X, Cv->Rooms.Last().Y, 0.f);
+			const FVector Back = RoomAt(Cv->Rooms.Num() - 1);
 			B.K.Add(FSurf::Glaze(OcSRGB(0x06, 0x0A, 0x10), 0.02f), FVector(700.f, 700.f, 10.f), Back + FVector(0, 0, 10.f), FRotator::ZeroRotator, EWRLookMesh::Cylinder);
-			const FVector Side(Cv->Side.X, Cv->Side.Y, Cv->Side.Z - Cv->At.Z);
+			// (Its offset is the old land's, in its world axes: a map file doesn't turn it, so it mirrors with the map here;
+			// the piece's frame turns it.)
+			const FVector Side(Cv->Side.X, C.D.bMapFile && C.D.bMirrored ? -Cv->Side.Y : Cv->Side.Y, Cv->Side.Z - Cv->At.Z);
 			OcDomeInward(B, Side, 300.f, 260.f, 12, RockWet, 0.2f);
 			B.K.Add(OcRust(), FVector(60.f, 50.f, 70.f), Side + FVector(0, 0, 35.f));     // the diver's last cache's crate
 		}
@@ -863,12 +883,16 @@ namespace WROceanParts
 		// ramp. Long tables, fallen shell chandeliers, the dais and its empty throne; the king on his bed; the woman at the
 		// lever with the key still in the lock and a Sunwatch sun-disc on her wrist.
 		FBuild& B = C.B;
-		C.A->SetActorRotation(FRotator::ZeroRotator);
+		// Turned as the map turned the Hall (0 on the Old Island): its rooms stand where the data says (world points), the
+		// furniture in them (the tables, the gears' shafts, the Low Gate's ramp) is laid out in the piece's frame.
+		const FRotator Turn(0.f, C.D.HallTurn, 0.f);
+		C.A->SetActorRotation(Turn);
 		const FVector O = C.A->GetActorLocation();
+		const auto In = [&](const FVector& W) { return Turn.UnrotateVector(W - O); };
 		const FLinearColor Coral = OcSRGB(0xEA, 0xDF, 0xC8) * 0.4f, Lime = OcSRGB(0xC9, 0xA4, 0x6A) * 0.42f;
 		for (const FWROceanData::FHallRoom& R : C.D.HallRooms)
 		{
-			const FVector P = R.At - O;
+			const FVector P = In(R.At);
 			const float H = R.bDome ? (R.AirTop - R.At.Z) + 200.f : 600.f;
 			OcDomeInward(B, P, R.R, H, R.bDome ? 32 : 18, R.bDome ? Coral : Lime, R.bDome ? 0.1f : 0.16f);
 			OcRoomCollision(B, P, R.R, H);
@@ -1019,7 +1043,7 @@ namespace WROceanParts
 		const FWROceanData::FHallRoom* Dome = C.D.FindHallRoom(TEXT("air_dome"));
 		if (Dome)
 		{
-			const FVector P = Dome->At - O;
+			const FVector P = In(Dome->At);
 			OcMoundOutward(B, FVector(P.X, P.Y, Dome->AirTop - O.Z - 300.f), Dome->R + 300.f, 600.f, OcSRGB(0xEA, 0xDF, 0xC8) * 0.5f, 77);
 			for (int32 k = 0; k < 24; ++k) OcCoralHead(B, P + FRotator(0.f, k * 15.f, 0.f).RotateVector(FVector((Dome->R + 200.f) * B.Rand(k), 0, Dome->AirTop - O.Z + 250.f)), 0.8f + B.Rand(k + 1), k % 6, k);
 		}

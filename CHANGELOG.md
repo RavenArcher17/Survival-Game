@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+### Round island: the Ocean shore (11-28, first stage)
+
+The last land above ground on the round island: the Old Island's Ocean & reefs moved into its wedge between the Swamp
+and the Graveyard with everything in it, its sea too. Its creatures stay off until the creatures pass.
+- **The land:** the Spine's ridge across the wedge (scaled to meet the Graveyard's Spine face, easing down toward the
+  Swamp), the Salt Terraces with the Pound and the salt pans, the Blowhole Shelf and the White Strand at the coast, the
+  Mangrove Mouth beside the Swamp's delta. Behind the Spine, the Saltgate Vale falls to the meadow.
+- **The lake's stream** runs down the Vale and through Saltgate, cut down into a water gap in the Spine, and out by the
+  Gate Inlet to the sea; the Ocean's road climbs beside it.
+- **The sea:** the kelp forest, the reef crest and its lagoons, the slope, the Blue Wall and the abyss to 90 m, with the
+  Drowned Hall under the reef, the Kelp Cathedral, the Whale Fall, Lazarus Deep and Siren's Hollow. The tide rises and
+  falls over it and the King Tide comes in from the reef.
+- **Its five shrines, Hae-won at her stilt house, and its camps:** Tide players wake on its coast.
+- **The reef bay's four islets are gone:** they stood on the Ocean's own reef crest (the Drowned Hall under one); the
+  reef's stacks and its lighthouse stand across the bay's mouth.
+- **Diving deep works:** the water goes all the way down to the abyss's floor, and a diver deeper than 50 m is no
+  longer lifted back up as if fallen out of the world. Underwater sight is right off every coast (east of 3.5 km it
+  was the deep sea's 12 m).
+- **Fixed:** Necromancy and Void players wake at their own land's camps (they woke at Hearthmoot); Siren's Hollow's rock
+  islands stood 44 m tall at a hundred times their spots (on the Old Island too); the Pound's wall had end caps roofing
+  its lagoon and its walkway's paving and parapets turned crosswise.
+
 ### Round island: the Graveyard and the Corrupted wasteland (11-27)
 
 The next two lands on the round island, between the Ocean and the Volcanic, each the Old Island's own land moved into

@@ -10,6 +10,7 @@
 #include "WRCharacterMovementComponent.h"
 #include "WRCombatLibrary.h"
 #include "WRCreature.h"
+#include "WRFarm.h"
 #include "WRFx.h"
 #include "WRGameplayTags.h"
 #include "WRGameState.h"
@@ -853,21 +854,23 @@ bool FWROceanBoss::BeginStrike(AWRBoss* Boss, FWRBossAttack& Attack)
 			OS->SluicesBurstAt = Boss->GetWorld()->GetGameState() ? Boss->GetWorld()->GetGameState()->GetServerWorldTimeSeconds() : 0.0;
 		}
 		const FVector C = PoundCentre();
-		WRFx::Broadcast(Boss, TEXT("ocean.bore"), C + FVector(PoundInnerR(), 0, 0), FRotator(0.f, 180.f, 0.f), 1.5f, TEXT("ocean.bore_roar"));
-		// The surge runs across the flat from the burst gates, west, at surgeSpeed (cookpass-combat 3.10): it takes you
+		// (The gates face the sea: east on the Old Island, the data's sluice bearings where a map turned the Pound.)
+		const FVector Sl = FWROceanData::Get().PoundSluiceDir();
+		WRFx::Broadcast(Boss, TEXT("ocean.bore"), C + Sl * PoundInnerR(), (-Sl).Rotation(), 1.5f, TEXT("ocean.bore_roar"));
+		// The surge runs across the flat from the burst gates, inland, at surgeSpeed (cookpass-combat 3.10): it takes you
 		// where its front reaches you, so you can see it coming and climb a tower or jump it.
 		TWeakObjectPtr<AWRBoss> Weak(Boss);
-		AWRStrikeFront::Line(Boss, C + FVector(PoundInnerR(), 0, 0), C - FVector(PoundInnerR(), 0, 0), ObT(Boss, TEXT("surgeSpeed"), 600.f), PoundInnerR() * 0.6f,
-			[Weak, C](AWRCharacterBase* V)
+		AWRStrikeFront::Line(Boss, C + Sl * PoundInnerR(), C - Sl * PoundInnerR(), ObT(Boss, TEXT("surgeSpeed"), 600.f), PoundInnerR() * 0.6f,
+			[Weak, C, Sl](AWRCharacterBase* V)
 			{
 				AWRBoss* B = Weak.Get();
 				if (!B || V == B || UWROceanBody::Get(V) || FVector::Dist2D(V->GetActorLocation(), C) > PoundInnerR()) return;
 				// On a tower or the wall (high): over it. In the air (jumped): over it.
 				const float Feet = V->GetActorLocation().Z - V->GetSimpleCollisionHalfHeight();
 				if (Feet > WRTide::MeanZ() + 300.f || V->GetCharacterMovement()->IsFalling()) return;
-				ObHit(B, V, ObT(B, TEXT("surgeDamage"), 60.f), V->GetActorLocation() + FVector(300.f, 0.f, 0.f));
+				ObHit(B, V, ObT(B, TEXT("surgeDamage"), 60.f), V->GetActorLocation() + Sl * 300.f);
 				if (V->Status) V->Status->Stagger(1.2f);
-				WRSkyAir::Push(V, FVector(-800.f, 0.f, 100.f), 0.5f, TEXT("surge"), B);
+				WRSkyAir::Push(V, -Sl * 800.f + FVector(0.f, 0.f, 100.f), 0.5f, TEXT("surge"), B);
 			}, TEXT("tide.high_tide"), TEXT("ocean.bore_roar"));
 		SetFlag(Boss, WROceanFlag::Flare, false);
 		return false;   // the row's own ring still lands (the scream's shockwave)
@@ -1265,6 +1268,11 @@ bool UWROceanArenas::Place(FName BossId)
 	for (TActorIterator<AWRCharacter> It(World); It && !bNear; ++It) bNear = It->IsAlive() && WROcean::Contains(It->GetActorLocation());
 	if (!bNear) return false;
 	for (TActorIterator<AWRCreatureSpawner> It(World); It; ++It) if (It->CreatureId == BossId) return true;
+	// Held off where the Ocean comes by a map's own file (slice 10, the round island: WRBiome::CreaturesHeld) until its
+	// creatures come on: the Pound's pieces (the eight tower stumps, the three Sunwatch mirrors, the Tide altar) stand all
+	// the same; Old Barnacle, the Siren Eel and the Reef Tyrant have none but themselves.
+	const bool bHeld = WRBiome::CreaturesHeld(WROcean::Biome());
+	if (bHeld && BossId != TEXT("thalassor")) return true;
 	FVector Start;
 	FActorSpawnParameters SP;
 	SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
@@ -1306,10 +1314,11 @@ bool UWROceanArenas::Place(FName BossId)
 				}
 			}
 			// The mirrors stand on the plinths the wall's scenery built by its three stairs (WROceanScenery Pound: the plinth
-			// is R + half the wall's thickness out along the stair's bearing, 5 m along the walkway, its drum 90 cm tall).
+			// is R + half the wall's thickness out along the stair's bearing, 5 m along the walkway, its drum 90 cm tall; both
+			// take the bearings from FWROceanData::PoundBearings, world yaws however the map turned the Pound).
 			const float R = D.PoundRadius();
 			const float WallTop = D.ArenaNum(TEXT("thalassor"), TEXT("wallTop"), 30.f) * 100.f;
-			for (const float Bearing : { -90.f, 180.f, 90.f })
+			for (const float Bearing : D.PoundBearings(TEXT("mirrors")))
 			{
 				const FVector Radial = FRotator(0.f, Bearing, 0.f).Vector(), Tangent = FRotator(0.f, Bearing + 90.f, 0.f).Vector();
 				const FVector At = FVector(C.X, C.Y, C.Z + WallTop + 90.f) + Radial * (R + 250.f) - Tangent * 500.f;
@@ -1325,6 +1334,11 @@ bool UWROceanArenas::Place(FName BossId)
 					Altar->FinishSpawning(T);
 				}
 			}
+		}
+		if (bHeld)
+		{
+			UE_LOG(LogWildreach, Log, TEXT("OCEAN arena thalassor: the Pound's pieces stand, the boss is held (creatures are off on this map)"));
+			return true;
 		}
 	}
 	else return true;
@@ -1349,11 +1363,11 @@ void UWROceanArenas::SpawnSpares(AWRBoss* Barnacle)
 	FState& S = St(Barnacle);
 	S.Spares.RemoveAll([](const TWeakObjectPtr<AWROceanBossProp>& W) { return !W.IsValid(); });
 	if (S.Spares.Num() > 0) return;
-	const TSharedPtr<FJsonObject> File = FWRTuning::LoadDataFile(TEXT("ocean.json"));
-	const TSharedPtr<FJsonObject>* Arenas = nullptr;
+	// (From the map's own data: its arenas block, the spares' offsets already in world axes on a map file.)
+	const TSharedPtr<FJsonObject>& Arenas = FWROceanData::Get().Arenas;
 	const TSharedPtr<FJsonObject>* Ob = nullptr;
 	const TArray<TSharedPtr<FJsonValue>>* Spares = nullptr;
-	if (!File.IsValid() || !File->TryGetObjectField(TEXT("arenas"), Arenas) || !(*Arenas)->TryGetObjectField(TEXT("old_barnacle"), Ob) || !(*Ob)->TryGetArrayField(TEXT("spares"), Spares)) return;
+	if (!Arenas.IsValid() || !Arenas->TryGetObjectField(TEXT("old_barnacle"), Ob) || !(*Ob)->TryGetArrayField(TEXT("spares"), Spares)) return;
 	FVector A3;
 	if (!FWROceanData::Get().ArenaPoint(TEXT("old_barnacle"), TEXT("at"), A3)) return;
 	for (const TSharedPtr<FJsonValue>& V : *Spares)

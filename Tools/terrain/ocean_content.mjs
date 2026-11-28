@@ -1,0 +1,214 @@
+// The Ocean & reefs' own data moved onto the round island (slice 10): Data/ocean.json -> Data/wildreach_ocean.json (the
+// same schema, FWROceanData reads either, the map picking its own), every position through Tools/terrain/ocean_map.mjs,
+// as grave_waste_content.mjs does:
+//   - a point moves with the map, its yaw turned as the map turns there (the Ocean is mirrored: a yaw a turns to
+//     turn - a), its height kept at the same height over the ground (the old land's ground there, as ocean_map.mjs stands
+//     it in the wedge -> the round island's where it lands; Data/lands/island_ground.bin, so this runs after
+//     round_ground.mjs);
+//   - what is set by the sea's level keeps its height: the caves' floors and roofs, the Drowned Hall's rooms, the air
+//     pockets, the gathering in the Hall and the caves, the Pound's flat;
+//   - what is laid out about a middle in the world's axes turns with the map there (mirrored): the caves' rooms, mouths
+//     and islands, the Hall's rooms, Old Barnacle's spares and rocks, the Pound's stairs, mirrors and sluices (their
+//     bearings); each carries its turn ("turn", degrees) for the builders;
+//   - the rips carry their seaward way ("dir", degrees: +X on the Old Island), the King Tide its bore's line ("bore": the
+//     old line x 3000 m moved, the bore runs from it toward the shore) and the tide its region ("tide": the old tide box's
+//     outline moved);
+//   - the tsunami stones stand on the 6 m line of the new ground;
+//   - the camps are the round island's; the zone grid is the round island's Ocean letters over its wedge and its sea;
+//   - the map's world file (Data/wildreach_world.json) gains the Ocean's shrines, Hae-won and its biome row.
+//   node Tools/terrain/ocean_content.mjs   (after round_ground.mjs)
+import fs from "fs";
+import path from "path";
+import zlib from "zlib";
+import { fileURLToPath } from "url";
+import * as RI from "./round_island.mjs";
+import * as OCM from "./ocean_map.mjs";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+const read = (p) => JSON.parse(fs.readFileSync(path.join(root, p), "utf8"));
+const RAD = Math.PI / 180;
+const r1 = (v) => Math.round(v * 10) / 10, r2 = (v) => Math.round(v * 100) / 100;
+
+// ---- the round island's ground and zones ---------------------------------------------------------------------------
+const LAND = read("Data/lands/island.json"), HF = LAND.heightfield, N = HF.samples;
+const BIN = zlib.inflateSync(fs.readFileSync(path.join(root, "Data/lands", HF.file)));
+const hAt = (x, y) => {
+	const fx = Math.max(0, Math.min(N - 1.001, (x - HF.x0) / HF.step)), fy = Math.max(0, Math.min(N - 1.001, (y - HF.y0) / HF.step)), i = Math.floor(fx), j = Math.floor(fy), tx = fx - i, ty = fy - j;
+	const s = (a, b) => { const k = b * N + a; return ((BIN[k * 2] | (BIN[k * 2 + 1] << 8)) - HF.offset) / HF.unitsPerMetre; };
+	return s(i, j) * (1 - tx) * (1 - ty) + s(i + 1, j) * tx * (1 - ty) + s(i, j + 1) * (1 - tx) * ty + s(i + 1, j + 1) * tx * ty;
+};
+const ZG = LAND.zoneGrid, zoneLetter = (x, y) => { const r = ZG.rows[Math.floor((y - ZG.y0) / ZG.cell)]; return r ? r[Math.floor((x - ZG.x0) / ZG.cell)] || "" : ""; };
+// The round island's Ocean letters (round_ground.mjs SUBLETTER O1..O7) as the old land's own (s the Strand, h the Shelf,
+// t the Terraces, k the Kelp, r the Reef, p the Spine); O6 the Saltgate Vale is new: "v".
+const OWN = { "1": "s", "2": "h", "3": "t", "4": "k", "5": "r", "6": "v", "7": "p" };
+
+// ---- moving the data -------------------------------------------------------------------------------------------------
+const D = OCM.OLD_OCEAN, BBOX = [-650, -8000, 4450, -5600];
+const inBox = (x, y) => x >= BBOX[0] && x <= BBOX[2] && y >= BBOX[1] && y <= BBOX[3];
+const isPt = (a) => Array.isArray(a) && a.length >= 2 && a.length <= 5 && a.every((v) => typeof v === "number") && inBox(a[0], a[1]);
+const lift = (x, y, z) => z - OCM.oceanOldHeight([x, y]);
+const xy = (x, y) => OCM.toRound([x, y]).map(r1);
+const yaw = (x, y, a) => Math.round(OCM.yawToRound([x, y], a));
+const mvPt = (a) => {
+	const [X, Y] = OCM.toRound([a[0], a[1]]), out = [r1(X), r1(Y)];
+	if (a.length >= 3) out.push(r2(hAt(X, Y) + lift(a[0], a[1], a[2])));
+	for (let q = 3; q < a.length; q++) out.push(a[q]);
+	return out;
+};
+const mvObj = (o, keepZ = false) => {
+	const out = { ...o }, [X, Y] = OCM.toRound([o.x, o.y]);
+	out.x = r1(X); out.y = r1(Y);
+	if (typeof o.z === "number" && !keepZ) out.z = r2(hAt(X, Y) + lift(o.x, o.y, o.z));
+	if (typeof o.yaw === "number") out.yaw = yaw(o.x, o.y, o.yaw);
+	for (const [k, v] of Object.entries(o)) if (!["x", "y", "z", "yaw"].includes(k) && typeof v === "object" && v !== null) out[k] = walk(v);
+	return out;
+};
+const walk = (v) => {
+	if (isPt(v)) return mvPt(v);
+	if (Array.isArray(v)) return v.map(walk);
+	if (v && typeof v === "object") {
+		if (typeof v.x === "number" && typeof v.y === "number" && inBox(v.x, v.y)) return mvObj(v);
+		return Object.fromEntries(Object.entries(v).map(([k, w]) => [k, walk(w)]));
+	}
+	return v;
+};
+/** The map's turn at an old point (degrees), and an old world-axis offset there mirrored and turned. */
+const turnAt = (at) => OCM.turnAt(at);
+const rigid = (at) => { const R = OCM.rigidAt(at); return (dx, dy) => R.offset(dx, dy).map(r1); };
+/** An old yaw (degrees, game: 0 east, 90 south, at an old point) as the map turns it there; an old compass bearing
+ *  (0 north, 90 east: the Pound's stairs, mirrors and sluices, the caves' mouths) is a yaw 90 less. */
+const compass = (at, c) => bearing(at, c - 90);
+const bearing = (at, a) => Math.round(((OCM.MIRROR ? turnAt(at) - a : turnAt(at) + a) % 360 + 360) % 360);
+
+const out = {};
+const SPECIAL = ["frame", "caves", "hall", "airPockets", "arenas", "rips", "tsunami", "sites", "decor", "resources", "landmarks"];
+for (const [k, v] of Object.entries(D)) if (!SPECIAL.includes(k)) out[k] = walk(v);
+
+// the places on the ground (the sea's on the sea floor) and the landmarks
+out.landmarks = D.landmarks.map((l) => mvObj(l));
+// (on land on the new ground itself: where the old land's edge was filled (the straits) the old ground under a site isn't
+// its ground, the Mangrove Mouth stood 12 m under it)
+out.sites = D.sites.map((s) => { const o = mvObj(s); if (!s.sea) o.z = r2(hAt(o.x, o.y)); return o; });
+// the camps: the round island's, nearest first, each facing the sea
+{
+	const C = RI.byId.ocean.camps.map((c) => { const p = Array.isArray(c) ? c : c.at; return { x: r1(p[0]), y: r1(p[1]), z: r2(hAt(p[0], p[1])), yaw: Math.round(Math.atan2(p[1], p[0]) / RAD), used: false }; });
+	for (const s of out.sites.filter((q) => q.camp || q.kind === "camp")) {
+		let best = null;
+		for (const c of C) if (!c.used && (!best || Math.hypot(c.x - s.x, c.y - s.y) < Math.hypot(best.x - s.x, best.y - s.y))) best = c;
+		if (!best) continue;
+		best.used = true;
+		Object.assign(s, { x: best.x, y: best.y, z: best.z, yaw: best.yaw });
+	}
+}
+// the decor: [x, y, z, yaw, scale(, variant)] rows, the walls [x1, y1, z1, x2, y2, z2]
+out.decor = Object.fromEntries(Object.entries(D.decor).map(([k, rows]) => [k, rows.map((r) => {
+	if (k === "wall") { const a = mvPt([r[0], r[1], r[2]]), b = mvPt([r[3], r[4], r[5]]); return [...a, ...b]; }
+	const [X, Y] = OCM.toRound([r[0], r[1]]);
+	return [r1(X), r1(Y), r2(hAt(X, Y) + lift(r[0], r[1], r[2])), yaw(r[0], r[1], r[3]), ...r.slice(4)];
+})]));
+// the gathering: in the Hall and the caves at their own heights, the rest over the ground (the sea floor)
+out.resources = D.resources.map((r) => mvObj(r, !!(r.hall || r.cave)));
+// the caves: the first room's middle moved, the rooms, the mouth, the sea's way in and the islands turned about it; the
+// floor and the roof kept
+out.caves = D.caves.map((c) => {
+	const at = [c.x, c.y], rot = rigid(at), o = { ...mvObj(c, true), turn: Math.round(turnAt(at)) };
+	o.rooms = c.rooms.map(([dx, dy, r]) => [...rot(dx, dy), r]);
+	if (c.mouth) { const [mx, my] = rot(c.mouth.dx, c.mouth.dy); o.mouth = { ...c.mouth, dx: mx, dy: my, yaw: compass(at, c.mouth.yaw) }; }
+	if (c.sea) { const [sx, sy] = rot(c.sea.dx, c.sea.dy); o.sea = { ...c.sea, dx: sx, dy: sy }; }
+	if (c.islands) o.islands = c.islands.map(([dx, dy, r]) => [...rot(dx, dy), r]);
+	return o;
+});
+// the Drowned Hall: its middle moved, its rooms turned about it, their heights kept; its ways as points
+{
+	const at = D.hall.at, rot = rigid(at), [X, Y] = OCM.toRound(at);
+	out.hall = { ...walk(D.hall), at: [r1(X), r1(Y)], turn: Math.round(turnAt(at)), rooms: D.hall.rooms.map((r) => { const [dx, dy] = rot(r.dx, r.dy); return { ...r, dx, dy }; }) };
+}
+// the air pockets: at their own heights
+out.airPockets = D.airPockets.map((a) => mvObj(a, true));
+// the arenas: the Pound's middle, its stairs', mirrors' and sluices' bearings turned (its "yaw" the turn), its flat kept;
+// Old Barnacle's spares and rocks turned about his middle
+{
+	const A = D.arenas, T = A.thalassor, at = T.at, [X, Y] = OCM.toRound(at);
+	out.arenas = walk(A);
+	out.arenas.thalassor = { ...out.arenas.thalassor, at: [r1(X), r1(Y)], flat: T.flat, yaw: Math.round(turnAt(at)),
+		stairs: T.stairs.map((a) => compass(at, a)), mirrors: T.mirrors.map((a) => compass(at, a)), sluices: T.sluices.map((a) => compass(at, a)) };
+	if (A.old_barnacle) {
+		const B = A.old_barnacle, rot = rigid(B.at), [bx, by] = OCM.toRound(B.at);
+		out.arenas.old_barnacle = { ...B, at: [r1(bx), r1(by)], spares: (B.spares || []).map((s) => { const [dx, dy] = rot(s.dx, s.dy); return { ...s, dx, dy }; }), rocks: (B.rocks || []).map(([dx, dy]) => rot(dx, dy)) };
+	}
+}
+// the rips: their seaward way (on the Old Island always +X)
+out.rips = D.rips.map((r) => ({ ...mvObj(r), dir: bearing([r.x, r.y], r.dir || 0) }));
+// the tsunami stones: on the new ground's 6 m line (the last rise to it before the sea), along the line in from the coast
+{
+	const C = D.tsunami.contour;
+	out.tsunami = { ...D.tsunami, stones: D.tsunami.stones.map(([x, y, , a]) => {
+		// (search along the old point's line, in from the old coast, for the ground's crossing of the contour nearest it)
+		let best = null;
+		for (let dx = -300; dx <= 300; dx += 2) {
+			const P = OCM.toRound([x + dx, y]), Q = OCM.toRound([x + dx + 2, y]), hp = hAt(...P), hq = hAt(...Q);
+			if ((hp - C) * (hq - C) <= 0 && (!best || Math.abs(dx) < Math.abs(best.dx))) best = { dx, P };
+		}
+		const P = best ? best.P : OCM.toRound([x, y]);
+		return [r1(P[0]), r1(P[1]), r2(hAt(...P)), yaw(x, y, a)];
+	}) };
+}
+// the King Tide's bore: the old line x 3000 m (its white line, the roar; the bore runs from it toward the shore)
+{
+	const line = [];
+	for (let y = -7900; y <= -5800; y += 50) line.push(xy(3000, y));
+	out.bore = { line, inland: bearing([3000, -6850], 180) };
+}
+// the tide's region: the old tide box (Data/tuning.json tide.box: x -300..4700, y -7955..-5700) cut to the old frame's
+// sea and land as it maps, its outline every 50 m (round the wedge and out over its sea)
+{
+	const ring = [];
+	const X0 = 300, X1 = 4400, Y0 = -7930, Y1 = -5800;
+	for (let x = X0; x <= X1; x += 50) ring.push(xy(x, Y0));
+	for (let y = Y0; y <= Y1; y += 50) ring.push(xy(X1, y));
+	for (let x = X1; x >= X0; x -= 50) ring.push(xy(x, Y1));
+	for (let y = Y1; y >= Y0; y -= 50) ring.push(xy(X0, y));
+	out.tide = { outline: ring };
+}
+// the zone grid: the round island's Ocean letters over its wedge and its sea, as the old land's own
+{
+	const cell = 20, xs = RI.byId.ocean.polygon.map((p) => p[0]), ys = RI.byId.ocean.polygon.map((p) => p[1]);
+	const x0 = Math.floor((Math.min(...xs) - 600) / cell) * cell, y0 = Math.floor(Math.min(...ys) / cell) * cell - cell;
+	const x1 = Math.max(...xs) + 900, y1 = 6600;
+	const w = Math.ceil((x1 - x0) / cell), h = Math.ceil((y1 - y0) / cell), rows = [];
+	for (let j = 0; j < h; j++) { let row = ""; for (let i = 0; i < w; i++) row += OWN[zoneLetter(x0 + (i + 0.5) * cell, y0 + (j + 0.5) * cell)] || "~"; rows.push(row); }
+	out.zoneGrid = { cell, x0, y0, width: w, height: h, rows };
+}
+out.zones = { ...D.zones, O6: "the Saltgate Vale" };
+out.mirrored = OCM.MIRROR;
+out._comment = `Generated by Tools/terrain/ocean_content.mjs from Data/ocean.json (edit the scripts, not this file): the Ocean & reefs on the round island (L_Wildreach), the same schema, every x/y in the map's metres, z on its ground (the sea's own heights kept: caves, the Hall, air pockets, the Pound's flat); camps the round island's; zoneGrid the old letters over the wedge and its sea (v the Saltgate Vale); turn the map's turn at a thing laid out in world axes; rips' dir their seaward bearing; bore the King Tide's line; tide its region. ${D._comment || ""}`;
+fs.writeFileSync(path.join(root, "Data/wildreach_ocean.json"), JSON.stringify(out));
+const counts = { sites: out.sites.length, kit: out.kit.length, caves: out.caves.length, resources: out.resources.length, decor: Object.values(out.decor).reduce((a, r) => a + r.length, 0) };
+console.log(`ocean: ${Object.entries(counts).map(([k, v]) => `${v} ${k}`).join(", ")}; hall at ${out.hall.at} turn ${out.hall.turn}; pound at ${out.arenas.thalassor.at} yaw ${out.arenas.thalassor.yaw}; zone grid ${out.zoneGrid.width} x ${out.zoneGrid.height}`);
+
+// ---- the map's world file: the Ocean's shrines, Hae-won, its biome -----------------------------------------------------
+{
+	const WORLD = read("Data/world.json"), W = read("Data/wildreach_world.json");
+	const ours = (row) => row && row.biome === "ocean";
+	const place = (row) => {
+		const { at, yaw: a, floor, land, _why, ...rest } = row, [X, Y] = OCM.toRound(at);
+		const o = { ...rest, at: [r1(X), r1(Y)], map: "L_Wildreach", land: "island" };
+		if (typeof a === "number") o.yaw = yaw(at[0], at[1], a);
+		if (typeof floor === "number") o.floor = r2(hAt(X, Y) + lift(at[0], at[1], floor));
+		return o;
+	};
+	W.shrines = W.shrines || { list: [] };
+	W.shrines.list = (W.shrines.list || []).filter((r) => !ours(r));
+	for (const r of WORLD.shrines.list) if (ours(r) && Array.isArray(r.at)) W.shrines.list.push(place(r));
+	const MASTERS = ["haewon"];
+	W.masters = (W.masters || []).filter((m) => !MASTERS.includes(m.id));
+	// (Hae-won stands in her stilt house over the Mirror Pool: her floor goes with the house's ground, not the pool's bed
+	// under her, which put her half a metre into its porch floor)
+	const house = D.sites.find((q) => q.id === "haewon_house"), houseNew = out.sites.find((q) => q.id === "haewon_house");
+	for (const m of WORLD.masters) if (MASTERS.includes(m.id)) { const p = place(m); if (house && houseNew && typeof m.floor === "number") p.floor = r2(houseNew.z + (m.floor - house.z)); W.masters.push({ id: m.id, map: "L_Wildreach", at: p.at, yaw: p.yaw, land: "island", ...(p.floor !== undefined ? { floor: p.floor } : {}) }); }
+	W.biomes = W.biomes || {};
+	const row = WORLD.biomes.ocean, c = OCM.toRound(row.centre);
+	W.biomes.ocean = { ...row, centre: [r1(c[0]), r1(c[1])], ...(row.land ? { land: "island" } : {}) };
+	fs.writeFileSync(path.join(root, "Data/wildreach_world.json"), JSON.stringify(W, null, 1));
+	console.log(`world file: ${W.shrines.list.filter(ours).length} ocean shrines, master haewon, centre ${W.biomes.ocean.centre}`);
+}

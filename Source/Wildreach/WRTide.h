@@ -3,6 +3,9 @@
 // the still sea), plus the King Tide's drop. Every machine works the level out from the replicated game clock and the
 // King Tide's replicated timeline, so nothing per-frame goes over the wire. The swimmable water is a set of water and
 // air volumes over the box that follow the level; the drawn sea's tiles there are re-placed (AWRSea::SetRegionOffset).
+// On a map that brings the Ocean by its own file (slice 10, the round island) the region is that file's outline
+// (FWROceanData::TideOutline: a ring round the Ocean's land and out over its sea to the abyss), ramped all round, and
+// its volumes are the outline's cells in bands of one weight each.
 #pragma once
 
 #include "CoreMinimal.h"
@@ -60,9 +63,21 @@ public:
 	AWRTideWater(const FObjectInitializer& ObjectInitializer);
 	/** Shape it: XY box (cm), from FloorZ to TopZ. */
 	void Shape(const FBox2D& Box, float FloorZ, float TopZ, bool bWater, int32 InPriority);
+	/** Shape it as several XY boxes (cm) that rise and fall together (one band of a map file's tide region). */
+	void Shape(const TArray<FBox2D>& Boxes, float FloorZ, float TopZ, bool bWater, int32 InPriority);
 	/** Move its top (water) or its bottom (air) to Z, keeping the other end. */
 	void SetLevel(float Z);
+	/** Its boxes' bounds (cm); the actor stands at their middle. */
 	FBox2D XY;
+	TArray<FBox2D> Parts;
+	/** A map file's still water under the tide's moving bands (it never moves): the surface over it is the tide's
+	 *  (WRTide::SurfaceAt), not its own top. */
+	bool bStill = false;
+	/** Its band of a map file's region (0 inside the outline, 1.. across the ramp), or -1. */
+	int32 Band = -1;
+	/** Over 0 (a map file's bands, set before Shape): its boxes are this tall (cm) and ride the level, the water's top or
+	 *  the air's bottom at it, instead of stretching between a fixed end and the level. */
+	float FixedHeight = 0.f;
 	float Floor = 0.f, Top = 0.f;
 	float Weight = 1.f;
 	bool bIsWater = true;
@@ -72,11 +87,14 @@ private:
 
 namespace WRTide
 {
-	/** The Ocean is live and the tide box is set (tuning tide.box). */
+	/** The Ocean is live on this map and has a tide region here (the Old Island: tuning tide.box; a map that brings the
+	 *  Ocean by its file: that file's tide outline; any other map with a land of its own: none). */
 	WILDREACH_API bool Active();
-	/** The tide box (XY cm) and its ramp width (cm), from tuning tide.box / tide.ramp (map metres). */
+	/** The tide region's box (XY cm: the Old Island's tuning tide.box, or the bounds of a map file's outline) and its
+	 *  ramp width (cm, tide.ramp). False where this map has no region. */
 	WILDREACH_API bool Box(FBox2D& OutBox, float& OutRamp);
-	/** 1 inside the tide box, falling to 0 across its ramp, 0 outside (XY cm). */
+	/** 1 inside the tide region, falling to 0 across its ramp, 0 outside (XY cm). The Old Island's box has no ramp on its
+	 *  west side (the Spine's ridge); a map file's outline is ramped all round. */
 	WILDREACH_API float Weight(const FVector2D& XY);
 	/** The tide's level at full weight (cm from mean): the daily curve plus the King Tide. */
 	WILDREACH_API float Level(const UObject* WorldContext);
@@ -93,8 +111,9 @@ namespace WRTide
 }
 
 /**
- * Spawns and moves the tide water (every machine of the island map while the Ocean is live) and offsets the drawn sea's
- * tiles over the box. Ticks twice a second; moves things every tide.moveSeconds.
+ * Spawns and moves the tide water (every machine of the island map while the Ocean is live, or of a map that brings the
+ * Ocean by its file and has its tide region there) and offsets the drawn sea's tiles over the region. Ticks twice a
+ * second; moves things every tide.moveSeconds.
  */
 UCLASS()
 class WILDREACH_API UWRTideSubsystem : public UTickableWorldSubsystem
@@ -110,10 +129,21 @@ public:
 
 private:
 	void Build();
+	/** A map file's outline: its cells by band, one water and one air volume per band (Build). */
+	void BuildOutline();
 	void Move(bool bForce);
+	/** A map file's bands follow the level one volume a frame (Tick). */
+	void StepBand();
+	bool bOneAFrame = false;
+	int32 NextBand = -1;
+	float SlowestStep = 0.f;
 	bool bOn = false;
 	bool bBuilt = false;
 	float Clock = 0.f;
 	float LastLevel = 1.0e9f;
+	/** The slowest move so far (ms; logged when a move is slower than 2 ms and than every one before). */
+	float SlowestMove = 0.f;
+	/** A map file's still water under the moving bands (BuildOutline). */
+	TWeakObjectPtr<AWRTideWater> Still;
 	TArray<TWeakObjectPtr<AWRTideWater>> Volumes;
 };

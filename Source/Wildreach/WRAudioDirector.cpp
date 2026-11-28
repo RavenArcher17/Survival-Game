@@ -831,7 +831,11 @@ void UWRAudioDirector::StartMusic(EMusic Which)
 			{
 				if (S.bCamp && FVector::Dist2D(S.At, Listener) < Tune(TEXT("music.campRange"), 6000.f)) { Try.Add(TEXT("camp.ocean")); break; }
 			}
-			if (WROcean::ZoneAt(Listener) == TEXT("O3") && Listener.X < 110000.f) Try.Add(TEXT("pass.saltgate"));
+			// (the pass's: the Old Island's terraces west of x 1100 m; on a map that brings the Ocean, near Saltgate's moved line)
+			const FWROceanData& OD = FWROceanData::Get();
+			bool bOGate = !OD.bMapFile && WROcean::ZoneAt(Listener) == TEXT("O3") && Listener.X < 110000.f;
+			if (OD.bMapFile) for (const FVector& G : OD.Saltgate) bOGate |= FVector::Dist2D(G, Listener) < Tune(TEXT("music.saltgateRange"), 30000.f);
+			if (bOGate) Try.Add(TEXT("pass.saltgate"));
 			if (PoolName == TEXT("explore"))
 			{
 				const FName OZ = WROcean::ZoneAt(Listener);

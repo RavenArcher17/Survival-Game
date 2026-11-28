@@ -8,6 +8,7 @@
 #include "WRCharacterMovementComponent.h"
 #include "WRCombatLibrary.h"
 #include "WRCreature.h"
+#include "WRFarm.h"
 #include "WRBoss.h"
 #include "WRSkyAir.h"
 #include "WRFx.h"
@@ -1232,8 +1233,10 @@ bool UWROceanLife::ShouldCreateSubsystem(UObject* Outer) const
 
 bool UWROceanLife::IsTickable() const
 {
+	// (Held where the Ocean comes by a map's own file until its creatures come on: slice 10, the round island,
+	// WRBiome::CreaturesHeld.)
 	const UWorld* W = GetWorld();
-	return W && W->GetNetMode() != NM_Client && WROcean::Live();
+	return W && W->GetNetMode() != NM_Client && WROcean::Live() && !WRBiome::CreaturesHeld(WROcean::Biome());
 }
 
 TStatId UWROceanLife::GetStatId() const
@@ -1259,6 +1262,8 @@ void UWROceanLife::Tick(float DeltaTime)
 
 AWRCreature* UWROceanLife::SpawnOne(FName Kind, const FVector& At, FName Zone)
 {
+	// (Nothing of the Ocean's spawns while its creatures are held: the King Tide's stranded asks here too.)
+	if (WRBiome::CreaturesHeld(WROcean::Biome())) return nullptr;
 	const FWRCreatureDef* Def = FWRCreatureRegistry::Get().Find(Kind);
 	if (!Def) return nullptr;
 	AWRCreature* C = AWRCreature::SpawnCreature(GetWorld(), Kind, At, FRotator(0.f, FMath::FRandRange(0.f, 360.f), 0.f));

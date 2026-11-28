@@ -18,6 +18,7 @@ import * as FF from "./fire_frost.mjs";
 import * as FS from "./forest_swamp.mjs";
 import * as SD from "./storm_desert.mjs";
 import * as GWM from "./grave_waste.mjs";
+import * as OCM from "./ocean_map.mjs";
 import { caveAir } from "./cave_shape.mjs";
 import { layoutCave, coverNeeds, addSkylight, dressCave } from "./cave_layout.mjs";
 import { checkCave, checkMouth } from "./cave_check.mjs";
@@ -618,17 +619,40 @@ function landW(x, y) {
 	return foot + (he - foot) * Math.pow(1 - b, 2) + Math.max(-0.5, spur) * 0.14 * Math.max(0, he - foot) * (1 - b) + 1.5 * fbm(x / 60, y / 60, 1512, 2);
 }
 
+// The Ocean & reefs (slice 10, Tools/terrain/ocean_map.mjs): its old ground where it maps, its sea with it (the kelp
+// shelf, the reef crest and its lagoons as they were; the slope, the Blue Wall and the abyss pressed into the room left
+// inside the island's ground); past the Spine's crest, O6 the Saltgate Vale falling to the meadow, the stream's valley
+// down it and through Saltgate (section 3).
+const O_FOOT = 950;
+// (the Pound, Thalassor's walled lagoon, stands round: mapped point by point its ground came out oval, the terraces
+// poking 9-22 m inside its wall; within 145 m of its middle the old ground is read moved whole, eased to the map's by 175)
+const O_POUND = OCM.rigidAt(OCM.OLD_OCEAN.arenas.thalassor.at);
+function landO(x, y) {
+	const dp = Math.hypot(x - O_POUND.centre[0], y - O_POUND.centre[1]);
+	if (dp < 145) return OCM.oceanOldHeight(O_POUND.back(x, y));
+	const h = landOMapped(x, y);
+	return dp < 175 ? lerp(OCM.oceanOldHeight(O_POUND.back(x, y)), h, smooth(145, 175, dp)) : h;
+}
+function landOMapped(x, y) {
+	const o = OCM.fromRound([x, y]);
+	// (the crest is cut row by row: over its last few % eased into the edge's own smoothed height)
+	if (o.beyond <= 0) { const h = OCM.oceanOldHeight(o.at); return o.u > 0.95 ? lerp(h, OCM.edgeMean([x, y], 150), smooth(0.95, 1, o.u)) : h; }
+	const he = OCM.edgeMean([x, y], 150), b = Math.min(1, o.beyond / O_FOOT), foot = 30;
+	const spur = (1 - Math.abs(fbm(x / 240, y / 240, 1601, 3)) * 2.2) * (1 - b) * b * 4;   // spurs and coombes, none at the crest or the foot
+	return foot + (he - foot) * Math.pow(1 - b, 1.7) + Math.max(-0.5, spur) * 0.15 * Math.max(0, he - foot) * (1 - b) + 1.3 * fbm(x / 70, y / 70, 1602, 2);
+}
+
 // Land k's height at (x, y): c = 0 at the coast, 1 at the meadow's edge.
 const prof = (c) => smooth(0, 0.6, c) * (1 - 0.85 * smooth(0.65, 1, c));
 function landH(k, x, y, c) {
-	const p = prof(c), s = 100 + k * 17;
+	const p = prof(c);
 	switch (LANDS[k].id) {
 		case "storm_peaks": return landP(x, y);
 		case "desert": return landD(x, y);
 		case "forest": return landF(x, y);
 		case "tundra": return landT(x, y, c);
 		case "swamp": return landS(x, y, c);
-		case "ocean": return 4 + 32 * p + 8 * fbm(x / 500, y / 500, s, 4) * smooth(0, 0.15, c);
+		case "ocean": return landO(x, y);
 		case "graveyard": return landG(x, y);
 		case "wasteland": return landW(x, y);
 		case "volcanic": return landV(x, y, c);
@@ -666,7 +690,11 @@ const SURF = { bed: 1, bank: 2, sand: 3, shore_rock: 6, road: 7, main_road: 10, 
 	// The Graveyard's (slice 8): its old land's ground classes (Data/lands/graveyard.json surfaces 1..12), and the
 	// Wasteland's (slice 9): the glass at its rifts and the Glass Sea, the burned stand, the Grey Strand's black sand.
 	g_chalk: 96, g_soil: 97, g_bone: 99, g_lime: 100, g_pave: 101, g_shingle: 102, g_cliff: 103, g_bed: 104,
-	g_asphodel: 105, g_grey: 106, g_litter: 107, w_glass: 108, w_burnt: 109, w_blacksand: 110, w_crack: 111, w_shingle: 112 };
+	g_asphodel: 105, g_grey: 106, g_litter: 107, w_glass: 108, w_burnt: 109, w_blacksand: 110, w_crack: 111, w_shingle: 112,
+	// The Ocean's (slice 10): its old land's ground classes with none of the island's to stand for them (Data/lands/ocean.json
+	// surfaces; its sand, mud, marsh, road and dune are the island's own).
+	o_wetsand: 113, o_shelf: 114, o_wetrock: 115, o_pool: 116, o_terrace: 117, o_salt: 118, o_shallows: 119, o_kelp: 120,
+	o_barren: 121, o_reef: 122, o_slope: 123, o_wall: 124, o_ooze: 125, o_granite: 126, o_oyster: 127 };
 // The Graveyard's old surface classes as the round island's (3, the flags, never painted: none).
 const GRAVE_SURF = [0, SURF.g_chalk, SURF.g_soil, 0, SURF.g_bone, SURF.g_lime, SURF.g_pave, SURF.g_shingle, SURF.g_cliff,
 	SURF.g_bed, SURF.g_asphodel, SURF.g_grey, SURF.g_litter];
@@ -674,6 +702,10 @@ const GRAVE_SURF = [0, SURF.g_chalk, SURF.g_soil, 0, SURF.g_bone, SURF.g_lime, S
 const DESERT_SURF = [0, 0, SURF.d_wetsand, SURF.d_salt, SURF.d_brine, SURF.d_grass, SURF.d_softsand, SURF.d_slipface, SURF.d_shellgrit,
 	SURF.d_quicksand, SURF.d_oasis, SURF.d_gravel, SURF.d_hardpan, SURF.d_redrock, SURF.d_slot, SURF.d_glass, SURF.d_pavement,
 	SURF.d_blown, SURF.road, SURF.d_nitre, SURF.d_plaza, 0, SURF.d_spine];
+// The Ocean's old surface classes (ocean.mjs: 1 sand .. 20 dune) as the round island's.
+const OCEAN_SURF = [0, SURF.sand, SURF.o_wetsand, SURF.o_shelf, SURF.o_wetrock, SURF.o_pool, SURF.o_terrace, SURF.o_salt, SURF.o_shallows,
+	SURF.o_kelp, SURF.o_barren, SURF.o_reef, SURF.o_slope, SURF.o_wall, SURF.o_ooze, SURF.mud, SURF.marsh, SURF.road, SURF.o_granite,
+	SURF.o_oyster, SURF.dune];
 for (let j = 0; j < N; j++) {
 	const y = -HALF + j * STEP;
 	for (let i = 0; i < N; i++) {
@@ -722,7 +754,7 @@ for (let j = 0; j < N; j++) {
 		// The coast: beaches, cliffs where the land wants them, then the shelving sea floor and the reefs. One profile
 		// through the sea's level (SEA_LEVEL) at the coastline, so the water meets the sand along that ragged line: it
 		// stepped from +0.9 m to -0.5 m between two samples there, and the water's edge followed the 4 m grid in jogs.
-		const cliff = cliffAt(deg), beachW = 70 * (1 - cliff) + 8;
+		const cliff = cliffAt(deg), beachW = 70 * (1 - cliff) + 8, hIn = h;
 		if (dc >= 0) {
 			const beach = SEA_LEVEL + (1.1 + 0.4 * fbm(x / 60, y / 60, 5, 2)) * smooth(0, 16 + 10 * (1 - cliff), dc);
 			h = lerp(beach, h, smooth(0, beachW, dc));
@@ -733,6 +765,13 @@ for (let j = 0; j < N; j++) {
 			h = SEA_LEVEL - (0.6 * smooth(0, 14, o) + 2.5 * fall * smooth(0, 300, o) + 7 * smooth(300, 1200, o) + 30 * smooth(1200, 2600, o));
 			if (o > 250 && o < 1250) h += 2.2 * Math.max(0, fbm(x / 80, y / 80, 31, 3));   // the reefs
 			if (o < 300) S[k] = SURF.sand;
+		}
+		// (slice 10) The Ocean has its own shore and sea (landO): the generic beach and sea floor only at its borders, eased
+		// out over BLEND_W into its wedge, so its neighbours' coasts run into it without a step.
+		if (LANDS[a].id === "ocean") {
+			const wo = smooth(0, BLEND_W, near);
+			h = lerp(h, hIn, wo);
+			if (wo > 0.5) S[k] = 0;
 		}
 		H[k] = h;
 	}
@@ -845,7 +884,7 @@ probe("talus");
 // flush, WRGraveHazards), the two subsidence holes' shafts; the Great Rift's round hole with its worn lip, the hollow
 // crust's pits. GW_UNDER: where a body is rightly under the ground there (the catacombs, the crypt stairs, the shafts,
 // the rift), for the island land's underground ways.
-const GW_UNDER = [];
+const GW_UNDER = [], OC_UNDER = [];
 {
 	const G = GWM.OLD_GRAVE, DEG = Math.PI / 180;
 	const at = (x, y) => { const i = Math.round((x + HALF) / STEP), j = Math.round((y + HALF) / STEP); return i < 0 || j < 0 || i >= N || j >= N ? -1 : j * N + i; };
@@ -919,9 +958,32 @@ const GW_UNDER = [];
 		const top = H[k0];
 		around(X, Y, r + 4, (k, d) => { H[k] = d < r ? lerp(top - dp, top, smooth(r - 1.5, r, d)) : lerp(top, H[k], smooth(r, r + 4, d)); });
 	}
+	// The Ocean's (slice 10, ocean_map.mjs): its caves' and the Drowned Hall's rooms as its content moves them (whole, about
+	// the first room / the Hall's middle), for the underground ways, a room's its radius + 6 m as on the Old Island (without
+	// them the rescue lifted a diver out of the Hall and out of Lazarus Deep); the Saltkin Mine's adit (a porch cut into the
+	// Spine's face at its floor, the hole over its first metres: it was buried 26 m under the face) and Lazarus Deep's mouth
+	// in the Blue Wall the same; the Spouting Horn's vent hidden.
+	{
+		const O = OCM.OLD_OCEAN;
+		for (const c of O.caves) {
+			const R = OCM.rigidAt([c.x, c.y]), rooms = c.rooms.map(([dx, dy, r]) => [...R.place(dx, dy), r]);
+			for (const [X, Y, r] of rooms) OC_UNDER.push([X, Y, X + 0.1, Y, r + 6]);
+			if (c.kind !== "adit" && c.kind !== "wall") continue;
+			const [MX, MY] = R.place(c.mouth.dx, c.mouth.dy), [FX, FY] = rooms[0], L = Math.hypot(FX - MX, FY - MY) || 1, ux = (FX - MX) / L, uy = (FY - MY) / L;
+			if (at(MX, MY) < 0) continue;
+			const w = c.mouth.w || 5;
+			around(MX, MY, 14, (k, d) => { H[k] = lerp(c.floor, H[k], smooth(5, 14, d)); });
+			inRect(MX + ux * 3, MY + uy * 3, Math.atan2(uy, ux) / DEG, 3.5, w / 2 + 0.6, (k) => { S[k] = 255; });
+			OC_UNDER.push([MX, MY, FX, FY, w / 2 + 2]);
+		}
+		const RH = OCM.rigidAt(O.hall.at);
+		for (const r of O.hall.rooms) { const [X, Y] = RH.place(r.dx, r.dy); OC_UNDER.push([X, Y, X + 0.1, Y, r.r + 6]); }
+		for (const b of O.blowholes || []) if (b.horn) { const [X, Y] = OCM.toRound([b.x, b.y]); inRect(X, Y, 0, 2.2, 2.2, (k) => { S[k] = 255; }); OC_UNDER.push([X, Y, X + 0.1, Y, 4]); }
+	}
 	// (for grave_waste_content.mjs: the rift's lip as cut here)
 	fs.mkdirSync(path.join(root, "Saved/RoundIsland"), { recursive: true });
 	fs.writeFileSync(path.join(root, "Saved/RoundIsland/grave_waste_features.json"), JSON.stringify({ rift: { ring: lip } }, null, 1));
+	log(`the Ocean's cuts: ${OC_UNDER.length} underground ways`);
 	log(`the Graveyard's and the Wasteland's cuts: ${crypts} crypt mouths, ${G.holes.length} shafts, ${pits} subsidence pits, the Great Rift at ${RX.toFixed(0)}, ${RY.toFixed(0)} (lip ${lip.toFixed(1)} m), ${(GWM.OLD_WASTE.crust || []).length} crust pits`);
 }
 probe("cuts");
@@ -1109,7 +1171,7 @@ const roads = [
 	// (not by the Storm peaks' and the Desert's own roads: they keep to their land's valleys, the Stormgut slot, the Pan;
 	// lowered, the Eyrie's needle and Thundergorge's walls came down round the Nine Spans)
 	// (nor the Graveyard's and the Wasteland's: lowered, the Spine's face and the Rift Fields came down round them)
-	for (const rd of roads) if (!["storm_peaks", "desert", "graveyard", "wasteland"].includes(rd.id)) raster(rd.pts, 380, D, A);
+	for (const rd of roads) if (!["storm_peaks", "desert", "graveyard", "wasteland", "ocean"].includes(rd.id)) raster(rd.pts, 380, D, A);
 	for (let k = 0; k < N * N; k++) if (D[k] < 380) { const v = 1 - smooth(30, 380, D[k]); H[k] = lerp(H[k], Math.min(H[k], 30 + 0.35 * H[k]), v); }
 	log("passes done");
 }
@@ -1142,11 +1204,16 @@ const lakeEdgeDist = (x, y) => {
 const streamLen = lengthOf(stream);
 {
 	const D = new Float32Array(N * N).fill(1e9), A = new Float32Array(N * N);
-	raster(stream, 240, D, A);
+	raster(stream, 560, D, A);
 	for (let k = 0; k < N * N; k++) {
-		if (D[k] >= 240) continue;
+		if (D[k] >= 560) continue;
 		const s = A[k] / streamLen, bed = LAKE_LEVEL - 0.6 - (LAKE_LEVEL - 0.6 + 1.2) * Math.pow(s, 0.85), d = D[k];
-		const cut = d < 3.5 ? bed : d < 12 ? bed + 0.5 + (d - 3.5) * 0.3 : bed + 3 + (d - 12) * 0.17;
+		// (slice 10) Down the Ocean's Vale and through Saltgate's gap in the Spine the stream has a valley of its own: its
+		// banks 7 degrees at first, steepening until they meet the ground (they reach 480 m over its bed by 560 m out, over
+		// any of the ridge, so the valley never ends in a step); elsewhere the banks as they were.
+		const ocean = OWN[k] === LAND_INDEX.ocean;
+		if (!ocean && d >= 240) continue;
+		const cut = d < 3.5 ? bed : d < 12 ? bed + 0.5 + (d - 3.5) * 0.3 : ocean ? bed + 3 + 0.12 * (d - 12) + 0.0016 * (d - 12) * (d - 12) : bed + 3 + (d - 12) * 0.17;
 		// (round 9: a bank band to 9 m read as two bright stripes stepped along the stream; now the bed, its muddy edge one
 		// sample wide, and the meadow's own grass down the banks)
 		if (cut < H[k]) { H[k] = cut; if (d < 3.5) S[k] = SURF.bed; else if (d < 5.5) S[k] = SURF.bank; }
@@ -1236,6 +1303,18 @@ for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
 				if (dd < 1 && fbm(o.at[0] / (p.r / 11), o.at[1] / (p.r / 11), p.seed, 3) > -0.15 + p.thin * dd * dd) { S[k] = SURF[p.surf]; break; }
 			}
 		}
+		continue;
+	}
+	if (own === LAND_INDEX.ocean) {
+		const x = -HALF + i * STEP, y = -HALF + j * STEP;
+		if (Math.hypot(x, y) < meadowAt(bearingOf(x, y))) continue;
+		const cur = S[k];
+		if (cur === SURF.bed || cur === SURF.bank || cur === SURF.road || cur === SURF.main_road || cur === SURF.verge) continue;
+		const o = OCM.fromRound([x, y]), sl = Math.hypot(H[k + 1] - H[k - 1], H[k + N] - H[k - N]) / (2 * STEP);
+		// O6 the Saltgate Vale: grass, granite where it steepens (the Spine's inner face)
+		if (o.beyond > 0) { S[k] = sl > 0.62 + 0.1 * fbm(x / 22, y / 22, 1611, 2) ? SURF.o_granite : cur; continue; }
+		const os = OCM.oceanOldSurface(o.at[0], o.at[1]);
+		S[k] = os > 0 && os < OCEAN_SURF.length ? OCEAN_SURF[os] || cur : cur;
 		continue;
 	}
 	if (own === LAND_INDEX.desert || own === LAND_INDEX.storm_peaks) {
@@ -2092,7 +2171,7 @@ for (const rd of roads) {
 }
 // (slices 8-9: the Graveyard's and the Wasteland's roads reach further and fade out over their last 50 m: on the
 // Graveyard's plateau its bank held the talus's slopes down for 94 m and stopped, a 15-20 m cliff along a straight line)
-const ROAD_FADE = new Set(["graveyard", "wasteland"]), ROAD_REACH = (rd) => ROAD_FADE.has(rd.id) ? 160 : 90;
+const ROAD_FADE = new Set(["graveyard", "wasteland", "ocean"]), ROAD_REACH = (rd) => ROAD_FADE.has(rd.id) ? 160 : 90;
 const ROAD_BED = new Uint8Array(N * N);
 {
 	const D = new Float32Array(N * N).fill(1e9), A = new Float32Array(N * N), WHO = new Int16Array(N * N).fill(-1);
@@ -2246,7 +2325,6 @@ cutShelves("after the talus");
 probe("faces");
 
 // ---- 6. zone letters (16 m cells): each land's letter with a ragged blended border, the meadow, the city, the sea ---
-const LETTERS = "123456789";
 // The Volcanic's and the Tundra's sub-zones have letters of their own (their zone ids V1-V6, T1-T6: the sub-zone
 // banners and the ambient beds go by them).
 const SUBLETTER = { V1: "a", V2: "b", V3: "c", V4: "d", V5: "e", V6: "f", T1: "g", T2: "h", T3: "i", T4: "j", T5: "k", T6: "l", V7: "m", T7: "n",
@@ -2255,7 +2333,9 @@ const SUBLETTER = { V1: "a", V2: "b", V3: "c", V4: "d", V5: "e", V6: "f", T1: "g
 	// The Storm peaks' and the Desert's (slices 6 and 7): no letter or digit is left, so marks (none has a case).
 	P1: "!", P2: "#", P3: "$", P4: "%", P5: "&", P6: "*", P7: "+", D1: "=", D2: "?", D3: "@", DP: "^", D4: "<", D5: ">", D6: "|",
 	// The Graveyard's and the Wasteland's (slices 8 and 9): marks again.
-	G1: "(", G2: ")", G3: "[", G4: "]", G5: "{", G6: "-", W1: "}", W2: ";", W3: ":", W4: ",", W5: ".", W6: "/" };
+	G1: "(", G2: ")", G3: "[", G4: "]", G5: "{", G6: "-", W1: "}", W2: ";", W3: ":", W4: ",", W5: ".", W6: "/",
+	// The Ocean's (slice 10): the digits again (each land had one before its sub-zones; only the Ocean's 6 was still drawn).
+	O1: "1", O2: "2", O3: "3", O4: "4", O5: "5", O6: "6", O7: "7" };
 const CELL = 16, GW = Math.ceil(HALF * 2 / CELL);
 const rows = [];
 for (let gj = 0; gj < GW; gj++) {
@@ -2265,15 +2345,17 @@ for (let gj = 0; gj < GW; gj++) {
 		if (r < CITY_FLAT - 45) { row += "Y"; continue; }   // inside the walls: grass yards (the streets are cobbled surfaces)
 		if (r < CITY_FLAT + 10) { row += "C"; continue; }
 		if (r < meadowAt(deg) + 60 * fbm(x / 140, y / 140, 23, 3)) { row += "M"; continue; }
-		if (r > coastAt(deg) + 1100) { row += "D"; continue; }   // the deep floor past the reefs: dark, so where it stops building never shows
-		if (r > coastAt(deg) + 40) { row += "~"; continue; }
 		const wd = norm(deg + warpDeg(x, y, r) + 170 * fbm(x / 420, y / 420, 31, 3) / Math.max(r, 1000) / RAD - FIRST_DEG);
 		let a = 0; while (a < 8 && wd >= cum[a + 1]) a++;
+		// (slice 10: the Ocean's sea is its own, the kelp and the reef and the drop, out to the island's edge)
+		if (r > coastAt(deg) + 40 && a === LAND_INDEX.ocean) { row += SUBLETTER[OCM.subZoneAt([x, y])]; continue; }
+		if (r > coastAt(deg) + 1100) { row += "D"; continue; }   // the deep floor past the reefs: dark, so where it stops building never shows
+		if (r > coastAt(deg) + 40) { row += "~"; continue; }
 		if (a === LAND_INDEX.volcanic || a === LAND_INDEX.tundra) { row += SUBLETTER[FF.subZoneAt(LANDS[a].id, [x, y])]; continue; }
 		if (a === LAND_INDEX.forest || a === LAND_INDEX.swamp) { row += SUBLETTER[FS.subZoneAt(LANDS[a].id, [x, y])]; continue; }
 		if (a === LAND_INDEX.storm_peaks || a === LAND_INDEX.desert) { row += SUBLETTER[SD.subZoneAt(LANDS[a].id, [x, y])]; continue; }
 		if (a === LAND_INDEX.graveyard || a === LAND_INDEX.wasteland) { row += SUBLETTER[GWM.subZoneAt(LANDS[a].id, [x, y])]; continue; }
-		row += LETTERS[a];
+		row += SUBLETTER[OCM.subZoneAt([x, y])];
 	}
 	rows.push(row);
 }
@@ -2550,15 +2632,16 @@ for (let k = 0; k < N * N; k++) {
 const packed = zlib.deflateSync(bytes, { level: 9 });
 fs.writeFileSync(path.join(root, "Data/lands/island_ground.bin"), packed);
 const ZONES = [
-	{ id: "storm_peaks", letter: "1", name: "Storm peaks", ground: [104, 110, 106], groundAlt: [122, 130, 112], layers: { stones: 0.55, grass: 0.25, soil: 0.2 } },
-	{ id: "desert", letter: "2", name: "the Desert", ground: [214, 186, 132], groundAlt: [200, 166, 110], layers: { sand: 0.95, stones: 0.05 } },
-	// (round 10: litter and moss trading places in patches (WRLand HfLayers) read from the air as hard lime blotches by
-	// the forest fort; the Forest's own ground comes with its slice) grass, litter and soil, no moss
-	{ id: "forest", letter: "3", name: "the Ancient forest", ground: [72, 112, 54], groundAlt: [92, 122, 60], layers: { grass: 0.55, litter: 0.25, soil: 0.2 } },
-	{ id: "tundra", letter: "4", name: "the Frozen tundra", ground: [226, 232, 238], groundAlt: [198, 212, 224], layers: { sand: 0.8, stones: 0.2 } },
-	{ id: "swamp", letter: "5", name: "the Swamp", ground: [80, 86, 54], groundAlt: [94, 98, 62], layers: { moss: 0.5, soil: 0.5 } },
-	{ id: "ocean", letter: "6", name: "the Ocean shore", ground: [176, 178, 136], groundAlt: [122, 150, 92], layers: { sand: 0.5, grass: 0.5 } },
-	{ id: "graveyard", letter: "7", name: "the Graveyard", ground: [112, 116, 96], groundAlt: [98, 100, 86], layers: { soil: 0.5, grass: 0.3, stones: 0.2 } },
+	// The Ocean's sub-zones (slice 10; its old land's colours, the whites kept warm of the snow gate). The digits were each
+	// land's own letter before its sub-zones came; only the Ocean's 6 was still drawn.
+	{ id: "O1", letter: "1", name: "the White Strand", slopeRock: [150, 132, 104], ground: [224, 216, 198], groundAlt: [214, 204, 184], layers: { sand: 0.95, stones: 0.05 } },
+	{ id: "O2", letter: "2", name: "the Blowhole Shelf", slopeRock: [150, 132, 104], ground: [201, 164, 106], groundAlt: [184, 148, 94], layers: { stones: 0.6, sand: 0.4 } },
+	// (first look: at the old land's 185,138,82 the terraces read rust-orange from across the Swamp; a dry tan)
+	{ id: "O3", letter: "3", name: "the Salt Terraces", slopeRock: [150, 132, 104], ground: [158, 134, 100], groundAlt: [146, 124, 92], layers: { soil: 0.5, grass: 0.3, stones: 0.2 } },
+	{ id: "O4", letter: "4", name: "the Kelp Forest", slopeRock: [150, 132, 104], ground: [206, 196, 168], groundAlt: [192, 182, 150], layers: { sand: 0.8, stones: 0.2 } },
+	{ id: "O5", letter: "5", name: "the Reef and the Drop", slopeRock: [120, 112, 100], ground: [222, 210, 186], groundAlt: [210, 194, 168], layers: { sand: 0.6, stones: 0.4 } },
+	{ id: "O6", letter: "6", name: "the Saltgate Vale", slopeRock: [142, 138, 130], ground: [118, 136, 84], groundAlt: [138, 146, 98], layers: { grass: 0.65, soil: 0.2, sand: 0.15 } },
+	{ id: "O7", letter: "7", name: "the Spine", slopeRock: [142, 138, 130], ground: [142, 138, 130], groundAlt: [164, 156, 140], layers: { stones: 0.7, soil: 0.2, grass: 0.1 } },
 	{ id: "wasteland", letter: "8", name: "the Corrupted wasteland", ground: [104, 88, 112], groundAlt: [86, 72, 96], layers: { soil: 0.5, stones: 0.5 } },
 	{ id: "volcanic", letter: "9", name: "the Volcanic", ground: [82, 80, 82], groundAlt: [100, 90, 84], layers: { stones: 0.7, soil: 0.3 } },
 	// (round 14: the warm sun and the exposure over a screen of dark ground drew the ash plains as beige sand; a cooler
@@ -2645,7 +2728,7 @@ const ZONES = [
 ];
 // Which biome each zone letter is (the lands' first-pass letters, the Volcanic's and the Tundra's sub-zones, the meadow,
 // the city, the yards, the sea floor).
-const ZONE_BIOME = { "1": "storm_peaks", "2": "desert", "3": "forest", "4": "tundra", "5": "swamp", "6": "ocean", "7": "graveyard", "8": "wasteland", "9": "volcanic",
+const ZONE_BIOME = { "1": "ocean", "2": "ocean", "3": "ocean", "4": "ocean", "5": "ocean", "6": "ocean", "7": "ocean", "8": "wasteland", "9": "volcanic",
 	a: "volcanic", b: "volcanic", c: "volcanic", d: "volcanic", e: "volcanic", f: "volcanic", g: "tundra", h: "tundra", i: "tundra", j: "tundra", k: "tundra", l: "tundra", m: "volcanic", n: "tundra",
 	o: "forest", p: "forest", q: "forest", r: "forest", s: "forest", t: "forest", u: "swamp", v: "swamp", w: "swamp", x: "swamp", z: "swamp", "0": "swamp",
 	"!": "storm_peaks", "#": "storm_peaks", "$": "storm_peaks", "%": "storm_peaks", "&": "storm_peaks", "*": "storm_peaks", "+": "storm_peaks",
@@ -2804,6 +2887,22 @@ const land = {
 		{ id: "w_blacksand", class: SURF.w_blacksand, soft: 1, color: [44, 44, 48], rough: 0.4, layers: { sand: 1 } },
 		{ id: "w_crack", class: SURF.w_crack, soft: 1, color: [124, 121, 118], rough: 0.95, layers: { stones: 0.6, soil: 0.4 } },
 		{ id: "w_shingle", class: SURF.w_shingle, soft: 1, color: [122, 124, 124], rough: 0.85, layers: { stones: 0.65, sand: 0.35 } },
+		// The Ocean's ground (slice 10; its old land's colours, the whites kept warm of the snow gate)
+		{ id: "o_wetsand", class: SURF.o_wetsand, soft: 1, color: [200, 192, 174], rough: 0.4, layers: { sand: 1 } },
+		{ id: "o_shelf", class: SURF.o_shelf, soft: 1, color: [196, 160, 104], rough: 0.82, layers: { stones: 0.7, sand: 0.3 } },
+		{ id: "o_wetrock", class: SURF.o_wetrock, color: [46, 46, 44], rough: 0.35, layers: { stones: 1 } },
+		{ id: "o_pool", class: SURF.o_pool, color: [62, 132, 116], rough: 0.3, layers: { stones: 0.6, sand: 0.4 } },
+		{ id: "o_terrace", class: SURF.o_terrace, soft: 1, color: [156, 130, 96], rough: 0.9, layers: { soil: 0.5, stones: 0.3, grass: 0.2 } },
+		{ id: "o_salt", class: SURF.o_salt, soft: 1, color: [226, 220, 206], rough: 0.6, layers: { sand: 1 } },
+		{ id: "o_shallows", class: SURF.o_shallows, soft: 1, color: [226, 218, 200], rough: 0.9, layers: { sand: 1 } },
+		{ id: "o_kelp", class: SURF.o_kelp, soft: 1, color: [152, 144, 102], rough: 0.9, layers: { sand: 0.6, stones: 0.4 } },
+		{ id: "o_barren", class: SURF.o_barren, soft: 1, color: [118, 104, 120], rough: 0.85, layers: { stones: 1 } },
+		{ id: "o_reef", class: SURF.o_reef, soft: 1, color: [222, 210, 188], rough: 0.8, layers: { stones: 0.6, sand: 0.4 } },
+		{ id: "o_slope", class: SURF.o_slope, soft: 1, color: [186, 176, 152], rough: 0.85, layers: { sand: 0.6, stones: 0.4 } },
+		{ id: "o_wall", class: SURF.o_wall, color: [62, 68, 72], rough: 0.8, layers: { stones: 1 } },
+		{ id: "o_ooze", class: SURF.o_ooze, soft: 1, color: [30, 36, 42], rough: 0.95, layers: { soil: 1 } },
+		{ id: "o_granite", class: SURF.o_granite, color: [140, 136, 128], rough: 0.85, layers: { stones: 1 } },
+		{ id: "o_oyster", class: SURF.o_oyster, soft: 1, color: [94, 88, 72], rough: 0.55, layers: { soil: 0.6, stones: 0.4 } },
 		{ id: "guano", class: SURF.guano, color: [128, 124, 112], rough: 0.9, layers: { soil: 0.6, sand: 0.4 } },
 		{ id: "steppe", class: SURF.steppe, soft: 1, color: [168, 148, 96], rough: 0.92, layers: { grass: 0.75, soil: 0.25 } },
 		{ id: "ash_pale", class: SURF.ash_pale, soft: 1, color: [118, 118, 122], rough: 0.95, layers: { soil: 0.5, stones: 0.25, sand: 0.25 } },
@@ -2859,11 +2958,12 @@ const land = {
 		// (round 14: a crevasse's floor is under the ground's own level)
 		[x - f.v[0] * (L + R), y - f.v[1] * (L + R), x + f.v[0] * (L + R), y + f.v[1] * (L + R), W + 1.5].map((q) => +q.toFixed(1)))))
 		.concat(HOURHOLD ? HOURHOLD.caps.map((w) => w.map((v) => +v.toFixed(1))) : [])
-		.concat(GW_UNDER.map((w) => w.map((v) => +v.toFixed(1)))) },
+		.concat(GW_UNDER.map((w) => w.map((v) => +v.toFixed(1))))
+		.concat(OC_UNDER.map((w) => w.map((v) => +v.toFixed(1)))) },
 	camps: { tag: "hearthmoot", safeRadius: 40, stationsAt: -1, list: [[0, 34, 0], [30, -17, 120], [-30, -17, 240]],
 		// (slices 8-9 left the Graveyard and the Wasteland out: Necromancy and Void players woke at Hearthmoot, their camps
 		// with no starts, safe zones or stations)
-		groups: ["volcanic", "tundra", "forest", "swamp", "storm_peaks", "desert", "graveyard", "wasteland"].map((id) => ({ tag: id, safeRadius: 40, stationsAt: 1, stations: ["forge", "armorer", "alchemy_table", "workbench"], stationsBack: 25,
+		groups: ["volcanic", "tundra", "forest", "swamp", "storm_peaks", "desert", "graveyard", "wasteland", "ocean"].map((id) => ({ tag: id, safeRadius: 40, stationsAt: 1, stations: ["forge", "armorer", "alchemy_table", "workbench"], stationsBack: 25,
 			list: RI.byId[id].camps.map((c) => { const p = Array.isArray(c) ? c : c.at; return [Math.round(p[0]), Math.round(p[1]), Math.round(Math.atan2(p[1], p[0]) * 180 / Math.PI)]; }) })) },
 };
 fs.writeFileSync(path.join(root, "Data/lands/island.json"), JSON.stringify(land));

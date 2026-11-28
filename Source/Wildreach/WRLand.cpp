@@ -2262,6 +2262,30 @@ bool AWRLand::BuildChunk(const FIntPoint& Cell)
 	return true;
 }
 
+namespace WRLandDeepSea
+{
+	/** (slice 10) A map's own land (the round island) keeps the chunks of its Ocean's sea however deep: the Kelp Forest's
+	 *  and the Reef and the Drop's zones (O4, O5, as on the Old Island) run out past the reef to the Blue Wall and the abyss
+	 *  (-90 m), under the land's seaFloor, and are ground divers swim down to. True when any zone cell of the chunk's box
+	 *  (map metres) is one of theirs. The Old Island's lands (no map of their own) never keep one. */
+	static bool Keeps(const FWRLandDef& D, const FVector2D& Min, const FVector2D& Max)
+	{
+		if (D.Map.IsEmpty() || !D.bHeightfield || D.GridRows.Num() == 0 || D.GridCell <= 0.f) return false;
+		static const FName Kelp(TEXT("O4")), Reef(TEXT("O5"));
+		TArray<TCHAR, TInlineAllocator<4>> Letters;
+		for (const FWRLandZone& Z : D.Zones) if (Z.Letter != 0 && (Z.Id == Kelp || Z.Id == Reef)) Letters.Add(Z.Letter);
+		if (Letters.Num() == 0) return false;
+		for (double Y = Min.Y + D.GridCell * 0.5; Y < Max.Y; Y += D.GridCell)
+		{
+			for (double X = Min.X + D.GridCell * 0.5; X < Max.X; X += D.GridCell)
+			{
+				if (Letters.Contains(D.GridLetter(FVector2D(X, Y)))) return true;
+			}
+		}
+		return false;
+	}
+}
+
 bool AWRLand::BuildHeightfieldChunk(const FIntPoint& Cell, bool bAsync)
 {
 	// One chunk of a heightfield land: its samples as vertices (so the ground is exactly the file's, every machine the
@@ -2294,8 +2318,9 @@ bool AWRLand::BuildHeightfieldChunk(const FIntPoint& Cell, bool bAsync)
 			bAny |= !bSurface || D.HfSurface[(J0 + j) * D.HfN + (I0 + i)] != FWRLandDef::HfHidden;
 		}
 	}
-	// All of it the island's, or open sea floor the sea covers: nothing to build.
-	if (!bAny || Top < D.SeaFloor + 1.5f) return false;
+	// All of it the island's, or open sea floor the sea covers: nothing to build (but a map's own Ocean's deep sea).
+	if (!bAny) return false;
+	if (Top < D.SeaFloor + 1.5f && !WRLandDeepSea::Keeps(D, D.HfOrigin + FVector2D(float(I0), float(J0)) * D.HfStep, D.HfOrigin + FVector2D(float(I0 + NI), float(J0 + NJ)) * D.HfStep)) return false;
 	const int32 VX = NI + 1, VY = NJ + 1;
 	const bool bLook = GetNetMode() != NM_DedicatedServer;
 	TArray<FVector> Verts;
@@ -2387,6 +2412,7 @@ void AWRLand::LodStart()
 	const int32 Q = FMath::Max(1, FMath::RoundToInt(D.Chunk / D.HfStep));
 	const int32 NC = FMath::DivideAndRoundUp(D.HfN - 1, Q);
 	const float Span = Q * D.HfStep;
+	int32 DeepSea = 0;
 	for (int32 y = 0; y < NC; ++y)
 	{
 		for (int32 x = 0; x < NC; ++x)
@@ -2394,8 +2420,15 @@ void AWRLand::LodStart()
 			float Top = -1e6f;
 			for (int32 j = 0; j <= Q; j += 2) for (int32 i = 0; i <= Q; i += 2) Top = FMath::Max(Top, D.HfSample(x * Q + i, y * Q + j));
 			if (Top >= D.SeaFloor + 1.5f) LodCells.Add(FIntPoint(x, y));
+			else if (WRLandDeepSea::Keeps(D, D.HfOrigin + FVector2D(float(x), float(y)) * Span, D.HfOrigin + FVector2D(float(x + 1), float(y + 1)) * Span))
+			{
+				// (Its Ocean's deep sea: built and drawn as every other chunk, far detail levels and collision near bodies.)
+				LodCells.Add(FIntPoint(x, y));
+				++DeepSea;
+			}
 		}
 	}
+	if (DeepSea > 0) UE_LOG(LogWildreach, Log, TEXT("LAND %s: %d chunks of its Ocean's sea kept under the sea floor (%.0f m)"), *LandId.ToString(), DeepSea, D.SeaFloor);
 	// Where players first stand (the camps, Hearthmoot's gates): solid at once, the game mode places people right after.
 	int32 Made = 0;
 	for (const FVector2D& P : D.BuildFirst)

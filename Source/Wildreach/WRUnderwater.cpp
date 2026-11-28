@@ -14,7 +14,9 @@
 #include "WRSound.h"
 #include "WRTuning.h"
 #include "WRVoid.h"
+#include "WRLand.h"
 #include "WROceanTypes.h"
+#include "WRTide.h"
 #include "WRSurvival.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/BrushComponent.h"
@@ -59,6 +61,8 @@ APhysicsVolume* WRUnderwater::WaterAt(const UWorld* World, const FVector& Point)
 float WRUnderwater::SurfaceZ(const APhysicsVolume* Water, const FVector& Point)
 {
 	if (!Water) return -1.0e9f;
+	// The tide's still water under its moving bands (a map file's region): its surface is the tide's own.
+	if (const AWRTideWater* Tide = Cast<AWRTideWater>(Water); Tide && Tide->bStill) return WRTide::SurfaceAt(Water, Point);
 	const UBrushComponent* B = Water->GetBrushComponent();
 	if (!B) return Water->GetComponentsBoundingBox().Max.Z;
 	// A body of boxes all to the same height (every water in the game is): the top of the box this point is in.
@@ -163,6 +167,69 @@ void WRUnderwater::SpreadLightning(AWRCharacterBase* Target, const FWRHit& Hit)
 	}
 }
 
+namespace WRUnderwaterFog
+{
+	/** The water's visibility (m) for a head at P: past the Blue Wall 12, the reef face 25, else 40; Sea fog halves it, a
+	 *  sea cave caps it at 18. OutWhy: the band's name (wr.Dive). */
+	static float VisibilityAt(const UWorld* World, const FVector& P, FString* OutWhy)
+	{
+		const FWRTuning& T = FWRTuning::Get();
+		float Vis = T.Num(TEXT("underwater.visShallow"), 40.f);
+		const TCHAR* Why = TEXT("shallows");
+		if (WRLand::OwnLandMap())
+		{
+			// A map with a land of its own (the round island): the Old Island's dropX is an x of its own east coast (there
+			// every coast east of 3.5 km would be the deep). By the island's zones instead: the Reef and the Drop (O5) has
+			// the reef face's murk, and past the Blue Wall's top (its floor deeper than underwater.dropFloor cm) the deep's;
+			// every other sea the shallows'.
+			static const FName ReefZone(TEXT("O5"));
+			float Floor = 0.f;
+			if (WRLand::ZoneAt(P) == ReefZone)
+			{
+				const bool bDeep = WRLand::GroundUnder(P, Floor) && Floor < T.Num(TEXT("underwater.dropFloor"), -3500.f);
+				Vis = bDeep ? T.Num(TEXT("underwater.visDeep"), 12.f) : T.Num(TEXT("underwater.visReef"), 25.f);
+				Why = bDeep ? TEXT("past the drop") : TEXT("reef");
+			}
+		}
+		else if (P.X > T.Num(TEXT("underwater.dropX"), 350000.f)) { Vis = T.Num(TEXT("underwater.visDeep"), 12.f); Why = TEXT("past the drop"); }
+		else if (WROcean::ZoneAt(P) == TEXT("O5")) { Vis = T.Num(TEXT("underwater.visReef"), 25.f); Why = TEXT("reef"); }
+		if (const FWRWeatherKind* K = UWRWeatherSubsystem::ActiveKind(World, WROcean::Biome()); K && K->Id == TEXT("fog")) Vis *= T.Num(TEXT("underwater.fogVisMult"), 0.5f);
+		if (WROcean::InCave(P)) { Vis = FMath::Min(Vis, T.Num(TEXT("underwater.visCave"), 18.f)); Why = TEXT("cave"); }
+		if (OutWhy) *OutWhy = Why;
+		return Vis;
+	}
+
+	/** wr.Dive [tag]: logs the local survivor's dive (bot tests read it): where, under or not, the water volume at the head
+	 *  and its surface, the depth, the zone and the floor, the visibility band. */
+	static void DiveCommand(const TArray<FString>& Args, UWorld* World)
+	{
+		const APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr;
+		const ACharacter* Me = PC ? Cast<ACharacter>(PC->GetPawn()) : nullptr;
+		if (!Me)
+		{
+			UE_LOG(LogWildreach, Log, TEXT("DIVE [%s] no body"), Args.Num() > 0 ? *Args[0] : TEXT("-"));
+			return;
+		}
+		const FVector P = Me->GetActorLocation();
+		const FVector Head = UwHead(Me);
+		const APhysicsVolume* V = WRUnderwater::WaterAt(World, Head);
+		const UCharacterMovementComponent* Move = Me->GetCharacterMovement();
+		const APhysicsVolume* MoveVol = Move ? Move->GetPhysicsVolume() : nullptr;
+		float Floor = 0.f;
+		const bool bFloor = WRLand::GroundUnder(P, Floor);
+		FString Why;
+		const float Vis = VisibilityAt(World, P, &Why);
+		UE_LOG(LogWildreach, Log, TEXT("DIVE [%s] at %s mode %s under %d head-water %s (priority %d, surface %.0f) move-volume %s (water %d) floor %s zone %s visibility %.0f m (%s)"),
+			Args.Num() > 0 ? *Args[0] : TEXT("-"), *P.ToCompactString(), Move ? *Move->GetMovementName() : TEXT("-"), WRUnderwater::IsUnder(Me) ? 1 : 0,
+			V ? *(V->GetClass()->GetName() + (Cast<AWRTideWater>(V) && Cast<AWRTideWater>(V)->bStill ? TEXT(" still") : TEXT(""))) : TEXT("none"), V ? V->Priority : -1, V ? WRUnderwater::SurfaceZ(V, Head) : 0.f,
+			MoveVol ? *MoveVol->GetClass()->GetName() : TEXT("none"), MoveVol && MoveVol->bWaterVolume ? 1 : 0,
+			bFloor ? *FString::Printf(TEXT("%.0f"), Floor) : TEXT("none"), *WRLand::ZoneAt(P).ToString(), Vis, *Why);
+	}
+	static FAutoConsoleCommandWithWorldAndArgs DiveConsole(TEXT("wr.Dive"),
+		TEXT("wr.Dive [tag]: log the local survivor's dive (water volume at the head, its surface, the floor, zone, visibility band)."),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&DiveCommand));
+}
+
 void WRUnderwater::ApplyFog(UExponentialHeightFogComponent* Fog, UWorld* World, float Dt)
 {
 	static float Blend = 0.f;
@@ -189,16 +256,7 @@ void WRUnderwater::ApplyFog(UExponentialHeightFogComponent* Fog, UWorld* World, 
 		SavedStart = Fog->StartDistance;
 	}
 	const FWRTuning& T = FWRTuning::Get();
-	// Visibility (m) by where the head is: past the Blue Wall 12, the reef face 25, else 40; Sea fog halves it.
-	float Vis = T.Num(TEXT("underwater.visShallow"), 40.f);
-	if (Me)
-	{
-		const FVector P = Me->GetActorLocation();
-		if (P.X > T.Num(TEXT("underwater.dropX"), 350000.f)) Vis = T.Num(TEXT("underwater.visDeep"), 12.f);
-		else if (WROcean::ZoneAt(P) == TEXT("O5")) Vis = T.Num(TEXT("underwater.visReef"), 25.f);
-		if (const FWRWeatherKind* K = UWRWeatherSubsystem::ActiveKind(World, WROcean::Biome()); K && K->Id == TEXT("fog")) Vis *= T.Num(TEXT("underwater.fogVisMult"), 0.5f);
-		if (WROcean::InCave(P)) Vis = FMath::Min(Vis, T.Num(TEXT("underwater.visCave"), 18.f));
-	}
+	const float Vis = Me ? WRUnderwaterFog::VisibilityAt(World, Me->GetActorLocation(), nullptr) : T.Num(TEXT("underwater.visShallow"), 40.f);
 	// Exponential fog: density so the view is ~95% gone at Vis metres (UE's density is per 100 m-ish units).
 	const float Density = T.Num(TEXT("underwater.fogPerVis"), 3.0f) / FMath::Max(4.f, Vis);
 	Fog->SetFogDensity(FMath::Lerp(Fog->FogDensity, Density, Blend));
