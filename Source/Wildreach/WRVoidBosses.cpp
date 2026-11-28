@@ -44,8 +44,6 @@ namespace WRVoidBossImpl
 {
 	const FLinearColor VbViolet = FLinearColor(FColor(0x7B, 0x4F, 0xD6));
 	const FLinearColor VbDeep = FLinearColor(FColor(0x2B, 0x18, 0x40));
-	const FLinearColor VbGlass = FLinearColor(0.004f, 0.0035f, 0.006f);
-	const FLinearColor VbDolo = FLinearColor(FColor(201, 195, 184));
 
 	double VbSNow(const UObject* W)
 	{
@@ -206,7 +204,7 @@ void FWRVoidBoss::EndPlay(AWRBoss* Boss)
 bool FWRVoidBoss::TickIdle(AWRBoss* Boss, float DeltaSeconds)
 {
 	if (!IsVoidBoss(Boss) || Boss->CreatureId != TEXT("echo")) return false;
-	// The Echo's loop: by night it walks its 2.4 km route at 3 m/s; by day it rests on the VbGlass Sea (the route's first point).
+	// The Echo's loop: by night it walks its 2.4 km route at 3 m/s; by day it rests on the Glass Sea (the route's first point).
 	const TSharedPtr<FJsonObject> R = VbBossRow(Boss->CreatureId);
 	const TArray<TSharedPtr<FJsonValue>>* Route = nullptr;
 	// (The live Wasteland land: the round island's content land there, slice 9.)
@@ -221,7 +219,7 @@ bool FWRVoidBoss::TickIdle(AWRBoss* Boss, float DeltaSeconds)
 	if (To.Size2D() < 300.f)
 	{
 		if (bNight) S.RouteIndex = (S.RouteIndex + 1) % Route->Num();
-		return !bNight;   // at rest on the VbGlass Sea by day
+		return !bNight;   // at rest on the Glass Sea by day
 	}
 	Boss->SpeedBoost = VbT(Boss, TEXT("walkSpeed"), 300.f) / FMath::Max(1.f, Boss->GetDef() ? Boss->GetDef()->Speed : 300.f);
 	Boss->AddMovementInput(To.GetSafeNormal2D(), 1.f);

@@ -665,10 +665,10 @@ const SURF = { bed: 1, bank: 2, sand: 3, shore_rock: 6, road: 7, main_road: 10, 
 	d_crack: 95,
 	// The Graveyard's (slice 8): its old land's ground classes (Data/lands/graveyard.json surfaces 1..12), and the
 	// Wasteland's (slice 9): the glass at its rifts and the Glass Sea, the burned stand, the Grey Strand's black sand.
-	g_chalk: 96, g_soil: 97, g_flag: 98, g_bone: 99, g_lime: 100, g_pave: 101, g_shingle: 102, g_cliff: 103, g_bed: 104,
+	g_chalk: 96, g_soil: 97, g_bone: 99, g_lime: 100, g_pave: 101, g_shingle: 102, g_cliff: 103, g_bed: 104,
 	g_asphodel: 105, g_grey: 106, g_litter: 107, w_glass: 108, w_burnt: 109, w_blacksand: 110, w_crack: 111, w_shingle: 112 };
-// The Graveyard's old surface classes as the round island's.
-const GRAVE_SURF = [0, SURF.g_chalk, SURF.g_soil, SURF.g_flag, SURF.g_bone, SURF.g_lime, SURF.g_pave, SURF.g_shingle, SURF.g_cliff,
+// The Graveyard's old surface classes as the round island's (3, the flags, never painted: none).
+const GRAVE_SURF = [0, SURF.g_chalk, SURF.g_soil, 0, SURF.g_bone, SURF.g_lime, SURF.g_pave, SURF.g_shingle, SURF.g_cliff,
 	SURF.g_bed, SURF.g_asphodel, SURF.g_grey, SURF.g_litter];
 // The Desert's old surface classes (desert.mjs SURF) as the round island's.
 const DESERT_SURF = [0, 0, SURF.d_wetsand, SURF.d_salt, SURF.d_brine, SURF.d_grass, SURF.d_softsand, SURF.d_slipface, SURF.d_shellgrit,
@@ -803,9 +803,9 @@ probe("shapes");
 // is its ground; earth crosses the two lands' border)
 // (42: at 50 the eased faces still drew the ground's texture stretched down them in stripes, read as walls)
 const GR_TALUS = 42;
-// (fixed: samples that neither give nor take; only: if given, the samples that may: the second pass, after the roads,
-// holds their beds, the hidden ground and the caves laid since)
-function easeWalls(label, fixed = null, only = null) {
+// (fixed: samples that neither give nor take: the second pass, after the roads, holds their beds, the hidden ground and
+// the caves laid since)
+function easeWalls(label, fixed = null) {
 	// (the two lands, and their neighbours' ground blended with them: the Downs against the Ocean's, the Wasteland's west
 	// against the Volcanic's, stood as walls where only one side was eased)
 	const TL = new Uint8Array(N * N), LT = new Uint8Array(LANDS.length); LT[LAND_INDEX.graveyard] = LT[LAND_INDEX.wasteland] = 1;
@@ -814,7 +814,7 @@ function easeWalls(label, fixed = null, only = null) {
 	for (let q = 0; q < 8; q++) MAX[q] = Math.tan(GR_TALUS * RAD) * STEP * (q < 4 ? 1 : Math.SQRT2);
 	// each pass over the samples that gave or took earth the pass before, and their neighbours
 	let act = [];
-	for (let k = 0; k < N * N; k++) if (TL[k] && H[k] > SEA_LEVEL && !(fixed && fixed[k]) && !(only && !only[k])) act.push(k);
+	for (let k = 0; k < N * N; k++) if (TL[k] && H[k] > SEA_LEVEL && !(fixed && fixed[k])) act.push(k);
 	const total = act.length, mark = new Int32Array(N * N);
 	let it = 0;
 	for (; it < 3000 && act.length; it++) {
@@ -823,13 +823,13 @@ function easeWalls(label, fixed = null, only = null) {
 			const k = act[a];
 			for (let q = 0; q < 8; q++) {
 				const n = k + OFF[q], d = H[k] - H[n];
-				if (d <= MAX[q] || !TL[n] || (fixed && (fixed[k] || fixed[n])) || (only && (!only[k] || !only[n]))) continue;
+				if (d <= MAX[q] || !TL[n] || (fixed && (fixed[k] || fixed[n]))) continue;
 				const m = (d - MAX[q]) * 0.45;
 				H[k] -= m; H[n] += m;
 				if (m > 0.01) {
 					if (mark[k] !== stamp) { mark[k] = stamp; next.push(k); }
 					if (mark[n] !== stamp) { mark[n] = stamp; next.push(n); }
-					for (let p = 0; p < 8; p++) { const r = n + OFF[p]; if (mark[r] !== stamp && TL[r] && !(only && !only[r])) { mark[r] = stamp; next.push(r); } }
+					for (let p = 0; p < 8; p++) { const r = n + OFF[p]; if (mark[r] !== stamp && TL[r]) { mark[r] = stamp; next.push(r); } }
 				}
 			}
 		}
@@ -921,7 +921,7 @@ const GW_UNDER = [];
 	}
 	// (for grave_waste_content.mjs: the rift's lip as cut here)
 	fs.mkdirSync(path.join(root, "Saved/RoundIsland"), { recursive: true });
-	fs.writeFileSync(path.join(root, "Saved/RoundIsland/grave_waste_features.json"), JSON.stringify({ rift: { at: [RX, RY], r: RF.r, lip: lip - RF.lipDrop, ring: lip } }, null, 1));
+	fs.writeFileSync(path.join(root, "Saved/RoundIsland/grave_waste_features.json"), JSON.stringify({ rift: { ring: lip } }, null, 1));
 	log(`the Graveyard's and the Wasteland's cuts: ${crypts} crypt mouths, ${G.holes.length} shafts, ${pits} subsidence pits, the Great Rift at ${RX.toFixed(0)}, ${RY.toFixed(0)} (lip ${lip.toFixed(1)} m), ${(GWM.OLD_WASTE.crust || []).length} crust pits`);
 }
 probe("cuts");
@@ -2789,7 +2789,6 @@ const land = {
 		// drew the sand's ripples as pale stripes over every bank and slope they lay on)
 		{ id: "g_chalk", class: SURF.g_chalk, soft: 1, color: [196, 190, 174], rough: 0.9, layers: { stones: 0.6, soil: 0.3, grass: 0.1 } },
 		{ id: "g_soil", class: SURF.g_soil, soft: 1, color: [59, 53, 48], rough: 0.95, layers: { soil: 0.9, litter: 0.1 } },
-		{ id: "g_flag", class: SURF.g_flag, color: [138, 132, 124], rough: 0.85, layers: { stones: 1 } },
 		{ id: "g_bone", class: SURF.g_bone, soft: 1, color: [190, 182, 162], rough: 0.9, layers: { stones: 0.7, soil: 0.3 } },
 		{ id: "g_lime", class: SURF.g_lime, soft: 1, color: [214, 210, 198], rough: 0.95, layers: { stones: 0.5, soil: 0.5 } },
 		{ id: "g_pave", class: SURF.g_pave, color: [180, 174, 160], rough: 0.86, layers: { stones: 0.85, moss: 0.15 } },

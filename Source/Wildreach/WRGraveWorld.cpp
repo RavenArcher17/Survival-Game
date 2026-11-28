@@ -719,7 +719,7 @@ void UWRGraveWorld::StepYews(float Dt)
 		Root->SetWorldScale3D(FVector(1.f));
 		const FVector At = N->GetActorLocation();
 		const int32 Seed = int32(GetTypeHash(At.GridSnap(10.f).ToString()) % 997u);
-		const auto R01 = [Seed](int32 k) { return FMath::Frac(FMath::Sin(float(Seed * 131 + k * 977)) * 43758.5453f); };
+		const auto R01 = [Seed](int32 k) { return WRGraveLook::YewR01(Seed, k); };
 		const float H = 820.f + 420.f * R01(1), W = H * (0.7f + 0.18f * R01(2));
 		TArray<FTransform> T;
 		TArray<int32> Which;

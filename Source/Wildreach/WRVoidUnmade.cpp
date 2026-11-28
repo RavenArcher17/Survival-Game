@@ -172,8 +172,9 @@ UMaterialInterface* WRVoidLook::Obsidian()
 	return M.Get();
 }
 
-UStaticMeshComponent* WRVoidLook::Place(AActor* Owner, USceneComponent* Parent, const TCHAR* Name, const FTransform& Local, UMaterialInterface* Mat, bool bCollide, float Cull)
+UStaticMeshComponent* WRVoidLook::Place(AActor* Owner, USceneComponent* Parent, const TCHAR* Name, const FTransform& Local, UMaterialInterface* Mat, bool bCollide)
 {
+	const float Cull = 60000.f;
 	UStaticMesh* Mesh = WRVoidLook::Mesh(Name);
 	if (!Owner || !Mesh) return nullptr;
 	UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(Owner);
@@ -235,7 +236,7 @@ float WRVoidLook::HoleWallR(const FWRLandDef& D, const FWRLandFeature& F, float 
 	// content land's walls stand 2 m in from its radius, where its ground land's cut starts: WRLandContentCutIn.)
 	const int32 Cols = 160;
 	const int32 Rows = FMath::Max(4, FMath::RoundToInt(F.Depth / 8.f));
-	const float WallR = D.IsContentOnly() ? F.R - 2.f : F.R;
+	const float WallR = D.IsContentOnly() ? F.R - WRLandContentCutIn : F.R;
 	const auto Push = [&](int32 c, int32 r)
 	{
 		if (r <= 0) return 0.f;
@@ -323,7 +324,7 @@ void AWRUnmadePlace::Build()
 	UMaterialInterface* Dark = WRVoidLook::Stone(this, WRVoidLook::Rock * 0.2f);   // (the floating stones: paler, their sunlit tops read as white beads)
 	UMaterialInterface* Glass = WRVoidLook::Obsidian();
 	UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
-	const FWRLandFeature* Hole = D.Feature(TEXT("great_rift"));
+	const FWRLandFeature* Hole = D.Feature(TEXT("great_rift"));   // (never null: UmRift found it)
 
 	// The Choir's Descent: 0.35 m steps cut into the north wall, 120 m down, spiralling round the rift. Each step hugs
 	// the wall where it is at that depth (its outer edge in the rock), so it reads as cut into it.
@@ -338,14 +339,14 @@ void AWRUnmadePlace::Build()
 			// (where the map moved the rift whole, slice 9: the stair starts under the Choir's Descent there and winds the
 			// other way when the map mirrors the land)
 			const float A = UmAng(D, A0 + i * Tread / StairR);
-			const float Sr = Hole ? UmStairR(D, *Hole, A, i * Rise) : StairR;
+			const float Sr = UmStairR(D, *Hole, A, i * Rise);
 			const FVector2D M = C + FVector2D(FMath::Cos(A), FMath::Sin(A)) * Sr;
 			const FVector P = UmAt(D, M, Lip, i * Rise + 0.15f);
 			Treads.Add(FTransform(FRotator(0.f, FMath::RadiansToDegrees(A) + 90.f, 0.f), P, FVector(Tread * 1.04f, UmStairWidth, Rise)));
 		}
 	}
 	// (its walls' strata, and the treads drawn in their beds: in M_Rock the treads read as pale slabs under a noon sun)
-	if (bDraw && Hole) BuildLining(D, *Hole, Treads, Rise);
+	if (bDraw) BuildLining(D, *Hole, Treads, Rise);
 	// The treads' solid boxes, every machine (never drawn: BuildLining draws them; the walk is on these).
 	if (Cube)
 	{
@@ -374,7 +375,7 @@ void AWRUnmadePlace::Build()
 		const float StairR = R - 6.f;
 		const int32 N = FMath::CeilToInt(UmT(TEXT("stairDepth"), 120.f) / 0.35f);
 		const float A = UmAng(D, FMath::Atan2(-1.f, 0.f) + N * 1.25f / StairR);
-		const float Sr = Hole ? UmStairR(D, *Hole, A, UmT(TEXT("stairDepth"), 120.f)) : StairR;
+		const float Sr = UmStairR(D, *Hole, A, UmT(TEXT("stairDepth"), 120.f));
 		Place.Add(TEXT("foot"), UmAt(D, C + FVector2D(FMath::Cos(A), FMath::Sin(A)) * (Sr - 3.f), Lip, UmT(TEXT("stairDepth"), 120.f)));
 	}
 	TArray<TPair<FString, FString>> Legs = { { TEXT("U1"), TEXT("U4") }, { TEXT("U4"), TEXT("U2") }, { TEXT("U2"), TEXT("U3") }, { TEXT("U3"), TEXT("U5") }, { TEXT("U5"), TEXT("U7") },
@@ -606,7 +607,7 @@ void AWRUnmadePlace::BuildLining(const FWRLandDef& D, const FWRLandFeature& F, c
 		return Beds.Last();
 	};
 	const int32 Cols = 480;
-	const float WallR = D.IsContentOnly() ? F.R - 2.f : F.R;
+	const float WallR = D.IsContentOnly() ? F.R - WRLandContentCutIn : F.R;
 	const int32 NR = Downs.Num();
 	const FVector Me = GetActorLocation();
 	TArray<FVector> V;

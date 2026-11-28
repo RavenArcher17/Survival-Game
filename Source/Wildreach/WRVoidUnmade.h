@@ -44,14 +44,13 @@ namespace WRVoidLook
 	inline const FLinearColor Bone(6.4f, 6.0f, 5.0f);
 	inline const FLinearColor Ash(3.4f, 3.3f, 3.2f);        // ash casts, ash-grey shrouds
 	inline const FLinearColor Rock(3.9f, 3.8f, 3.6f);       // the land's grey rock
-	inline const FLinearColor Char(0.7f, 0.66f, 0.62f);
 	inline const FLinearColor Iron(1.3f, 1.25f, 1.25f);
 	WILDREACH_API UStaticMesh* Mesh(const TCHAR* Name);
 	/** M_Rock tinted (one instance per outer and tint). */
 	WILDREACH_API UMaterialInterface* Stone(UObject* Outer, const FLinearColor& Tint);
 	WILDREACH_API UMaterialInterface* Obsidian();
 	/** A made shape as its own component on Parent (Local is in Parent's space), in Mat; collides as its own shape. */
-	WILDREACH_API UStaticMeshComponent* Place(AActor* Owner, USceneComponent* Parent, const TCHAR* Name, const FTransform& Local, UMaterialInterface* Mat, bool bCollide, float Cull = 60000.f);
+	WILDREACH_API UStaticMeshComponent* Place(AActor* Owner, USceneComponent* Parent, const TCHAR* Name, const FTransform& Local, UMaterialInterface* Mat, bool bCollide);
 	/** A Choir wall (SM_VoidWall_A/B/C, 4 m lengths end to end, its 3 m courses stacked) from A to B (Parent's space, at
 	 *  their feet, Z the lower of them), H high, Thick deep; Ruin 0..1 how broken its top is. Seed varies the lengths. */
 	WILDREACH_API void Wall(AActor* Owner, USceneComponent* Parent, const FVector& A, const FVector& B, float H, float Thick, float Ruin, UMaterialInterface* Mat, bool bCollide, int32 Seed = 0);

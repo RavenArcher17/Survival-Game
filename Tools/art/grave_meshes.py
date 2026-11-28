@@ -18,7 +18,7 @@ Run: locked.ps1 -Script C:\\Dev\\Wildreach\\Tools\\art\\grave_meshes.py   (WR_GR
   SM_GravePyramid_A       a square pyramid fitting the same box, its apex at Z = +50 (tower roofs, pinnacles).
   SM_GraveRoot_A          a great root heaving up out of the ground and back down: in at the origin (under the ground),
                           arching 1.9 m high, down again 6 m along +X; flattened tall where it's thick, knotted, its
-                          bark furrowed, rootlets running off it into the ground.
+                          bark furrowed.
   SM_GraveRoot_B          a root creeping along the ground 7 m, half in and half out of it.
   Round 2, the yews: SM_YewClump_A..C (one clump of a yew's dense near-black needle mass, 3.4 m across: crowns are
                           heaped of them), SM_YewBole_A (the Great Yew's hollow split bole 9.5 m across and its limbs),
@@ -83,7 +83,7 @@ def sweep(raw, path, frame, profile, caps=True, jag=None):
 
 # ---------------------------------------------------------------- the chapel's vault
 SPAN = 2600.0          # the nave's width between the walls' inner faces (WRGraveChapel NaveHalfY * 2)
-RIB_W, RIB_D, RIB_C = 85.0, 120.0, 24.0   # the rib's width (X), depth (radial), its chamfers
+RIB_W, RIB_D = 85.0, 120.0   # the rib's width (X), depth (radial)
 RAD = SPAN * 0.58      # each half's radius: a blunt pointed arch (an equilateral one stood 22 m over the walls' tops)
 CEN = RAD - SPAN * 0.5                    # each half's centre, off the middle toward the far side
 TOP = math.degrees(math.acos(-CEN / RAD))  # the -Y half's angle at the apex
@@ -224,12 +224,10 @@ def pyramid(name):
 
 
 # ---------------------------------------------------------------- roots
-def root(name, seed, ctrl, r0, r1, flat0, rootlets=3, flare=0.0):
+def root(name, seed, ctrl, r0, r1, flat0):
     """A root along control points: its section an oval tall by flat0 at the thick end (r0 cm half-width), round at the
-    thin end (r1), twisting a little, knotted (noise) and furrowed along its length (the bark's grain). rootlets: thin
-    roots off its underside into the ground (none on the arches: straight and thin, they read as spider's legs).
-    flare: a buttress's plank height added near its start (cm)."""
-    rnd = random.Random(seed)
+    thin end (r1), twisting a little, knotted (noise) and furrowed along its length (the bark's grain). (No rootlets off
+    its underside: straight and thin, they read as spider's legs.)"""
     raw = Raw()
     path = spline(ctrl, 60)
     n = len(path)
@@ -247,7 +245,7 @@ def root(name, seed, ctrl, r0, r1, flat0, rootlets=3, flare=0.0):
     def prof(i):
         t = i / (n - 1)
         w = r0 + (r1 - r0) * t ** 0.8
-        h = w * (flat0 + (1.0 - flat0) * min(1.0, t * 1.6)) + flare * max(0.0, 1.0 - t * 2.2) ** 1.5
+        h = w * (flat0 + (1.0 - flat0) * min(1.0, t * 1.6))
         tw = 0.6 * math.sin(along[i] / 180.0 + seed)
         out = []
         for j in range(na):
@@ -258,25 +256,12 @@ def root(name, seed, ctrl, r0, r1, flat0, rootlets=3, flare=0.0):
             out.append((math.sin(th) * hh * k, math.cos(th) * w * k))
         return out
     sweep(raw, path, frame, prof)
-    # the rootlets: off the underside toward the ground (Z < -30), a few knotted thin roots
-    for k in range(rootlets):
-        i = int(n * rnd.uniform(0.25, 0.85))
-        p = path[i]
-        if p[2] < -20:
-            continue
-        side = rnd.choice((-1.0, 1.0))
-        d = (rnd.uniform(-0.4, 0.4), side * rnd.uniform(0.5, 1.0), 0.0)
-        far = (p[0] + d[0] * 160, p[1] + d[1] * 160, -60.0)
-        mid = (p[0] + d[0] * 70, p[1] + d[1] * 80, max(-10.0, p[2] * 0.4))
-        mm.tube(raw, spline([p, mid, far], 10), lambda t, rr=rnd.uniform(9, 14): (rr * (1 - 0.7 * t), rr * 0.85 * (1 - 0.7 * t)), na=8,
-                disp=lambda q, t, th, sd=seed + k: 2.0 * fbm(q[0] / 20, q[1] / 20, q[2] / 20, sd))
     mesh = raw.mesh()
     mm.noise(mesh, 3.0, 0.025, seed)
     save(mesh, name)
 
 
 # ---------------------------------------------------------------- yews (round 2)
-YEW_GREEN = None   # (the colour is the place's: M_BuildTinted, set where they're drawn)
 
 
 def yew_clump(name, seed):
@@ -291,20 +276,12 @@ def yew_clump(name, seed):
         r = 115.0 * math.sqrt(rnd.random())
         z = rnd.uniform(-30.0, 55.0) * (1.0 - r / 160.0)
         sx = rnd.uniform(48.0, 78.0)
-        ellipsoid(raw_or(raw), (math.cos(a) * r, math.sin(a) * r, z), (sx, sx * rnd.uniform(0.8, 1.0), sx * rnd.uniform(0.62, 0.85)), nu=8, nv=12)
+        mm.ellipsoid(raw, (math.cos(a) * r, math.sin(a) * r, z), (sx, sx * rnd.uniform(0.8, 1.0), sx * rnd.uniform(0.62, 0.85)), nu=8, nv=12)
     mesh = raw.mesh()
     mm.voxel(mesh, 7.0, close=18.0, smooth_n=2, tris=2400)
     mm.noise(mesh, 9.0, 0.025, seed)
     mm.noise(mesh, 3.5, 0.09, seed + 1)
     save(mesh, name)
-
-
-def raw_or(raw):
-    return raw
-
-
-def ellipsoid(raw, c, r, nu=10, nv=16):
-    mm.ellipsoid(raw, c, r, nu=nu, nv=nv)
 
 
 def stems_mesh(rnd, seed, n, ring, base_r, top_r, top_z, lean, flare):
@@ -320,7 +297,7 @@ def stems_mesh(rnd, seed, n, ring, base_r, top_r, top_z, lean, flare):
         rb = base_r * rnd.uniform(0.85, 1.1)
         mm.tube(raw, spline([p0, p1, p2], 12), lambda t, rb=rb: (rb + (top_r - rb) * t, (rb + (top_r - rb) * t) * 0.85), na=14,
                 disp=lambda p, t, th, sd=seed + k: 9.0 * fbm(p[0] / 70, p[1] / 70, p[2] / 140, sd))
-    ellipsoid(raw, (0.0, 0.0, 0.0), (flare, flare, flare * 0.3), nu=10, nv=24)
+    mm.ellipsoid(raw, (0.0, 0.0, 0.0), (flare, flare, flare * 0.3), nu=10, nv=24)
     return raw
 
 
@@ -416,8 +393,8 @@ run("rib", rib, "SM_GraveRib_C", 3103, 0.16)
 run("vault", vault_web, "SM_GraveVault_A", 3111)
 run("solid", gable, "SM_GraveGable_A")
 run("solid", pyramid, "SM_GravePyramid_A")
-run("root", root, "SM_GraveRoot_A", 3201, [(-60, 0, -80), (20, 0, 40), (150, 15, 150), (300, -20, 190), (440, 15, 120), (550, -5, 20), (640, 0, -90)], 56.0, 18.0, 1.35, 0)
-run("root", root, "SM_GraveRoot_B", 3202, [(-40, 0, -50), (90, 0, 15), (240, 35, -8), (400, -25, 22), (560, 10, -10), (700, 0, -55)], 42.0, 14.0, 1.15, 0)
+run("root", root, "SM_GraveRoot_A", 3201, [(-60, 0, -80), (20, 0, 40), (150, 15, 150), (300, -20, 190), (440, 15, 120), (550, -5, 20), (640, 0, -90)], 56.0, 18.0, 1.35)
+run("root", root, "SM_GraveRoot_B", 3202, [(-40, 0, -50), (90, 0, 15), (240, 35, -8), (400, -25, 22), (560, 10, -10), (700, 0, -55)], 42.0, 14.0, 1.15)
 for i, n in enumerate("ABC"):
     run("yew", yew_clump, "SM_YewClump_" + n, 3301 + i)
 run("yew", yew_bole, "SM_YewBole_A", 3311)

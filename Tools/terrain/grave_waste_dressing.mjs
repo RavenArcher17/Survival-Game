@@ -61,7 +61,7 @@ const CELL = 64, grid = new Map();
 for (const c of CLEAR) for (let i = Math.floor((c[0] - c[2]) / CELL); i <= Math.floor((c[0] + c[2]) / CELL); i++) for (let j = Math.floor((c[1] - c[2]) / CELL); j <= Math.floor((c[1] + c[2]) / CELL); j++) { const k = i + "," + j; if (!grid.has(k)) grid.set(k, []); grid.get(k).push(c); }
 const onPlace = (x, y) => (grid.get(Math.floor(x / CELL) + "," + Math.floor(y / CELL)) || []).some(([cx, cy, r]) => Math.hypot(x - cx, y - cy) < r);
 const meadow = (x, y) => Math.hypot(x, y) < RI.meadowR(RI.bearingOf(x, y)) + 30;
-const MAXSLOPE = { chalk_rock: 44, grave_shrub: 32, void_rock: 44, void_shrub: 32, char_tree: 30, forest_holly: 30, forest_hazel: 30, forest_dead: 30, swamp_bones: 24 };
+const MAXSLOPE = { chalk_rock: 44, grave_shrub: 32, void_rock: 44, void_shrub: 32, char_tree: 30, forest_holly: 30, forest_hazel: 30, swamp_bones: 24 };
 const ok = (kind, x, y) => !meadow(x, y) && hAt(x, y) > 1.5 && !BARE.has(surfAt(x, y)) && !onPlace(x, y) && slopeDeg(x, y) <= (MAXSLOPE[kind] || 35);
 const rnd = (a, b, c) => { let h = Math.imul(a | 0, 374761393) ^ Math.imul(b | 0, 668265263) ^ Math.imul(c | 0, 1274126177); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 

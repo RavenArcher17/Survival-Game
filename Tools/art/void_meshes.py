@@ -67,7 +67,7 @@ else:
 
 Raw, tube, ellipsoid, prism, voxel, boolean, append, save = mm.Raw, mm.tube, mm.ellipsoid, mm.prism, mm.voxel, mm.boolean, mm.append, mm.save
 fbm, smooth, spline, noise, GS, XF, opts, xf = mm.fbm, mm.smooth, mm.spline, mm.noise, mm.GS, mm.XF, mm.opts, mm.xf
-v_add, v_sub, v_mul, v_dot, v_cross, v_norm = mm.v_add, mm.v_sub, mm.v_mul, mm.v_dot, mm.v_cross, mm.v_norm
+v_add, v_sub, v_mul, v_cross, v_norm = mm.v_add, mm.v_sub, mm.v_mul, mm.v_cross, mm.v_norm
 SUB = unreal.GeometryScriptBooleanOperation.SUBTRACT
 PI = math.pi
 
@@ -129,12 +129,11 @@ def course_rows(z0, z1, c, extra=()):
     return sorted(zs)
 
 
-def tower(name, H, prof, wall, c, seed, door=None, broken=None, skirt=60.0, segs=96, floor=True, path=None, chant=4):
+def tower(H, prof, wall, c, seed, door=None, broken=None, skirt=60.0, segs=96, floor=True, path=None):
     """A hollow Choir tower round Z, its foot at z 0 (a skirt runs on below). prof(t) = its outer radius at t = z / H
     (path(t) -> (centre offset x, tilt degrees toward +X) for a bend); wall(t) = its thickness; c = its courses (cm).
     door = (width, height): a square doorway at -X through the wall. broken = (lo, hi): the top broken off course by
     course between those fractions of H, ragged."""
-    rnd = random.Random(seed)
     raw = Raw()
     # the columns round: evenly, plus the doorway's edges
     angs = [2 * PI * j / segs for j in range(segs)]
@@ -247,21 +246,21 @@ def tower(name, H, prof, wall, c, seed, door=None, broken=None, skirt=60.0, segs
 def horn_whole(name, seed):
     H = 2200.0
     prof = lambda t: 520.0 + (380.0 - 520.0) * t ** 0.8 + 34.0 * smooth(0.955, 0.975, t)
-    raw = tower(name, H, prof, lambda t: 80.0 - 20.0 * t, 60.0, seed, door=(260.0, 420.0))
+    raw = tower(H, prof, lambda t: 80.0 - 20.0 * t, 60.0, seed, door=(260.0, 420.0))
     save(raw.mesh(), name, True)
 
 
 def horn_broken(name, seed):
     H = 2200.0
     prof = lambda t: 520.0 + (380.0 - 520.0) * t ** 0.8
-    raw = tower(name, H, prof, lambda t: 80.0 - 20.0 * t, 60.0, seed, door=(260.0, 420.0), broken=(0.5, 0.66))
+    raw = tower(H, prof, lambda t: 80.0 - 20.0 * t, 60.0, seed, door=(260.0, 420.0), broken=(0.5, 0.66))
     save(raw.mesh(), name, True)
 
 
 def horn_flare(name, seed):
     H = 1300.0
     prof = lambda t: 360.0 + 160.0 * t ** 2.2 + 30.0 * smooth(0.93, 0.97, t)
-    raw = tower(name, H, prof, lambda t: 70.0, 55.0, seed, floor=False)
+    raw = tower(H, prof, lambda t: 70.0, 55.0, seed, floor=False)
     save(raw.mesh(), name, True)
 
 
@@ -282,7 +281,7 @@ def throat(name, seed):
             return 0.0, 0.0
         u = (t - S) / (1.0 - S)
         return 900.0 * u * u, 30.0 * u
-    raw = tower(name, H, prof, lambda t: max(40.0, 0.09 * prof(t)), 120.0, seed, door=(260.0, 420.0), path=path, segs=88, skirt=120.0)
+    raw = tower(H, prof, lambda t: max(40.0, 0.09 * prof(t)), 120.0, seed, door=(260.0, 420.0), path=path, segs=88, skirt=120.0)
     save(raw.mesh(), name, True)
 
 
@@ -446,7 +445,6 @@ def cairn(name, seed, part):
 def seated(name, seed, drawn):
     """A seated, shrouded figure: the shroud over the thighs and down the shins, the body leaning forward (drawn: far
     forward), the hood, the hands open in the lap; voxel-merged into one drape, the face a shadow in the hood."""
-    rnd = random.Random(seed)
     raw = Raw()
     lean = math.radians(8.0 + 40.0 * drawn)
     seat = 42.0
@@ -687,7 +685,7 @@ def femur(name, seed):
     save(mesh, name, True)
 
 
-def figure_parts(raw, H, seed, arms, head_back=0.0, gaunt=1.0):
+def figure_parts(raw, H, arms, head_back=0.0, gaunt=1.0):
     """A standing robed figure H tall facing +X: the robe to the ground, torso, shoulders, head (tilted back by head_back
     degrees), arms given as lists of points per side (None: the default hanging arms). Returns the head's centre and axes."""
     k = H / 650.0
@@ -711,7 +709,7 @@ def cantor(name, seed):
     raw = Raw()
     H = 650.0
     arms = lambda s, k: [(-5.0 * k, s * 64.0 * k, 530.0 * k), (10.0 * k, s * 82.0 * k, 360.0 * k), (22.0 * k, s * 80.0 * k, 200.0 * k), (30.0 * k, s * 74.0 * k, 90.0 * k)]
-    head, hax = figure_parts(raw, H, seed, arms, head_back=30.0, gaunt=0.8)
+    head, hax = figure_parts(raw, H, arms, head_back=30.0, gaunt=0.8)
     mesh = raw.mesh()
     voxel(mesh, 4.5, close=9.0, smooth_n=2)
     cut = Raw()
@@ -731,7 +729,7 @@ def watcher(name, seed):
         if s > 0:
             return [(-5.0 * k, s * 70.0 * k, 530.0 * k), (80.0 * k, s * 70.0 * k, 520.0 * k), (190.0 * k, s * 55.0 * k, 500.0 * k)]
         return [(-5.0 * k, s * 70.0 * k, 530.0 * k), (8.0 * k, s * 86.0 * k, 400.0 * k), (14.0 * k, s * 84.0 * k, 260.0 * k)]
-    figure_parts(raw, H, seed, arms, head_back=-12.0)
+    figure_parts(raw, H, arms, head_back=-12.0)
     mesh = raw.mesh()
     voxel(mesh, 3.0, close=6.0, smooth_n=2)
     noise(mesh, 1.0, 0.05, seed)

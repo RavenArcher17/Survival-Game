@@ -44,7 +44,6 @@ const OWN_G = { "(": "1", ")": "2", "[": "3", "]": "4", "{": "1", "-": "s" };
 const OWN_W = { "}": "1", ";": "2", ":": "3", ",": "4", ".": "5", "/": "6" };
 const W_LETTER = { V1: "1", V2: "2", V3: "3", V4: "4", V5: "5", spine: "6" };
 const camps = (id) => RI.byId[id].camps.map((c, i) => { const p = Array.isArray(c) ? c : c.at; return { id: `camp_${i + 1}`, x: r1(p[0]), y: r1(p[1]), z: r2(hAt(p[0], p[1])), yaw: Math.round(Math.atan2(p[1], p[0]) / RAD) }; });
-const frame = () => ({ x0: HF.x0, y0: HF.y0, x1: HF.x0 + (HF.samples - 1) * HF.step, y1: HF.y0 + (HF.samples - 1) * HF.step, step: HF.step, map: "L_Wildreach", land: "island" });
 function zoneGrid(id, cell, own) {
 	const xs = RI.byId[id].polygon.map((p) => p[0]), ys = RI.byId[id].polygon.map((p) => p[1]);
 	const x0 = Math.floor(Math.min(...xs) / cell) * cell - cell, y0 = Math.floor(Math.min(...ys) / cell) * cell - cell;
@@ -107,17 +106,16 @@ function campSites(id, sites) {
 {
 	const id = "graveyard", D = GW.OLD_GRAVE, GL = read("Data/lands/graveyard.json");
 	const M = moveLand(id, GW.graveOldRaw, [D.frame.x0, D.frame.y0, D.frame.x1, D.frame.y1]);
-	// (the fields of everything that isn't a plain point or an object with x, y: moved by hand below)
-	const SPECIAL = ["frame", "cut", "borders", "crypts", "bonePits", "toro", "trees", "fields", "hazards", "catacombs", "resources", "sites", "kit", "roads", "stair", "chapelStair"];
+	// (the fields of everything that isn't a plain point or an object with x, y: moved by hand below; the old frame, cut
+	// and borders left out: the land's box is its zone grid's, WRGraveTypes)
+	const DROP = ["frame", "cut", "borders"];
+	const SPECIAL = ["crypts", "bonePits", "toro", "trees", "fields", "hazards", "catacombs", "resources", "sites", "kit", "roads", "stair", "chapelStair"];
 	// (a height over the old ground kept where the old point was on the old land's own ground, a little either way;
 	// off it (the neck, the Spine past the crest, the filled sea) its old ground isn't the land's: on the island's ground)
 	const onGround = (x, y, z, keep = 1.5) => { const [X, Y] = M.xy(x, y), l = GW.isOldLand(id, [x, y]) ? Math.max(-keep, Math.min(keep, M.lift(x, y, z))) : 0; return r2(hAt(X, Y) + l); };
 	const inLand = (X, Y) => "()[]{-".includes(zoneLetter(X, Y));
 	const out = {};
-	for (const [k, v] of Object.entries(D)) out[k] = SPECIAL.includes(k) ? v : M.walk(v);
-	out.frame = frame();
-	out.cut = null;
-	out.borders = null;
+	for (const [k, v] of Object.entries(D)) if (!DROP.includes(k)) out[k] = SPECIAL.includes(k) ? v : M.walk(v);
 	// sites on the island's ground (the old ground under some, the Bone Giant's and the Root-Split Tombs' in the pass, is
 	// the forest's cut: they stood 15 and 42 m over the moved ground)
 	out.sites = D.sites.map((s) => { const o = M.mvObj(s); o.z = r2(hAt(o.x, o.y)); return o; });
@@ -129,8 +127,7 @@ function campSites(id, sites) {
 			const P = rd.pts.map((p) => M.xy(p[0], p[1]));
 			let best = null;
 			for (let i = 1; i < P.length; i++) {
-				const [ax, ay] = P[i - 1], [bx, by] = P[i], l2 = (bx - ax) ** 2 + (by - ay) ** 2 || 1e-6, s = Math.max(0, Math.min(1, ((H13.x - ax) * (bx - ax) + (H13.y - ay) * (by - ay)) / l2));
-				const d = Math.hypot(H13.x - ax - s * (bx - ax), H13.y - ay - s * (by - ay));
+				const [ax, ay] = P[i - 1], [bx, by] = P[i], { d } = GW.segDist([H13.x, H13.y], P[i - 1], P[i]);
 				if (!best || d < best.d) best = { d, yaw: Math.atan2(by - ay, bx - ax) / RAD };
 			}
 			if (best.d < 6) H13.yaw = Math.round(best.yaw);
@@ -260,10 +257,9 @@ function campSites(id, sites) {
 			for (const G of C.links) {
 				if (G.stub || G.level !== L.level) continue;
 				for (let q = 1; q < G.pts.length; q++) {
-					const a = G.pts[q - 1], b = G.pts[q], l2 = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2 || 1e-6;
-					const t = Math.max(0, Math.min(1, ((p0[0] - a[0]) * (b[0] - a[0]) + (p0[1] - a[1]) * (b[1] - a[1])) / l2));
+					const a = G.pts[q - 1], b = G.pts[q], { d, t } = GW.segDist(p0, a, b);
 					const za = Z0.has(a) ? Z0.get(a) : a[2], zb = Z0.has(b) ? Z0.get(b) : b[2];
-					const was = za + (zb - za) * t, d = Math.hypot(p0[0] - a[0] - t * (b[0] - a[0]), p0[1] - a[1] - t * (b[1] - a[1]));
+					const was = za + (zb - za) * t;
 					if (Math.abs(was - p0[2]) < 6 && (!best || d < best.d)) best = { d, z: a[2] + (b[2] - a[2]) * t, foot: [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], ang: Math.atan2(b[1] - a[1], b[0] - a[0]), G };
 				}
 			}
@@ -309,8 +305,7 @@ function campSites(id, sites) {
 						let f2 = null;
 						if (hall) { const [x] = loc(hall, [r.x, r.y]); f2 = unloc(hall, x, 0); }
 						else if (best) for (let q = 1; q < best.G.pts.length; q++) {
-							const a = best.G.pts[q - 1], b = best.G.pts[q], l2 = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2 || 1e-6;
-							const t = Math.max(0, Math.min(1, ((r.x - a[0]) * (b[0] - a[0]) + (r.y - a[1]) * (b[1] - a[1])) / l2));
+							const a = best.G.pts[q - 1], b = best.G.pts[q], { t } = GW.segDist([r.x, r.y], a, b);
 							const P = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t], d = Math.hypot(r.x - P[0], r.y - P[1]);
 							if (Math.abs(P[2] - p0[2]) < 3 && (!f2 || d < f2.d)) f2 = Object.assign(P, { d });
 						}
@@ -444,7 +439,7 @@ function campSites(id, sites) {
 	const yawAt = (p, a) => (inRift(p) ? Math.round(a * (GW.MIRROR[id] ? -1 : 1) + GW.turnAt(id, RIFT.A)) : M.yaw(p[0], p[1], a));
 	const out = {};
 	// what the content reads (its ground, coast and crest are the island's: left out)
-	const KEEP = ["_comment", "id", "biome", "name", "seed", "zones", "slopeRock", "crossing", "rifts", "pois", "kitPois", "unmade", "resources", "mandrake", "spawns", "bosses", "crust", "riftStorm", "features"];
+	const KEEP = ["_comment", "id", "biome", "name", "seed", "zones", "slopeRock", "rifts", "pois", "kitPois", "unmade", "resources", "mandrake", "spawns", "bosses", "crust", "riftStorm", "features"];
 	for (const k of KEEP) if (W[k] !== undefined) out[k] = W[k];
 	out.pois = W.pois.map((p) => { const o = { ...p, at: pt(p.at) }; if (Array.isArray(p.face)) o.face = pt(p.face); if (typeof p.yaw === "number") o.yaw = yawAt(p.at, p.yaw); return o; });
 	out.rifts = { ...W.rifts, list: W.rifts.list.map((r) => ({ ...r, at: pt(r.at) })) };
@@ -470,7 +465,6 @@ function campSites(id, sites) {
 	out.riftStorm = mvAny(W.riftStorm);
 	out.resources = mvAny(W.resources);
 	out.spawns = mvAny(W.spawns);
-	out.crossing = { ...W.crossing, land: pt(W.crossing.land), landFace: yawAt(W.crossing.land, W.crossing.landFace) };
 	out.map = "L_Wildreach";
 	out.groundFrom = "island";
 	out.mirrored = !!GW.MIRROR[id];

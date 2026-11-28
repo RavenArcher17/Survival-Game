@@ -52,6 +52,7 @@ its wedge with everything in it; their creatures stay off until the creatures pa
   - **Play:** both roads walk clear end to end (the churchyard wall and a seeded kit place stood in them); the crypt M1 has a floor round its stairwell; the Rift's void takes a body only in the rift.
   - **Memory:** the catacombs' skulls and bones are a quarter of the geometry they were (the ossuary's walls hold thousands), and every land's rounded shapes drop their hidden end caps: the generated meshes went from 3.2 GB to 2.4 GB, the game's memory from 22.2 to about 20.9 GB.
   - **Dev:** `wr.MeshMem` logs what the generated meshes hold by actor; `-wrscenerycost` logs each Graveyard place's cost; `WRCmd tp x y z` drops you from a height (into a room under the ground).
+  - **Cleanup:** dead code is out of both lands' code and generators: unused helpers and parameters, map-file mends the generator made redundant, and copied helpers shared. The generated ground, places and dressing are byte-identical, apart from four data keys nothing read.
 
 ### Round island: the Storm peaks and the Desert (11-26)
 

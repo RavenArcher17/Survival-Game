@@ -155,11 +155,6 @@ bool FWRGraveData::Parse(const TSharedPtr<FJsonObject>& J)
 		D.FrameMin = FVector2D(GNum(*O, TEXT("x0")), GNum(*O, TEXT("y0"))) * 100.f;
 		D.FrameMax = FVector2D(GNum(*O, TEXT("x1")), GNum(*O, TEXT("y1"))) * 100.f;
 	}
-	if (J->TryGetObjectField(TEXT("borders"), O))
-	{
-		D.VoidFromY = float(GNum(*O, TEXT("voidFrom"), 4450.0)) * 100.f;
-		D.VolcanicToY = float(GNum(*O, TEXT("volcanicTo"), 2560.0)) * 100.f;
-	}
 	// A map's own file: the old land's zone letters over the wedge (the Old Island's are its land's grid, Data/lands).
 	if (J->TryGetObjectField(TEXT("zoneGrid"), O))
 	{
@@ -507,9 +502,9 @@ void FWRGraveData::MendMapFile()
 	using namespace WRGraveTypesImpl;
 	// (slice 8, the round island: Tools/terrain/grave_waste_content.mjs moves the Old Island's rows onto the map in the
 	// same order, so each row here pairs with its old self. The pairs give the map's turn everywhere (TurnAt), and mend
-	// what the move left unusable: rows it couldn't read as points stayed where they stood on the Old Island, a lime pit's
-	// radius was taken for a height, a spiral's lower floor didn't sink with its room, and things on a road that ran
-	// where the round island's ground lies higher or lower (the neck, Rootgrave's pass) kept the old road's height.)
+	// what the move left unusable: things on a road that ran where the round island's ground lies higher or lower (the
+	// neck, Rootgrave's pass) kept the old road's height. The generator itself now writes the lime pits' radii, the
+	// spirals' lower floors, the crypts' drops and the gathering rows' own places.)
 	FWRGraveData Old;
 	if (!Old.Parse(FWRTuning::LoadDataFile(TEXT("graveyard.json"))))
 	{
@@ -522,7 +517,7 @@ void FWRGraveData::MendMapFile()
 	// On the Graveyard's ground here: its wedge's grid, or where the map's zones say graveyard (the grid's cells are
 	// coarse at its wandering borders).
 	const auto OnLand = [this](const FVector& P) { return ZoneAt(P) != TEXT('~') || WRLand::BiomeAt(P) == GBiome; };
-	int32 Snapped = 0, Dropped = 0, Moved = 0;
+	int32 Snapped = 0, Dropped = 0;
 
 	// ---- the sites and the kit: their turns; what the map put off the Graveyard isn't built; on the ground ----
 	const auto MendSites = [&](TArray<FSite>& Now, const TArray<FSite>& Was)
@@ -539,8 +534,7 @@ void FWRGraveData::MendMapFile()
 			}
 			if (const FSite* O = Was.FindByPredicate([&S](const FSite& Q) { return Q.Id == S.Id; }))
 			{
-				S.Turn = FMath::FindDeltaAngleDegrees(O->Yaw, S.Yaw);
-				Sample(S.At, S.Turn);
+				Sample(S.At, FMath::FindDeltaAngleDegrees(O->Yaw, S.Yaw));
 			}
 			// (The crypt mouths and the shafts keep their own heights: the porch's flat and the slumped rim the ground was
 			// cut to; everything else stands on the map's ground, as the Old Island's did on its own.)
@@ -575,17 +569,10 @@ void FWRGraveData::MendMapFile()
 	}
 	for (FTree& T : Trees) T.Base.Z = Ground(T.Base);
 
-	// ---- the catacombs: their turns; a spiral's lower floor sinks with its room ----
-	for (FRoom& R : Rooms)
+	// ---- the catacombs: their turns ----
+	for (const FRoom& R : Rooms)
 	{
-		const FRoom* O = Old.FindRoom(R.Id);
-		if (!O) continue;
-		Sample(R.At, FMath::FindDeltaAngleDegrees(O->Yaw, R.Yaw));
-		if ((R.bSpiral || R.bRamp) && FMath::IsNearlyEqual(R.Bottom, O->Bottom, 1.f) && !FMath::IsNearlyEqual(R.At.Z, O->At.Z, 1.f))
-		{
-			R.Bottom += R.At.Z - O->At.Z;
-			++Moved;
-		}
+		if (const FRoom* O = Old.FindRoom(R.Id)) Sample(R.At, FMath::FindDeltaAngleDegrees(O->Yaw, R.Yaw));
 	}
 
 	// ---- the crypts: their turns; the stair down to its room's floor, stopping short of the room, the passage on to it ----
@@ -600,8 +587,6 @@ void FWRGraveData::MendMapFile()
 		}
 		const FRoom* R = FindRoom(C.Room);
 		if (!R) continue;
-		// The stair ends on its room's floor (the move kept the drop as it was, the room sank or rose with its own ground).
-		if (C.At.Z - R->At.Z > 300.f) C.Drop = C.At.Z - R->At.Z;
 		// The room in the mouth's frame, and where along the mouth's line its box begins: the stair stops 2 m short of it
 		// (the map stretched some rooms away and drew others closer; on the Old Island each lay 40 m straight on).
 		const FRotator Yr(0.f, C.Yaw, 0.f);
@@ -638,57 +623,12 @@ void FWRGraveData::MendMapFile()
 		if (!bDone) F.Turn = TurnAt(FVector(F.Centre, 0.f));
 	}
 
-	// ---- the lime pits: a radius the move took for a height comes back from the old file, the slurry as high over the
-	// map's ground as it stood over the Old Island's (its land's samples are read on every map) ----
-	const FWRLandDef* OldLand = WRLand::Find(GBiome);
-	for (int32 i = 0; i < Lime.Num() && i < Old.Lime.Num(); ++i)
-	{
-		FLime& L = Lime[i];
-		if (L.Radius > 0.f && FMath::IsNearlyEqual(L.Radius, Old.Lime[i].Radius, 1.f)) continue;
-		L.Radius = Old.Lime[i].Radius;
-		float Lift = 0.f;
-		if (OldLand && OldLand->bHeightfield)
-		{
-			const FVector2D M = OldLand->ToMap(Old.Lime[i].At);
-			Lift = FMath::Clamp(float(Old.Lime[i].At.Z - OldLand->ToWorld(M, OldLand->Height(M)).Z), -200.f, 200.f);
-		}
-		L.At.Z = Ground(L.At) + Lift;
-		++Moved;
-	}
-
-	// ---- the gathering: a row the move couldn't read (an owner's id after its point) still stands where it stood on the
-	// Old Island: it goes with its owner (a site or kit row, a field, a room) as the owner moved; then on the ground, but
-	// in a room ----
+	// ---- the gathering: on the ground, but in a room ----
 	for (TPair<FName, TArray<FNode>>& Pair : Resources)
 	{
-		TArray<FNode>& List = Pair.Value;
-		const TArray<FNode>* Was = Old.Resources.Find(Pair.Key);
-		for (int32 i = List.Num() - 1; i >= 0; --i)
+		for (FNode& N : Pair.Value)
 		{
-			FNode& N = List[i];
-			const FNode* O = Was && Was->IsValidIndex(i) ? &(*Was)[i] : nullptr;
-			const FRoom* Room = N.Of.IsNone() ? nullptr : FindRoom(N.Of);
-			if (O && FVector2D::Distance(FVector2D(N.At), FVector2D(O->At)) < 1.f)
-			{
-				bool bMended = false;
-				const FSite* S = N.Of.IsNone() ? nullptr : FindSite(N.Of);
-				const FSite* OS = N.Of.IsNone() ? nullptr : Old.FindSite(N.Of);
-				const FField* Fd = Fields.FindByPredicate([&N](const FField& Q) { return Q.Id == N.Of; });
-				const FField* OFd = Old.Fields.FindByPredicate([&N](const FField& Q) { return Q.Id == N.Of; });
-				const FRoom* ORoom = N.Of.IsNone() ? nullptr : Old.FindRoom(N.Of);
-				if (S && OS) { N.At = S->At + FRotator(0.f, S->Turn, 0.f).RotateVector(O->At - OS->At); bMended = true; }
-				else if (Fd && OFd) { N.At = FVector(Fd->Centre, 0.f) + FRotator(0.f, Fd->Turn, 0.f).RotateVector(FVector(FVector2D(O->At) - OFd->Centre, 0.f)); bMended = true; }
-				else if (Room && ORoom) { N.At = Room->At + FRotator(0.f, Room->Yaw - ORoom->Yaw, 0.f).RotateVector(O->At - ORoom->At); bMended = true; }
-				if (!bMended || !OnLand(N.At))
-				{
-					// (its owner isn't on this map's Graveyard: k16, which the map put across the border)
-					List.RemoveAt(i);
-					++Dropped;
-					continue;
-				}
-				++Moved;
-			}
-			if (Room) continue;
+			if (!N.Of.IsNone() && FindRoom(N.Of)) continue;
 			const float G = WRLand::GroundZAt(N.At, NoGround);
 			if (G > NoGround * 0.5f)
 			{
@@ -697,8 +637,8 @@ void FWRGraveData::MendMapFile()
 			}
 		}
 	}
-	UE_LOG(LogWildreach, Log, TEXT("GRAVEYARD %s mended against Data/graveyard.json: %d turn samples, %d rows set on the map's ground, %d moved or mended, %d off the Graveyard dropped"),
-		*File, TurnPoints.Num(), Snapped, Moved, Dropped);
+	UE_LOG(LogWildreach, Log, TEXT("GRAVEYARD %s mended against Data/graveyard.json: %d turn samples, %d rows set on the map's ground, %d off the Graveyard dropped"),
+		*File, TurnPoints.Num(), Snapped, Dropped);
 }
 
 // ================================================================================================ the land's calls

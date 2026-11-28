@@ -66,7 +66,7 @@ namespace WRGraveLandmarks
 	 *  round it on its footing and plinth with a string course at the sill and a corbel table under its cornice, and the
 	 *  buttress outside at X1, stepped, a pinnacle on it where the wall stands whole. Fall > 0: the wall's top broken down
 	 *  to Fall, unevenly (slice 8: the walls were one block a bay on the ground's line, their tops ruled flat). */
-	void WallBay(FBuild& B, float X0, float X1, float Y, float Out, float H, bool bWindow, float Fall, int32 Salt, float WinW = 120.f)
+	void WallBay(FBuild& B, float X0, float X1, float Y, float Out, float H, float Fall, int32 Salt, float WinW = 120.f)
 	{
 		using namespace WRGraveChapel;
 		const float Xm = (X0 + X1) * 0.5f;
@@ -75,36 +75,33 @@ namespace WRGraveLandmarks
 		// (a great window, WinW over 2 m, the transepts' ends: three lights under one arch, an oculus in its head)
 		const bool bGreat = WinW > 200.f;
 		const float Win = WinW, Sill = bGreat ? 320.f : 260.f, Spring = bGreat ? 700.f : 650.f, Apex = Spring + Win * 0.87f;
-		const bool bHead = bWindow && Top > Apex + 60.f;
+		const bool bHead = Top > Apex + 60.f;
 		StoneWall(B, FVector2D(X0, Y), FVector2D(X1, Y), 0.f, H, Wall, S, Salt * 13 + 7, Sill - 7.f, true, Fall > 0.f ? H - Top : 0.f, false, true,
-			bWindow ? Win : 0.f, Sill, bHead ? Apex + 10.f : H + 200.f);
-		if (bWindow)
+			Win, Sill, bHead ? Apex + 10.f : H + 200.f);
+		const FSurf Glow = GraveLight(1.6f);
+		if (bHead)
 		{
-			const FSurf Glow = GraveLight(1.6f);
-			if (bHead)
+			Lancet(B, FVector(Xm, Y, 0.f), Out * 90.f, Win, Sill, Spring, Wall, S, false, &Glow);
+			// Tracery: the mullion and a quatrefoil at the head (a great window's two mullions and its oculus).
+			if (bGreat)
 			{
-				Lancet(B, FVector(Xm, Y, 0.f), Out * 90.f, Win, Sill, Spring, Wall, S, false, &Glow);
-				// Tracery: the mullion and a quatrefoil at the head (a great window's two mullions and its oculus).
-				if (bGreat)
-				{
-					for (const float Sd : { -1.f, 1.f }) B.K.Add(Limestone(1.f), FVector(18.f, 14.f, Spring - Sill + Win * 0.2f), FVector(Xm + Sd * Win / 6.f, Y, (Spring + Win * 0.2f + Sill) * 0.5f));
-					B.K.Disc(Limestone(1.f), FVector(Xm, Y, Spring + Win * 0.48f), FVector(0.f, 1.f, 0.f), Win * 0.42f, 16.f);
-					B.K.Disc(Black(0.35f), FVector(Xm, Y, Spring + Win * 0.48f), FVector(0.f, 1.f, 0.f), Win * 0.3f, 18.f);
-					B.K.Add(Limestone(1.f), FVector(Win * 0.62f, 14.f, 14.f), FVector(Xm, Y, Spring + Win * 0.2f));
-				}
-				else
-				{
-					B.K.Add(Limestone(1.f), FVector(16.f, 10.f, Spring - Sill), FVector(Xm, Y, (Spring + Sill) * 0.5f));
-					B.K.Disc(Limestone(1.f), FVector(Xm, Y, Spring + 50.f), FVector(0.f, 1.f, 0.f), 34.f, 14.f);
-				}
+				for (const float Sd : { -1.f, 1.f }) B.K.Add(Limestone(1.f), FVector(18.f, 14.f, Spring - Sill + Win * 0.2f), FVector(Xm + Sd * Win / 6.f, Y, (Spring + Win * 0.2f + Sill) * 0.5f));
+				B.K.Disc(Limestone(1.f), FVector(Xm, Y, Spring + Win * 0.48f), FVector(0.f, 1.f, 0.f), Win * 0.42f, 16.f);
+				B.K.Disc(Black(0.35f), FVector(Xm, Y, Spring + Win * 0.48f), FVector(0.f, 1.f, 0.f), Win * 0.3f, 18.f);
+				B.K.Add(Limestone(1.f), FVector(Win * 0.62f, 14.f, 14.f), FVector(Xm, Y, Spring + Win * 0.2f));
 			}
 			else
 			{
-				// The head fell with the wall's top: its jambs stand to the break.
-				for (const float Sd : { -1.f, 1.f }) B.K.Add(S.Dim(1.1f), FVector(16.f, Wall + 8.f, Top - Sill - 30.f * B.Rand(Salt + int32(Sd))), FVector(Xm + Sd * (Win * 0.5f + 8.f), Y, Sill + (Top - Sill) * 0.5f));
-				B.K.Add(S.Dim(1.1f), FVector(Win + 36.f, Wall + 22.f, 12.f), FVector(Xm, Y, Sill - 6.f));
-				B.N.Add(Glow, FVector(Win - 14.f, 4.f, Top - Sill - 40.f), FVector(Xm, Y - Out * 30.f, (Top + Sill) * 0.5f - 20.f));
+				B.K.Add(Limestone(1.f), FVector(16.f, 10.f, Spring - Sill), FVector(Xm, Y, (Spring + Sill) * 0.5f));
+				B.K.Disc(Limestone(1.f), FVector(Xm, Y, Spring + 50.f), FVector(0.f, 1.f, 0.f), 34.f, 14.f);
 			}
+		}
+		else
+		{
+			// The head fell with the wall's top: its jambs stand to the break.
+			for (const float Sd : { -1.f, 1.f }) B.K.Add(S.Dim(1.1f), FVector(16.f, Wall + 8.f, Top - Sill - 30.f * B.Rand(Salt + int32(Sd))), FVector(Xm + Sd * (Win * 0.5f + 8.f), Y, Sill + (Top - Sill) * 0.5f));
+			B.K.Add(S.Dim(1.1f), FVector(Win + 36.f, Wall + 22.f, 12.f), FVector(Xm, Y, Sill - 6.f));
+			B.N.Add(Glow, FVector(Win - 14.f, 4.f, Top - Sill - 40.f), FVector(Xm, Y - Out * 30.f, (Top + Sill) * 0.5f - 20.f));
 		}
 		// The corbel table under the cornice (outside) where the wall stands whole.
 		if (Fall <= 0.f) for (float X = X0 + 34.f; X < X1 - 20.f; X += 58.f) B.K.Add(S.Dim(1.06f), FVector(18.f, 24.f, 26.f), FVector(X, Y + Out * (Wall * 0.5f + 12.f), H - 36.f));
@@ -233,7 +230,7 @@ namespace WRGraveLandmarks
 				const float Off = FMath::Max(0.f, FMath::Abs(P.Y) - NaveHalfY - 400.f) + FMath::Max(0.f, FMath::Abs(P.X) - NaveHalfX - 600.f);
 				if (B.Rand(Salt + 2) < 0.22f + 0.45f * FMath::Clamp(Off / 3200.f, 0.f, 1.f)) continue;
 				if (!Clear(P, 0.f) || !Clear(P + FVector2D(220.f, 0.f), 0.f)) continue;
-				Grave(B, GAt(B, P.X, P.Y), 0.f, Salt * 7, true);
+				Grave(B, GAt(B, P.X, P.Y), 0.f, Salt * 7);
 				++Made;
 			}
 		}
@@ -247,7 +244,7 @@ namespace WRGraveLandmarks
 			Railing(B, Plot + FVector2D(-Hx, -Hy), Plot + FVector2D(-Hx, Hy));
 			Railing(B, Plot + FVector2D(Hx, -Hy), Plot + FVector2D(Hx, -110.f));
 			Railing(B, Plot + FVector2D(Hx, 110.f), Plot + FVector2D(Hx, Hy));
-			for (int32 i = 0; i < 4; ++i) Grave(B, GAt(B, Plot.X - 200.f, Plot.Y - 300.f + i * 200.f), 0.f, 9100 + i * 13, true, i == 1 ? 1 : 0);
+			for (int32 i = 0; i < 4; ++i) Grave(B, GAt(B, Plot.X - 200.f, Plot.Y - 300.f + i * 200.f), 0.f, 9100 + i * 13, i == 1 ? 1 : 0);
 		}
 		// Two small mausoleums on the north side, their doors to the chapel.
 		const FVector2D Maus[2] = { FVector2D(-4800.f, Y1 - 900.f), FVector2D(4300.f, Y1 - 950.f) };
@@ -321,14 +318,14 @@ namespace WRGraveLandmarks
 			{
 				if (bTrans) continue;
 				const float Fall = (k < 3 && B.Rand(k * 7 + int32(Side)) < 0.6f) ? H * (0.45f + 0.3f * B.Rand(k + 40)) : 0.f;
-				WallBay(B, X0, X1, Side * (NaveHalfY + Wall * 0.5f), Side, H, true, Fall, k * 3 + int32(Side));
+				WallBay(B, X0, X1, Side * (NaveHalfY + Wall * 0.5f), Side, H, Fall, k * 3 + int32(Side));
 			}
 		}
 		// The transept: its end walls with a great window, its side walls.
 		for (const float Side : { -1.f, 1.f })
 		{
 			const float Y = Side * (TransHalfY + Wall * 0.5f);
-			WallBay(B, TransX0, TransX1, Y, Side, H, true, 0.f, 90 + int32(Side), 380.f);
+			WallBay(B, TransX0, TransX1, Y, Side, H, 0.f, 90 + int32(Side), 380.f);
 			for (const float X : { TransX0, TransX1 })
 			{
 				const float Xw = X + (X == TransX0 ? -Wall * 0.5f : Wall * 0.5f);
@@ -608,8 +605,9 @@ namespace WRGraveLandmarks
 		// The ring of nine headstones the roots took, each lifted and tilted on a root that runs out from the bole under it.
 		// (Slice 8: the roots were smooth tapering tubes, spikes round the bole. Now the generated roots, knotted and
 		// furrowed, flattened where they're thick, creeping out over the ground's own fall and down into it.)
-		const auto RootOut = [&](const FVector& Dir, float R0, float R1, float Thick, float Rise, int32 Salt)
+		const auto RootOut = [&](const FVector& Dir, float R1, float Thick, float Rise, int32 Salt)
 		{
+			const float R0 = 180.f;
 			const FVector P0 = Dir * R0, P1 = Dir * R1;
 			const float Z0r = GZ(B, P0.X, P0.Y), Z1r = GZ(B, P1.X, P1.Y);
 			const float Pitch = FMath::RadiansToDegrees(FMath::Atan2(Z1r - Z0r, R1 - R0));
@@ -622,7 +620,7 @@ namespace WRGraveLandmarks
 			const float Rr = 820.f + 90.f * B.Rand(i);
 			const FVector Stone = Dir * Rr + FVector(0, 0, GZ(B, Dir.X * Rr, Dir.Y * Rr));
 			const float Lift = 34.f + 30.f * B.Rand(i + 9);
-			RootOut(Dir, 180.f, Rr + 380.f, 2.6f, 2.2f, i);
+			RootOut(Dir, Rr + 380.f, 2.6f, 2.2f, i);
 			Mound(B, Dir * (Rr - 150.f) + FVector(0, 0, GZ(B, Dir.X * (Rr - 150.f), Dir.Y * (Rr - 150.f))), Ang, 420.f, 260.f, 38.f, Earth(0.9f));
 			Headstone(B, Stone + FVector(0, 0, Lift), Ang + 180.f, i % 3 == 1 ? 1 : 0, 95.f, 18.f + 14.f * B.Rand(i + 3), false, false, false, i * 11 + 3);
 			B.SegBox(Dir * 420.f + FVector(0, 0, Z0 + 20.f), Stone + FVector(0, 0, 10.f), 50.f, 40.f);
@@ -636,7 +634,7 @@ namespace WRGraveLandmarks
 		{
 			const FVector Dir = FRotator(0.f, 30.f + 60.f * i + 10.f * (B.Rand(i + 40) - 0.5f), 0.f).Vector();
 			const float L = 1500.f + 300.f * B.Rand(i + 50);
-			RootOut(Dir, 180.f, L, 3.f, 2.f, 20 + i);
+			RootOut(Dir, L, 3.f, 2.f, 20 + i);
 			// (the root heaving the hill's turf: earth broken along it)
 			for (int32 m = 0; m < 3; ++m) { const float D = 500.f + m * (L - 600.f) / 3.f; Mound(B, Dir * D + FVector(0, 0, GZ(B, Dir.X * D, Dir.Y * D)), FMath::RadiansToDegrees(FMath::Atan2(Dir.Y, Dir.X)), 380.f, 220.f, 30.f, Earth(0.85f + 0.1f * m)); }
 		}
@@ -1116,7 +1114,6 @@ namespace WRGraveLandmarks
 					const bool bBroken = B.Rand(i * 103 + k * 11 + int32(S2) * 3) < 0.14f && !(bLast && Tm > 0.8f);
 					// (the wall's foot is the treads' line less a tread's rise, so it meets them on every step)
 					const float Foot = -18.f;
-					const float Hw = bBroken ? 34.f : Wh;
 					// Two courses: each of stones 50-110 cm long, their joints staggered.
 					for (int32 cr = 0; cr < (bBroken ? 1 : 2); ++cr)
 					{
@@ -1272,7 +1269,7 @@ namespace WRGraveLandmarks
 					Headstone(B, Base, Yw, 0, 60.f + 60.f * B.Rand(Salt + 19), B.Rand(Salt + 9) < 0.1f ? 8.f : 2.f * B.Rand(Salt + 13), B.Rand(Salt + 7) < 0.04f, false, true, Salt, true);
 					Mound(B, Base + FVector(105.f, 0.f, 0.f), Yw, 185.f, 80.f, 12.f, FSurf::Cloth(Rgb(84, 80, 76) * 0.45f));
 				}
-				else Grave(B, Base, Yw, Salt * 5 + 1, true);
+				else Grave(B, Base, Yw, Salt * 5 + 1);
 				if (i % 6 == 5 && !F.bSmiths) Toro(B, Base + FVector(-60.f, 110.f, 0.f), 0.f, 0.55f, false);
 				if (F.bSmiths && B.Rand(Salt + 25) < 0.7f)
 				{
@@ -1320,7 +1317,6 @@ namespace WRGraveLandmarks
 		// Leaning grey hawthorns (G1, G3; pushed east by the sea wind) and dead elms (G3). The yews are the server's
 		// nodes (they can be cut for yew logs and grow back).
 		const FWRGraveData& D = FWRGraveData::Get();
-		const int32 Cx = A->Index / 1000 - (A->Index < 0 ? 1 : 0), Cy = A->Index - (A->Index / 1000) * 1000;
 		for (const FWRGraveData::FTree& T : D.Trees)
 		{
 			if (T.Kind == TEXT("yew")) continue;
@@ -1337,7 +1333,6 @@ namespace WRGraveLandmarks
 			}
 			else B.Tree(TEXT("dead_elm"), Own % 4, Base, T.Height, FRotator(0.f, T.Yaw, 0.f), 600.f);
 		}
-		(void)Cx; (void)Cy;
 	}
 
 	// ---------------------------------------------------------------- the chalk stream

@@ -56,11 +56,11 @@ const wNoise = (px, py) => {
 	const a = v(x0, y0) + (v(x0 + 1, y0) - v(x0, y0)) * sx, b = v(x0, y0 + 1) + (v(x0 + 1, y0 + 1) - v(x0, y0 + 1)) * sx;
 	return a + (b - a) * sy;
 };
-const segDist = ([px, py], [ax, ay], [bx, by]) => {
+export const segDist = ([px, py], [ax, ay], [bx, by]) => {
 	const ex = bx - ax, ey = by - ay, l2 = ex * ex + ey * ey || 1, t = clamp(((px - ax) * ex + (py - ay) * ey) / l2, 0, 1);
 	return { d: Math.hypot(px - ax - ex * t, py - ay - ey * t), t };
 };
-const polyDist = (p, line) => {
+export const polyDist = (p, line) => {
 	let best = { d: 1e9, seg: 0, t: 0 };
 	for (let i = 0; i + 1 < line.length; i++) { const r = segDist(p, line[i], line[i + 1]); if (r.d < best.d) best = { d: r.d, seg: i, t: r.t }; }
 	return best;
@@ -69,7 +69,7 @@ const W_NOISE = WL.noise, W_CURVE = WL.heightCurve, W_CREST = WL.crest, W_COAST 
 // (only the south shore keeps its beach: the old west, north and east shores lie along the wedge's borders and inner edge)
 const W_SOUTH = [];
 for (let i = 0, j = W_COAST.length - 1; i < W_COAST.length; j = i++) if (W_COAST[i][1] >= 5950 && W_COAST[j][1] >= 5950) W_SOUTH.push([W_COAST[j], W_COAST[i]]);
-function wasteBase([x, y], southOnly = true) {
+function wasteBase([x, y]) {
 	const D = polyDist([x, y], W_CREST).d;
 	let H = W_CURVE[W_CURVE.length - 1][1];
 	for (let i = 0; i + 1 < W_CURVE.length; i++) if (D <= W_CURVE[i + 1][0]) { H = W_CURVE[i][1] + (W_CURVE[i + 1][1] - W_CURVE[i][1]) * smoothC(W_CURVE[i][0], W_CURVE[i + 1][0], D); break; }
@@ -78,8 +78,7 @@ function wasteBase([x, y], southOnly = true) {
 	H += wNoise(x / W_NOISE.scale, y / W_NOISE.scale) * W_NOISE.amp * rough + wNoise(x / W_NOISE.fineScale + 37.1, y / W_NOISE.fineScale + 11.7) * W_NOISE.fineAmp;
 	// the coast: a beach down to a metre over the sea, then the sea floor (the south shore's only)
 	let S = 1e9;
-	if (southOnly) for (const [a, b] of W_SOUTH) S = Math.min(S, segDist([x, y], a, b).d);
-	else for (let i = 0, j = W_COAST.length - 1; i < W_COAST.length; j = i++) S = Math.min(S, segDist([x, y], W_COAST[j], W_COAST[i]).d);
+	for (const [a, b] of W_SOUTH) S = Math.min(S, segDist([x, y], a, b).d);
 	if (S < WL.coastBeach) {
 		const inside = inPoly([x, y], W_COAST);
 		H = inside ? 1 + (H - 1) * smoothC(0, WL.coastBeach, S) : 1 + (WL.seaFloor - 1) * smoothC(0, WL.coastSea, S);
@@ -131,17 +130,20 @@ export function wasteZoneRaw([x, y]) {
 	return W_ZONES[W_ZONES.length - 1].id;
 }
 
+// ---- the old Graveyard's heightfield (its runtime land's), decoded once: its raw heights (m) here, the filled ground
+// and its surfaces below (the old grounds) ---------------------------------------------------------------------------
+const GHF = GL.heightfield, GN = GHF.samples;
+let GBIN = fs.readFileSync(path.join(root, "Data/lands", GHF.file));
+try { GBIN = zlib.inflateSync(GBIN); } catch { /* stored raw */ }
+const GRAW = new Float64Array(GN * GN);
+for (let k = 0; k < GN * GN; k++) GRAW[k] = ((GBIN[k * 2] | (GBIN[k * 2 + 1] << 8)) - GHF.offset) / GHF.unitsPerMetre;
+
 // ---- the old lands' grids for the mapping: zone letters per 16 m cell, "~" not this land ---------------------------
 const gridOf = (Z) => ({ ...Z, rows: Z.rows.map((r) => (Array.isArray(r) ? r.join("") : String(r))) });
 // The Graveyard: its zone grid (1 the Grave Fields .. 4 Chapel Heights), and the Spine's west face (s; r, b, f
 // Rootgrave's pass) up to its crest: per row the highest ground of the Spine's cells west of x -500 (where a row has no
 // ridge over 350 m, Rootgrave's pass, the crest of the rows round it).
-const GRAVE_RAWHF = (() => {
-	const H = GL.heightfield, N = H.samples;
-	let B = fs.readFileSync(path.join(root, "Data/lands", H.file));
-	try { B = zlib.inflateSync(B); } catch { /* stored raw */ }
-	return (x, y) => { const i = clamp(Math.round((x - H.x0) / H.step), 0, N - 1), j = clamp(Math.round((y - H.y0) / H.step), 0, N - 1), k = j * N + i; return ((B[k * 2] | (B[k * 2 + 1] << 8)) - H.offset) / H.unitsPerMetre; };
-})();
+const GRAVE_RAWHF = (x, y) => { const i = clamp(Math.round((x - GHF.x0) / GHF.step), 0, GN - 1), j = clamp(Math.round((y - GHF.y0) / GHF.step), 0, GN - 1); return GRAW[j * GN + i]; };
 const graveGrid = (() => {
 	const G = gridOf(GL.zoneGrid), spine = /[srbf]/, crest = new Array(G.height).fill(null);
 	for (let j = 0; j < G.height; j++) {
@@ -297,17 +299,14 @@ export function toRound(id, [x, y]) {
 	for (let k = 0; k < 4; k++) { const [lo, hi] = span(id, Math.max(r, 400)); b = lo + v * (hi - lo); r = coastR(b) - COAST_IN - din; }
 	return pt(b, r);
 }
-/** Round island (x, y) m -> the old point; u (0 at the coast, 1 at the old inner edge), v (across), beyond (m of new
- *  ground past the old inner edge, 0 on the old land), inside (within the old land's span), toLo / toHi (m to the
- *  land's border on its lower and higher bearing side, along the arc). */
+/** Round island (x, y) m -> the old point (at), its line's point on the old inner edge (edge); u (0 at the coast, 1 at
+ *  the old inner edge), beyond (m of new ground past the old inner edge, 0 on the old land). */
 export function fromRound(id, [X, Y]) {
 	const L = LAND[id], r = Math.hypot(X, Y), b = unwrap(id, bearingOf(X, Y)), [lo, hi] = span(id, r);
 	const v = (b - lo) / (hi - lo), vc = clamp(v, 0, 1), din = coastR(b) - COAST_IN - r, u = din / L.DEPTH;
 	const s = L.S0 + vc * (L.S1 - L.S0), tc = L.tCoast(s), ti = L.tInner(s);
 	const t = u <= 1 ? tc + Math.max(u, -0.05) * (ti - tc) : ti + (din - L.DEPTH);
-	const ins = L.inset[0] / Math.max(r, 300) / RAD, ins2 = L.inset[1] / Math.max(r, 300) / RAD;
-	return { at: L.world(s, t), edge: L.world(s, ti), u, v, beyond: Math.max(0, din - L.DEPTH), inside: v >= -0.02 && v <= 1.02 && u >= -0.05,
-		toLo: (b - lo + ins) * RAD * r, toHi: (hi + ins2 - b) * RAD * r };
+	return { at: L.world(s, t), edge: L.world(s, ti), u, beyond: Math.max(0, din - L.DEPTH) };
 }
 /** A round island point moved a little before its zones are looked up, so the old grid's edges come out ragged (as
  *  storm_desert.mjs warpXY, its own seeds). */
@@ -359,18 +358,13 @@ export function yawToRound(id, at, yaw) {
 export const turnAt = (id, at) => { const d = yawToRound(id, at, 0); return ((d % 360) + 540) % 360 - 180; };
 /** Whether a land is mirrored by the map (a shape moved whole flips its across axis: its old local y). */
 export const MIRROR = { graveyard: false, wasteland: true };
-/** The map's stretch at an old point (round island m2 per old m2: how many times a scatter's density there grows). */
-export const stretch = (id, p) => { const a = toRound(id, p), b = toRound(id, [p[0] + 2, p[1]]), c = toRound(id, [p[0], p[1] + 2]); return Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) / 4; };
 
 // ---- the old grounds ------------------------------------------------------------------------------------------------
 // The Graveyard: its runtime land's heightfield and surfaces (1 chalk .. 12 litter; 0 none). Outside its own zones (the
 // sea, the Spine, the Neck) its ground is filled from the nearest of its own, each step out 0.97 of the last (its Spine
 // side climbs no higher than its foot).
-const GHF = GL.heightfield, GN = GHF.samples;
-let GBIN = fs.readFileSync(path.join(root, "Data/lands", GHF.file));
-try { GBIN = zlib.inflateSync(GBIN); } catch { /* stored raw */ }
-const GH = new Float32Array(GN * GN), GSURF = new Uint8Array(GN * GN);
-for (let k = 0; k < GN * GN; k++) { GH[k] = ((GBIN[k * 2] | (GBIN[k * 2 + 1] << 8)) - GHF.offset) / GHF.unitsPerMetre; GSURF[k] = GBIN[GN * GN * 2 + k]; }
+const GH = Float32Array.from(GRAW), GSURF = new Uint8Array(GN * GN);
+for (let k = 0; k < GN * GN; k++) GSURF[k] = GBIN[GN * GN * 2 + k];
 {
 	const GZ = LAND.graveyard.grid, letterAt = (i, j) => { const x = GHF.x0 + i * GHF.step, y = GHF.y0 + j * GHF.step, zi = Math.floor((x - GZ.x0) / GZ.cell), zj = Math.floor((y - GZ.y0) / GZ.cell); const r = GZ.rows[zj]; return (r && r[zi]) || "~"; };
 	const own = (i, j) => /[1234srbf]/.test(letterAt(i, j));

@@ -85,10 +85,6 @@ namespace
 
 	void WRLandFinishContent();
 
-	/** How far (m) inside a content land's hole its ground land's cut starts (round_ground.mjs hides the round island's
-	 *  samples within the Great Rift's radius less 2 m; the walls stand on that circle: AWRLand::BuildHoles). */
-	constexpr float WRLandContentCutIn = 2.f;
-
 	TArray<FWRLandDef>& Registry()
 	{
 		static TArray<FWRLandDef> Lands;
@@ -692,9 +688,9 @@ bool FWRLandDef::Parse(const TSharedPtr<FJsonObject>& J)
 	}
 	if (IsContentOnly())
 	{
-		// A content land (slice 9, the round island): no ground of its own. Its zones per cell ("zoneGrid": the old zone ids
-		// over the map's wedge, spelled out cell by cell, "~" where it isn't this land), its box that grid's; its features
-		// and coast wait for its ground land's samples (FinishContent, from the registry or SetCurrentMap).
+		// A content land (slice 9, the round island): no ground of its own. Its zones per cell ("zoneGrid": the old zones
+		// over the map's wedge, one letter a cell, "~" where it isn't this land), its box that grid's; its features and
+		// coast wait for its ground land's samples (FinishContent, from the registry or SetCurrentMap).
 		const TSharedPtr<FJsonObject>* G = nullptr;
 		if (J->TryGetObjectField(TEXT("zoneGrid"), G))
 		{
@@ -703,11 +699,7 @@ bool FWRLandDef::Parse(const TSharedPtr<FJsonObject>& J)
 			ZoneCellW = FMath::Max(0, int32(LNum(*G, TEXT("width"), 0.f)));
 			ZoneCellH = FMath::Max(0, int32(LNum(*G, TEXT("height"), 0.f)));
 			ZoneCells.Init(INDEX_NONE, ZoneCellW * ZoneCellH);
-			// A row names each cell's zone by its id ("V1V1spine~", longest id first so "V1" never eats "V10"), or by its
-			// one-letter "letter".
-			TArray<int32> Order;
-			for (int32 z = 0; z < Zones.Num(); ++z) Order.Add(z);
-			Order.Sort([this](int32 A, int32 B) { return Zones[A].Id.GetStringLength() > Zones[B].Id.GetStringLength(); });
+			// A row names each cell's zone by its one-letter "letter".
 			const TArray<TSharedPtr<FJsonValue>>* Rows = nullptr;
 			int32 Short = 0;
 			if ((*G)->TryGetArrayField(TEXT("rows"), Rows))
@@ -715,32 +707,18 @@ bool FWRLandDef::Parse(const TSharedPtr<FJsonObject>& J)
 				for (int32 j = 0; j < ZoneCellH && j < Rows->Num(); ++j)
 				{
 					const FString Row = (*Rows)[j]->AsString();
-					int32 p = 0, i = 0;
-					while (p < Row.Len() && i < ZoneCellW)
+					int32 i = 0;
+					for (; i < Row.Len() && i < ZoneCellW; ++i)
 					{
-						int32 Found = INDEX_NONE, Len = 1;
-						if (Row[p] != TEXT('~'))
-						{
-							for (const int32 z : Order)
-							{
-								const FString Zid = Zones[z].Id.ToString();
-								if (Zid.Len() > 0 && Row.Mid(p, Zid.Len()) == Zid) { Found = z; Len = Zid.Len(); break; }
-							}
-							if (Found == INDEX_NONE) for (int32 z = 0; z < Zones.Num() && Found == INDEX_NONE; ++z) if (Zones[z].Letter == Row[p]) Found = z;
-						}
-						ZoneCells[j * ZoneCellW + i++] = int8(Found);
-						p += Len;
+						int32 Found = INDEX_NONE;
+						if (Row[i] != TEXT('~')) for (int32 z = 0; z < Zones.Num() && Found == INDEX_NONE; ++z) if (Zones[z].Letter == Row[i]) Found = z;
+						ZoneCells[j * ZoneCellW + i] = int8(Found);
 					}
-					if (i != ZoneCellW || p != Row.Len()) ++Short;
+					if (i != ZoneCellW || i != Row.Len()) ++Short;
 				}
 			}
 			if (Short) UE_LOG(LogWildreach, Warning, TEXT("LAND %s: %d of its zone grid's rows don't spell %d cells"), *Id.ToString(), Short, ZoneCellW);
 			MapBox = FBox2D(ZoneCellOrigin, ZoneCellOrigin + FVector2D(ZoneCellW, ZoneCellH) * ZoneCellSize);
-		}
-		if (!MapBox.bIsValid)
-		{
-			// (no grid: its zones' own outlines)
-			for (const FWRLandZone& Z : Zones) { for (const TArray<FVector2D>& P : Z.Polys) for (const FVector2D& Q : P) MapBox += Q; for (const FVector2D& Q : Z.Road) MapBox += Q; }
 		}
 		bContentPending = true;
 		return Zones.Num() > 0 && !Map.IsEmpty() && MapBox.bIsValid;
@@ -1093,8 +1071,8 @@ const FWRLandZone* FWRLandDef::ZoneAt(const FVector2D& M) const
 	if (IsContentOnly())
 	{
 		// (slice 9, the round island) The road's corridor first, as on the Old Island; then the zone cells its file carries
-		// (the map's own sub-zones there, the ground's colours match them); its moved outlines only without a grid. Nothing
-		// outside them: past its wedge the ground is another land's.
+		// (the map's own sub-zones there, the ground's colours match them). Nothing outside them: past its wedge the ground
+		// is another land's.
 		for (const FWRLandZone& Z : Zones) if (Z.Road.Num() >= 2 && Z.Contains(M)) return &Z;
 		if (ZoneCells.Num() == ZoneCellW * ZoneCellH && ZoneCellW > 0)
 		{
@@ -1103,7 +1081,6 @@ const FWRLandZone* FWRLandDef::ZoneAt(const FVector2D& M) const
 			const int32 Z = ZoneCells[J * ZoneCellW + I];
 			return Zones.IsValidIndex(Z) ? &Zones[Z] : nullptr;
 		}
-		for (const FWRLandZone& Z : Zones) if (Z.Contains(M)) return &Z;
 		return nullptr;
 	}
 	if (bHeightfield)
@@ -2942,7 +2919,7 @@ void AWRLand::BuildHoles()
 		Chunks.Add(Wall);
 		// (A content land, slice 9: the ground round the walls' top is its ground land's, cut in squares: the skirt that
 		// closes the gap between them.)
-		if (D.IsContentOnly()) BuildHoleRim(F, WallR, 0.01f);
+		if (D.IsContentOnly()) BuildHoleRim(F, WallR);
 		// The black at the bottom: a disc of the tear's starless dark, no collision (falling past the lip is the end).
 		TArray<FVector> DV;
 		TArray<int32> DT;
@@ -2974,7 +2951,7 @@ void AWRLand::BuildHoles()
 	}
 }
 
-void AWRLand::BuildHoleRim(const FWRLandFeature& F, float FromR, float WallTopDrop)
+void AWRLand::BuildHoleRim(const FWRLandFeature& F, float FromR)
 {
 	// The ground land drops every square with a corner inside its cut (its samples within the hole's radius less 2 m are
 	// hidden: round_ground.mjs), so its edge steps round the hole between the walls' top ring and a square or two out, a
@@ -2990,6 +2967,7 @@ void AWRLand::BuildHoleRim(const FWRLandFeature& F, float FromR, float WallTopDr
 	UMaterialInterface* Look = GroundActor ? GroundActor->GroundLook() : GroundMat.Get();
 	const bool bLook = GetNetMode() != NM_DedicatedServer;
 	const bool bLayers = bLook && G->bLayered;
+	const float WallTopDrop = 0.01f;   // (m: a centimetre under at the walls' top ring)
 	static const float Out[] = { 0.f, 1.f, 2.5f, 4.5f, 7.f, 10.f, 14.f, 19.f, 25.f, 32.f, 40.f, 48.f };
 	const int32 NR = UE_ARRAY_COUNT(Out);
 	const int32 Cols = 160;

@@ -406,6 +406,11 @@ struct WILDREACH_API FWRLandDef
 	bool Parse(const TSharedPtr<FJsonObject>& J);
 };
 
+/** How far (m) inside a content land's hole its ground land's cut starts (round_ground.mjs hides the round island's
+ *  samples within the Great Rift's radius less 2 m; the walls stand on that circle: AWRLand::BuildHoles, and the
+ *  Unmade Place's walls round them: WRVoidUnmade). */
+inline constexpr float WRLandContentCutIn = 2.f;
+
 namespace WRLand
 {
 	/** Every land file in Data/lands. */
@@ -561,7 +566,7 @@ private:
 	/** A content land's hole (slice 9, the round island): the ring of ground the hole walls hand over to its ground land's
 	 *  cut (that land drops its squares round the hole whole, so its edge steps): a skirt just under that ground from the
 	 *  walls' top ring (FromR, m) outward, sinking further out where the ground's far detail drops bigger squares. */
-	void BuildHoleRim(const FWRLandFeature& F, float FromR, float WallTopDrop);
+	void BuildHoleRim(const FWRLandFeature& F, float FromR);
 	/** How long a content land has waited for its ground land (s), for the log. */
 	float ContentWait = 0.f;
 	/** Rain on a heightfield land: its ground's Wet look (M_LandGround's Wet scalar) eased in and out. */

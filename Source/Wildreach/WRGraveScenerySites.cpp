@@ -245,7 +245,7 @@ namespace WRGraveSites
 				const int32 Salt = r * 19 + c;
 				const float X = -500.f + r * 300.f + 30.f * (B.Rand(Salt + 300) - 0.5f), Y = -550.f + c * 220.f + 24.f * (B.Rand(Salt + 310) - 0.5f);
 				const FVector Base = GAt(B, X, Y);
-				Grave(B, Base, 4.f * (B.Rand(Salt + 320) - 0.5f), Salt * 11 + 3, true, c % 3 == 0 ? 1 : B.Rand(Salt + 330) < 0.3f ? 3 : 0);
+				Grave(B, Base, 4.f * (B.Rand(Salt + 320) - 0.5f), Salt * 11 + 3, c % 3 == 0 ? 1 : B.Rand(Salt + 330) < 0.3f ? 3 : 0);
 				// The dog's grave beside, small, with its own little stone and a collar on it.
 				const FVector Dog = GAt(B, X + 20.f, Y + 100.f);
 				if ((r * 6 + c) == 7 || (r * 6 + c) == 16) { DugFromBelow(B, Dog, 0.f, r * 31 + c); continue; }
@@ -323,7 +323,7 @@ namespace WRGraveSites
 		const FVector2D Bt = Bank + Along * 300.f;
 		B.K.Add(OldWood(0.9f), FVector(46.f, 12.f, 3.f), GAt(B, Bt.X, Bt.Y, 30.f), FRotator(0.f, Yaw + 30.f, 0.f));
 		B.K.Add(Sackcloth(0.9f), FVector(70.f, 50.f, 30.f), GAt(B, Bt.X - Across.X * 120.f, Bt.Y - Across.Y * 120.f, 15.f), FRotator(0.f, Yaw, 0.f), EWRLookMesh::Cylinder);
-		Surrounds(B, 1400.f, 3200.f, 4, 404, 1200.f);
+		Surrounds(B, 1400.f, 3200.f, 4, 404);
 	}
 
 	// ---------------------------------------------------------------- H5 Smith's Row
@@ -352,7 +352,7 @@ namespace WRGraveSites
 		B.K.Add(Iron(), FVector(40.f, 22.f, 18.f), Av + FVector(0, 0, 90.f));
 		B.K.Spike(Iron(), Av + FVector(20.f, 0, 92.f), FVector::ForwardVector, 18.f, 44.f);
 		B.Box(Av + FVector(0, 0, 50.f), FVector(38.f, 38.f, 50.f));
-		Surrounds(B, 1300.f, 3000.f, 5, 105, 1200.f, true);
+		Surrounds(B, 1300.f, 3000.f, 5, 105, true);
 	}
 
 	// ---------------------------------------------------------------- H6 The Seven Names
@@ -424,7 +424,7 @@ namespace WRGraveSites
 			B.K.Rod(OldWood(0.75f), F0, F1, 5.f);
 			B.K.Add(Paper(0.6f), FVector(24.f, 24.f, 26.f), F1 + FVector(20.f, 0.f, 6.f), FRotator(90.f, 0.f, 10.f * i), EWRLookMesh::Cylinder);
 		}
-		Surrounds(B, 1500.f, 3500.f, 4, 107, 1200.f, false, false);
+		Surrounds(B, 1500.f, 3500.f, 4, 107, false, false);
 	}
 
 	// ---------------------------------------------------------------- H8 The Watch House
@@ -658,7 +658,7 @@ namespace WRGraveSites
 			PitchRoof(B, FVector(Hc.X, Hc.Y, 0.f), 0.f, L, W, T, Hz + Hh, 40.f, S, 410, 35.f);
 			for (int32 t = 0; t < 3; ++t) B.K.Rod(OldWood(0.75f), FVector(Hc.X + L * 0.5f + 40.f + 20.f * t, Hc.Y - 130.f, GZ(B, Hc.X + L * 0.5f + 40.f, Hc.Y - 130.f)), FVector(Hc.X + L * 0.5f + 34.f + 18.f * t, Hc.Y - 150.f, Hz + 150.f), 4.f);
 		}
-		Surrounds(B, 1900.f, 3200.f, 3, 110, 1200.f, false, false);
+		Surrounds(B, 1900.f, 3200.f, 3, 110, false, false);
 	}
 
 	// ---------------------------------------------------------------- H11 The Lantern Pond
@@ -990,7 +990,7 @@ namespace WRGraveSites
 				const auto InRoom = [&](float T) { return Rm->Contains(B.T.TransformPosition(P0 + U * T + Off)); };
 				float Lo = FMath::Max(0.f, Len - 400.f), Hi = Len + 400.f;
 				if (InRoom(Lo) || !InRoom(Hi)) continue;
-				for (int32 k = 0; k < 14; ++k) { const float Mid = (Lo + Hi) * 0.5f; if (InRoom(Mid)) Hi = Mid; else Lo = Mid; }
+				BisectWall(Hi, Lo, InRoom);
 				SideLen[s] = Hi;
 			}
 			// Its floor and roof start a metre back along it, under and over the stair's foot (they meet at an angle), and

@@ -70,8 +70,19 @@ namespace WRGraveLook
 		return float(B.T.InverseTransformPosition(FVector(W.X, W.Y, Z)).Z);
 	}
 	inline FVector GAt(const FBuild& B, float X, float Y, float Lift = 0.f) { return FVector(X, Y, GZ(B, X, Y) + Lift); }
+	/** Fourteen halvings between In, inside (a room, say), and Out, outside, IsIn(the middle) telling which: In and Out
+	 *  close on the wall between them (points, or distances along a line). */
+	template <typename TPoint, typename FIsIn>
+	inline void BisectWall(TPoint& In, TPoint& Out, const FIsIn& IsIn)
+	{
+		for (int32 s = 0; s < 14; ++s)
+		{
+			const TPoint Mid = (In + Out) * 0.5f;
+			if (IsIn(Mid)) In = Mid; else Out = Mid;
+		}
+	}
 
-	inline UMaterialInterface* MapStillWaterFwd(AActor* Act);
+	inline UMaterialInterface* MapStillWater(AActor* Act);
 	/** A water surface (a procedural mesh with the pack's river or lake material). */
 	inline UProceduralMeshComponent* WaterMesh(AActor* Act, bool bRiver)
 	{
@@ -85,7 +96,7 @@ namespace WRGraveLook
 		if (!M) M = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/WaterMaterials/Materials/M_Lake.M_Lake"));
 		// (round 2, the round island: the pack's translucent lake and river read as a dry grey disc there; the round
 		// island's lake water instead, MapStillWater, defined below the kit)
-		if (UMaterialInterface* Still = MapStillWaterFwd(Act)) M = Still;
+		if (UMaterialInterface* Still = MapStillWater(Act)) M = Still;
 		if (M) P->SetMaterial(0, M);
 		return P;
 	}
@@ -550,8 +561,9 @@ namespace WRGraveLook
 	}
 
 	/** The lowest (X) and highest (Y) ground (local Z) under a footprint: centre C, half sizes Hx, Hy, turned Yaw. */
-	inline FVector2D GroundRange(const FBuild& B, const FVector2D& C, float Hx, float Hy, float Yaw = 0.f, int32 N = 4)
+	inline FVector2D GroundRange(const FBuild& B, const FVector2D& C, float Hx, float Hy, float Yaw = 0.f)
 	{
+		const int32 N = 4;
 		float Lo = 1.0e9f, Hi = -1.0e9f;
 		const FRotator R(0.f, Yaw, 0.f);
 		for (int32 i = 0; i <= N; ++i) for (int32 j = 0; j <= N; ++j)
@@ -753,9 +765,9 @@ namespace WRGraveLook
 
 	/** A pitched roof of stone slates on walls Len long (X) and W apart (their middles; T thick), eaves at Ze over Base
 	 *  (local, turned Yaw): Pitch degrees; slates in lapped courses down each slope over a dark underlay, the eaves and
-	 *  verges overhanging Over, a ridge of capping stones; the gable ends' triangles in the walls' stone (bGables: the
+	 *  verges overhanging Over, a ridge of capping stones; the gable ends' triangles in the walls' stone (the
 	 *  generated gable) with a coping along each rake. Collision under it. Returns the rise to the ridge. */
-	inline float PitchRoof(FBuild& B, const FVector& Base, float Yaw, float Len, float W, float T, float Ze, float Pitch, const FSurf& Wall, int32 Salt, float Over = 40.f, bool bGables = true)
+	inline float PitchRoof(FBuild& B, const FVector& Base, float Yaw, float Len, float W, float T, float Ze, float Pitch, const FSurf& Wall, int32 Salt, float Over = 40.f)
 	{
 		const FRotator R(0.f, Yaw, 0.f);
 		const auto P = [&](float X, float Y, float Z) { return Base + R.RotateVector(FVector(X, Y, Z)); };
@@ -779,20 +791,17 @@ namespace WRGraveLook
 		}
 		// The ridge: capping stones turned edge-up along it.
 		B.K.Add(Wall.Dim(1.02f), FVector(Len + 2.f * Over + 8.f, 26.f, 26.f), P(0.f, 0.f, Ze + 14.f + Rise + 4.f), R + FRotator(0.f, 0.f, 45.f));
-		if (bGables)
+		for (const float E : { -1.f, 1.f })
 		{
-			for (const float E : { -1.f, 1.f })
+			const float X = E * Len * 0.5f;
+			Gen(B, TEXT("SM_GraveGable_A"), Wall, P(X, 0.f, Ze + Rise * 0.5f), R, FVector(T / 100.f, 2.f * Half / 100.f, Rise / 100.f));
+			// the coping along each rake, over the slates' verge
+			for (const float S : { -1.f, 1.f })
 			{
-				const float X = E * Len * 0.5f;
-				Gen(B, TEXT("SM_GraveGable_A"), Wall, P(X, 0.f, Ze + Rise * 0.5f), R, FVector(T / 100.f, 2.f * Half / 100.f, Rise / 100.f));
-				// the coping along each rake, over the slates' verge
-				for (const float S : { -1.f, 1.f })
-				{
-					const float Rake = Half / FMath::Cos(Rad);
-					B.K.Add(Wall.Dim(1.1f), FVector(T + 18.f, Rake + 12.f, 16.f), P(X, S * Half * 0.5f, Ze + Rise * 0.5f + 20.f), R + FRotator(0.f, 0.f, S * Pitch));
-				}
-				B.K.Add(Wall.Dim(1.1f), FVector(T + 24.f, 34.f, 40.f), P(X, 0.f, Ze + Rise + 26.f), R);
+				const float Rake = Half / FMath::Cos(Rad);
+				B.K.Add(Wall.Dim(1.1f), FVector(T + 18.f, Rake + 12.f, 16.f), P(X, S * Half * 0.5f, Ze + Rise * 0.5f + 20.f), R + FRotator(0.f, 0.f, S * Pitch));
 			}
+			B.K.Add(Wall.Dim(1.1f), FVector(T + 24.f, 34.f, 40.f), P(X, 0.f, Ze + Rise + 26.f), R);
 		}
 		return Rise;
 	}
@@ -829,11 +838,11 @@ namespace WRGraveLook
 	/** One grave of a churchyard or an old field: a turf mound (sunk on old ones), its stone at the head (west: -X of the
 	 *  grave, the stone facing +X) in one of the styles, sometimes a kerbed plot (gravel, not chalk-white), a chest tomb,
 	 *  a fallen stone, or only the mound; small offsets so no two stand alike. Style: -1 any, else the headstone style. */
-	inline void Grave(FBuild& B, const FVector& Base, float Yaw, int32 Salt, bool bCollide, int32 Style = -1, bool bSmith = false)
+	inline void Grave(FBuild& B, const FVector& Base, float Yaw, int32 Salt, int32 Style = -1)
 	{
 		const FRotator R(0.f, Yaw, 0.f);
 		const float Pick = B.Rand(Salt + 101);
-		if (Style < 0 && Pick < 0.07f) { ChestTomb(B, Base + R.RotateVector(FVector(100.f, 0.f, 0.f)), Yaw, Salt, bCollide, 6.f); return; }
+		if (Style < 0 && Pick < 0.07f) { ChestTomb(B, Base + R.RotateVector(FVector(100.f, 0.f, 0.f)), Yaw, Salt, true, 6.f); return; }
 		const int32 St = Style >= 0 ? Style : Pick < 0.5f ? 0 : Pick < 0.68f ? 1 : Pick < 0.8f ? 2 : 3;
 		const bool bOld = B.Rand(Salt + 103) < 0.45f;
 		const bool bKerb = !bOld && B.Rand(Salt + 105) < 0.22f;
@@ -841,7 +850,7 @@ namespace WRGraveLook
 		const float Lean = B.Rand(Salt + 111) < 0.14f ? 5.f + 10.f * B.Rand(Salt + 113) : 2.f * B.Rand(Salt + 115);
 		const bool bFallen = B.Rand(Salt + 117) < 0.05f;
 		const float Yw = Yaw + 5.f * (B.Rand(Salt + 119) - 0.5f);
-		Headstone(B, Base + FVector(0, 0, -4.f), Yw, St, H, Lean, bFallen, false, bCollide, Salt, bSmith);
+		Headstone(B, Base + FVector(0, 0, -4.f), Yw, St, H, Lean, bFallen, false, true, Salt);
 		const FVector Mid = Base + R.RotateVector(FVector(105.f, 0.f, 0.f));
 		if (bKerb)
 		{
@@ -887,7 +896,7 @@ namespace WRGraveLook
 	/** A wall round a yard along a closed or open line of local points: coursed stone H tall and T thick, coped, laid in
 	 *  pieces of up to 4 m that follow the ground (each pitched from its one end's ground to the other's: level pieces
 	 *  stepped like a saw down a slope), its footing into the ground; gaps with gate piers where a road crosses it. */
-	inline void YardWall(FBuild& B, const TArray<FVector2D>& Pts, float H, float T, const FSurf& S, int32 Salt, float Margin = 150.f)
+	inline void YardWall(FBuild& B, const TArray<FVector2D>& Pts, float H, float T, const FSurf& S, int32 Salt)
 	{
 		for (int32 i = 0; i + 1 < Pts.Num(); ++i)
 		{
@@ -900,7 +909,7 @@ namespace WRGraveLook
 			for (int32 k = 0; k < N; ++k)
 			{
 				const FVector2D Pa = A + (E - A) * (float(k) / N), Pb = A + (E - A) * (float(k + 1) / N), Pm = (Pa + Pb) * 0.5f;
-				const bool bOpen = !OffRoads(B, FVector(Pm, 0.f), Margin);
+				const bool bOpen = !OffRoads(B, FVector(Pm, 0.f), 150.f);
 				if (!bOpen)
 				{
 					const float Za = GZ(B, float(Pa.X), float(Pa.Y)), Zb = GZ(B, float(Pb.X), float(Pb.Y)), L = float((Pb - Pa).Size());
@@ -1139,6 +1148,9 @@ namespace WRGraveLook
 		return true;
 	}
 
+	/** The yews' hash, 0..1 from a seed and an index (YewCrown's and the yew nodes' in UWRGraveWorld::StepYews). */
+	inline float YewR01(int32 Seed, int32 k) { return FMath::Frac(FMath::Sin(float(Seed * 131 + k * 977)) * 43758.5453f); }
+
 	/** Where the clumps of a yew's crown go (local to Base, the trunk's foot): a dome Width across from CrownBase up to
 	 *  Height, the clumps (Tools/art/grave_meshes.py SM_YewClump_*, 3.4 m across at scale 1) laid over its shell, a few
 	 *  inside to fill it, each turned its own way, the lowest sagging out (an old yew's skirts nearly reach the ground).
@@ -1151,7 +1163,7 @@ namespace WRGraveLook
 		const float Area = 4.f * PI * FMath::Pow((Rad.X * Rad.Y + Rad.X * Rad.Z + Rad.Y * Rad.Z) / 3.f, 1.f);
 		const int32 N = FMath::Clamp(int32(Area / (Clump * Clump * 0.55f)), 10, 260);
 		const float Golden = PI * (3.f - FMath::Sqrt(5.f));
-		const auto R01 = [Seed](int32 k) { return FMath::Frac(FMath::Sin(float(Seed * 131 + k * 977)) * 43758.5453f); };
+		const auto R01 = [Seed](int32 k) { return YewR01(Seed, k); };
 		for (int32 i = 0; i < N; ++i)
 		{
 			const float Zn = 1.f - 2.f * (i + 0.5f) / N;
@@ -1227,9 +1239,10 @@ namespace WRGraveLook
 	/** A site's surroundings (round 2: the places stood alone on bare slopes): from MinR to MaxR round the site, Clusters
 	 *  little groups of graves (two to six in a ragged row, each its own stone and mound), a few toppled and sunk stones
 	 *  on their own, and a worn path of pale flags from the site toward the nearest road. Clear of the roads, of the other
-	 *  places (Keep cm round each), and of ground too steep for a grave; Smith: the slag stones. */
-	inline void Surrounds(FBuild& B, float MinR, float MaxR, int32 Clusters, int32 Salt, float Keep = 1200.f, bool bSmith = false, bool bPath = true)
+	 *  places (Keep: 12 m round each), and of ground too steep for a grave; Smith: the slag stones. */
+	inline void Surrounds(FBuild& B, float MinR, float MaxR, int32 Clusters, int32 Salt, bool bSmith = false, bool bPath = true)
 	{
+		const float Keep = 1200.f;
 		const FWRGraveData& D = FWRGraveData::Get();
 		const FVector Me = B.T.GetLocation();
 		TArray<FVector> Others;
@@ -1255,7 +1268,7 @@ namespace WRGraveLook
 				if (!Clear(P.X, P.Y) || !Clear(P.X + 200.f, P.Y)) continue;
 				const int32 Gs = Salt * 3 + c * 41 + g * 7;
 				if (bSmith) { Headstone(B, GAt(B, P.X, P.Y), 6.f * (B.Rand(Gs) - 0.5f), 0, 55.f + 60.f * B.Rand(Gs + 1), 2.f + 10.f * B.Rand(Gs + 2), B.Rand(Gs + 3) < 0.1f, false, true, Gs, true); Mound(B, GAt(B, P.X + 105.f, P.Y), 0.f, 185.f, 80.f, 10.f, FSurf::Cloth(Rgb(84, 80, 76) * 0.45f)); }
-				else Grave(B, GAt(B, P.X, P.Y), 8.f * (B.Rand(Gs) - 0.5f), Gs, true);
+				else Grave(B, GAt(B, P.X, P.Y), 8.f * (B.Rand(Gs) - 0.5f), Gs);
 			}
 		}
 		// Toppled stones on their own, half sunk in the turf, lichened.
@@ -1291,5 +1304,4 @@ namespace WRGraveLook
 			B.K.Add(Chalk(0.62f + 0.14f * B.Rand(Salt + int32(d))), FVector(70.f + 20.f * B.Rand(Salt + int32(d) + 1), 60.f, 8.f), GAt(B, P.X, P.Y, 1.f), FRotator(0.f, FMath::RadiansToDegrees(FMath::Atan2(U.Y, U.X)) + 20.f * (B.Rand(Salt + int32(d) + 2) - 0.5f), 0.f));
 		}
 	}
-	inline UMaterialInterface* MapStillWaterFwd(AActor* Act) { return MapStillWater(Act); }
 }

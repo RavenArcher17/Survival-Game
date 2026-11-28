@@ -56,11 +56,7 @@ namespace WRGraveCatacombsImpl
 						// the wall; the gallery itself is cut at the same wall, Link.)
 						const FVector Q = T.InverseTransformPosition(End == 0 ? L.Points[k - 1] : L.Points[L.Points.Num() - k]);
 						FVector2D Inside(Q.X, Q.Y), Cross(P.X, P.Y);
-						for (int32 s = 0; s < 14; ++s)
-						{
-							const FVector2D Mid = (Inside + Cross) * 0.5f;
-							if (FMath::Abs(Mid.X) <= HX && FMath::Abs(Mid.Y) <= HY) Inside = Mid; else Cross = Mid;
-						}
+						BisectWall(Inside, Cross, [&](const FVector2D& Mp) { return FMath::Abs(Mp.X) <= HX && FMath::Abs(Mp.Y) <= HY; });
 						const FVector2D Dv = FVector2D(P.X - Q.X, P.Y - Q.Y).GetSafeNormal();
 						const bool bXWall = FMath::Abs(Cross.X) - HX > FMath::Abs(Cross.Y) - HY;
 						G.Wall = bXWall ? (Cross.X > 0.f ? 0 : 1) : (Cross.Y > 0.f ? 2 : 3);
@@ -283,7 +279,7 @@ namespace WRGraveCatacombsImpl
 	/** A loculus niche wall: rows of 0.5 m niches along a wall run (A to B, inside face toward Inside), Rows high,
 	 *  each with Fill: 0 empty, 1 bones, 2 a lantern lit, 3 a coffin end. None across a door in the run: Doors, the room's
 	 *  gaps, those on wall Wall (a wall along X: a gap's Pos is its X). */
-	void Niches(FBuild& B, const FVector& A, const FVector& E, const FVector& Inside, int32 Rows, int32 Fill, int32 Salt, float Every = 120.f, const TArray<FGap>* Doors = nullptr, int32 Wall = -1)
+	void Niches(FBuild& B, const FVector& A, const FVector& E, const FVector& Inside, int32 Rows, int32 Fill, int32 Salt, float Every, const TArray<FGap>& Doors, int32 Wall)
 	{
 		const float Len = float(FVector::Dist2D(A, E));
 		const FVector U = (E - A).GetSafeNormal2D();
@@ -293,7 +289,7 @@ namespace WRGraveCatacombsImpl
 			// (look round 4: the rows ran on across the doors, C2's niches stood in the doorway to K104, free-standing in the
 			// gap with the stub behind them)
 			bool bDoor = false;
-			if (Doors) for (const FGap& Gp : *Doors) bDoor |= Gp.Wall == Wall && FMath::Abs(float((A + U * S).X) - Gp.Pos) < Gp.Half + 55.f;
+			for (const FGap& Gp : Doors) bDoor |= Gp.Wall == Wall && FMath::Abs(float((A + U * S).X) - Gp.Pos) < Gp.Half + 55.f;
 			if (bDoor) continue;
 			for (int32 r = 0; r < Rows; ++r)
 			{
@@ -418,7 +414,7 @@ namespace WRGraveCatacombsImpl
 			const FVector Up(0.f, 0.f, 50.f);
 			if (R.bSpiral || R.bRamp || R.Id == S.A || !R.Contains(Foot + Up)) continue;
 			float In = 0.f, Out = 2000.f;
-			for (int32 s = 0; s < 14; ++s) { const float Mid = (In + Out) * 0.5f; (R.Contains(Foot + Dir * Mid + Up) ? In : Out) = Mid; }
+			BisectWall(In, Out, [&](float Mp) { return R.Contains(Foot + Dir * Mp + Up); });
 			Half = Out;
 			if (InRoom) *InRoom = &R;
 			break;
@@ -562,8 +558,8 @@ namespace WRGraveCatacombs
 		else if (K == TEXT("niches_unnamed"))
 		{
 			// C2: a 200 m gallery of empty niches, each with a lantern and no name: the only lit corridor of L1.
-			Niches(B, FVector(-HX, -HY + 2.f, 0.f), FVector(HX, -HY + 2.f, 0.f), FVector(0, 1, 0), 3, 2, Salt, 130.f, &G, 3);
-			Niches(B, FVector(-HX, HY - 2.f, 0.f), FVector(HX, HY - 2.f, 0.f), FVector(0, -1, 0), 3, 2, Salt + 7, 130.f, &G, 2);
+			Niches(B, FVector(-HX, -HY + 2.f, 0.f), FVector(HX, -HY + 2.f, 0.f), FVector(0, 1, 0), 3, 2, Salt, 130.f, G, 3);
+			Niches(B, FVector(-HX, HY - 2.f, 0.f), FVector(HX, HY - 2.f, 0.f), FVector(0, -1, 0), 3, 2, Salt + 7, 130.f, G, 2);
 			for (float X = -HX + 1000.f; X < HX; X += 2500.f) UnderLamp(B, FVector(X, 0.f, 200.f), GraveLightC(), 900.f, 1600.f);
 		}
 		else if (K == TEXT("chapel_crypt"))
@@ -581,8 +577,8 @@ namespace WRGraveCatacombs
 		{
 			// A family's vault: coffin shelves (three high) on the long walls, a stone sarcophagus in the middle, the
 			// family's grave goods (the cache by the end wall).
-			Niches(B, FVector(-HX + 40.f, -HY + 2.f, 0.f), FVector(HX - 40.f, -HY + 2.f, 0.f), FVector(0, 1, 0), 3, 3, Salt, 160.f, &G, 3);
-			Niches(B, FVector(-HX + 40.f, HY - 2.f, 0.f), FVector(HX - 40.f, HY - 2.f, 0.f), FVector(0, -1, 0), 3, 3, Salt + 5, 160.f, &G, 2);
+			Niches(B, FVector(-HX + 40.f, -HY + 2.f, 0.f), FVector(HX - 40.f, -HY + 2.f, 0.f), FVector(0, 1, 0), 3, 3, Salt, 160.f, G, 3);
+			Niches(B, FVector(-HX + 40.f, HY - 2.f, 0.f), FVector(HX - 40.f, HY - 2.f, 0.f), FVector(0, -1, 0), 3, 3, Salt + 5, 160.f, G, 2);
 			B.K.Add(GreyStone(0.85f), FVector(240.f, 100.f, 90.f), FVector(0, 0, 45.f));
 			B.K.Add(GreyStone(0.95f), FVector(260.f, 116.f, 16.f), FVector(0, 0, 98.f));
 			B.K.Add(Bone(0.9f), FVector(150.f, 50.f, 8.f), FVector(0, 0, 108.f));
@@ -590,8 +586,8 @@ namespace WRGraveCatacombs
 		}
 		else if (K == TEXT("niche_corridor"))
 		{
-			Niches(B, FVector(-HX, -HY + 2.f, 0.f), FVector(HX, -HY + 2.f, 0.f), FVector(0, 1, 0), 4, 1, Salt, 120.f, &G, 3);
-			Niches(B, FVector(-HX, HY - 2.f, 0.f), FVector(HX, HY - 2.f, 0.f), FVector(0, -1, 0), 4, 1, Salt + 3, 120.f, &G, 2);
+			Niches(B, FVector(-HX, -HY + 2.f, 0.f), FVector(HX, -HY + 2.f, 0.f), FVector(0, 1, 0), 4, 1, Salt, 120.f, G, 3);
+			Niches(B, FVector(-HX, HY - 2.f, 0.f), FVector(HX, HY - 2.f, 0.f), FVector(0, -1, 0), 4, 1, Salt + 3, 120.f, G, 2);
 		}
 		else if (K == TEXT("wickbeetle_nest"))
 		{
@@ -991,11 +987,7 @@ namespace WRGraveCatacombs
 					const bool bIa = Rm->Contains(Wa + Up), bIb = Rm->Contains(Wb + Up);
 					if (bIa == bIb) continue;
 					FVector In = bIa ? Wa : Wb, Outside = bIa ? Wb : Wa;
-					for (int32 s = 0; s < 14; ++s)
-					{
-						const FVector Mid = (In + Outside) * 0.5f;
-						if (Rm->Contains(Mid + Up)) In = Mid; else Outside = Mid;
-					}
+					BisectWall(In, Outside, [&](const FVector& Mp) { return Rm->Contains(Mp + Up); });
 					(bIa ? Wa : Wb) = Outside;
 				}
 			}

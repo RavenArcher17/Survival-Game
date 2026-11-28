@@ -26,10 +26,6 @@ struct WILDREACH_API FWRGraveData
 		TCHAR Zone = 0;                       // '1'..'4', 'n' (the neck), 'r' (Rootgrave), 's' (the Spine)
 		FName Arena, Lair, Room;              // the boss whose arena / lair it is; a crypt mouth's room
 		FVector Top = FVector::ZeroVector;    // the Lantern Stair's break
-		/** How far the map turned the land here (degrees: this file's yaw less the Old Island's graveyard.json for the
-		 *  same id); 0 on the Old Island. What a builder lays along the world's axes (the Great Yew's crack to the east)
-		 *  turns by it on a map file. */
-		float Turn = 0.f;
 	};
 	struct FShrine { FName Id; FString Name; FVector At = FVector::ZeroVector; bool bGreat = false; FName Under; };
 	struct FPath { FName Id; FString Name; float Width = 400.f; TArray<FVector> Points; };
@@ -100,7 +96,6 @@ struct WILDREACH_API FWRGraveData
 	float ZoneCell = 1600.f;
 	int32 ZoneW = 0, ZoneH = 0;
 	TArray<FString> ZoneRows;
-	float VoidFromY = 445000.f, VolcanicToY = 256000.f;
 	TArray<FSite> Sites;      // landmarks, hand sites, camps
 	TArray<FSite> Kit;        // kit POIs (crypt mouths, holes, the mound, the seeded kinds)
 	TArray<FShrine> Shrines;

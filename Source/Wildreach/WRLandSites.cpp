@@ -128,10 +128,10 @@ namespace WRLandSitesImpl
 			if (C) C->AddInstance(FTransform(Rot, At, Scale) * World, true);
 		}
 		/** The same in the build kit's material (wood, cloth, crystal: a surface's colour, roughness, glow, pattern). */
-		void KitMesh(const TCHAR* Name, const FVector& At, const FRotator& Rot, const FVector& Scale, const FSurf& Surf, bool bCollide, float GrainAxis = 0.f)
+		void KitMesh(const TCHAR* Name, const FVector& At, const FRotator& Rot, const FVector& Scale, const FSurf& Surf, float GrainAxis = 0.f)
 		{
 			FMeshes* M = Shapes();
-			UInstancedStaticMeshComponent* C = M ? M->Part(Name, LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Building/M_BuildTinted.M_BuildTinted")), bCollide, Cull, true) : nullptr;
+			UInstancedStaticMeshComponent* C = M ? M->Part(Name, LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Building/M_BuildTinted.M_BuildTinted")), true, Cull, true) : nullptr;
 			if (!C) return;
 			const int32 I = C->AddInstance(FTransform(Rot, At, Scale) * World, true);
 			const float Data[10] = { 0.5f, GrainAxis, 1.f, Surf.Color.R, Surf.Color.G, Surf.Color.B, Surf.Metal, Surf.Rough, Surf.Glow, Surf.Pattern };
@@ -321,7 +321,7 @@ namespace WRLandSitesImpl
 	 *  under it (its foot runs on into the ground), its 3 m courses stacked to the height, the top course as ruined as the
 	 *  wall is; a wall thicker than a stone is long is two or more lengths side by side, each its own stones (one length
 	 *  stretched across a 2 m wall drew its top stones as slabs). They collide as laid (a broken top is climbable). */
-	void Wall(FSite& S, const FVector2D& A, const FVector2D& B, float H, float Thick, float Ruin, bool bCollide = true)
+	void Wall(FSite& S, const FVector2D& A, const FVector2D& B, float H, float Thick, float Ruin)
 	{
 		const float Len = FVector2D::Distance(A, B);
 		if (Len < 30.f || H < 20.f) return;
@@ -347,7 +347,7 @@ namespace WRLandSitesImpl
 				for (int32 r = 0; r < Rows; ++r)
 				{
 					const TCHAR* Kind = r < Rows - 1 || Ruin <= 0.f ? TEXT("SM_VoidWall_A") : WRVoidLook::WallKind(Ruin, i * 3 + r + a * 7, Seed);
-					S.Mesh(Kind, FVector(P.X, P.Y, Z + r * RowH), FRotator(0.f, Yaw + (a % 2 ? 180.f : 0.f), 0.f), FVector(SegL / 400.f, Part / 90.f, RowH / 300.f), M, bCollide);
+					S.Mesh(Kind, FVector(P.X, P.Y, Z + r * RowH), FRotator(0.f, Yaw + (a % 2 ? 180.f : 0.f), 0.f), FVector(SegL / 400.f, Part / 90.f, RowH / 300.f), M, true);
 				}
 			}
 		}
@@ -362,25 +362,25 @@ namespace WRLandSitesImpl
 		for (int32 k = 0; k < 8; ++k) Low = FMath::Min(Low, S.Gz(Base.X + FMath::Cos(PI * k / 4.f) * R, Base.Y + FMath::Sin(PI * k / 4.f) * R));
 		return Base.Z - Low;
 	}
-	void Column(FSite& S, const FVector& Base, float H, float Diam, bool bCollide = true)
+	void Column(FSite& S, const FVector& Base, float H, float Diam)
 	{
 		// (on a slope its foot goes down to the ground's low side, its head where it was)
 		const float Drop = FootDrop(S, Base, Diam * 0.5f);
-		S.Mesh(TEXT("SM_VoidColumn_A"), Base - FVector(0, 0, 10.f + Drop), FRotator::ZeroRotator, FVector(Diam / 380.f, Diam / 380.f, (H + Drop) / 1100.f), S.Stone(WRVoidLook::Dolo), bCollide);
+		S.Mesh(TEXT("SM_VoidColumn_A"), Base - FVector(0, 0, 10.f + Drop), FRotator::ZeroRotator, FVector(Diam / 380.f, Diam / 380.f, (H + Drop) / 1100.f), S.Stone(WRVoidLook::Dolo), true);
 	}
 
 	/** A Choir horn-tower, coursed, hollow, a doorway at its -X turned by Yaw: R0 at the foot to R1 at H (SM_VoidHorn_A;
 	 *  SM_VoidHornFlare_A where it flares open, R1 > R0), broken off at TopBreak of its height (SM_VoidHorn_B). */
-	void Horn(FSite& S, const FVector& Base, float R0, float R1, float H, bool bCollide, float TopBreak = 1.f, float Yaw = 0.f)
+	void Horn(FSite& S, const FVector& Base, float R0, float R1, float H, float TopBreak = 1.f, float Yaw = 0.f)
 	{
 		UMaterialInterface* M = S.Stone(WRVoidLook::Dolo);
 		const FRotator R(0.f, Yaw, 0.f);
 		// (on a slope its foot goes down to the ground's low side, its head where it was)
 		const float Drop = FootDrop(S, Base, R0);
 		const FVector At = Base - FVector(0, 0, 12.f + Drop);
-		if (R1 > R0) S.Mesh(TEXT("SM_VoidHornFlare_A"), At, R, FVector(R0 / 360.f, R0 / 360.f, (H + Drop) / 1300.f), M, bCollide);
-		else if (TopBreak < 0.99f) S.Mesh(TEXT("SM_VoidHorn_B"), At, R, FVector(R0 / 520.f, R0 / 520.f, (H * TopBreak + Drop) / 1280.f), M, bCollide);
-		else S.Mesh(TEXT("SM_VoidHorn_A"), At, R, FVector(R0 / 520.f, R0 / 520.f, (H + Drop) / 2200.f), M, bCollide);
+		if (R1 > R0) S.Mesh(TEXT("SM_VoidHornFlare_A"), At, R, FVector(R0 / 360.f, R0 / 360.f, (H + Drop) / 1300.f), M, true);
+		else if (TopBreak < 0.99f) S.Mesh(TEXT("SM_VoidHorn_B"), At, R, FVector(R0 / 520.f, R0 / 520.f, (H * TopBreak + Drop) / 1280.f), M, true);
+		else S.Mesh(TEXT("SM_VoidHorn_A"), At, R, FVector(R0 / 520.f, R0 / 520.f, (H + Drop) / 2200.f), M, true);
 	}
 
 	/** A newcomer ship's hull on her side, Len long, Heel degrees over: a planked clinker hull (make_meshes' SM_Longboat_A)
@@ -391,12 +391,12 @@ namespace WRLandSitesImpl
 		const float Kh = Len / 1900.f;
 		const FSurf Wood = FSurf::Wood(Lin(92, 87, 80));
 		const float Lift = Kh * (12.f + 190.f * FMath::Sin(FMath::DegreesToRadians(FMath::Abs(Heel))));
-		if (!bBroken) S.KitMesh(TEXT("SM_Longboat_A"), At + FVector(0, 0, Lift), R, FVector(Kh), Wood, true);
+		if (!bBroken) S.KitMesh(TEXT("SM_Longboat_A"), At + FVector(0, 0, Lift), R, FVector(Kh), Wood);
 		else
 		{
 			const float Ls = Kh * (12.f + 190.f * FMath::Sin(FMath::DegreesToRadians(FMath::Abs(Heel * 0.6f))));
-			S.KitMesh(TEXT("SM_VoidHullBow_A"), At + R.RotateVector(FVector(160.f * Kh, 0, 0)) + FVector(0, 0, Lift), FRotator(0.f, Yaw + 9.f, Heel), FVector(Kh), Wood, true);
-			S.KitMesh(TEXT("SM_VoidHullStern_A"), At + R.RotateVector(FVector(-220.f * Kh, 60.f * Kh, 0)) + FVector(0, 0, Ls), FRotator(0.f, Yaw - 6.f, -Heel * 0.6f), FVector(Kh), Wood, true);
+			S.KitMesh(TEXT("SM_VoidHullBow_A"), At + R.RotateVector(FVector(160.f * Kh, 0, 0)) + FVector(0, 0, Lift), FRotator(0.f, Yaw + 9.f, Heel), FVector(Kh), Wood);
+			S.KitMesh(TEXT("SM_VoidHullStern_A"), At + R.RotateVector(FVector(-220.f * Kh, 60.f * Kh, 0)) + FVector(0, 0, Ls), FRotator(0.f, Yaw - 6.f, -Heel * 0.6f), FVector(Kh), Wood);
 		}
 		const FRotator Ry(0.f, Yaw, 0.f);
 		const FVector M0 = At + Ry.RotateVector(FVector(Len * 0.12f, -Beam * 0.9f, 0.f)), M1 = At + Ry.RotateVector(FVector(Len * 0.12f + 260.f, -Beam * 0.9f - Len * 0.45f, 0.f));
@@ -455,13 +455,13 @@ namespace WRLandSitesImpl
 		S.Box(L(10.f, 0.f, 100.f), FVector(120.f, 170.f, 100.f), R + FRotator(0.f, 0.f, 0.f));
 	}
 
-	/** A seated row facing a point: N seats in an arc of Radius, centred on the facing. */
-	void SeatedArc(FSite& S, const FVector2D& Focus, float Radius, float ArcDeg, int32 N, float Drawn)
+	/** A seated row facing the site's middle (local 0, 0): N seats in an arc of Radius, centred on local -X. */
+	void SeatedArc(FSite& S, float Radius, float ArcDeg, int32 N, float Drawn)
 	{
-		const float Face = 0.f;   // local X points at the focus already
+		const FVector2D Focus(0.f, 0.f);
 		for (int32 i = 0; i < N; ++i)
 		{
-			const float A = FMath::DegreesToRadians(180.f + Face + (N > 1 ? -ArcDeg * 0.5f + ArcDeg * i / (N - 1) : 0.f));
+			const float A = FMath::DegreesToRadians(180.f + (N > 1 ? -ArcDeg * 0.5f + ArcDeg * i / (N - 1) : 0.f));
 			const FVector2D P = Focus + FVector2D(FMath::Cos(A), FMath::Sin(A)) * Radius;
 			const float Yaw = FMath::RadiansToDegrees(FMath::Atan2(Focus.Y - P.Y, Focus.X - P.X));
 			Seated(S, S.G(P.X, P.Y), Yaw, 1.f + 0.06f * S.K.Jit(FVector(P, 0), i), i < 3 ? Drawn : 0.f);
@@ -660,7 +660,7 @@ namespace WRLandSitesImpl
 				S.K.Add(S.P.Char, FVector(14.f, 30.f, 130.f), S.G(M.X + 120.f, M.Y, 420.f), FRotator(0.f, FMath::RadiansToDegrees(FMath::Atan2(P1.Y - P0.Y, P1.X - P0.X)), 0.f));
 			}
 			// The horn's flared lip at the gorge end.
-			Horn(S, S.G(1500.f, Side * 700.f), 360.f, 520.f, 1300.f, true);
+			Horn(S, S.G(1500.f, Side * 700.f), 360.f, 520.f, 1300.f);
 		}
 		// The gate's two towers on the west.
 		for (const float Side : { -1.f, 1.f }) Column(S, S.G(-2200.f, Side * 420.f), 1100.f, 380.f);
@@ -724,7 +724,7 @@ namespace WRLandSitesImpl
 		for (int32 i = 0; i < 8; ++i)
 		{
 			const float A = 2.f * PI * i / 8.f, A2 = 2.f * PI * (i + 1) / 8.f;
-			S.KitMesh(TEXT("SM_VoidCrystalBar_A"), FVector(FMath::Cos(A) * Rb, FMath::Sin(A) * Rb, 30.f), FRotator(0.f, 30.f * i + 7.f, FMath::Sin(i * 1.7f) * 1.2f), FVector(1.f), Crys, true, 2.f);
+			S.KitMesh(TEXT("SM_VoidCrystalBar_A"), FVector(FMath::Cos(A) * Rb, FMath::Sin(A) * Rb, 30.f), FRotator(0.f, 30.f * i + 7.f, FMath::Sin(i * 1.7f) * 1.2f), FVector(1.f), Crys, 2.f);
 			S.K.Rod(Crys, FVector(FMath::Cos(A) * Rb, FMath::Sin(A) * Rb, 1080.f), FVector(FMath::Cos(A2) * Rb, FMath::Sin(A2) * Rb, 1080.f), 46.f, true);
 		}
 		S.Mesh(TEXT("SM_VoidCantor_A"), FVector(0, 0, 66.f), FRotator::ZeroRotator, FVector(1.f), S.Stone(WRVoidLook::Ash * 0.85f), true);
@@ -800,7 +800,7 @@ namespace WRLandSitesImpl
 	{
 		// A Choir watch-tower on the cape crowned by a 6 m polished voidglass lens that gathers the rifts' glow and throws a
 		// violet cone 300 m out to sea at night. The keeper's room is its ground floor (S-10), its door landward (-X).
-		Horn(S, FVector::ZeroVector, 520.f, 380.f, 2200.f, true);
+		Horn(S, FVector::ZeroVector, 520.f, 380.f, 2200.f);
 		S.K.Add(S.P.DoloDark, FVector(900.f, 900.f, 80.f), FVector(0, 0, 2240.f), FRotator::ZeroRotator, EWRLookMesh::Cylinder);
 		for (int32 i = 0; i < 6; ++i)
 		{
@@ -882,12 +882,8 @@ namespace WRLandSitesImpl
 			M.BobPeriod = 40.f + 10.f * i;
 			S.Land->AddMover(M);
 		}
-		// the glow from its depths: a haze in three layers over the black, and the lower walls lit violet
-		for (int32 i = 0; i < 1; ++i)
-		{
-			const float Z = Lip - Depth * 0.86f;
-			WRFoldLook::Shape(S.Land, S.Root, TEXT("Cylinder"), FVector(R * 1.9f, R * 1.9f, 60.f), FVector(0, 0, Z), FRotator(0.f, 40.f * i, 0.f), Light(Lin(123, 79, 214), 0.012f, 0.06f, 1.2f));
-		}
+		// the glow from its depths: a haze over the black, and the lower walls lit violet
+		WRFoldLook::Shape(S.Land, S.Root, TEXT("Cylinder"), FVector(R * 1.9f, R * 1.9f, 60.f), FVector(0, 0, Lip - Depth * 0.86f), FRotator(0.f, 0.f, 0.f), Light(Lin(123, 79, 214), 0.012f, 0.06f, 1.2f));
 		for (int32 i = 0; i < 6; ++i)
 		{
 			const float A = 2.f * PI * (i + 0.5f) / 6.f;
@@ -1069,7 +1065,7 @@ namespace WRLandSitesImpl
 		else if (Kind == TEXT("seated_listeners"))
 		{
 			// Twelve seated in a curve facing the Quiet Rift, hands open in their laps: the Great Shrine's approach.
-			SeatedArc(S, FVector2D(0.f, 0.f), 1300.f, 110.f, 12, 0.f);
+			SeatedArc(S, 1300.f, 110.f, 12, 0.f);
 		}
 		else if (Kind == TEXT("alms_court"))
 		{
@@ -1124,7 +1120,7 @@ namespace WRLandSitesImpl
 		else if (Kind == TEXT("offering_row"))
 		{
 			// Seated dead in a row at the rift's lip, the front three half drawn into the tear.
-			SeatedArc(S, FVector2D(0.f, 0.f), 1100.f, 70.f, 9, 0.85f);
+			SeatedArc(S, 1100.f, 70.f, 9, 0.85f);
 		}
 		else if (Kind == TEXT("surveyors"))
 		{
@@ -1172,7 +1168,7 @@ namespace WRLandSitesImpl
 		else if (Kind == TEXT("nullwing_roost"))
 		{
 			// A broken horn-tower stub, its top crusted with droppings and voidglass grit, bones under it.
-			Horn(S, FVector::ZeroVector, 520.f, 380.f, 2200.f, true, 0.55f, 140.f);
+			Horn(S, FVector::ZeroVector, 520.f, 380.f, 2200.f, 0.55f, 140.f);
 			for (int32 b = 0; b < 20; ++b) S.K.Add(S.P.Bone, FVector(50.f, 10.f, 10.f), S.G(700.f * S.K.Jit(FVector(b, 0, 0), 1), 700.f * S.K.Jit(FVector(b, 1, 0), 2), 5.f), FRotator(0.f, 37.f * b, 0.f));
 		}
 		else if (Kind == TEXT("last_pilgrim"))
@@ -1323,7 +1319,7 @@ namespace WRLandSitesImpl
 		{
 			// The Null Gate's court (35 m) before the gatehouse; the gate machine is its own actor (WRVoidMachines).
 			for (const float Side : { -1.f, 1.f }) Wall(S, FVector2D(-1800.f, Side * 1750.f), FVector2D(1200.f, Side * 1750.f), 800.f, 160.f, 0.1f);
-			for (const float Side : { -1.f, 1.f }) Horn(S, S.G(1500.f, Side * 700.f), 420.f, 300.f, 1600.f, true);
+			for (const float Side : { -1.f, 1.f }) Horn(S, S.G(1500.f, Side * 700.f), 420.f, 300.f, 1600.f);
 		}
 	}
 
@@ -1409,7 +1405,7 @@ namespace WRLandSitesImpl
 				{
 					const int32 a = Ring[e], b = Ring[(e + 1) % 4];
 					const FVector A0 = FMath::Lerp(Foot[a], Head[a], T), B0 = FMath::Lerp(Foot[b], Head[b], T);
-					const FVector A1 = FMath::Lerp(Foot[a], Head[a], T + 0.3f), B1 = FMath::Lerp(Foot[b], Head[b], T + 0.3f);
+					const FVector B1 = FMath::Lerp(Foot[b], Head[b], T + 0.3f);
 					S.K.Rod(S.P.GreywoodDark, A0, B0, 14.f);
 					S.K.Rod(S.P.GreywoodDark, A0, B1, 11.f);
 				}
@@ -1453,7 +1449,7 @@ namespace WRLandSitesImpl
 		}
 		else if (Kind == TEXT("horn_stub") || Kind == TEXT("roost_tower"))
 		{
-			Horn(S, FVector::ZeroVector, 380.f, 260.f, Kind == TEXT("roost_tower") ? 1800.f : 900.f, true, Kind == TEXT("roost_tower") ? 0.75f : 0.6f);
+			Horn(S, FVector::ZeroVector, 380.f, 260.f, Kind == TEXT("roost_tower") ? 1800.f : 900.f, Kind == TEXT("roost_tower") ? 0.75f : 0.6f);
 		}
 		else if (Kind == TEXT("quarry"))
 		{
@@ -1708,7 +1704,8 @@ void WRLandSites::Build(AWRLand* Land)
 				continue;
 			}
 			FSite S(Land, T, bDraw);
-			if (Num(P, TEXT("landmark"), 0.f) > 0.f || P->HasField(TEXT("landmark"))) S.Cull = 500000.f;
+			const bool bLandmark = Num(P, TEXT("landmark"), 0.f) > 0.f || P->HasField(TEXT("landmark"));
+			if (bLandmark) S.Cull = 500000.f;
 			if (Kind == TEXT("throat")) Throat(S);
 			else if (Kind == TEXT("colossus")) Colossus(S);
 			else if (Kind == TEXT("hanging_wood")) HangingWood(S, Forest);
@@ -1729,7 +1726,7 @@ void WRLandSites::Build(AWRLand* Land)
 			}
 			else if (Kind.StartsWith(TEXT("station_"))) Station(S, int32(Num(P, TEXT("station"), 1.f)), RockMat);
 			else Story(S, Kind, P, Forest, RockMat);
-			S.Done(Num(P, TEXT("landmark"), 0.f) > 0.f || P->HasField(TEXT("landmark")) ? 500000.f : 45000.f);
+			S.Done(bLandmark ? 500000.f : 45000.f);
 			++Count;
 		}
 	}
