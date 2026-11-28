@@ -78,6 +78,24 @@ const ROAD_VIA = {
 	storm_peaks: [[-4385, -2588], [-4185, -2628], [-4005, -2808], [-3805, -2848], [-3585, -2908], [-3345, -2948], [-3445, -3208], [-3505, -3468],
 		[-3405, -3568], [-3125, -3408], [-2845, -3248], [-2685, -2928], [-2585, -2728], [-2505, -2588], [-2388, -2410], [-2243, -2309], [-2174, -2199],
 		[-2074, -2006], [-1947, -1989], [-1805, -1908], [-1425, -1728], [-1245, -1708]],
+	// (slice 8: the Graveyard's own way in, Tools/terrain/grave_waste.mjs: up the old Funeral Road from Lychgate Cove to
+	// the Chapel of Nhal, then the Rootgrave Road through the pass in the Spine's face and down the Downs; straight in, the
+	// road cut a trench through the burial mounds and over the Spine's crest)
+	// (round the Lychgate Chapel's walled yard past its lychgate, not through the chapel)
+	graveyard: [[-318, 4740], [-312, 4692], [-292, 4646], [-210, 4540], [-133, 4349], [-74, 4161], [-47, 3971], [22, 3781], [133, 3674], [226, 3590], [313, 3504],
+		// (past the Chapel of Nhal 38 m off its side, clear of its tower and transept: across its west door it ran through the nave)
+		[318, 3360], [292, 3306], [268, 3256], [87, 3114], [-11, 2988],
+		// (east of Rootgrave's cleft, over its head to the pass, down the coombe and west along the Downs' foot to the
+		// crossroads: down the cleft, its 80 m dip and then the pass cut the road 100-170 m deep; GR_PASS in round_ground)
+		[-60, 2900], [-85, 2830], [-98, 2760], [-118, 2700], [-140, 2655], [-170, 2625], [-205, 2600], [-235, 2560], [-265, 2470],
+		[-300, 2380], [-330, 2290], [-370, 2200], [-405, 2110], [-440, 2020], [-480, 1950], [-560, 1890], [-700, 1840], [-900, 1800],
+		[-1100, 1760], [-1300, 1710]],
+	// (slice 9: the Wasteland's: up the Quire past the Throat and the Hollow Colossus, through the Withered Forest to where
+	// the Spine's crest hasn't begun (its edge there ~110 m), and down the Spine's foot east of the forest's shoulder to the
+	// crossroads; straight in, it ran at the crest's 330 m and was graded through it in a trench up to 138 m deep, and
+	// along the shoulder (130-140 m) it cut 50 m going down to the crossroads)
+	wasteland: [[-3263, 3826], [-2846, 3849], [-2544, 3716], [-2087, 3527], [-1616, 3364], [-1300, 3114], [-1176, 2784], [-1150, 2600], [-1120, 2400],
+		[-1110, 2200], [-1180, 2000], [-1300, 1820]],
 };
 const BOSS_AT = { volcanic: [-4650, 276], tundra: [4064, 213] };   // fire_frost.mjs: Vulkarn's crater and Skaldrith's bowl, moved
 const SHALLOWS = 300, REEFS = 1200;  // off the coast: calm shallows by the camps, reefs, then deep water

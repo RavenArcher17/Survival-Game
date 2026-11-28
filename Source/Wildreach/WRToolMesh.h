@@ -45,8 +45,9 @@ struct WILDREACH_API FWRToolMesh
 	static UMaterialInterface* Material();
 
 	// Builders (public for the fishing line and future tools).
-	/** A turned part along Axis from Start: Profile = (t 0..1 along Length, radius across Y, radius across Z). */
-	void Lathe(const FVector& Start, const FVector& Axis, float Length, const TArray<FVector>& Profile, int32 Sides, const FLinearColor& Colour, float Rough, float Bend = 0.f, float Seed = 0.f);
+	/** A turned part along Axis from Start: Profile = (t 0..1 along Length, radius across Y, radius across Z). bCaps: flat
+	 *  fans over its open ends (a ball's 0.5 cm ends need none: they were nearly half its vertices). */
+	void Lathe(const FVector& Start, const FVector& Axis, float Length, const TArray<FVector>& Profile, int32 Sides, const FLinearColor& Colour, float Rough, float Bend = 0.f, float Seed = 0.f, bool bCaps = true);
 	/** A tube following Points (a helix, a ring), radius R. */
 	void Tube(const TArray<FVector>& Points, float R, int32 Sides, const FLinearColor& Colour, float Rough, bool bClosed = false);
 	/** A closed convex-ish solid lofted through cross-section rings (each ring the same vertex count), flat-shaded. */

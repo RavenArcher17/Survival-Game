@@ -27,6 +27,7 @@
 #include "RHIGlobals.h"
 #include "Scalability.h"
 #include "ShaderPipelineCache.h"
+#include "UObject/UObjectIterator.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/SCompoundWidget.h"
 #include "Widgets/Layout/SBox.h"
@@ -268,6 +269,44 @@ namespace WRPerfDetail
 		FConsoleCommandWithArgsDelegate::CreateLambda([](const TArray<FString>& Args)
 		{
 			WRPerf::SetOverlay(Args.Num() > 0 ? FCString::Atoi(*Args[0]) != 0 : !WRPerf::OverlayOn());
+		}));
+
+	/** wr.MeshMem: what the generated meshes (procedural mesh components) of the running world hold on the CPU, by the
+	 *  class of their actor and the 25 biggest actors (the memory budget: the round island's lands build most of theirs). */
+	FAutoConsoleCommandWithWorldAndArgs MeshMemCommand(TEXT("wr.MeshMem"), TEXT("Log the procedural meshes' CPU vertex and index memory by actor class and the biggest actors."),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>&, UWorld* World)
+		{
+			struct FCost { int64 Verts = 0, Indices = 0; int32 Comps = 0; };
+			TMap<FString, FCost> ByClass, ByActor;
+			FCost All;
+			for (TObjectIterator<UProceduralMeshComponent> It; It; ++It)
+			{
+				UProceduralMeshComponent* C = *It;
+				if (!C || C->GetWorld() != World) continue;
+				FCost K;
+				K.Comps = 1;
+				for (int32 s = 0; s < C->GetNumSections(); ++s)
+				{
+					if (const FProcMeshSection* Sec = C->GetProcMeshSection(s)) { K.Verts += Sec->ProcVertexBuffer.Num(); K.Indices += Sec->ProcIndexBuffer.Num(); }
+				}
+				const AActor* A = C->GetOwner();
+				for (FCost* T : { &ByClass.FindOrAdd(A ? A->GetClass()->GetName() : TEXT("(none)")), &ByActor.FindOrAdd(A ? A->GetName() : TEXT("(none)")), &All })
+				{
+					T->Verts += K.Verts; T->Indices += K.Indices; T->Comps += K.Comps;
+				}
+			}
+			const auto Mb = [](const FCost& K) { return double(K.Verts * int64(sizeof(FProcMeshVertex)) + K.Indices * 4) / (1024.0 * 1024.0); };
+			UE_LOG(LogWildreach, Log, TEXT("MESHMEM all: %d components, %lld verts, %lld indices, %.0f MB"), All.Comps, All.Verts, All.Indices, Mb(All));
+			for (TMap<FString, FCost>* M : { &ByClass, &ByActor })
+			{
+				M->ValueSort([&Mb](const FCost& A, const FCost& B) { return Mb(A) > Mb(B); });
+				int32 n = 0;
+				for (const TPair<FString, FCost>& P : *M)
+				{
+					if (n++ >= 25) break;
+					UE_LOG(LogWildreach, Log, TEXT("MESHMEM %s %s: %d components, %lld verts, %.0f MB"), M == &ByClass ? TEXT("class") : TEXT("actor"), *P.Key, P.Value.Comps, P.Value.Verts, Mb(P.Value));
+				}
+			}
 		}));
 
 	// ---- the warm-up's boxes

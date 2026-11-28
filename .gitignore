@@ -43,3 +43,6 @@ Plugins/*/Intermediate/
 /Content/MSPresets/
 /Content/Custom/
 /Content/PhysicalMaterials/
+
+# Python bytecode (Tools/art scripts)
+__pycache__/

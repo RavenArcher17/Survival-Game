@@ -4,6 +4,7 @@
 #include "Wildreach.h"
 #include "WRCharacter.h"
 #include "WRCreature.h"
+#include "WRFarm.h"
 #include "WRFx.h"
 #include "WRGameState.h"
 #include "WRGraveTypes.h"
@@ -49,7 +50,10 @@ namespace WRGraveEventImpl
 	{
 		FHitResult Hit;
 		FCollisionQueryParams Q(SCENE_QUERY_STAT(WRGraveEventGround), false);
-		return World->LineTraceSingleByChannel(Hit, At + FVector(0.f, 0.f, 3000.f), At - FVector(0.f, 0.f, 6000.f), ECC_WorldStatic, Q) ? FVector(Hit.ImpactPoint) : At;
+		if (World->LineTraceSingleByChannel(Hit, At + FVector(0.f, 0.f, 3000.f), At - FVector(0.f, 0.f, 6000.f), ECC_WorldStatic, Q)) return Hit.ImpactPoint;
+		// (A map file, the round island: its ground has collision only near players; the land's own height stands in.)
+		FVector G;
+		return WRGrave::MapGround(At, 3000.f, 6000.f, G) ? G : At;
 	}
 }
 using namespace WRGraveEventImpl;
@@ -183,7 +187,9 @@ void UWRGraveEvents::StepServer(float Dt)
 		}
 		if (!P.bSpawned)
 		{
-			if (Now < P.ReformAt) continue;
+			// (None walk where the Graveyard's creatures are held off, a map file's land: WRBiome::CreaturesHeld. The
+			// sign and the red moon still come.)
+			if (Now < P.ReformAt || WRBiome::CreaturesHeld(WRGrave::Biome())) continue;
 			// Only where a survivor is near enough to meet it.
 			const FVector At = RoadAt(Roads[P.Road], P.S);
 			bool bNear = false;

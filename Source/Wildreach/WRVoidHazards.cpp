@@ -7,6 +7,7 @@
 #include "WRCharacterBase.h"
 #include "WRCombatLibrary.h"
 #include "WRCreature.h"
+#include "WRFarm.h"
 #include "WRFx.h"
 #include "WRGameplayTags.h"
 #include "WRLand.h"
@@ -107,7 +108,10 @@ void AWRVoidState::BeginPlay()
 	Super::BeginPlay();
 	if (LandId.IsNone())
 	{
-		for (const FWRLandDef& D : WRLand::All()) if (D.Biome == TEXT("wasteland")) LandId = D.Id;
+		// (A client: the live Wasteland land, the Old Island's or the round island's content land, slice 9. Both are in the
+		// list on every map, so the last of the biome isn't it.)
+		if (const FWRLandDef* Live = WRLand::LiveOf(TEXT("wasteland"))) LandId = Live->Id;
+		else for (const FWRLandDef& D : WRLand::All()) if (D.Biome == TEXT("wasteland") && !D.IsContentOnly()) LandId = D.Id;
 	}
 	BuildCrust();
 }
@@ -457,8 +461,13 @@ void AWRVoidState::OpenStorm()
 			R->FinishSpawning(FTransform(At));
 			S.Rift = R;
 		}
-		S.Heart = AWRCreature::SpawnCreature(GetWorld(), TEXT("rift_heart"), At + FVector(0, 0, 500.f), FRotator::ZeroRotator);
-		if (S.Heart.IsValid()) S.Heart->GetCharacterMovement()->DisableMovement();
+		// (Its heart and waves are creatures: held off where the Wasteland comes by a map's own file, WRBiome::CreaturesHeld.
+		// The rifts open and drain all the same and close at the day's end.)
+		if (!WRBiome::CreaturesHeld(D->Biome))
+		{
+			S.Heart = AWRCreature::SpawnCreature(GetWorld(), TEXT("rift_heart"), At + FVector(0, 0, 500.f), FRotator::ZeroRotator);
+			if (S.Heart.IsValid()) S.Heart->GetCharacterMovement()->DisableMovement();
+		}
 		S.NextWave = Now() + 5.0;
 		Storm.Add(S);
 	}
@@ -468,6 +477,8 @@ void AWRVoidState::OpenStorm()
 void AWRVoidState::Wave(int32 Index, int32 N)
 {
 	FStormRift& S = Storm[Index];
+	// (Held off where the Wasteland comes by a map's own file: WRBiome::CreaturesHeld.)
+	if (const FWRLandDef* D = WRLand::Find(LandId); !D || WRBiome::CreaturesHeld(D->Biome)) return;
 	// Wave 1: a Gnawer swarm (8) and 2 Hollowfangs. Wave 2: 3 Hollowfangs and a Nullwing. Wave 3: a Riftmaw (it stays at
 	// its rift) and 2 Riftborn. Each wave picks its target as it spawns: the nearest claim within 1.5 km, else the
 	// nearest shrine; it walks there and never retargets to a farther base.

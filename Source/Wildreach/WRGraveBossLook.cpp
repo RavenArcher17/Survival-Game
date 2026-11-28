@@ -96,6 +96,9 @@ namespace WRGraveBossLookImpl
 			Out = Hit.ImpactPoint;
 			return true;
 		}
+		// (A map file, the round island: its ground has collision only near players; the land's own height within the
+		// same reach stands in.)
+		if (WRGrave::MapGround(At, Up, Down, Out)) return true;
 		Out = At;
 		return false;
 	}

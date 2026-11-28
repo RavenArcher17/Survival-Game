@@ -17,6 +17,7 @@ import * as PLAN from "./hearthmoot_plan.mjs";
 import * as FF from "./fire_frost.mjs";
 import * as FS from "./forest_swamp.mjs";
 import * as SD from "./storm_desert.mjs";
+import * as GWM from "./grave_waste.mjs";
 import { caveAir } from "./cave_shape.mjs";
 import { layoutCave, coverNeeds, addSkylight, dressCave } from "./cave_layout.mjs";
 import { checkCave, checkMouth } from "./cave_check.mjs";
@@ -593,6 +594,30 @@ function landD(x, y) {
 	return lerp(he, 28, fall) + 3.5 * fbm(x / 300, y / 300, 1411, 3) * smooth(0, 150, o.beyond) + 0.8 * fbm(x / 50, y / 50, 1412, 2);
 }
 
+// The Graveyard (slice 8): its old runtime land's ground where it maps (the Grave Fields by the sea, the Mausoleum Rows,
+// the Bone Pits and Chapel Heights, the Spine's west face up to its crest, Rootgrave's pass through it); past the crest,
+// G5 the Downs: chalk spurs falling to the meadow.
+const G_FOOT = 1100;   // m from the Spine's crest to the meadow's level
+function landG(x, y) {
+	const o = GWM.fromRound("graveyard", [x, y]);
+	// (the crest is cut row by row: over its last few % eased into the edge's own smoothed height)
+	if (o.beyond <= 0) return lerp(GWM.graveOldHeight(o.at), GWM.edgeAtOld("graveyard", o.at, GWM.graveOldHeight, 120), smooth(0.95, 1, o.u));
+	const he = GWM.edgeMean("graveyard", [x, y], GWM.graveOldHeight, 120), b = Math.min(1, o.beyond / G_FOOT), foot = 34;
+	const spur = (1 - Math.abs(fbm(x / 220, y / 220, 1501, 3)) * 2.2) * (1 - b) * b * 4;   // spurs and coombes, none at the crest or the foot
+	return foot + (he - foot) * Math.pow(1 - b, 1.8) + Math.max(-0.5, spur) * 0.16 * Math.max(0, he - foot) * (1 - b) + 1.4 * fbm(x / 70, y / 70, 1502, 2);
+}
+// The Corrupted wasteland (slice 9): its old island's ground (the crest curve, its noise, its south shore, the Great
+// Rift's lip, the Severance, the viaduct's ravine, the flattened squares); past the Spine's crest, W6 the Spine's foot
+// falling in grey spurs to the meadow (west of the crest's end, from the Withered Forest's edge).
+const W_FOOT = 1000;
+function landW(x, y) {
+	const o = GWM.fromRound("wasteland", [x, y]);
+	if (o.beyond <= 0) return GWM.wasteOldHeight(o.at);
+	const he = GWM.edgeMean("wasteland", [x, y], GWM.wasteOldHeight, 160), b = Math.min(1, o.beyond / W_FOOT), foot = 34;
+	const spur = (1 - Math.abs(fbm(x / 230, y / 230, 1511, 3)) * 2.2) * (1 - b) * b * 4;
+	return foot + (he - foot) * Math.pow(1 - b, 2) + Math.max(-0.5, spur) * 0.14 * Math.max(0, he - foot) * (1 - b) + 1.5 * fbm(x / 60, y / 60, 1512, 2);
+}
+
 // Land k's height at (x, y): c = 0 at the coast, 1 at the meadow's edge.
 const prof = (c) => smooth(0, 0.6, c) * (1 - 0.85 * smooth(0.65, 1, c));
 function landH(k, x, y, c) {
@@ -604,13 +629,8 @@ function landH(k, x, y, c) {
 		case "tundra": return landT(x, y, c);
 		case "swamp": return landS(x, y, c);
 		case "ocean": return 4 + 32 * p + 8 * fbm(x / 500, y / 500, s, 4) * smooth(0, 0.15, c);
-		case "graveyard": return 10 + 72 * p + 20 * fbm(x / 500, y / 500, s, 4) * smooth(0, 0.2, c) + 5 * fbm(x / 120, y / 120, s + 1, 3);
-		case "wasteland": {
-			const v = (1 - Math.abs(fbm(x / 900, y / 900, s, 4))) * 5, f = v - Math.floor(v);
-			const terrace = (Math.floor(v) + smooth(0.4, 0.6, f)) / 5;
-			const n = Math.abs(fbm(x / 700, y / 700, s + 5, 3));
-			return 12 + 78 * p + 28 * terrace * smooth(0, 0.25, c) - 18 * Math.max(0, 1 - n / 0.03) * smooth(0.1, 0.3, c);
-		}
+		case "graveyard": return landG(x, y);
+		case "wasteland": return landW(x, y);
 		case "volcanic": return landV(x, y, c);
 	}
 	return 10 + 50 * p;
@@ -618,6 +638,8 @@ function landH(k, x, y, c) {
 
 // ---- 1. every sample's shape: the lands blended across their borders, the meadow, the coast and the sea floor ------
 const H = new Float32Array(N * N), S = new Uint8Array(N * N), OWN = new Int8Array(N * N);
+// (the land a sample is blended with across its nearest border, -1 past BLEND_W: the walls' talus reaches into it)
+const NBR = new Int8Array(N * N).fill(-1);
 const SURF = { bed: 1, bank: 2, sand: 3, shore_rock: 6, road: 7, main_road: 10, plaza: 11, lake_bed: 12, cobble: 13,
 	wheat: 14, wheat2: 15, barley: 16, barley2: 17, greens: 18, greens2: 19, ploughed: 20, ploughed2: 21, fallow: 22, fallow2: 23,
 	// The Volcanic's and the Tundra's (slices 2 and 3).
@@ -640,7 +662,14 @@ const SURF = { bed: 1, bank: 2, sand: 3, shore_rock: 6, road: 7, main_road: 10, 
 	d_oasis: 78, d_gravel: 79, d_hardpan: 80, d_redrock: 81, d_slot: 82, d_glass: 83, d_pavement: 84, d_blown: 85,
 	d_nitre: 86, d_plaza: 87, d_spine: 88, p_scree: 89, p_granite: 90, p_lichen: 91, p_snow: 92, p_glass: 93, p_rye: 94,
 	// (look round 1) the White Pan's crust cracked into polygons
-	d_crack: 95 };
+	d_crack: 95,
+	// The Graveyard's (slice 8): its old land's ground classes (Data/lands/graveyard.json surfaces 1..12), and the
+	// Wasteland's (slice 9): the glass at its rifts and the Glass Sea, the burned stand, the Grey Strand's black sand.
+	g_chalk: 96, g_soil: 97, g_flag: 98, g_bone: 99, g_lime: 100, g_pave: 101, g_shingle: 102, g_cliff: 103, g_bed: 104,
+	g_asphodel: 105, g_grey: 106, g_litter: 107, w_glass: 108, w_burnt: 109, w_blacksand: 110, w_crack: 111 };
+// The Graveyard's old surface classes as the round island's.
+const GRAVE_SURF = [0, SURF.g_chalk, SURF.g_soil, SURF.g_flag, SURF.g_bone, SURF.g_lime, SURF.g_pave, SURF.g_shingle, SURF.g_cliff,
+	SURF.g_bed, SURF.g_asphodel, SURF.g_grey, SURF.g_litter];
 // The Desert's old surface classes (desert.mjs SURF) as the round island's.
 const DESERT_SURF = [0, 0, SURF.d_wetsand, SURF.d_salt, SURF.d_brine, SURF.d_grass, SURF.d_softsand, SURF.d_slipface, SURF.d_shellgrit,
 	SURF.d_quicksand, SURF.d_oasis, SURF.d_gravel, SURF.d_hardpan, SURF.d_redrock, SURF.d_slot, SURF.d_glass, SURF.d_pavement,
@@ -663,6 +692,7 @@ for (let j = 0; j < N; j++) {
 		if (near < BLEND_W && r > 300 && !wall) {
 			const b = nb;
 			h = lerp(h, landH(b, x, y, c), 0.5 * (1 - near / BLEND_W));
+			NBR[k] = b;
 		}
 		OWN[k] = a;
 		// The volcano rises out of the Volcanic near its cape (and its flanks run onto the neighbours').
@@ -759,6 +789,209 @@ for (const s of islets) {
 	log(`desert sand settled: ${moved} moves in ${it} passes`);
 }
 log("shapes done");
+// (RG_PROBE="x,y;x,y": the ground's height at those points after each stage, to find which one moved it)
+const PROBES = (process.env.RG_PROBE || "").split(";").filter(Boolean).map((s) => s.split(",").map(Number));
+const probe = (stage) => { if (PROBES.length) log(`probe ${stage}: ${PROBES.map(([x, y]) => H[Math.round((y + HALF) / STEP) * N + Math.round((x + HALF) / STEP)].toFixed(1)).join(" ")}`); };
+probe("shapes");
+// The Graveyard's walls eased (slice 8, look round 1): the map squeezes the Graveyard's width about 2x near its inner
+// edge (2 km of old coast into ~1 km of wedge), so the Spine's face and Rootgrave's slopes came out as walls (half of
+// the face over 45 degrees, a fifth over 65) drawn as smooth stretched stripes, and the crest's cut stood up as sheer
+// faces over the Downs. Every pair of neighbours steeper than GR_TALUS degrees gives earth from the higher to the lower
+// (a talus: the crest comes down, the foot fills, the face keeps its form), until none is. (A mean of a cut-only and a
+// fill-only envelope was quicker but left flat pyramid facets.)
+// (and the Wasteland's: its flattened squares cut 100 m walls into the Hollow's slopes, and the Spine's west face
+// is its ground; earth crosses the two lands' border)
+// (42: at 50 the eased faces still drew the ground's texture stretched down them in stripes, read as walls)
+const GR_TALUS = 42;
+// (fixed: samples that neither give nor take; only: if given, the samples that may: the second pass, after the roads,
+// holds their beds, the hidden ground and the caves laid since)
+function easeWalls(label, fixed = null, only = null) {
+	// (the two lands, and their neighbours' ground blended with them: the Downs against the Ocean's, the Wasteland's west
+	// against the Volcanic's, stood as walls where only one side was eased)
+	const TL = new Uint8Array(N * N), LT = new Uint8Array(LANDS.length); LT[LAND_INDEX.graveyard] = LT[LAND_INDEX.wasteland] = 1;
+	for (let k = 0; k < N * N; k++) TL[k] = LT[OWN[k]] || (NBR[k] >= 0 && LT[NBR[k]]) ? 1 : 0;
+	const OFF = new Int32Array([1, -1, N, -N, N + 1, N - 1, -N + 1, -N - 1]), MAX = new Float32Array(8);
+	for (let q = 0; q < 8; q++) MAX[q] = Math.tan(GR_TALUS * RAD) * STEP * (q < 4 ? 1 : Math.SQRT2);
+	// each pass over the samples that gave or took earth the pass before, and their neighbours
+	let act = [];
+	for (let k = 0; k < N * N; k++) if (TL[k] && H[k] > SEA_LEVEL && !(fixed && fixed[k]) && !(only && !only[k])) act.push(k);
+	const total = act.length, mark = new Int32Array(N * N);
+	let it = 0;
+	for (; it < 3000 && act.length; it++) {
+		const next = [], stamp = it + 1;
+		for (let a = 0; a < act.length; a++) {
+			const k = act[a];
+			for (let q = 0; q < 8; q++) {
+				const n = k + OFF[q], d = H[k] - H[n];
+				if (d <= MAX[q] || !TL[n] || (fixed && (fixed[k] || fixed[n])) || (only && (!only[k] || !only[n]))) continue;
+				const m = (d - MAX[q]) * 0.45;
+				H[k] -= m; H[n] += m;
+				if (m > 0.01) {
+					if (mark[k] !== stamp) { mark[k] = stamp; next.push(k); }
+					if (mark[n] !== stamp) { mark[n] = stamp; next.push(n); }
+					for (let p = 0; p < 8; p++) { const r = n + OFF[p]; if (mark[r] !== stamp && TL[r] && !(only && !only[r])) { mark[r] = stamp; next.push(r); } }
+				}
+			}
+		}
+		act = next;
+	}
+	log(`the Graveyard's and the Wasteland's walls eased to ${GR_TALUS} degrees (${label}): ${total} samples, ${it} passes`);
+}
+easeWalls("their shapes");
+probe("talus");
+// The Graveyard's and the Wasteland's ground cut at their mapped spots, round and square to themselves (slices 8 and 9;
+// through the map their old cuts came out stretched): the crypt mouths' porches flat and their holes hidden (the old
+// generator's numbers: a 9 x 7 m yard, the hole over the stair's first 7 m), the subsidence pits dug 3 m (their lids lie
+// flush, WRGraveHazards), the two subsidence holes' shafts; the Great Rift's round hole with its worn lip, the hollow
+// crust's pits. GW_UNDER: where a body is rightly under the ground there (the catacombs, the crypt stairs, the shafts,
+// the rift), for the island land's underground ways.
+const GW_UNDER = [];
+{
+	const G = GWM.OLD_GRAVE, DEG = Math.PI / 180;
+	const at = (x, y) => { const i = Math.round((x + HALF) / STEP), j = Math.round((y + HALF) / STEP); return i < 0 || j < 0 || i >= N || j >= N ? -1 : j * N + i; };
+	const around = (cx, cy, r, f) => { for (let j = Math.floor((cy - r + HALF) / STEP); j <= Math.ceil((cy + r + HALF) / STEP); j++) for (let i = Math.floor((cx - r + HALF) / STEP); i <= Math.ceil((cx + r + HALF) / STEP); i++) { if (i < 0 || j < 0 || i >= N || j >= N) continue; const x = -HALF + i * STEP, y = -HALF + j * STEP, d = Math.hypot(x - cx, y - cy); if (d <= r) f(j * N + i, d, x, y); } };
+	const inRect = (cx, cy, yawDeg, hw, hl, f) => { const c = Math.cos(yawDeg * DEG), s = Math.sin(yawDeg * DEG); around(cx, cy, Math.hypot(hw, hl) + STEP, (k, d, x, y) => { const u = (x - cx) * c + (y - cy) * s, v = -(x - cx) * s + (y - cy) * c; if (Math.abs(u) <= hw && Math.abs(v) <= hl) f(k, u, v); }); };
+	let crypts = 0, pits = 0;
+	for (const c of G.crypts) {
+		const [X, Y] = GWM.toRound("graveyard", [c.x, c.y]), yaw = GWM.yawToRound("graveyard", [c.x, c.y], c.yaw), k0 = at(X, Y);
+		if (k0 < 0) continue;
+		const top = H[k0];
+		// the porch's yard flat (9 x 7 m, eased out over 10 m), then the hole over the flight's first part
+		around(X, Y, 20, (k, d) => { H[k] = lerp(top, H[k], smooth(6, 16, d)); });
+		const cs = Math.cos(yaw * DEG), sn = Math.sin(yaw * DEG);
+		inRect(X + cs * 2.5, Y + sn * 2.5, yaw, 5.5, 2.6, (k) => { S[k] = 255; });
+		GW_UNDER.push([X, Y, X + cs * (c.run + 4), Y + sn * (c.run + 4), 3]);
+		// (and on from the flight's foot to its room: the level passage there was over the rescue's line)
+		const room = G.catacombs.rooms.find((r) => r.id === c.room);
+		if (room) { const [RX, RY] = GWM.toRound("graveyard", [room.x, room.y]); GW_UNDER.push([X + cs * (c.run + 2), Y + sn * (c.run + 2), RX, RY, 3.5]); }
+		crypts++;
+	}
+	for (const h of G.holes) {
+		const [X, Y] = GWM.toRound("graveyard", [h.x, h.y]), k0 = at(X, Y);
+		if (k0 < 0) continue;
+		const top = H[k0];
+		inRect(X, Y, 0, 2.2, 2.2, (k) => { S[k] = 255; });
+		around(X, Y, 14, (k, d) => { if (d > 3) H[k] = Math.min(H[k], lerp(top - 1.6, H[k], smooth(3, 14, d))); });
+		GW_UNDER.push([X, Y, X + 0.1, Y, 4]);
+	}
+	// the chapel's crypt stair (the C12S shaft from the chapel's floor), moved whole with the chapel: its sample hidden
+	{
+		const L1 = G.sites.find((s) => s.id === "L1"), [CX, CY] = GWM.toRound("graveyard", [L1.x, L1.y]);
+		const turn = GWM.turnAt("graveyard", [L1.x, L1.y]) * DEG, m = GWM.MIRROR.graveyard ? -1 : 1, dx = G.chapelStair.x - L1.x, dy = (G.chapelStair.y - L1.y) * m;
+		const SX = CX + dx * Math.cos(turn) - dy * Math.sin(turn), SY = CY + dx * Math.sin(turn) + dy * Math.cos(turn);
+		inRect(SX, SY, 0, 2.5, 2.5, (k) => { S[k] = 255; });
+		GW_UNDER.push([SX, SY, SX + 0.1, SY, 6]);
+	}
+	// the lime pits levelled at their middles (through the map they lay on 3-7 m slopes, the slurry floating downhill)
+	for (const [x, y, r] of G.hazards.lime || []) {
+		const [X, Y] = GWM.toRound("graveyard", [x, y]), k0 = at(X, Y);
+		if (k0 < 0) continue;
+		const lv = H[k0];
+		around(X, Y, r + 8, (k, d) => { H[k] = lerp(lv, H[k], smooth(r + 1, r + 8, d)); });
+	}
+	for (const [x, y] of G.hazards.subsidence || []) {
+		const [X, Y] = GWM.toRound("graveyard", [x, y]), k0 = at(X, Y);
+		if (k0 < 0) continue;
+		const top = H[k0];
+		around(X, Y, 9, (k, d) => { H[k] = d < 3.2 ? top - 3 : lerp(top, H[k], smooth(5, 9, d)); });
+		pits++;
+	}
+	// the catacombs: every room along its length and every passage, mapped (round_ground keeps the old ground's heights,
+	// so their chalk over them is the old)
+	for (const r of G.catacombs.rooms) {
+		const [X, Y] = GWM.toRound("graveyard", [r.x, r.y]), yaw = GWM.yawToRound("graveyard", [r.x, r.y], r.yaw) * DEG, hl = Math.max(r.w, r.spiral ? 12 : 0) / 2;
+		GW_UNDER.push([X - Math.cos(yaw) * hl, Y - Math.sin(yaw) * hl, X + Math.cos(yaw) * hl, Y + Math.sin(yaw) * hl, Math.max(r.l, r.spiral ? 12 : 0) / 2 + 2]);
+	}
+	for (const L of G.catacombs.links) for (let q = 0; q < L.pts.length - 1; q += 3) {
+		const a = GWM.toRound("graveyard", L.pts[q]), b = GWM.toRound("graveyard", L.pts[Math.min(L.pts.length - 1, q + 3)]);
+		GW_UNDER.push([a[0], a[1], b[0], b[1], 3]);
+	}
+	// the Great Rift: round about its mapped middle, its lip the ground round it less its drop, inside hidden
+	const RF = GWM.WASTE_RIFT, [RX, RY] = GWM.toRound("wasteland", RF.A);
+	let ring = 0; for (let q = 0; q < 16; q++) { const k = at(RX + Math.cos(q * Math.PI / 8) * (RF.r + 10), RY + Math.sin(q * Math.PI / 8) * (RF.r + 10)); ring += H[k]; }
+	const lip = ring / 16;
+	around(RX, RY, RF.r + 12, (k, d) => { H[k] = lerp(lip - RF.lipDrop, H[k], smooth(RF.r, RF.r + 12, d)); if (d < RF.r - 2) S[k] = 255; });
+	GW_UNDER.push([RX, RY, RX + 0.1, RY, RF.r + 4]);
+	// the hollow crust's pits (WRVoidHazards lays the crust over each)
+	for (const c of GWM.OLD_WASTE.crust || []) {
+		const [X, Y] = GWM.toRound("wasteland", c.at), k0 = at(X, Y), r = c.r ?? 8, dp = c.depth ?? 5;
+		if (k0 < 0) continue;
+		const top = H[k0];
+		around(X, Y, r + 4, (k, d) => { H[k] = d < r ? lerp(top - dp, top, smooth(r - 1.5, r, d)) : lerp(top, H[k], smooth(r, r + 4, d)); });
+	}
+	// (for grave_waste_content.mjs: the rift's lip as cut here)
+	fs.mkdirSync(path.join(root, "Saved/RoundIsland"), { recursive: true });
+	fs.writeFileSync(path.join(root, "Saved/RoundIsland/grave_waste_features.json"), JSON.stringify({ rift: { at: [RX, RY], r: RF.r, lip: lip - RF.lipDrop, ring: lip } }, null, 1));
+	log(`the Graveyard's and the Wasteland's cuts: ${crypts} crypt mouths, ${G.holes.length} shafts, ${pits} subsidence pits, the Great Rift at ${RX.toFixed(0)}, ${RY.toFixed(0)} (lip ${lip.toFixed(1)} m), ${(GWM.OLD_WASTE.crust || []).length} crust pits`);
+}
+probe("cuts");
+// Rootgrave's pass, the Downs' side (slice 8): the Downs fall from the Spine's crest at 25-28% (their profile from the
+// crest), and the pass is the crest's one low point (~230 m; the rest 300-680), so the Graveyard's road, even at its 16%,
+// cut 50-100 m into the pass to reach the coombe below. The coombe's floor is raised along the road's line below the pass
+// to fall at the road's grade from GR_PASS.cut under the pass's top (the road's own cutting takes the top down to it),
+// its sides at GR_PASS.side: a ramp between the spurs, gone where the ground is already above it. (The walls' talus
+// raises the pass's notch ~50 m, the spurs' faces settling into it.)
+// The way up to it likewise (the talus raised it ~80 m in ~270 m from the plateau, where the road cut 42 m): from
+// GR_PASS.foot a notch cut along the road at its grade, its sides GR_PASS.notchSide (40 degrees, under the talus: steeper
+// they were walls; they meet the spurs well inside notchReach, no step where it stops), cut only (the cleft keeps its
+// hollow). Where the notch meets the top, the ramp down begins.
+const GR_PASS = { top: [-185, 2614], foot: [-60, 2900], cut: 15, grade: 0.16, crest: 10, side: 0.4, reach: 260, len: 1300, notchSide: 0.85, notchReach: 400, bench: 15 };
+{
+	const road = lands.find((l) => l.id === "graveyard").road;
+	const along = [0]; for (let q = 1; q < road.length; q++) along.push(along[q - 1] + Math.hypot(road[q][0] - road[q - 1][0], road[q][1] - road[q - 1][1]));
+	let q0 = 0; for (let q = 1; q < road.length; q++) if (Math.hypot(road[q][0] - GR_PASS.top[0], road[q][1] - GR_PASS.top[1]) < Math.hypot(road[q0][0] - GR_PASS.top[0], road[q0][1] - GR_PASS.top[1])) q0 = q;
+	let raised = 0, most = 0, cut = 0, deepest = 0;
+	const hAtR = (p) => H[Math.round((p[1] + HALF) / STEP) * N + Math.round((p[0] + HALF) / STEP)];
+	let qf = 0; for (let q = 1; q < q0; q++) if (Math.hypot(road[q][0] - GR_PASS.foot[0], road[q][1] - GR_PASS.foot[1]) < Math.hypot(road[qf][0] - GR_PASS.foot[0], road[qf][1] - GR_PASS.foot[1])) qf = q;
+	const FOOT = hAtR(road[qf]), TOP = Math.min(hAtR(road[q0]) - GR_PASS.cut, FOOT + GR_PASS.grade * (along[q0] - along[qf]));
+	// the notch up from the plateau
+	{
+		const R = GR_PASS.notchReach, DROP = new Float32Array(N * N).fill(1e9);
+		for (let q = qf + 1; q <= q0 + 2 && q < road.length; q++) {
+			const [ax, ay] = road[q - 1], [bx, by] = road[q], L = Math.hypot(bx - ax, by - ay) || 1e-6;
+			// (look round 3: the notch runs along the cleft's side, and cut with the same 40-degree walls both ways it left
+			// the ground between it and the cleft's floor as a 3-4 m lip over the road, a levee down the cleft. On the
+			// cleft's side (the lower ground 25 m out) its first GR_PASS.bench m out from the crest stay within a metre or two
+			// of the road, the ground falling away past them as it did.)
+			const nx = -(by - ay) / L, ny = (bx - ax) / L, mx = (ax + bx) / 2, my = (ay + by) / 2;
+			const hS = (x, y) => H[Math.round((y + HALF) / STEP) * N + Math.round((x + HALF) / STEP)];
+			const downLeft = hS(mx + nx * 25, my + ny * 25) < hS(mx - nx * 25, my - ny * 25);
+			for (let j = Math.floor((Math.min(ay, by) - R + HALF) / STEP); j <= Math.ceil((Math.max(ay, by) + R + HALF) / STEP); j++) for (let i = Math.floor((Math.min(ax, bx) - R + HALF) / STEP); i <= Math.ceil((Math.max(ax, bx) + R + HALF) / STEP); i++) {
+				const x = -HALF + i * STEP, y = -HALF + j * STEP, tt = Math.min(1, Math.max(0, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / (L * L)));
+				const d = Math.hypot(x - (ax + tt * (bx - ax)), y - (ay + tt * (by - ay)));
+				if (d > R) continue;
+				const e = Math.max(0, d - GR_PASS.crest), down = ((x - ax) * nx + (y - ay) * ny > 0) === downLeft;
+				const rise = down ? 0.1 * Math.min(e, GR_PASS.bench) + GR_PASS.notchSide * Math.max(0, e - GR_PASS.bench) : GR_PASS.notchSide * e;
+				const s = Math.min(along[q0], along[q - 1] + tt * L) - along[qf], level = Math.min(TOP, FOOT + GR_PASS.grade * s) + rise;
+				const k = j * N + i; if (level < DROP[k]) DROP[k] = level;
+			}
+		}
+		for (let k = 0; k < N * N; k++) if (DROP[k] < H[k] && S[k] !== 255 && OWN[k] === LAND_INDEX.graveyard) { deepest = Math.max(deepest, H[k] - DROP[k]); H[k] = DROP[k]; cut++; }
+	}
+	// (and cut where the talus left the coombe's head over it, its sides as the notch's)
+	const R = GR_PASS.reach, LIFT = new Float32Array(N * N).fill(-1e9), CAP = new Float32Array(N * N).fill(1e9);
+	// (only on the Downs side of the top: behind it lies Rootgrave's cleft, the road's way up)
+	const ux = road[q0 + 1][0] - road[q0 - 1][0], uy = road[q0 + 1][1] - road[q0 - 1][1], ahead = (x, y) => (x - road[q0][0]) * ux + (y - road[q0][1]) * uy > 0;
+	for (let q = q0 + 1; q < road.length && along[q - 1] - along[q0] < GR_PASS.len; q++) {
+		const [ax, ay] = road[q - 1], [bx, by] = road[q], L = Math.hypot(bx - ax, by - ay) || 1e-6;
+		const i0 = Math.max(0, Math.floor((Math.min(ax, bx) - R + HALF) / STEP)), i1 = Math.min(N - 1, Math.ceil((Math.max(ax, bx) + R + HALF) / STEP));
+		const j0 = Math.max(0, Math.floor((Math.min(ay, by) - R + HALF) / STEP)), j1 = Math.min(N - 1, Math.ceil((Math.max(ay, by) + R + HALF) / STEP));
+		for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+			const x = -HALF + i * STEP, y = -HALF + j * STEP, tt = Math.min(1, Math.max(0, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / (L * L)));
+			const d = Math.hypot(x - (ax + tt * (bx - ax)), y - (ay + tt * (by - ay)));
+			if (d > R || !ahead(x, y)) continue;
+			const s = along[q - 1] + tt * L - along[q0], e = Math.max(0, d - GR_PASS.crest), floor = TOP - GR_PASS.grade * s, level = floor - GR_PASS.side * e, cap = floor + GR_PASS.notchSide * e;
+			const k = j * N + i; if (level > LIFT[k]) LIFT[k] = level; if (cap < CAP[k]) CAP[k] = cap;
+		}
+	}
+	for (let k = 0; k < N * N; k++) {
+		if (S[k] === 255) continue;
+		if (LIFT[k] > H[k]) { most = Math.max(most, LIFT[k] - H[k]); H[k] = LIFT[k]; raised++; }
+		else if (CAP[k] < H[k] && OWN[k] === LAND_INDEX.graveyard) { deepest = Math.max(deepest, H[k] - CAP[k]); H[k] = CAP[k]; cut++; }
+	}
+	log(`Rootgrave's pass: the notch up from ${FOOT.toFixed(0)} m to ${TOP.toFixed(0)} m, ${cut} samples cut (deepest ${deepest.toFixed(1)} m); the Downs' side ${raised} samples raised (most ${most.toFixed(1)} m)`);
+}
+probe("pass");
 if (process.env.RG_PRE) { fs.writeFileSync(process.env.RG_PRE, Buffer.from(H.buffer)); log("pre-road ground written to " + process.env.RG_PRE); process.exit(0); }
 // (round 10) The swamp's low ground eased: its old ground, sampled through the map where it stretches, came out with a
 // fine moire right at the water's level, and its water planes cut by it drew rows of stripes across the swamp from afar.
@@ -875,7 +1108,8 @@ const roads = [
 	const D = new Float32Array(N * N).fill(1e9), A = new Float32Array(N * N);
 	// (not by the Storm peaks' and the Desert's own roads: they keep to their land's valleys, the Stormgut slot, the Pan;
 	// lowered, the Eyrie's needle and Thundergorge's walls came down round the Nine Spans)
-	for (const rd of roads) if (rd.id !== "storm_peaks" && rd.id !== "desert") raster(rd.pts, 380, D, A);
+	// (nor the Graveyard's and the Wasteland's: lowered, the Spine's face and the Rift Fields came down round them)
+	for (const rd of roads) if (!["storm_peaks", "desert", "graveyard", "wasteland"].includes(rd.id)) raster(rd.pts, 380, D, A);
 	for (let k = 0; k < N * N; k++) if (D[k] < 380) { const v = 1 - smooth(30, 380, D[k]); H[k] = lerp(H[k], Math.min(H[k], 30 + 0.35 * H[k]), v); }
 	log("passes done");
 }
@@ -972,6 +1206,9 @@ const zoneLand = (x, y) => {
 	let a = 0; while (a < 8 && wd >= cum[a + 1]) a++;
 	return a;
 };
+// The Wasteland's rifts and its Glass Sea at their round island spots (the rift's ring and the Great Rift moved whole).
+const W_RIFTS = GWM.OLD_WASTE.rifts.list.map((r) => ({ at: GWM.toRound("wasteland", r.at), large: r.size === "large" }));
+const W_GLASS_SEA = (() => { const f = (GWM.OLD_WASTE.features || []).find((q) => q.id === "glass_sea"); return f ? { at: GWM.toRound("wasteland", f.at), r: f.r } : null; })();
 // The Storm peaks' sites by id (old metres), for the ground they paint; the Desert's Glass Canyon (old metres).
 const GLASS_CANYON = (SD.OLD_DESERT.landmarks || []).find((l) => l.id === "glass_canyon" || l.kind === "glass_canyon");
 const STORM_SITES = Object.fromEntries((SD.OLD_STORM.sites || []).map((s) => [s.id, [s.x, s.y]]));
@@ -1054,6 +1291,56 @@ for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
 		// thin green lines down it: the fall's wet stain and pools are its scenery's, WRStormWorld, on the ground)
 		const rye = STORM_SITES.rye_terraces;
 		if (rye && Math.hypot(at[0] - rye[0], at[1] - rye[1]) < 75 && sl < 0.3 && Math.sin((at[1] - rye[1]) / 3.2) > -0.4) s = SURF.p_rye;
+		S[k] = s;
+		continue;
+	}
+	if (own === LAND_INDEX.graveyard || own === LAND_INDEX.wasteland) {
+		const x = -HALF + i * STEP, y = -HALF + j * STEP;
+		if (H[k] < -0.5 || Math.hypot(x, y) < meadowAt(bearingOf(x, y))) continue;
+		const cur = S[k];
+		// (the beach's sand stops where the shore steepens: up the Graveyard's chalk cliffs and the Strand's banks it drew
+		// its ripples as stripes; there the cliff's own rock)
+		if (cur === SURF.sand && Math.hypot(H[k + 1] - H[k - 1], H[k + N] - H[k - N]) / (2 * STEP) > 0.6) { S[k] = own === LAND_INDEX.graveyard ? SURF.g_cliff : SURF.lichen_rock; continue; }
+		if (cur !== 0 && cur !== SURF.bed && cur !== SURF.bank) continue;
+		if (own === LAND_INDEX.graveyard) {
+			const o = GWM.fromRound("graveyard", [x, y]);
+			// G5 the Downs: grass, the chalk showing grey through it on the swells
+			if (o.beyond > 0) { S[k] = fbm(x / 90, y / 90, 1531, 3) > 0.38 ? SURF.g_grey : cur; continue; }
+			S[k] = GRAVE_SURF[GWM.graveOldSurface(o.at)] || cur;
+			continue;
+		}
+		const o = GWM.fromRound("wasteland", [x, y]);
+		const n = fbm(x / 70, y / 70, 1546, 3), n2 = fbm(x / 22, y / 22, 1547, 2), sl = Math.hypot(H[k + 1] - H[k - 1], H[k + N] - H[k - N]) / (2 * STEP);
+		// W6 the Spine's foot: grey grass in swathes, lichened rock where it steepens
+		if (o.beyond > 0) { S[k] = sl > 0.55 + 0.1 * n2 ? SURF.lichen_rock : fbm(x / 80, y / 80, 1541, 3) > 0.3 ? SURF.g_grey : cur; continue; }
+		const at = o.at;
+		// (WRLand Ground: glass rings round the rifts and the Glass Sea, the burned stand dark; round about their mapped
+		// middles, as the game draws them: painted through the map they came out stretched and off their rings)
+		let s = cur;
+		for (const R of W_RIFTS) {
+			const ring = R.large ? 9 : 5, d = Math.hypot(x - R.at[0], y - R.at[1]);
+			if (d < ring + 6 && 1 - smooth(ring - 1.5, ring + 6, d + 1.5 * fbm(x / 3, y / 3, 1542, 2)) > 0.5) s = SURF.w_glass;
+		}
+		if (W_GLASS_SEA && Math.hypot(x - W_GLASS_SEA.at[0], y - W_GLASS_SEA.at[1]) < W_GLASS_SEA.r + 4 * fbm(x / 6, y / 6, 1543, 2)) s = SURF.w_glass;
+		for (const p of GWM.OLD_WASTE.pois) if (p.kind === "burned_stand" && Math.hypot(at[0] - p.at[0], at[1] - p.at[1]) < (p.r || 100) - 15 + 10 * fbm(at[0] / 9, at[1] / 9, 1544, 2)) s = SURF.w_burnt;
+		// the Grey Strand: black glass sand at the water
+		const zw = GWM.subZoneAt("wasteland", [x, y]);
+		if (s === cur && coastAt(bearingOf(x, y)) - Math.hypot(x, y) < 70 + 20 * fbm(x / 40, y / 40, 1545, 2) && zw === "W2") s = SURF.w_blacksand;
+		// (look round 1: one tan from shore to rift. Each sub-zone's own ground in patches: the Withered Forest's charred
+		// litter, the Quire's cracked pale flats, the Rift Fields' ash darkening toward the rifts, the Grey Strand's
+		// shingle, lichened rock wherever it steepens)
+		if (s === cur) {
+			let rift = 1e9;
+			if (zw === "W4") for (const R of W_RIFTS) rift = Math.min(rift, Math.hypot(x - R.at[0], y - R.at[1]));
+			if (sl > 0.6 + 0.1 * n2) s = SURF.lichen_rock;
+			else if (zw === "W1") s = n > 0.22 ? SURF.charcoal : n < -0.28 ? SURF.g_litter : n2 > 0.42 ? SURF.g_grey : cur;
+			// (W3's cracked flats were the Desert's d_crack: its sand-pale tan read as beach sand in blotches on the Quire)
+			else if (zw === "W3") s = n > 0.26 ? SURF.w_crack : n < -0.3 ? SURF.ash_pale : cur;
+			else if (zw === "W4") s = rift < 45 + 15 * n2 ? SURF.ash : n > 0.18 ? SURF.ash_pale : n2 > 0.45 ? SURF.charcoal : cur;
+			else if (zw === "W2") s = n > 0.28 ? SURF.shingle : cur;
+			// (the Gauntlet Road's flats were one pale tan for hundreds of metres: grey crust and char in drifts across them)
+			else if (zw === "W5") s = n2 > 0.35 ? SURF.ash_pale : n > 0.3 ? SURF.w_crack : n < -0.38 ? SURF.charcoal : cur;
+		}
 		S[k] = s;
 		continue;
 	}
@@ -1231,6 +1518,7 @@ for (const v of Object.values(FF.VILLAGES)) pad(v.at, 48, 90);   // a long, easy
 		}
 	}
 	log(`places levelled: ${n}`);
+	probe("places");
 }
 // Gullies down the steep rock (round 14): the Volcanic's ridges, cone flanks and risers and the Tundra's rock faces were
 // one smooth draped face each, a dam wall from the ground (panels laid over them read as brick walls, and no colour on
@@ -1281,6 +1569,7 @@ for (const v of Object.values(FF.VILLAGES)) pad(v.at, 48, 90);   // a long, easy
 		carved++;
 	}
 	log(`gullies carved down ${carved} samples of steep rock`);
+	probe("gullies");
 }
 // The Great Falls (slice 4, the forest's L3): the Alder leaves the scarp's plateau over a sheer basalt lip into a round
 // bowl cut back into the scarp, its plunge pool deep under the lip, the river out of the bowl to its lower run. (The old
@@ -1428,7 +1717,8 @@ const clearOfCaves = (x, y, r) => CAVES.every((c) => c.shapes.every((s) => s.k =
 // sites. The Alder Grotto opens in the Great Falls' bowl wall beside the curtain and runs back under the plateau. (The
 // Sinkroot's cave is its own hole, laid after the Hollow Root.) And the Storm peaks' and the Desert's (slices 6 and 7):
 // the Halite Cave, the Copper Adit and the Thundergorge Grotto; the Nitre Caves, the Qanat, Ssarrok's Hollow and the
-// Sieve Throats (desert.json "caves"), the same way.
+// Sieve Throats (desert.json "caves"), the same way; and the Wasteland's (slice 9: its land file's cave pois, the
+// Listening Wells, Sea Throat, the Undercroft and the Hollow Ground). (The Graveyard's underground is its catacombs.)
 {
 	const FS_CAVE_LANDS = [
 		{ id: "forest", data: "Data/forest.json", map: FS, pick: (s) => s.cave && s.cave !== "sinkroot", minZ: 10, prefix: "f" },
@@ -1436,6 +1726,8 @@ const clearOfCaves = (x, y, r) => CAVES.every((c) => c.shapes.every((s) => s.k =
 		{ id: "storm_peaks", data: () => SD.OLD_STORM, map: SD, pick: (s) => s.kind === "cave_mouth", minZ: 10, prefix: "p" },
 		{ id: "desert", data: () => ({ ...SD.OLD_DESERT, sites: [...SD.OLD_DESERT.sites, ...SD.OLD_DESERT.landmarks, ...SD.OLD_DESERT.caves.map((c) => ({ ...c, kind: "desert_cave" }))] }), map: SD,
 			pick: (s) => s.kind === "desert_cave", minZ: 6, prefix: "d" },
+		{ id: "wasteland", data: () => ({ sites: GWM.OLD_WASTE.pois.map((p) => ({ ...p, x: p.at[0], y: p.at[1] })) }), map: GWM,
+			pick: (s) => s.kind === "cave", minZ: 6, prefix: "w" },
 	];
 	const ownAt = (x, y) => { const i = Math.round((x + HALF) / STEP), j = Math.round((y + HALF) / STEP); return i < 0 || j < 0 || i >= N || j >= N ? -1 : OWN[j * N + i]; };
 	for (const L of FS_CAVE_LANDS) {
@@ -1447,7 +1739,7 @@ const clearOfCaves = (x, y, r) => CAVES.every((c) => c.shapes.every((s) => s.k =
 		const inside = (x, y) => [[0, 0], [40, 0], [-40, 0], [0, 40], [0, -40]].every(([a, b]) => ownAt(x + a, y + b) === li);
 		const clearHere = (x, y, r) => keep.every(([px, py, pr]) => Math.hypot(x - px, y - py) > pr + r) && (!GREAT_FALLS || Math.hypot(x - GREAT_FALLS.bowl[0], y - GREAT_FALLS.bowl[1]) > 60 + r);
 		D.sites.filter(L.pick).forEach((s, n) => {
-			const theme = s.cave || s.id, id = `${L.prefix}${n + 1}`, seed0 = 6271 * (n + 1) + ({ swamp: 977, storm_peaks: 1553, desert: 2131 }[L.id] || 0);
+			const theme = s.cave || s.id, id = `${L.prefix}${n + 1}`, seed0 = 6271 * (n + 1) + ({ swamp: 977, storm_peaks: 1553, desert: 2131, wasteland: 2711 }[L.id] || 0);
 			// (the Gullet runs back into the Weeping Wall, under the Tundra's edge)
 			const inLandHere = theme === "gullet" ? (x, y) => [[0, 0], [20, 0], [-20, 0], [0, 20], [0, -20]].every(([a, b]) => [li, LAND_INDEX.tundra].includes(ownAt(x + a, y + b))) : inside;
 			const ok = (x, y, r) => inLandHere(x, y) && caveRoadDist(x, y) > 60 && clearOfCaves(x, y, r) && (theme === "alder_grotto" || theme === "gullet" || clearHere(x, y, r));
@@ -1675,6 +1967,31 @@ const clearOfCaves = (x, y, r) => CAVES.every((c) => c.shapes.every((s) => s.k =
 	}
 	log(`kit pingos raised: ${n}`);
 }
+// Shelves for the places the eased walls left on 40-degree slopes (the old ground's level spots and flattened squares,
+// moved and eased): the Wasteland's Ash-cast Cage (L7) and its watchers (S30), its plinth a 12 m drum out of the slope;
+// the Hollow Fort (L5) and its war rack (S29) on their ridge; the Graveyard's Root-split Tombs
+// (H12). Each levelled at its ground's mean over the flat (cut into the slope above, filled below), eased out; and cut
+// again at that level after the second talus (it filled the cage's shelf back in from its cut face, 16 m at 18 m out;
+// held fixed through it instead, the eased slope above stood over the shelf's edge in an 80-degree step).
+// The tombs sit on a 30-degree flank: levelled at the mean, the fill stood out below as a 10 m drum with steep sides, so
+// their shelf is set into the slope (4 m under the mean: a terrace, cut above, little fill) and eased out over 22 m.
+// [x, y, flat radius, ease, set down by (m)]
+const SHELVES = [[-2483.7, 1733.4, 26, 30], [-2640, 1959, 34, 22], [-142.2, 2738.8, 12, 22, 4]];
+const SHELF_Z = SHELVES.map(([px, py, pr, , down = 0]) => { let z = 0, c = 0; for (let a = 0; a < 360; a += 20) for (let r = 0; r <= pr; r += 4) { z += sampleH(px + r * Math.cos(a * RAD), py + r * Math.sin(a * RAD)); c++; } return z / c - down; });
+function cutShelves(label) { SHELVES.forEach(([px, py, pr, pe], n) => {
+	const R = pr + pe, z0 = SHELF_Z[n];
+	let moved = 0;
+	for (let j = Math.floor((py - R + HALF) / STEP); j <= Math.ceil((py + R + HALF) / STEP); j++) for (let i = Math.floor((px - R + HALF) / STEP); i <= Math.ceil((px + R + HALF) / STEP); i++) {
+		if (i < 0 || j < 0 || i >= N || j >= N) continue;
+		const k = j * N + i, d = Math.hypot(-HALF + i * STEP - px, -HALF + j * STEP - py);
+		if (d >= R) continue;
+		const was = H[k];
+		H[k] = lerp(H[k], z0, 1 - smooth(pr, R, d));
+		moved = Math.max(moved, Math.abs(H[k] - was));
+	}
+	log(`a shelf at ${px},${py} (${label}): level ${z0.toFixed(1)} m, the ground moved up to ${moved.toFixed(1)} m`);
+}); }
+cutShelves("its places");
 // The hidden tubes under ridges of their own (a lava tube's roof; an esker over the ice tunnel): the corridor's floor is
 // the ground as it was (|d| < TUBE.core), the ridge rises over its boulder walls (AWRHiddenTube: 7.6 m deep on a map with
 // lands, their tops 6.3 m up) to TUBE.top and falls away to its foot, so from outside it reads as a ridge with the roof
@@ -1734,6 +2051,7 @@ const clearOfCaves = (x, y, r) => CAVES.every((c) => c.shapes.every((s) => s.k =
 	}
 }
 log("pads done");
+probe("pads");
 
 // ---- 5. the roads: each one's grade smoothed along it (never steeper than ROAD_GRADE), the ground flattened to it --
 const roadInfo = [];
@@ -1747,7 +2065,8 @@ for (const rd of roads) {
 	const raw = dense.map(([x, y]) => sampleH(x, y));
 	const at = [0]; for (let q = 1; q < dense.length; q++) at.push(at[q - 1] + Math.hypot(dense[q][0] - dense[q - 1][0], dense[q][1] - dense[q - 1][1]));
 	// (the Storm peaks' road climbs as a mountain road, its land's own ways did)
-	const grade = rd.id === "storm_peaks" ? 0.16 : ROAD_GRADE;
+	// (and the Graveyard's over Rootgrave's pass and down the Downs: GR_PASS)
+	const grade = rd.id === "storm_peaks" || rd.id === "graveyard" ? 0.16 : ROAD_GRADE;
 	const sm = raw.map((_, q) => { let s2 = 0, w = 0; for (let o = q; o >= 0 && at[q] - at[o] < 80; o--) { s2 += raw[o]; w++; } for (let o = q + 1; o < raw.length && at[o] - at[q] < 80; o++) { s2 += raw[o]; w++; } return s2 / w; });
 	// The road ends where it must: a land's road on its crossroads' pad; a main road starts there and ends on the
 	// city's top at its gate. Each end eased in over the last few hundred metres, then held there.
@@ -1764,14 +2083,21 @@ for (const rd of roads) {
 	for (let q = 0; q < sm.length; q++) sm[q] = Math.max(sm[q], 1.2);
 	if (rd.main || campLevel !== null) sm[0] = ends[0];
 	sm[last] = ends[1];
-	roadInfo.push({ ...rd, dense, grade: sm, at, length: at[at.length - 1], climb: sm.reduce((m, v, q) => q ? Math.max(m, Math.abs(v - sm[q - 1]) / Math.max(1e-6, at[q] - at[q - 1])) : 0, 0) });
+	// (how deep it cuts and how high it banks, worst along its middle, and where: a road run over a ridge shows here)
+	let cut = 0, cutAt = 0, fill = 0;
+	for (let q = 0; q < sm.length; q++) { if (raw[q] - sm[q] > cut) { cut = raw[q] - sm[q]; cutAt = q; } fill = Math.max(fill, sm[q] - raw[q]); }
+	roadInfo.push({ ...rd, cut, cutAt: dense[cutAt], fill, dense, grade: sm, at, length: at[at.length - 1], climb: sm.reduce((m, v, q) => q ? Math.max(m, Math.abs(v - sm[q - 1]) / Math.max(1e-6, at[q] - at[q - 1])) : 0, 0) });
 }
+// (slices 8-9: the Graveyard's and the Wasteland's roads reach further and fade out over their last 50 m: on the
+// Graveyard's plateau its bank held the talus's slopes down for 94 m and stopped, a 15-20 m cliff along a straight line)
+const ROAD_FADE = new Set(["graveyard", "wasteland"]), ROAD_REACH = (rd) => ROAD_FADE.has(rd.id) ? 160 : 90;
+const ROAD_BED = new Uint8Array(N * N);
 {
 	const D = new Float32Array(N * N).fill(1e9), A = new Float32Array(N * N), WHO = new Int16Array(N * N).fill(-1);
 	roadInfo.forEach((rd, n) => {
 		// Each road's own pass so a sample takes the nearest road's grade.
 		for (let s = 1; s < rd.dense.length; s++) {
-			const [ax, ay] = rd.dense[s - 1], [bx, by] = rd.dense[s], L = Math.hypot(bx - ax, by - ay) || 1e-6, reach = rd.half + 90;
+			const [ax, ay] = rd.dense[s - 1], [bx, by] = rd.dense[s], L = Math.hypot(bx - ax, by - ay) || 1e-6, reach = rd.half + ROAD_REACH(rd);
 			const i0 = Math.max(0, Math.floor((Math.min(ax, bx) - reach + HALF) / STEP)), i1 = Math.min(N - 1, Math.ceil((Math.max(ax, bx) + reach + HALF) / STEP));
 			const j0 = Math.max(0, Math.floor((Math.min(ay, by) - reach + HALF) / STEP)), j1 = Math.min(N - 1, Math.ceil((Math.max(ay, by) + reach + HALF) / STEP));
 			for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
@@ -1785,8 +2111,10 @@ for (const rd of roads) {
 	for (let k = 0; k < N * N; k++) {
 		if (WHO[k] < 0) continue;
 		// The road's bed at its grade; beside it the ground held within CUT_SLOPE of it (cuttings and banks, not walls).
-		const rd = roadInfo[WHO[k]], d = D[k], s = Math.max(0, d - rd.half) * CUT_SLOPE;
+		const rd = roadInfo[WHO[k]], d = D[k], s = Math.max(0, d - rd.half) * CUT_SLOPE, h0 = H[k];
 		H[k] = lerp(A[k], Math.min(Math.max(H[k], A[k] - s), A[k] + s), smooth(rd.half, rd.half + 6, d));
+		if (ROAD_FADE.has(rd.id)) H[k] = lerp(H[k], h0, smooth(rd.half + ROAD_REACH(rd) - 50, rd.half + ROAD_REACH(rd), d));
+		if (d < rd.half + 8) ROAD_BED[k] = 1;
 		// Over the Tundra's snow and ice the road is packed snow (a gravel road's dark band on the snow showed every 4 m
 		// step of its edge); where it reaches the meadow's grass it's the land's road again.
 		// (round 9: the main roads read 12 m of gravel, twice a cart's width: their worn track down the middle is
@@ -1795,6 +2123,125 @@ for (const rd of roads) {
 	}
 	log("roads done");
 }
+// (the walls eased again where the roads' banks, the pass's notch and ramp left them steeper than the talus, the beds kept)
+// (the hidden ground and every land cave's rooms and passages, 15 m round, held too: the caves were laid on the first
+// talus's ground, their cover raised over them)
+for (let k = 0; k < N * N; k++) if (S[k] === 255) ROAD_BED[k] = 1;
+for (const c of CAVES) for (const q of c.shapes) {
+	const pts = q.k === "tube" ? q.p.map((p) => [p[0], p[1], p[3]]) : [[q.c[0], q.c[1], Array.isArray(q.r) ? q.r[0] : q.r]];
+	for (const [px, py, pr] of pts) {
+		const R = (pr || 4) + 15;
+		for (let j = Math.max(0, Math.floor((py - R + HALF) / STEP)); j <= Math.min(N - 1, Math.ceil((py + R + HALF) / STEP)); j++) for (let i = Math.max(0, Math.floor((px - R + HALF) / STEP)); i <= Math.min(N - 1, Math.ceil((px + R + HALF) / STEP)); i++)
+			if (Math.hypot(-HALF + i * STEP - px, -HALF + j * STEP - py) < R) ROAD_BED[j * N + i] = 1;
+	}
+}
+easeWalls("after the roads", ROAD_BED);
+cutShelves("after the talus");
+
+// (Graveyard and Wasteland look round 2: the eased faces came out 42-degree planes, the Downs' tops cones, the Spine's
+// face a dam's: smooth brown ramps from every side, as the Storm's faces were before its rock.) Their steep ground given
+// rock the same way: taken from a point wandered up to 10 m (the crests and feet run jagged in buttresses and gullies),
+// laid in beds 6-10 m thick whose heights wander (ledges that break off within tens of metres), roughened, with low spurs.
+// None of it within 6 m of a road's bed, a cave, the hidden ground, or the lands' places, camps and fields, and eased in
+// over 28 m more, so all of those still stand where they stood.
+{
+	const LT = new Uint8Array(LANDS.length); LT[LAND_INDEX.graveyard] = LT[LAND_INDEX.wasteland] = 1;
+	const TL = (k) => LT[OWN[k]] || (NBR[k] >= 0 && LT[NBR[k]]);
+	let i0 = N, i1 = -1, j0 = N, j1 = -1;
+	for (let k = 0; k < N * N; k++) if (TL(k)) { const i = k % N, j = (k - i) / N; if (i < i0) i0 = i; if (i > i1) i1 = i; if (j < j0) j0 = j; if (j > j1) j1 = j; }
+	const W = i1 - i0 + 1, Hh = j1 - j0 + 1, dist = new Float32Array(W * Hh).fill(1e9);
+	const seed = (x, y, r) => {
+		for (let j = Math.max(j0, Math.floor((y - r + HALF) / STEP)); j <= Math.min(j1, Math.ceil((y + r + HALF) / STEP)); j++) for (let i = Math.max(i0, Math.floor((x - r + HALF) / STEP)); i <= Math.min(i1, Math.ceil((x + r + HALF) / STEP)); i++)
+			if (Math.hypot(-HALF + i * STEP - x, -HALF + j * STEP - y) < r) dist[(j - j0) * W + (i - i0)] = 0;
+	};
+	// (and the other lands' ground: the rock eases out toward the two lands' outer borders as toward a road, else it stopped
+	// there in a step up to 16 m high)
+	for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (ROAD_BED[j * N + i] || !TL(j * N + i)) dist[(j - j0) * W + (i - i0)] = 0;
+	// (the lands' content as the last chain made it: its places don't move with the ground, only their heights)
+	const readJ = (f) => { try { return JSON.parse(fs.readFileSync(path.join(root, f), "utf8")); } catch { return null; } };
+	const GJ = readJ("Data/wildreach_graveyard.json"), WJ = readJ("Data/wildreach_wasteland.json");
+	if (GJ) {
+		for (const s of GJ.sites || []) seed(s.x, s.y, s.landmark ? 70 : 40);
+		for (const s of GJ.kit || []) seed(s.x, s.y, 16);
+		for (const c of GJ.camps || []) seed(c.x, c.y, 30);
+		for (const c of GJ.crypts || []) seed(c.x, c.y, 20);
+		for (const f of GJ.fields || []) seed(f.x, f.y, Math.hypot(f.hu || 30, f.hv || 30) + 8);
+		for (const p of GJ.stair || []) seed(p[0], p[1], 10);
+		for (const r of GJ.roads || []) for (const p of r.pts) seed(p[0], p[1], (r.w || 5) / 2 + 3);
+		if (GJ.pond) seed(GJ.pond.x, GJ.pond.y, Math.max(GJ.pond.rx, GJ.pond.ry) + 10);
+		for (const w of GJ.walls || []) for (const p of w.pts) seed(p[0], p[1], 6);
+	}
+	if (WJ) {
+		for (const p of WJ.pois || []) seed(p.at[0], p.at[1], p.landmark ? 60 : 30);
+		for (const c of WJ.camps || []) seed(c.x, c.y, 30);
+		for (const f of WJ.features || []) if (Array.isArray(f.at)) seed(f.at[0], f.at[1], (f.r || 30) + (f.kind === "hole" ? 40 : 10));
+		for (const r of (WJ.rifts && WJ.rifts.list) || []) seed(r.at[0], r.at[1], (r.zone || 25) + 5);
+		for (const c of WJ.crust || []) seed(c.at[0], c.at[1], (c.r || 8) + 4);
+	}
+	// (two-pass chamfer distance, metres)
+	const D1 = STEP, D2 = STEP * Math.SQRT2;
+	for (let j = 0; j < Hh; j++) for (let i = 0; i < W; i++) {
+		const k = j * W + i; let d = dist[k];
+		if (i > 0) d = Math.min(d, dist[k - 1] + D1);
+		if (j > 0) { d = Math.min(d, dist[k - W] + D1); if (i > 0) d = Math.min(d, dist[k - W - 1] + D2); if (i < W - 1) d = Math.min(d, dist[k - W + 1] + D2); }
+		dist[k] = d;
+	}
+	for (let j = Hh - 1; j >= 0; j--) for (let i = W - 1; i >= 0; i--) {
+		const k = j * W + i; let d = dist[k];
+		if (i < W - 1) d = Math.min(d, dist[k + 1] + D1);
+		if (j < Hh - 1) { d = Math.min(d, dist[k + W] + D1); if (i < W - 1) d = Math.min(d, dist[k + W + 1] + D2); if (i > 0) d = Math.min(d, dist[k + W - 1] + D2); }
+		dist[k] = d;
+	}
+	const H0 = H.slice();
+	// (round 2c: the talus left the Downs' tops and the Spine's crest as sharp cones and knife edges, a heap's outline from
+	// the meadow. A crest is rounded first: where the ground stands more than 1.5 m over its 40 m mean it comes most of the
+	// way down to it, as chalk weathers; hollows and even slopes are left.)
+	{
+		const RB = 10, tmp = new Float32Array(W * Hh), B = new Float32Array(W * Hh);
+		for (let j = 0; j < Hh; j++) { let s = 0, c = 0; const row = (j + j0) * N + i0; for (let i = -RB; i < W; i++) { if (i + RB < W) { s += H0[row + i + RB]; c++; } if (i - RB - 1 >= 0) { s -= H0[row + i - RB - 1]; c--; } if (i >= 0) tmp[j * W + i] = s / c; } }
+		for (let i = 0; i < W; i++) { let s = 0, c = 0; for (let j = -RB; j < Hh; j++) { if (j + RB < Hh) { s += tmp[(j + RB) * W + i]; c++; } if (j - RB - 1 >= 0) { s -= tmp[(j - RB - 1) * W + i]; c--; } if (j >= 0) B[j * W + i] = s / c; } }
+		let rounded = 0, most = 0;
+		for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+			const k = j * N + i, q = (j - j0) * W + (i - i0);
+			if (!TL(k) || ROAD_BED[k] || H0[k] < SEA_LEVEL + 2) continue;
+			const over = H0[k] - B[q] - 1.5;
+			if (over <= 0) continue;
+			const d = 0.8 * over * smooth(6, 34, dist[q]);
+			if (d <= 0.01) continue;
+			H0[k] -= d; rounded++; most = Math.max(most, d);
+		}
+		log(`crests rounded: ${rounded} samples (most ${most.toFixed(1)} m)`);
+		H.set(H0);   // (the gentle ones the rock below leaves keep their rounding too)
+	}
+	const at0 = (x, y) => {
+		const fi = (x + HALF) / STEP, fj = (y + HALF) / STEP, i = Math.max(0, Math.min(N - 2, Math.floor(fi))), j = Math.max(0, Math.min(N - 2, Math.floor(fj)));
+		const u = fi - i, v = fj - j, k = j * N + i;
+		return (H0[k] * (1 - u) + H0[k + 1] * u) * (1 - v) + (H0[k + N] * (1 - u) + H0[k + N + 1] * u) * v;
+	};
+	let n = 0, most = 0;
+	for (let j = Math.max(1, j0); j <= Math.min(N - 2, j1); j++) for (let i = Math.max(1, i0); i <= Math.min(N - 2, i1); i++) {
+		const k = j * N + i;
+		if (!TL(k) || ROAD_BED[k] || H0[k] < SEA_LEVEL + 2) continue;
+		const g = Math.hypot(H0[k + 1] - H0[k - 1], H0[k + N] - H0[k - N]) / (2 * STEP), keep = smooth(6, 34, dist[(j - j0) * W + (i - i0)]);
+		// (the rock's beds from ~24 degrees; the wander, the roughness and the spurs from ~11, so the pass's 22-degree ramp
+		// and the banks' planes aren't left as smooth fans of facets beside it)
+		const f = smooth(0.42, 0.8, g) * keep, fw = smooth(0.2, 0.5, g) * keep;
+		if (fw <= 0.01) continue;
+		const x = -HALF + i * STEP, y = -HALF + j * STEP;
+		let z = at0(x + 10 * fw * fbm(x / 50, y / 50, 1611, 3), y + 10 * fw * fbm(x / 50 + 5.2, y / 50 - 1.3, 1612, 3));
+		// (round 2b: beds of one thickness at one offset ringed the Downs' cones and the Spine's face in even contour
+		// terraces; their offset now wanders 11 m within 45 m and they are laid more lightly, and the steep ground gets
+		// spurs and gullies 160 m across, up to 10 m, so a cone's or a dam's even face doesn't read through)
+		const band = 6 + 5 * (0.5 + 0.5 * fbm(x / 230, y / 230, 1615, 2)), off = 11 * fbm(x / 45, y / 45, 1613, 2), t = (z + off) / band, fr = t - Math.floor(t);
+		z = lerp(z, (Math.floor(t) + smooth(0.3, 0.7, fr)) * band - off, 0.3 * f);
+		z += f * (2.2 * (0.5 - Math.abs(fbm(x / 16, y / 16, 1614, 2))) + 10 * fbm(x / 160, y / 160, 1618, 3)) + fw * (0.8 * (0.5 - Math.abs(fbm(x / 9, y / 9, 1617, 2))) + 4 * fbm(x / 90, y / 90, 1616, 2));
+		most = Math.max(most, Math.abs(z - H0[k]));
+		H[k] = z;
+		n++;
+	}
+	log(`the Graveyard's and the Wasteland's faces given rock: ${n} samples (most ${most.toFixed(1)} m)`);
+}
+probe("faces");
 
 // ---- 6. zone letters (16 m cells): each land's letter with a ragged blended border, the meadow, the city, the sea ---
 const LETTERS = "123456789";
@@ -1804,7 +2251,9 @@ const SUBLETTER = { V1: "a", V2: "b", V3: "c", V4: "d", V5: "e", V6: "f", T1: "g
 	// The Ancient forest's and the Swamp's (slices 4 and 5; "0" as no letter is left that doesn't clash in case).
 	F1: "o", F2: "p", F3: "q", F4: "r", F5: "s", F6: "t", S1: "u", S2: "v", S3: "w", S4: "x", S5: "z", S6: "0",
 	// The Storm peaks' and the Desert's (slices 6 and 7): no letter or digit is left, so marks (none has a case).
-	P1: "!", P2: "#", P3: "$", P4: "%", P5: "&", P6: "*", P7: "+", D1: "=", D2: "?", D3: "@", DP: "^", D4: "<", D5: ">", D6: "|" };
+	P1: "!", P2: "#", P3: "$", P4: "%", P5: "&", P6: "*", P7: "+", D1: "=", D2: "?", D3: "@", DP: "^", D4: "<", D5: ">", D6: "|",
+	// The Graveyard's and the Wasteland's (slices 8 and 9): marks again.
+	G1: "(", G2: ")", G3: "[", G4: "]", G5: "{", G6: "-", W1: "}", W2: ";", W3: ":", W4: ",", W5: ".", W6: "/" };
 const CELL = 16, GW = Math.ceil(HALF * 2 / CELL);
 const rows = [];
 for (let gj = 0; gj < GW; gj++) {
@@ -1821,11 +2270,13 @@ for (let gj = 0; gj < GW; gj++) {
 		if (a === LAND_INDEX.volcanic || a === LAND_INDEX.tundra) { row += SUBLETTER[FF.subZoneAt(LANDS[a].id, [x, y])]; continue; }
 		if (a === LAND_INDEX.forest || a === LAND_INDEX.swamp) { row += SUBLETTER[FS.subZoneAt(LANDS[a].id, [x, y])]; continue; }
 		if (a === LAND_INDEX.storm_peaks || a === LAND_INDEX.desert) { row += SUBLETTER[SD.subZoneAt(LANDS[a].id, [x, y])]; continue; }
+		if (a === LAND_INDEX.graveyard || a === LAND_INDEX.wasteland) { row += SUBLETTER[GWM.subZoneAt(LANDS[a].id, [x, y])]; continue; }
 		row += LETTERS[a];
 	}
 	rows.push(row);
 }
 log("zone letters done");
+probe("zones");
 
 // (round 7) The lower Alder's first run after the Great Falls' outlet climbed over the pool's level for ~50 m (its
 // water lay up to 3.4 m under the ground there, the ground lifted after the falls were cut): its channel cut through its
@@ -2167,6 +2618,23 @@ const ZONES = [
 	{ id: "D4", letter: "<", name: "the Red Canyons", slopeRock: [150, 92, 66], ground: [158, 92, 64], groundAlt: [176, 112, 78], layers: { stones: 0.6, sand: 0.4 } },
 	{ id: "D5", letter: ">", name: "the Haboob Wall", slopeRock: [150, 120, 90], ground: [140, 110, 82], groundAlt: [122, 94, 70], layers: { sand: 0.6, stones: 0.4 } },
 	{ id: "D6", letter: "|", name: "the Reg", slopeRock: [160, 138, 106], ground: [176, 150, 112], groundAlt: [160, 136, 100], layers: { stones: 0.55, sand: 0.45 } },
+	// The Graveyard (slice 8): its old land's sub-zones (Data/lands/graveyard.json zones), G5 the Downs new; its steep
+	// ground chalk. The Wasteland (slice 9): its old island's (Data/lands/wasteland.json; ids W1.. as the Volcanic has
+	// V1..), W6 the Spine's foot new; its greys kept a little warm of the snow gate.
+	// (look round 1: the slopes turf-grey, the Spine's face a weathered chalk; at 201, 194, 178, twice the other lands', the
+	// slope rock's strata drew every slope over 33 degrees as pale rippled stripes)
+	{ id: "G1", letter: "(", name: "the Grave Fields", slopeRock: [104, 106, 92], ground: [110, 122, 94], groundAlt: [124, 132, 102], layers: { grass: 0.7, soil: 0.2, stones: 0.1 } },
+	{ id: "G2", letter: ")", name: "the Mausoleum Rows", slopeRock: [104, 106, 92], ground: [102, 112, 90], groundAlt: [79, 91, 58], layers: { grass: 0.55, soil: 0.25, stones: 0.2 } },
+	{ id: "G3", letter: "[", name: "the Bone Pits", slopeRock: [104, 106, 92], ground: [142, 144, 120], groundAlt: [154, 148, 136], layers: { stones: 0.45, sand: 0.3, soil: 0.25 } },
+	{ id: "G4", letter: "]", name: "Chapel Heights", slopeRock: [104, 106, 92], ground: [94, 102, 80], groundAlt: [74, 80, 64], layers: { grass: 0.5, stones: 0.3, soil: 0.2 } },
+	{ id: "G6", letter: "-", name: "the Spine's face", slopeRock: [128, 124, 114], ground: [138, 133, 124], groundAlt: [110, 106, 98], layers: { stones: 0.65, soil: 0.25, grass: 0.1 } },
+	{ id: "G5", letter: "{", name: "the Downs", slopeRock: [104, 106, 92], ground: [112, 120, 92], groundAlt: [104, 112, 86], layers: { grass: 0.75, soil: 0.2, stones: 0.05 } },
+	{ id: "W1", letter: "}", name: "the Withered Forest", slopeRock: [104, 100, 95], ground: [118, 112, 104], groundAlt: [104, 99, 92], layers: { litter: 0.45, stones: 0.25, soil: 0.3 } },
+	{ id: "W2", letter: ";", name: "the Grey Strand", slopeRock: [104, 100, 95], ground: [210, 202, 186], groundAlt: [168, 162, 152], layers: { sand: 0.8, stones: 0.2 } },
+	{ id: "W3", letter: ":", name: "the Quire", slopeRock: [104, 100, 95], ground: [168, 164, 156], groundAlt: [150, 146, 140], layers: { stones: 0.5, sand: 0.2, soil: 0.2, grass: 0.1 } },
+	{ id: "W4", letter: ",", name: "the Rift Fields", slopeRock: [98, 94, 98], ground: [150, 146, 148], groundAlt: [132, 128, 134], layers: { stones: 0.6, sand: 0.25, soil: 0.15 } },
+	{ id: "W5", letter: ".", name: "the Gauntlet Road", slopeRock: [104, 100, 95], ground: [201, 194, 181], groundAlt: [188, 181, 168], layers: { stones: 0.7, sand: 0.3 } },
+	{ id: "W6", letter: "/", name: "the Spine's foot", slopeRock: [104, 100, 95], ground: [128, 123, 116], groundAlt: [110, 105, 98], layers: { stones: 0.6, soil: 0.4 } },
 	{ id: "meadow", letter: "M", name: "Hearthmoot's meadow", ground: [92, 132, 62], groundAlt: [106, 140, 67], layers: { grass: 0.93, soil: 0.07 } },
 	{ id: "city", letter: "C", name: "Hearthmoot's walls", ground: [92, 130, 62], groundAlt: [104, 137, 65], layers: { grass: 0.9, soil: 0.1 } },
 	{ id: "yards", letter: "Y", name: "Hearthmoot's yards", ground: [90, 126, 62], groundAlt: [101, 132, 65], layers: { grass: 0.93, soil: 0.07 } },
@@ -2179,7 +2647,9 @@ const ZONE_BIOME = { "1": "storm_peaks", "2": "desert", "3": "forest", "4": "tun
 	a: "volcanic", b: "volcanic", c: "volcanic", d: "volcanic", e: "volcanic", f: "volcanic", g: "tundra", h: "tundra", i: "tundra", j: "tundra", k: "tundra", l: "tundra", m: "volcanic", n: "tundra",
 	o: "forest", p: "forest", q: "forest", r: "forest", s: "forest", t: "forest", u: "swamp", v: "swamp", w: "swamp", x: "swamp", z: "swamp", "0": "swamp",
 	"!": "storm_peaks", "#": "storm_peaks", "$": "storm_peaks", "%": "storm_peaks", "&": "storm_peaks", "*": "storm_peaks", "+": "storm_peaks",
-	"=": "desert", "?": "desert", "@": "desert", "^": "desert", "<": "desert", ">": "desert", "|": "desert", M: "meadow", C: "meadow", Y: "meadow", "~": "ocean", D: "ocean" };
+	"=": "desert", "?": "desert", "@": "desert", "^": "desert", "<": "desert", ">": "desert", "|": "desert",
+	"(": "graveyard", ")": "graveyard", "[": "graveyard", "]": "graveyard", "{": "graveyard", "-": "graveyard",
+	"}": "wasteland", ";": "wasteland", ":": "wasteland", ",": "wasteland", ".": "wasteland", "/": "wasteland", M: "meadow", C: "meadow", Y: "meadow", "~": "ocean", D: "ocean" };
 const land = {
 	_comment: "Generated by Tools/terrain/round_ground.mjs from the signed-off layout (Tools/terrain/round_island.mjs; edit the scripts, not this file). The round island as one runtime heightfield land on its own map (map): 4 m samples in island_ground.bin (zlib: uint16 heights = offset + m x unitsPerMetre, then a surface byte each), built as procedural-mesh chunks, full detail near you and coarser far off (lod), with collision only near players. Zones by letter: one per land (each land's slice replaces its first-pass ground later), the meadow (M), Hearthmoot's hill top (C), the sea floor (~); zoneBiomes says which biome each letter is.",
 	id: "island", biome: "meadow", name: "the round island", map: MAP,
@@ -2312,6 +2782,26 @@ const land = {
 		// (look round 7: at 0.16-0.32 its steep faces caught the sky as a white sheen) dark, dulled by the wind's sand
 		{ id: "p_glass", class: SURF.p_glass, color: [44, 50, 56], rough: 0.55, layers: { stones: 1 } },
 		{ id: "p_rye", class: SURF.p_rye, soft: 1, color: [190, 170, 100], rough: 0.9, layers: { grass: 0.7, soil: 0.3 } },
+		// The Graveyard's ground (slice 8; its old land's colours, the whites kept warm of the snow gate)
+		// (look round 1: chalk, bone, lime and the cliffs in stone and soil, a shade darker: in the sand layer, at 210-230, they
+		// drew the sand's ripples as pale stripes over every bank and slope they lay on)
+		{ id: "g_chalk", class: SURF.g_chalk, soft: 1, color: [196, 190, 174], rough: 0.9, layers: { stones: 0.6, soil: 0.3, grass: 0.1 } },
+		{ id: "g_soil", class: SURF.g_soil, soft: 1, color: [59, 53, 48], rough: 0.95, layers: { soil: 0.9, litter: 0.1 } },
+		{ id: "g_flag", class: SURF.g_flag, color: [138, 132, 124], rough: 0.85, layers: { stones: 1 } },
+		{ id: "g_bone", class: SURF.g_bone, soft: 1, color: [190, 182, 162], rough: 0.9, layers: { stones: 0.7, soil: 0.3 } },
+		{ id: "g_lime", class: SURF.g_lime, soft: 1, color: [214, 210, 198], rough: 0.95, layers: { stones: 0.5, soil: 0.5 } },
+		{ id: "g_pave", class: SURF.g_pave, color: [180, 174, 160], rough: 0.86, layers: { stones: 0.85, moss: 0.15 } },
+		{ id: "g_shingle", class: SURF.g_shingle, soft: 1, color: [156, 150, 136], rough: 0.8, layers: { stones: 0.8, sand: 0.2 } },
+		{ id: "g_cliff", class: SURF.g_cliff, soft: 1, color: [176, 172, 160], rough: 0.88, layers: { stones: 1 } },
+		{ id: "g_bed", class: SURF.g_bed, soft: 1, color: [122, 119, 108], rough: 0.45, layers: { stones: 0.6, soil: 0.4 } },
+		{ id: "g_asphodel", class: SURF.g_asphodel, soft: 1, color: [124, 132, 102], rough: 0.9, layers: { grass: 0.85, soil: 0.15 } },
+		{ id: "g_grey", class: SURF.g_grey, soft: 1, color: [154, 148, 136], rough: 0.95, layers: { soil: 0.5, stones: 0.3, grass: 0.2 } },
+		{ id: "g_litter", class: SURF.g_litter, soft: 1, color: [42, 36, 32], rough: 0.95, layers: { litter: 0.8, soil: 0.2 } },
+		// The Wasteland's (slice 9)
+		{ id: "w_glass", class: SURF.w_glass, color: [11, 10, 16], rough: 0.2, layers: { stones: 1 } },
+		{ id: "w_burnt", class: SURF.w_burnt, soft: 1, color: [40, 38, 37], rough: 0.95, layers: { soil: 0.6, litter: 0.4 } },
+		{ id: "w_blacksand", class: SURF.w_blacksand, soft: 1, color: [44, 44, 48], rough: 0.4, layers: { sand: 1 } },
+		{ id: "w_crack", class: SURF.w_crack, soft: 1, color: [124, 121, 118], rough: 0.95, layers: { stones: 0.6, soil: 0.4 } },
 		{ id: "guano", class: SURF.guano, color: [128, 124, 112], rough: 0.9, layers: { soil: 0.6, sand: 0.4 } },
 		{ id: "steppe", class: SURF.steppe, soft: 1, color: [168, 148, 96], rough: 0.92, layers: { grass: 0.75, soil: 0.25 } },
 		{ id: "ash_pale", class: SURF.ash_pale, soft: 1, color: [118, 118, 122], rough: 0.95, layers: { soil: 0.5, stones: 0.25, sand: 0.25 } },
@@ -2366,7 +2856,8 @@ const land = {
 	}).map((w) => w.map((v) => +v.toFixed(1)))).concat(CREVASSES.flatMap((f) => f.slots.map(([x, y, L, W, , R]) =>
 		// (round 14: a crevasse's floor is under the ground's own level)
 		[x - f.v[0] * (L + R), y - f.v[1] * (L + R), x + f.v[0] * (L + R), y + f.v[1] * (L + R), W + 1.5].map((q) => +q.toFixed(1)))))
-		.concat(HOURHOLD ? HOURHOLD.caps.map((w) => w.map((v) => +v.toFixed(1))) : []) },
+		.concat(HOURHOLD ? HOURHOLD.caps.map((w) => w.map((v) => +v.toFixed(1))) : [])
+		.concat(GW_UNDER.map((w) => w.map((v) => +v.toFixed(1)))) },
 	camps: { tag: "hearthmoot", safeRadius: 40, stationsAt: -1, list: [[0, 34, 0], [30, -17, 120], [-30, -17, 240]],
 		groups: ["volcanic", "tundra", "forest", "swamp", "storm_peaks", "desert"].map((id) => ({ tag: id, safeRadius: 40, stationsAt: 1, stations: ["forge", "armorer", "alchemy_table", "workbench"], stationsBack: 25,
 			list: RI.byId[id].camps.map((c) => { const p = Array.isArray(c) ? c : c.at; return [Math.round(p[0]), Math.round(p[1]), Math.round(Math.atan2(p[1], p[0]) * 180 / Math.PI)]; }) })) },
@@ -2421,5 +2912,5 @@ fs.writeFileSync(path.join(root, "Data/lands/island.json"), JSON.stringify(land)
 	fs.writeFileSync(path.join(root, "Saved/RoundIsland/ground.png"), Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", ihdr), chunk("IDAT", zlib.deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]));
 }
 log(`ground ${N} x ${N} samples, ${lo.toFixed(1)} to ${hi.toFixed(1)} m; file ${(packed.length / 1e6).toFixed(1)} MB (raw ${(bytes.length / 1e6).toFixed(1)} MB)`);
-for (const rd of roadInfo) log(`road ${rd.id}: ${(rd.length / 1000).toFixed(2)} km, steepest ${(rd.climb * 100).toFixed(1)}%, ends at ${rd.grade[rd.grade.length - 1].toFixed(1)} m`);
+for (const rd of roadInfo) log(`road ${rd.id}: ${(rd.length / 1000).toFixed(2)} km, steepest ${(rd.climb * 100).toFixed(1)}%, ends at ${rd.grade[rd.grade.length - 1].toFixed(1)} m; cuts ${rd.cut.toFixed(0)} m deep at ${rd.cutAt.map(Math.round)}, banks ${rd.fill.toFixed(0)} m`);
 log(`forts at ${fortLevels.map((v) => v.toFixed(1)).join(", ")} m; the lake at ${LAKE_LEVEL} m; the city's top at ${CITY_TOP} m`);

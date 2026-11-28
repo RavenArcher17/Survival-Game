@@ -509,6 +509,108 @@ map files of their own (WRBiome::FromMapFile), creatures held off.
   `storm_desert_content.mjs`, `forest_swamp_dressing.mjs`, `storm_desert_dressing.mjs`, `hearthmoot.mjs`,
   `far_canopy.mjs`.
 
+## Slices 8 and 9: the Graveyard and the Corrupted wasteland (from 11-27)
+
+Raven 11-27: "go ahead" (the standing plan). The two lands between the Ocean and the Volcanic, sharing the south-west
+crossroads with the Volcanic. Each was a land of its own on the Old Island's continent: the Graveyard a heightfield land
+(Data/graveyard.json, Data/lands/graveyard.json, Tools/terrain/graveyard.mjs), the Wasteland an island south of it across
+the Broken Race whose ground is a pure function and whose content is all in its land file (Data/lands/wasteland.json).
+They run on the round island from map files of their own (WRBiome::FromMapFile), creatures held off.
+
+- **The map** (`Tools/terrain/grave_waste.mjs`, as storm_desert.mjs):
+  - Graveyard: from its west coast (the Grave Fields) to the Spine's crest: its west face is the Graveyard's (the Lantern
+    Stair cut up it, Rootgrave's pass through it, the Bone Giant in the pass), cut at the crest row by row (the highest
+    ground of the Spine's cells west of x -500; the pass's rows take the crest either side); a turn with no mirror; DEPTH
+    2,600 m; its heights as they were (+1 m). Past the crest G5 the Downs fall in chalk spurs to the meadow (`landG`,
+    G_FOOT 1,100 m). Across, its lines run y 4,480 .. 2,480 (inside its south and north shores: at its very edges the
+    lines ran into the filled sea and drew stripes down the border). Outside its zones its ground is filled over the
+    sea at 0.97 a step, over the Spine and the Neck at 0.997 (at 0.97 the Spine's fill fell in grid steps: jagged teeth),
+    then blurred.
+  - Wasteland: from its south shore (the Grey Strand) to the Spine's crest (the land past the crest, falling to its old
+    north and east shores, is none of it; west of the crest's end the Withered Forest's north edge is the inner edge);
+    MIRRORED (its west and east swap: turned without a mirror its high east end stood against the Graveyard's Grave
+    Fields as a 140 m wall); DEPTH 2,700 m. Its ground is WRLand.cpp's own function ported (`wasteOldRaw`: the crest
+    curve, HashI noise on its seed, the south shore's beach only, the features); past the crest W6 the Spine's foot.
+    Anything moved whole by the map is mirrored too (`MIRROR`: an old yaw a becomes turn - a).
+  - The new inner ground falls from the old inner edge's profile (`edgeProfile`: just inside the edge, every 4 m across,
+    smoothed; a few samples moving along a ragged edge drew fine stripes). A wedge's span is tested just inside the coast
+    (past the coast it shrank where the coast swings in, and the old lines fanned into that corner).
+  - Sub-zones G1-G6 and W1-W6, letters ( ) [ ] { - and } ; : , . / (round_ground.mjs SUBLETTER); surfaces g_* 96-107
+    (the Graveyard's old classes) and w_glass, w_burnt, w_blacksand 108-110.
+- **Cut at their mapped spots, round** (round_ground.mjs, after the shapes): the crypt mouths' porches and holes, the
+  subsidence pits (filled in the old ground before the map: they came out as troughs), the two shafts; the Great Rift's
+  round hole with its worn lip, the hollow crust's pits (both left out of the old ground, `wasteOldRaw(at, true)`). The
+  catacombs, crypt stairs, shafts and the rift are underground ways in the island land. Neither land's road lowers the
+  ground (the passes step skips them); the Graveyard road follows the old Funeral Road to the Chapel of Nhal and the
+  Rootgrave Road through the pass (ROAD_VIA.graveyard). The Wasteland's four caves are land caves (w1-w4).
+- **Content** (`Tools/terrain/grave_waste_content.mjs`): Data/wildreach_graveyard.json (Data/graveyard.json's schema;
+  the catacombs keep their depth room by room and point by point; toro, trees, grave rows, bone pits and subsidence by
+  hand), Data/wildreach_wasteland.json (the land file's content without its ground: groundFrom "island"; zone polygons
+  traced every 25 m before they move; the Great Rift and the Unmade Place moved whole about its middle), and both lands'
+  shrines, path masters (Morwen, Maren) and biome rows in Data/wildreach_world.json. Dressing on the new ground
+  (`grave_waste_dressing.mjs`): chalk_rock and grave_shrub on the Downs and the face, void_rock and void_shrub on W6.
+- **Walk test:** Tools/gwtest.ps1 (points from Tools/terrain/gwtest_points.mjs).
+- **The roads** (round_ground.mjs logs each road's worst cut and bank): the Rootgrave pass is the Spine crest's one low
+  point (~230 m; the rest 300-680), and past the crest the Downs fell at 25-28%, so the Graveyard road (on the old line
+  down Rootgrave's cleft, an 80 m dip before the pass) was graded through the pass in a trench 100-170 m deep. It now
+  keeps east of the cleft, climbs at 16% (as the Storm's), up a notch cut along it from the plateau (GR_PASS: cut only,
+  its sides steepening outward so they meet the spurs), and down a ramp raised under the coombe below the pass (fill
+  only, ahead of the top); round the Lychgate Chapel's yard (it ran through the chapel) and 38 m off the Chapel of Nhal's
+  side (it ran through its nave). Toro the road runs over stand on its verge. The Wasteland road keeps to the Spine's
+  foot (the low valley at x -900 .. -1150) rather than the Withered Forest's 130-140 m shoulder.
+- **The walls eased** (look round 1): the map squeezes the Graveyard's width about 2x near its inner edge, so the Spine's
+  face and Rootgrave came out as walls drawn as stretched stripes (half the face over 45 degrees, a fifth over 65), and
+  the Wasteland's flattened squares cut 100 m walls into the Hollow. A talus over both lands (GR_TALUS 42 degrees: each
+  pair of neighbours steeper gives earth from the higher to the lower until none is; earth crosses their border; at
+  50 the faces still drew the ground's texture stretched down them as walls). A mean of a cut-only and a fill-only
+  envelope was quicker but left flat pyramid facets. The talus raises Rootgrave's narrow notch (the spurs settle into
+  it), so the pass is carved: a notch up from the plateau and a ramp down the coombe, each cut and filled to the
+  road's 16% (sides 40 degrees cut, 22 filled).
+- **Look round 1, ground:** the Graveyard's slope rock turf-grey (the Spine's face a weathered chalk); at twice the other
+  lands' brightness its strata drew every slope over 33 degrees as pale rippled stripes. The Wasteland's sub-zones paint
+  their own ground in patches (charred litter, cracked flats, ash toward the rifts, shingle, lichened rock on steep) and
+  their colours part (it was one tan from shore to rift). Dressing over every sub-zone (holly round the graves, hazel on
+  the Downs, bones in the Bone Pits, charred stands in the Withered Forest), shared kinds added to the other lands'.
+- **Fixes in play:** the crypt apron has a floor round its stairwell (the ground's hole drops 4 m cells round it: the walk
+  test's walker stepped back off the porch and fell through); the Rift's "the black took you" only within voidReach of
+  the rift (tuning voidBosses; it took any body in any ground hole on the island below 16 m); catacomb doors 60 cm off
+  their galleries on both islands.
+- **Look round 2, ground:** the eased faces came out 42-degree planes (the Downs' tops cones, the Spine's face a dam's),
+  so after the second talus their steep ground is given rock as the Storm's was ("faces", round_ground.mjs): taken from a
+  point wandered up to 10 m, beds 6-11 m thick laid lightly at a wandering offset (ledges that break off), roughness,
+  spurs and gullies 160 m across on the steep ground, and the wander, fine roughness and 90 m spurs from ~11 degrees (the
+  pass's ramp and the banks' planes were smooth fans of facets). A chamfer distance keeps it 6 m off (eased over 28 m
+  more) the road beds, caves, hidden ground, the other lands and both lands' places as the last chain wrote them. Crests
+  are rounded first (over 1.5 m above their 40 m mean, most of the way down to it): the Downs' cones are domes.
+- **Shelves** (SHELVES): the places the talus left on 40-degree slopes stand on level shelves cut at their ground's mean,
+  eased out: the Ash-cast Cage (L7) and its watchers, the Hollow Fort (L5) and its war rack, the Root-split Tombs (H12).
+  Cut again after the second talus (it filled the cage's shelf back in from its cut face; held fixed through it, the
+  eased slope stood over the shelf's edge in an 80-degree step). The Last Pilgrim (S23) stands at the viaduct's gorge by
+  design: no shelf.
+- **Look round 2, the roads kept clear:** the island road is in the Graveyard's content as `island_road` (8 m), so the
+  places keep off it as off the old roads (the chapel's new churchyard wall crossed it; its wall now opens for it between
+  gate piers); the Wasteland's content has `keepOff` lines (the road, 4 + 22 m) that the seeded kit places skip
+  (WRLandSites: a vista's steps stood on its edge). forest_dead left both lands' dressing (bare untextured poles).
+- `RG_PROBE="x,y;x,y" node Tools/terrain/round_ground.mjs` logs the ground's height there after each stage (found the
+  passes step lowering the Graveyard's mounds by 35 m; stages shapes, talus, cuts, pass, places, gullies, pads, faces,
+  zones).
+- **Look round 3:** the Root-split Tombs' shelf, levelled at its ground's mean on a 30-degree flank, stood out below as
+  a 10 m drum with steep sides: a shelf can be set down into its slope (SHELVES' fifth value, 4 m there; a terrace cut
+  above, little fill) and eased out wider (22 m). Rootgrave's notch runs along the cleft's side, and cut with 40-degree
+  walls both ways it left a 3-4 m levee between the road and the cleft's floor: on the downhill side (the lower ground
+  25 m out) its first GR_PASS.bench (15 m) stay within 1.5 m of the road, the ground falling away past them. The yews'
+  generated clumps under the scanned leaves are smaller (0.58) and near-black, plain (they showed as pale pillows
+  between the leaves). `wr.MeshMem` logs what the procedural meshes hold on the CPU by actor class and the 25 biggest
+  actors (the memory budget).
+- **Memory (look round 3):** the client's private bytes were 22.2 GB with both lands live (19.3 before them);
+  `wr.MeshMem`: procedural meshes 3.2 GB, of it the Graveyard's scenery 1.1 GB (7.1M vertices) and the island's caves
+  1.2 GB. `-wrscenerycost` (as the Desert's) put 5.8M of the Graveyard's in the catacombs: the Chandelier Hall's (C5)
+  three skull bands and four skull pyramids (~2,300 skulls) and the Ossuary's bone-walled galleries, each skull six
+  lathe balls and two jaw limbs, ~870 vertices. A skull is now ~200 (fewer sides on its small parts) and a long bone half
+  what it was; FBuild::Ball takes its sides and rings and leaves its 0.5 cm poles open (FWRToolMesh::Lathe bCaps: the two
+  cap fans were nearly half of every ball's vertices, in every land). The Graveyard's scenery is 2.1M vertices (339 MB);
+  all procedural meshes 2.4 GB. The caves (7.7M vertices) are the next budget item.
+
 ## How it is built (from slice 1, 11-19)
 
 - **Its own map:** `L_Wildreach` (sky, sun, fog and clouds only; everything else is built by code at runtime). The Old

@@ -228,7 +228,9 @@ void WRLandThings::Start(UWorld* World)
 	if (!World || World->GetNetMode() == NM_Client) return;
 	for (const FWRLandDef& D : WRLand::All())
 	{
-		if (!WRLand::IsLive(D) || !D.Section(TEXT("crossing"))) continue;
+		// (A content land's file keeps the crossing's row, slice 9: but the Grey Crossing is the Old Island's way across the
+		// Broken Race; on the round island the Wasteland is a walk away, so no boats.)
+		if (!WRLand::IsLive(D) || D.IsContentOnly() || !D.Section(TEXT("crossing"))) continue;
 		AWRCrossing* Ends[2] = { nullptr, nullptr };
 		for (int32 e = 0; e < 2; ++e)
 		{

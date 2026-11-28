@@ -15,6 +15,7 @@
 #include "WRFx.h"
 #include "WRPortalsInternal.h"
 #include "WRTuning.h"
+#include "WRVoidUnmade.h"
 #include "WRWorldDressing.h"
 #include "Components/BoxComponent.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
@@ -34,15 +35,15 @@ namespace WRLandSitesImpl
 {
 	FLinearColor Lin(uint8 R, uint8 G, uint8 B) { return FLinearColor(FColor(R, G, B)); }
 
-	/** The land's surfaces (palette law: grey land, black glass, violet only at the void's edges). */
+	/** The land's surfaces (palette law: grey land, black glass, violet only at the void's edges). (Slice 9 look pass:
+	 *  the dolomite a step greyer, at 201 its small pieces read as white blocks on the round island's ground.) */
 	struct FPal
 	{
-		FSurf Dolo = FSurf::Stone(Lin(201, 195, 184), 0.88f);
-		FSurf DoloDark = FSurf::Stone(Lin(150, 145, 137), 0.9f);
+		FSurf Dolo = FSurf::Stone(Lin(178, 172, 162), 0.88f);
+		FSurf DoloDark = FSurf::Stone(Lin(128, 124, 117), 0.9f);
 		FSurf Bone = FSurf::Stone(Lin(217, 207, 184), 0.62f);
 		FSurf Glass = FSurf::Glass(Lin(11, 10, 16), 0.f);
 		FSurf GlassEdge = FSurf::Lit(Lin(123, 79, 214), 0.55f);
-		FSurf Void = FSurf::Lit(Lin(43, 24, 64), 0.25f);
 		FSurf Greywood = FSurf::Wood(Lin(142, 138, 132));
 		FSurf GreywoodDark = FSurf::Wood(Lin(96, 92, 88));
 		FSurf Iron = FSurf::Steel(Lin(32, 30, 30), 0.6f);
@@ -61,6 +62,39 @@ namespace WRLandSitesImpl
 		FSurf Leather = FSurf::Stone(Lin(92, 80, 68), 0.75f);
 	};
 
+	/** The places' made shapes (Tools/art/void_meshes.py, /Game/Art/Gen): one instanced component per shape, material,
+	 *  collision and reach over the whole land, every instance in the world's space. Stone in M_Rock (its tint), wood and
+	 *  cloth and crystal in M_BuildTinted (kit custom data). */
+	struct FMeshes
+	{
+		AWRLand* Land = nullptr;
+		bool bDraw = true;
+		TMap<FString, UInstancedStaticMeshComponent*> Parts;
+		UInstancedStaticMeshComponent* Part(const TCHAR* Name, UMaterialInterface* Mat, bool bCollide, float Cull, bool bKit)
+		{
+			const FString Key = FString::Printf(TEXT("%s|%s|%d|%d|%d"), Name, Mat ? *Mat->GetName() : TEXT("-"), bCollide ? 1 : 0, int32(Cull), bKit ? 1 : 0);
+			if (UInstancedStaticMeshComponent** Found = Parts.Find(Key)) return *Found;
+			UStaticMesh* Mesh = WRVoidLook::Mesh(Name);
+			UInstancedStaticMeshComponent* C = nullptr;
+			if (Mesh && Land)
+			{
+				C = NewObject<UInstancedStaticMeshComponent>(Land);
+				C->SetStaticMesh(Mesh);
+				C->SetupAttachment(Land->GetRootComponent());
+				if (Mat) for (int32 m = 0; m < FMath::Max(1, C->GetNumMaterials()); ++m) C->SetMaterial(m, Mat);
+				C->SetCollisionProfileName(bCollide ? TEXT("BlockAll") : TEXT("NoCollision"));
+				C->SetCanEverAffectNavigation(false);
+				C->SetCullDistances(0, int32(Cull));
+				C->SetCachedMaxDrawDistance(Cull);
+				if (bKit) C->SetNumCustomDataFloats(10);
+				if (!bDraw) C->SetVisibility(false);
+				C->RegisterComponent();
+			}
+			Parts.Add(Key, C);
+			return C;
+		}
+	};
+
 	/** One place being built: a scene component at its ground point facing its "face" point, the blocks it collects,
 	 *  the land and its definition. Local X is the facing, Z up; Gz(x, y) is the ground's height there in local cm. */
 	struct FSite
@@ -73,12 +107,35 @@ namespace WRLandSitesImpl
 		FPal P;
 		bool bDraw = true;
 		FKit K;
+		/** The land's made shapes, and how far this place's are drawn (cm). */
+		static FMeshes*& Shapes() { static FMeshes* M = nullptr; return M; }
+		float Cull = 45000.f;
 		FSite(AWRLand* InLand, const FTransform& T, bool bInDraw) : Land(InLand), D(InLand->Def()), World(T), bDraw(bInDraw), K(World, Blocks)
 		{
 			Root = NewObject<USceneComponent>(Land);
 			Root->SetupAttachment(Land->GetRootComponent());
 			Root->SetWorldTransform(T);
 			Root->RegisterComponent();
+		}
+		/** M_Rock in a tint (the Wasteland's stone, WRVoidLook). */
+		UMaterialInterface* Stone(const FLinearColor& Tint) const { return WRVoidLook::Stone(Land, Tint); }
+		/** A made shape at a local point (this place's frame), turned and scaled, in Mat (WRVoidLook::Mesh logs one missing). */
+		void Mesh(const TCHAR* Name, const FVector& At, const FRotator& Rot, const FVector& Scale, UMaterialInterface* Mat, bool bCollide)
+		{
+			if (!bDraw && !bCollide) return;
+			FMeshes* M = Shapes();
+			UInstancedStaticMeshComponent* C = M ? M->Part(Name, Mat, bCollide, Cull, false) : nullptr;
+			if (C) C->AddInstance(FTransform(Rot, At, Scale) * World, true);
+		}
+		/** The same in the build kit's material (wood, cloth, crystal: a surface's colour, roughness, glow, pattern). */
+		void KitMesh(const TCHAR* Name, const FVector& At, const FRotator& Rot, const FVector& Scale, const FSurf& Surf, bool bCollide, float GrainAxis = 0.f)
+		{
+			FMeshes* M = Shapes();
+			UInstancedStaticMeshComponent* C = M ? M->Part(Name, LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Building/M_BuildTinted.M_BuildTinted")), bCollide, Cull, true) : nullptr;
+			if (!C) return;
+			const int32 I = C->AddInstance(FTransform(Rot, At, Scale) * World, true);
+			const float Data[10] = { 0.5f, GrainAxis, 1.f, Surf.Color.R, Surf.Color.G, Surf.Color.B, Surf.Metal, Surf.Rough, Surf.Glow, Surf.Pattern };
+			C->SetCustomData(I, Data, true);
 		}
 		float Gz(float X, float Y) const
 		{
@@ -100,8 +157,8 @@ namespace WRLandSitesImpl
 			if (USceneComponent* F = WRFx::Attach(Root, TEXT("brazier.fire"), NAME_None, Scale)) F->SetRelativeLocation(At);
 			WRFoldLook::Light(Land, Root, At + FVector(0, 0, 60.f), Lin(255, 150, 70), 5200.f * Scale, 1800.f * Scale);
 		}
-		/** Finish: the blocks become instanced shapes (culled at Cull cm). */
-		void Done(float Cull = 40000.f)
+		/** Finish: the blocks become instanced shapes (culled at BlockCull cm). */
+		void Done(float BlockCull = 40000.f)
 		{
 			if (!bDraw || Blocks.Num() == 0) return;
 			const int32 Before = Root->GetNumChildrenComponents();
@@ -110,8 +167,8 @@ namespace WRLandSitesImpl
 			{
 				if (UInstancedStaticMeshComponent* I = Cast<UInstancedStaticMeshComponent>(Root->GetChildComponent(i)))
 				{
-					I->SetCullDistances(0, int32(Cull));
-					I->SetCachedMaxDrawDistance(Cull);
+					I->SetCullDistances(0, int32(BlockCull));
+					I->SetCachedMaxDrawDistance(BlockCull);
 				}
 			}
 			Blocks.Reset();
@@ -132,52 +189,37 @@ namespace WRLandSitesImpl
 
 	// ============================================================================================ the vocabulary
 
-	/** A Choir waymark: a cairn balanced point-down (the broad stone on top, the cone's tip in the earth). */
+	/** A Choir waymark: a cairn balanced point-down, the broad stone on top, its point in a little socket (rough stones,
+	 *  SM_VoidCairn_*). Risen (the floating cairn field): its top stones lifted off it on the black glass keel that grew. */
 	void Cairn(FSite& S, const FVector& At, float H, float Turn, bool bRisen = false)
 	{
-		const float Base = H * 0.38f;
-		// A flat footing slab, the inverted cone stone standing on its tip in a little socket, then two flat stones.
-		S.K.Add(S.P.DoloDark, FVector(Base * 1.3f, Base * 1.1f, 14.f), At + FVector(0, 0, 5.f), FRotator(0.f, Turn, 0.f));
-		S.K.Spike(S.P.Dolo, At + FVector(0, 0, H * 0.62f), FVector(0, 0, -1.f), Base, H * 0.6f);
-		const float Lift = bRisen ? 60.f + H * 0.4f : 0.f;   // the floating cairn field: their top stones risen off them
-		S.K.Add(S.P.Dolo, FVector(Base * 1.25f, Base * 1.0f, H * 0.14f), At + FVector(0, 0, H * 0.7f + Lift), FRotator(4.f, Turn + 25.f, 0.f));
-		S.K.Add(S.P.DoloDark, FVector(Base * 0.8f, Base * 0.7f, H * 0.12f), At + FVector(0, 0, H * 0.84f + Lift * 1.4f), FRotator(-3.f, Turn - 30.f, 2.f));
-		if (bRisen)
+		const float Kc = H / 150.f;
+		UMaterialInterface* Dm = S.Stone(WRVoidLook::Dolo);
+		if (!bRisen)
 		{
-			// The keel that lifted them: a black glass shard grown into the stone's underside.
-			S.K.Spike(S.P.Glass, At + FVector(0, 0, H * 0.64f + Lift), FVector(0, 0, -1.f), Base * 0.35f, Lift * 0.6f + 12.f);
+			S.Mesh((FMath::Abs(int32(Turn * 0.37f + At.X * 0.01f)) % 2) ? TEXT("SM_VoidCairn_B") : TEXT("SM_VoidCairn_A"), At - FVector(0, 0, 4.f * Kc), FRotator(0.f, Turn, 0.f), FVector(Kc), Dm, false);
+			return;
 		}
+		const float Lift = 60.f + H * 0.4f;
+		S.Mesh(TEXT("SM_VoidCairnFoot_A"), At - FVector(0, 0, 4.f * Kc), FRotator(0.f, Turn, 0.f), FVector(Kc), Dm, false);
+		S.Mesh(TEXT("SM_VoidCairnCap_A"), At + FVector(0, 0, H * 0.62f + Lift - 6.f * Kc), FRotator(4.f, Turn + 25.f, 0.f), FVector(Kc), Dm, false);
+		S.K.Spike(S.P.Glass, At + FVector(0, 0, H * 0.64f + Lift), FVector(0, 0, -1.f), H * 0.38f * 0.35f, Lift * 0.6f + 12.f);
 	}
 
-	/** One of the Choir's dead: seated, shrouded in grey cloth, hood forward, hands open in the lap. Drawn = 0..1 how far
-	 *  a tear has pulled it (its front half leaning into the dark, the cloth streaming toward it). */
-	void Seated(FSite& S, const FVector& At, float Yaw, float Scale = 1.f, float Drawn = 0.f, bool bMouthOpen = false)
+	/** One of the Choir's dead: seated on a squared dolomite block, shrouded in grey cloth, hood forward, hands open in the
+	 *  lap (SM_VoidSeated_A). Drawn = 0..1 how far a tear has pulled it (SM_VoidSeated_B leaning into the dark, the hem
+	 *  streaming toward it). */
+	void Seated(FSite& S, const FVector& At, float Yaw, float Scale = 1.f, float Drawn = 0.f)
 	{
 		const FRotator R(0.f, Yaw, 0.f);
 		const auto L = [&](float X, float Y, float Z) { return At + R.RotateVector(FVector(X, Y, Z) * Scale); };
-		const float Lean = 8.f + 40.f * Drawn;
-		// The seat: a squared dolomite block.
 		S.K.Add(S.P.DoloDark, FVector(52.f, 56.f, 42.f) * Scale, L(-6.f, 0.f, 21.f), R);
-		// Thighs forward, shins down, under one shroud.
-		S.K.Add(S.P.Shroud, FVector(46.f, 44.f, 18.f) * Scale, L(16.f, 0.f, 50.f), R);
-		S.K.Add(S.P.ShroudDark, FVector(16.f, 40.f, 44.f) * Scale, L(40.f, 0.f, 22.f), R + FRotator(-8.f, 0.f, 0.f));
-		// The torso: a tapering cloth cone, leaning forward.
-		S.K.Add(S.P.Shroud, FVector(44.f, 48.f, 60.f) * Scale, L(-6.f + Lean * 0.4f, 0.f, 84.f), R + FRotator(-Lean, 0.f, 0.f), EWRLookMesh::Cone);
-		// Hood and the face's shadow inside it.
-		const FVector Head = L(4.f + Lean * 0.9f, 0.f, 120.f - Lean * 0.2f);
-		S.K.Add(S.P.ShroudDark, FVector(24.f, 26.f, 30.f) * Scale, Head, R + FRotator(-Lean - 10.f, 0.f, 0.f), EWRLookMesh::Cone);
-		S.K.Add(S.P.Char, FVector(8.f, 14.f, bMouthOpen ? 16.f : 10.f) * Scale, Head + R.RotateVector(FVector(10.f, 0.f, -4.f) * Scale), R);
-		// Hands open, palms up, in the lap.
-		for (const float Side : { -1.f, 1.f })
-		{
-			S.K.Add(S.P.Flesh.Dim(0.75f), FVector(12.f, 8.f, 3.f) * Scale, L(22.f, Side * 8.f, 62.f), R + FRotator(0.f, Side * 12.f, 0.f));
-		}
+		S.Mesh(Drawn > 0.3f ? TEXT("SM_VoidSeated_B") : TEXT("SM_VoidSeated_A"), At, R, FVector(Scale), S.Stone(FLinearColor(4.6f, 4.45f, 4.2f)), false);
 		if (Drawn > 0.3f)
 		{
-			// The shroud's hem drawn out toward the tear in strips.
 			for (int32 i = 0; i < 3; ++i)
 			{
-				S.K.Add(S.P.ShroudDark, FVector(70.f * Drawn, 10.f, 2.f) * Scale, L(60.f + 30.f * Drawn, -14.f + 14.f * i, 70.f + 6.f * i), R + FRotator(10.f, 4.f * i, 0.f));
+				S.K.Add(S.P.ShroudDark, FVector(70.f * Drawn, 10.f, 2.f) * Scale, L(60.f + 30.f * Drawn, -14.f + 14.f * i, 60.f + 6.f * i), R + FRotator(10.f, 4.f * i, 0.f));
 			}
 		}
 	}
@@ -198,8 +240,10 @@ namespace WRLandSitesImpl
 				FString(N).Split(TEXT("/"), &Folder, &Name);
 				if (UStaticMesh* M = LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Props/%s/%s/StaticMeshes/%s.%s"), *Folder, *Name, *Name, *Name))) Trees.Add(M);
 			}
-			Bark = WRFoldLook::RockMat(Land, Lin(142, 138, 132) * 0.55f);
-			Burnt = WRFoldLook::RockMat(Land, Lin(30, 28, 27) * 0.6f);
+			// (M_Rock's texture is ~0.03 of its tint: at 0.15 the "silver-grey" dead pines drew as black blobs) Silvered
+			// dead wood, and the burned stand's char.
+			Bark = WRFoldLook::RockMat(Land, FLinearColor(3.5f, 3.4f, 3.2f));
+			Burnt = WRFoldLook::RockMat(Land, FLinearColor(0.75f, 0.7f, 0.66f));
 		}
 		UInstancedStaticMeshComponent* Part(AWRLand* Land, int32 i, bool bBurnt)
 		{
@@ -238,7 +282,8 @@ namespace WRLandSitesImpl
 		return WRFoldLook::Rock(S.Land, S.Root, Which, Size, Base, FRotator(0.f, Yaw, 0.f), Mat, bCollide, Size.Z * 0.12f);
 	}
 
-	/** A stone held up by a voidglass keel grown into its underside (the floating rule): a mover, bobbing. */
+	/** A dressed block of the Choir's fallen from a span (make_meshes' SM_CutBlock_A/B, tipped as it fell), held up by a
+	 *  voidglass keel grown into its underside (the floating rule): a mover, bobbing and slowly turning. */
 	USceneComponent* KeeledStone(FSite& S, int32 Which, const FVector& Size, const FVector& At, float Yaw, UMaterialInterface* Mat, float Bob, float Period, float Phase, bool bCollide, float Spin = 0.f)
 	{
 		USceneComponent* Holder = NewObject<USceneComponent>(S.Land);
@@ -246,7 +291,9 @@ namespace WRLandSitesImpl
 		Holder->SetRelativeLocation(At);
 		Holder->SetRelativeRotation(FRotator(0.f, Yaw, 0.f));
 		Holder->RegisterComponent();
-		WRFoldLook::Rock(S.Land, Holder, Which, Size, FVector::ZeroVector, FRotator::ZeroRotator, Mat, bCollide, Size.Z * 0.1f);
+		const bool bB = Which % 2 != 0;
+		WRVoidLook::Place(S.Land, Holder, bB ? TEXT("SM_CutBlock_B") : TEXT("SM_CutBlock_A"),
+			FTransform(FRotator(7.f * ((Which % 3) - 1), 0.f, 9.f * ((Which % 5) - 2) / 2.f), FVector(0, 0, -Size.Z * 0.45f), FVector(Size.X / (bB ? 300.f : 220.f), Size.Y / (bB ? 150.f : 170.f), Size.Z / (bB ? 120.f : 150.f))), Mat, bCollide);
 		if (S.bDraw)
 		{
 			TArray<FWRLookBlock> KB;
@@ -269,128 +316,91 @@ namespace WRLandSitesImpl
 		return Holder;
 	}
 
-	/** A coursed dolomite wall from A to B (local), H high, Thick deep; Ruin 0..1 knocks the top down in steps. */
-	void Wall(FSite& S, const FVector2D& A, const FVector2D& B, float H, float Thick, float Ruin, bool bCollide = true, const FSurf* Surf = nullptr)
+	/** A coursed dolomite wall from A to B (local, on the ground), H high, Thick deep; Ruin 0..1 how broken its top is.
+	 *  Laid stone by stone (SM_VoidWall_A whole, _B broken, _C a ruin): 4 m lengths end to end, each on the lowest ground
+	 *  under it (its foot runs on into the ground), its 3 m courses stacked to the height, the top course as ruined as the
+	 *  wall is; a wall thicker than a stone is long is two or more lengths side by side, each its own stones (one length
+	 *  stretched across a 2 m wall drew its top stones as slabs). They collide as laid (a broken top is climbable). */
+	void Wall(FSite& S, const FVector2D& A, const FVector2D& B, float H, float Thick, float Ruin, bool bCollide = true)
 	{
-		const FVector2D Dir = (B - A).GetSafeNormal();
 		const float Len = FVector2D::Distance(A, B);
+		if (Len < 30.f || H < 20.f) return;
+		const FVector2D Dir = (B - A) / Len, Side(-Dir.Y, Dir.X);
 		const float Yaw = FMath::RadiansToDegrees(FMath::Atan2(Dir.Y, Dir.X));
-		const FSurf& Su = Surf ? *Surf : S.P.Dolo;
-		const int32 Rows = FMath::Max(1, int32(H / 60.f));
-		float MaxTop = 0.f;
-		for (int32 r = 0; r < Rows; ++r)
+		UMaterialInterface* M = S.Stone(WRVoidLook::Dolo);
+		const int32 N = FMath::Max(1, FMath::RoundToInt(Len / 400.f));
+		const int32 Rows = FMath::Max(1, FMath::RoundToInt(H / 300.f));
+		const int32 Across = FMath::Max(1, FMath::CeilToInt(Thick / 130.f));
+		const float SegL = Len / N, RowH = H / Rows, Part = Thick / Across;
+		const int32 Seed = int32(FMath::Abs(A.X * 0.37f + A.Y * 0.11f + B.X * 0.07f));
+		for (int32 i = 0; i < N; ++i)
 		{
-			for (float D = (r % 2) * -45.f; D < Len; D += 90.f)
+			const FVector2D C2 = A + Dir * (SegL * (i + 0.5f));
+			const FVector2D E0 = C2 - Dir * (SegL * 0.45f), E1 = C2 + Dir * (SegL * 0.45f);
+			// (its foot at the lowest ground under the segment, both faces: on a side slope the downhill face stood off it)
+			const FVector2D Hf = Side * (Thick * 0.5f);
+			const float Z = FMath::Min(FMath::Min3(S.Gz(C2.X, C2.Y), S.Gz(E0.X + Hf.X, E0.Y + Hf.Y), S.Gz(E1.X + Hf.X, E1.Y + Hf.Y)),
+				FMath::Min3(S.Gz(E0.X - Hf.X, E0.Y - Hf.Y), S.Gz(E1.X - Hf.X, E1.Y - Hf.Y), FMath::Min(S.Gz(C2.X + Hf.X, C2.Y + Hf.Y), S.Gz(C2.X - Hf.X, C2.Y - Hf.Y)))) - 6.f;
+			for (int32 a = 0; a < Across; ++a)
 			{
-				const float D0 = FMath::Max(D, 0.f), D1 = FMath::Min(D + 90.f, Len);
-				if (D1 - D0 < 15.f) continue;
-				const FVector2D C2 = A + Dir * ((D0 + D1) * 0.5f);
-				// The ruin line: a slow wave along the wall, lower where it's broken.
-				const float Keep = H * (1.f - Ruin * (0.5f + 0.5f * S.D->Noise(C2 / 220.f + FVector2D(r * 0.01f, 3.f))));
-				if (r * 60.f > Keep) continue;
-				MaxTop = FMath::Max(MaxTop, r * 60.f + 60.f);
-				const float Z = S.Gz(C2.X, C2.Y) + r * 60.f + 30.f;
-				S.K.Add(Su.Dim(0.86f + 0.2f * S.K.Rand(FVector(C2, Z), 31)), FVector(D1 - D0 - 3.f, Thick + 8.f * S.K.Rand(FVector(C2, Z), 33), 57.f), FVector(C2.X, C2.Y, Z), FRotator(0.f, Yaw, 0.f));
+				const FVector2D P = C2 + Side * (-Thick * 0.5f + Part * (a + 0.5f));
+				for (int32 r = 0; r < Rows; ++r)
+				{
+					const TCHAR* Kind = r < Rows - 1 || Ruin <= 0.f ? TEXT("SM_VoidWall_A") : WRVoidLook::WallKind(Ruin, i * 3 + r + a * 7, Seed);
+					S.Mesh(Kind, FVector(P.X, P.Y, Z + r * RowH), FRotator(0.f, Yaw + (a % 2 ? 180.f : 0.f), 0.f), FVector(SegL / 400.f, Part / 90.f, RowH / 300.f), M, bCollide);
+				}
 			}
-		}
-		if (bCollide && MaxTop > 0.f)
-		{
-			const FVector2D M = (A + B) * 0.5f;
-			S.Box(FVector(M.X, M.Y, S.Gz(M.X, M.Y) + MaxTop * 0.5f - 40.f), FVector(Len * 0.5f, Thick * 0.5f, MaxTop * 0.5f + 40.f), FRotator(0.f, Yaw, 0.f));
 		}
 	}
 
-	/** A hollow fluted column: drums with shallow flutes, H high, open at the top (it moans in the Grey wind). */
-	void Column(FSite& S, const FVector& Base, float H, float Diam, bool bBroken, bool bCollide = true)
+	/** A hollow fluted column (SM_VoidColumn_A: drums with shallow flutes, a base and a capital, its top a hollow mouth
+	 *  that moans in the Grey wind), H high. */
+	/** How far a round foot of radius R at Base (local) must go down to meet the lowest ground round its edge (cm). */
+	float FootDrop(const FSite& S, const FVector& Base, float R)
 	{
-		const float Top = bBroken ? H * (0.35f + 0.5f * S.K.Rand(Base, 41)) : H;
-		S.K.Add(S.P.DoloDark, FVector(Diam * 1.35f, Diam * 1.35f, 30.f), Base + FVector(0, 0, 15.f));
-		for (float Z = 30.f; Z < Top; Z += 90.f)
-		{
-			const float DZ = FMath::Min(90.f, Top - Z);
-			S.K.Add(S.P.Dolo.Dim(0.9f + 0.15f * S.K.Rand(Base + FVector(0, 0, Z), 43)), FVector(Diam, Diam, DZ - 2.f), Base + FVector(0, 0, Z + DZ * 0.5f), FRotator(0.f, 15.f * (int32(Z) % 3), 0.f), EWRLookMesh::Cylinder);
-			for (int32 f = 0; f < 8; ++f)
-			{
-				const float A = 2.f * PI * f / 8.f;
-				S.K.Add(S.P.DoloDark, FVector(4.f, Diam * 0.12f, DZ - 6.f), Base + FVector(FMath::Cos(A) * Diam * 0.49f, FMath::Sin(A) * Diam * 0.49f, Z + DZ * 0.5f), FRotator(0.f, FMath::RadiansToDegrees(A), 0.f));
-			}
-		}
-		if (!bBroken)
-		{
-			S.K.Add(S.P.Dolo, FVector(Diam * 1.4f, Diam * 1.4f, 26.f), Base + FVector(0, 0, Top + 13.f));
-			S.K.Add(S.P.Char, FVector(Diam * 0.5f, Diam * 0.5f, 4.f), Base + FVector(0, 0, Top + 27.f), FRotator::ZeroRotator, EWRLookMesh::Cylinder);   // the hollow mouth
-		}
-		if (bCollide) S.Box(Base + FVector(0, 0, Top * 0.5f), FVector(Diam * 0.45f, Diam * 0.45f, Top * 0.5f));
+		float Low = Base.Z;
+		for (int32 k = 0; k < 8; ++k) Low = FMath::Min(Low, S.Gz(Base.X + FMath::Cos(PI * k / 4.f) * R, Base.Y + FMath::Sin(PI * k / 4.f) * R));
+		return Base.Z - Low;
 	}
-
-	/** A horn-tower: rings of dolomite blocks tapering from R0 at the foot to R1 at H, its mouth tilted toward Aim. */
-	void Horn(FSite& S, const FVector& Base, float R0, float R1, float H, float RingH, int32 Segs, bool bCollide, float TopBreak = 1.f)
+	void Column(FSite& S, const FVector& Base, float H, float Diam, bool bCollide = true)
 	{
-		const float Top = H * TopBreak;
-		for (float Z = 0.f; Z < Top; Z += RingH)
-		{
-			const float T = Z / H;
-			const float R = FMath::Lerp(R0, R1, FMath::Pow(T, 0.8f));
-			const float Thick = FMath::Lerp(R0 * 0.18f, R1 * 0.35f, T);
-			const int32 N = FMath::Max(8, int32(Segs * R / R0));
-			for (int32 i = 0; i < N; ++i)
-			{
-				const float A = 2.f * PI * (i + (int32(Z / RingH) % 2) * 0.5f) / N;
-				const float Chord = 2.f * R * FMath::Sin(PI / N) - 4.f;
-				const FVector C = Base + FVector(FMath::Cos(A) * R, FMath::Sin(A) * R, Z + RingH * 0.5f);
-				// A chant-groove band every fourth ring: a darker, slightly inset course.
-				const bool bGroove = int32(Z / RingH) % 4 == 3;
-				S.K.Add((bGroove ? S.P.DoloDark : S.P.Dolo).Dim(0.86f + 0.18f * S.K.Rand(C, 51)), FVector(Thick, Chord, RingH - 3.f), C - FVector(FMath::Cos(A), FMath::Sin(A), 0.f) * (bGroove ? 6.f : 0.f), FRotator(0.f, FMath::RadiansToDegrees(A), 0.f));
-			}
-		}
-		if (bCollide)
-		{
-			// The tower's mass: a stack of boxes (each ring band's square inside its circle), so you can't walk through it.
-			for (float Z = 0.f; Z < Top; Z += RingH * 4.f)
-			{
-				const float R = FMath::Lerp(R0, R1, FMath::Pow(Z / H, 0.8f));
-				S.Box(Base + FVector(0, 0, Z + RingH * 2.f), FVector(R * 0.72f, R * 0.72f, RingH * 2.f));
-			}
-		}
+		// (on a slope its foot goes down to the ground's low side, its head where it was)
+		const float Drop = FootDrop(S, Base, Diam * 0.5f);
+		S.Mesh(TEXT("SM_VoidColumn_A"), Base - FVector(0, 0, 10.f + Drop), FRotator::ZeroRotator, FVector(Diam / 380.f, Diam / 380.f, (H + Drop) / 1100.f), S.Stone(WRVoidLook::Dolo), bCollide);
 	}
 
-	/** A newcomer ship's hull on its side: keel, ribs, planking, a mast, Len long, Heel degrees over. */
+	/** A Choir horn-tower, coursed, hollow, a doorway at its -X turned by Yaw: R0 at the foot to R1 at H (SM_VoidHorn_A;
+	 *  SM_VoidHornFlare_A where it flares open, R1 > R0), broken off at TopBreak of its height (SM_VoidHorn_B). */
+	void Horn(FSite& S, const FVector& Base, float R0, float R1, float H, bool bCollide, float TopBreak = 1.f, float Yaw = 0.f)
+	{
+		UMaterialInterface* M = S.Stone(WRVoidLook::Dolo);
+		const FRotator R(0.f, Yaw, 0.f);
+		// (on a slope its foot goes down to the ground's low side, its head where it was)
+		const float Drop = FootDrop(S, Base, R0);
+		const FVector At = Base - FVector(0, 0, 12.f + Drop);
+		if (R1 > R0) S.Mesh(TEXT("SM_VoidHornFlare_A"), At, R, FVector(R0 / 360.f, R0 / 360.f, (H + Drop) / 1300.f), M, bCollide);
+		else if (TopBreak < 0.99f) S.Mesh(TEXT("SM_VoidHorn_B"), At, R, FVector(R0 / 520.f, R0 / 520.f, (H * TopBreak + Drop) / 1280.f), M, bCollide);
+		else S.Mesh(TEXT("SM_VoidHorn_A"), At, R, FVector(R0 / 520.f, R0 / 520.f, (H + Drop) / 2200.f), M, bCollide);
+	}
+
+	/** A newcomer ship's hull on her side, Len long, Heel degrees over: a planked clinker hull (make_meshes' SM_Longboat_A)
+	 *  in grey weathered timber; broken: void_meshes' two halves lying apart. Her mast snapped, lying beside her. */
 	void Hull(FSite& S, const FVector& At, float Yaw, float Len, float Beam, float Heel, bool bBroken)
 	{
 		const FRotator R(0.f, Yaw, Heel);
-		const auto L = [&](float X, float Y, float Z) { return At + R.RotateVector(FVector(X, Y, Z)); };
-		S.K.Add(S.P.GreywoodDark, FVector(Len, 30.f, 34.f), L(0.f, 0.f, 16.f), R);   // keel
-		const int32 Ribs = int32(Len / 120.f);
-		for (int32 i = 0; i <= Ribs; ++i)
+		const float Kh = Len / 1900.f;
+		const FSurf Wood = FSurf::Wood(Lin(92, 87, 80));
+		const float Lift = Kh * (12.f + 190.f * FMath::Sin(FMath::DegreesToRadians(FMath::Abs(Heel))));
+		if (!bBroken) S.KitMesh(TEXT("SM_Longboat_A"), At + FVector(0, 0, Lift), R, FVector(Kh), Wood, true);
+		else
 		{
-			const float X = -Len * 0.5f + Len * i / Ribs;
-			if (bBroken && FMath::Abs(X) < Len * 0.08f) continue;
-			const float Taper = 1.f - FMath::Pow(FMath::Abs(X) / (Len * 0.5f), 2.f) * 0.75f;
-			const float W = Beam * Taper * 0.5f;
-			for (int32 k = 0; k < 6; ++k)
-			{
-				const float A0 = PI * k / 6.f, A1 = PI * (k + 1) / 6.f;
-				const FVector P0 = L(X, -FMath::Cos(A0) * W, FMath::Sin(A0) * W * 0.95f + 20.f), P1 = L(X, -FMath::Cos(A1) * W, FMath::Sin(A1) * W * 0.95f + 20.f);
-				S.K.Rod(S.P.GreywoodDark, P0, P1, 16.f, true);
-			}
+			const float Ls = Kh * (12.f + 190.f * FMath::Sin(FMath::DegreesToRadians(FMath::Abs(Heel * 0.6f))));
+			S.KitMesh(TEXT("SM_VoidHullBow_A"), At + R.RotateVector(FVector(160.f * Kh, 0, 0)) + FVector(0, 0, Lift), FRotator(0.f, Yaw + 9.f, Heel), FVector(Kh), Wood, true);
+			S.KitMesh(TEXT("SM_VoidHullStern_A"), At + R.RotateVector(FVector(-220.f * Kh, 60.f * Kh, 0)) + FVector(0, 0, Ls), FRotator(0.f, Yaw - 6.f, -Heel * 0.6f), FVector(Kh), Wood, true);
 		}
-		// Planks over the ribs on the lower side, half of the upper side's gone (the weather took them).
-		for (int32 k = 0; k < 6; ++k)
-		{
-			const float A = PI * (k + 0.5f) / 6.f;
-			const bool bUpper = k >= 3;
-			for (float X = -Len * 0.42f; X < Len * 0.42f; X += 140.f)
-			{
-				if (bUpper && S.K.Rand(FVector(X, k, 0), 61) < 0.55f) continue;
-				if (bBroken && FMath::Abs(X) < Len * 0.1f) continue;
-				const float Taper = 1.f - FMath::Pow(FMath::Abs(X) / (Len * 0.5f), 2.f) * 0.75f;
-				const float W = Beam * Taper * 0.5f;
-				S.K.Add(S.P.Greywood.Dim(0.85f + 0.2f * S.K.Rand(FVector(X, k, 1), 63)), FVector(138.f, 8.f, W * PI / 6.f + 4.f), L(X + 70.f, -FMath::Cos(A) * (W + 6.f), FMath::Sin(A) * W * 0.95f + 20.f), R + FRotator(0.f, 0.f, FMath::RadiansToDegrees(A) - 90.f));
-			}
-		}
-		// The mast, snapped, lying along the sand.
-		S.K.Rod(S.P.Greywood, L(Len * 0.1f, 0.f, 40.f), L(Len * 0.1f + 30.f, Beam * 1.4f, 80.f), 26.f);
-		S.Box(L(0.f, 0.f, Beam * 0.3f), FVector(Len * 0.5f, Beam * 0.5f, Beam * 0.3f), R);
+		const FRotator Ry(0.f, Yaw, 0.f);
+		const FVector M0 = At + Ry.RotateVector(FVector(Len * 0.12f, -Beam * 0.9f, 0.f)), M1 = At + Ry.RotateVector(FVector(Len * 0.12f + 260.f, -Beam * 0.9f - Len * 0.45f, 0.f));
+		S.K.Rod(S.P.GreywoodDark, FVector(M0.X, M0.Y, S.Gz(M0.X, M0.Y) + 14.f), FVector(M1.X, M1.Y, S.Gz(M1.X, M1.Y) + 12.f), 28.f);
 	}
 
 	/** Offering bowls: a stack of N licked-clean stone bowls. */
@@ -446,7 +456,7 @@ namespace WRLandSitesImpl
 	}
 
 	/** A seated row facing a point: N seats in an arc of Radius, centred on the facing. */
-	void SeatedArc(FSite& S, const FVector2D& Focus, float Radius, float ArcDeg, int32 N, float Drawn, bool bMouths = false)
+	void SeatedArc(FSite& S, const FVector2D& Focus, float Radius, float ArcDeg, int32 N, float Drawn)
 	{
 		const float Face = 0.f;   // local X points at the focus already
 		for (int32 i = 0; i < N; ++i)
@@ -454,8 +464,30 @@ namespace WRLandSitesImpl
 			const float A = FMath::DegreesToRadians(180.f + Face + (N > 1 ? -ArcDeg * 0.5f + ArcDeg * i / (N - 1) : 0.f));
 			const FVector2D P = Focus + FVector2D(FMath::Cos(A), FMath::Sin(A)) * Radius;
 			const float Yaw = FMath::RadiansToDegrees(FMath::Atan2(Focus.Y - P.Y, Focus.X - P.X));
-			Seated(S, S.G(P.X, P.Y), Yaw, 1.f + 0.06f * S.K.Jit(FVector(P, 0), i), i < 3 ? Drawn : 0.f, bMouths);
+			Seated(S, S.G(P.X, P.Y), Yaw, 1.f + 0.06f * S.K.Jit(FVector(P, 0), i), i < 3 ? Drawn : 0.f);
 		}
+	}
+
+	/** A salt pan (slice 9 look pass: they were white slabs): a shallow basin of grey brine-crust inside a kerb of
+	 *  rough stones, a heap of raked salt to one side. Its middle at At (local, on the ground), W x L cm. */
+	void SaltPan(FSite& S, const FVector& At, float W, float L, float Turn)
+	{
+		const FRotator R(0.f, Turn, 0.f);
+		const FSurf Kerb = S.P.DoloDark.Dim(0.8f).WithPattern(WRLookPattern::Rock);
+		const FSurf Crust = FSurf::Rock(Lin(150, 148, 142), 0.6f);
+		for (int32 e = 0; e < 4; ++e)
+		{
+			const bool bLong = e < 2;
+			const float Off = (e % 2 ? 1.f : -1.f) * (bLong ? L : W) * 0.5f;
+			for (int32 k = 0; k < 4; ++k)
+			{
+				const float T = -0.5f + (k + 0.5f) / 4.f;
+				const FVector P = bLong ? FVector(T * W, Off, 0.f) : FVector(Off, T * L, 0.f);
+				S.K.Add(Kerb.Dim(0.85f + 0.3f * S.K.Rand(At + P, 11 + k)), FVector(bLong ? W * 0.27f : 30.f, bLong ? 30.f : L * 0.27f, 22.f + 8.f * S.K.Rand(At + P, 13)), At + R.RotateVector(P) + FVector(0, 0, 7.f), R + FRotator(0.f, 6.f * S.K.Jit(At + P, 17), 3.f * S.K.Jit(At + P, 19)));
+			}
+		}
+		S.K.Add(Crust, FVector(W - 40.f, L - 40.f, 10.f), At + FVector(0, 0, 1.f), R, EWRLookMesh::Sphere);
+		S.K.Add(Crust.Dim(0.92f), FVector(W * 0.4f, L * 0.35f, 8.f), At + R.RotateVector(FVector(W * 0.15f, -L * 0.1f, 2.f)), R + FRotator(0.f, 25.f, 0.f), EWRLookMesh::Sphere);
 	}
 
 	/** A satchel cache (a lootable bag sits on it at runtime through the world systems' caches). */
@@ -487,26 +519,13 @@ namespace WRLandSitesImpl
 	// ---------------------------------------------------------------- L2 the Throat
 	void Throat(FSite& S)
 	{
-		// 90 m of tapering dolomite rings (r 11 m at the foot to 3.2 m at the mouth), the last 12 m bending toward the Great
-		// Rift (local +X). A spiral stair winds inside to the singing gallery at 70 m (a ledge ring round the inside).
-		Horn(S, FVector::ZeroVector, 1100.f, 380.f, 7800.f, 120.f, 28, true);
-		for (int32 b = 0; b < 10; ++b)
-		{
-			// The bend: rings offset toward the rift, tilting.
-			const float Z = 7800.f + b * 120.f;
-			const float Off = FMath::Square(b / 10.f) * 900.f;
-			const float R = FMath::Lerp(380.f, 520.f, b / 10.f);
-			const int32 N = 14;
-			for (int32 i = 0; i < N; ++i)
-			{
-				const float A = 2.f * PI * (i + (b % 2) * 0.5f) / N;
-				S.K.Add(S.P.Dolo.Dim(0.88f + 0.15f * S.K.Rand(FVector(b, i, 0), 71)), FVector(110.f, 2.f * R * FMath::Sin(PI / N) - 4.f, 117.f),
-					FVector(Off + FMath::Cos(A) * R, FMath::Sin(A) * R, Z + 60.f), FRotator(-b * 3.f, FMath::RadiansToDegrees(A), 0.f));
-			}
-		}
-		// The doorway at the foot, voidglass-inlaid, facing away from the rift (the village side).
-		S.K.Add(S.P.Glass, FVector(30.f, 260.f, 420.f), FVector(-1060.f, 0.f, 210.f));
-		S.K.Add(S.P.GlassEdge, FVector(10.f, 270.f, 6.f), FVector(-1078.f, 0.f, 424.f));
+		// 90 m of tapering dolomite horn (r 11 m at the foot to 3.8 m), the last 12 m bending toward the Great Rift (local +X)
+		// as a widening mouth: one coursed, hollow horn (SM_VoidThroat_A), its doorway at -X faced in voidglass. A spiral
+		// stair winds inside to the singing gallery at 70 m (a ledge ring round the inside).
+		S.Mesh(TEXT("SM_VoidThroat_A"), FVector(0, 0, -20.f), FRotator::ZeroRotator, FVector(1.f), S.Stone(WRVoidLook::Dolo), true);
+		for (const float Side : { -1.f, 1.f }) S.K.Add(S.P.Glass, FVector(40.f, 16.f, 420.f), FVector(-1085.f, Side * 136.f, 210.f));
+		S.K.Add(S.P.Glass, FVector(40.f, 290.f, 22.f), FVector(-1085.f, 0.f, 430.f));
+		S.K.Add(S.P.GlassEdge, FVector(10.f, 300.f, 6.f), FVector(-1108.f, 0.f, 446.f));
 		// The inner stair: a stone tread every 35 cm round the inside wall, up to the gallery.
 		for (int32 i = 0; i < 200; ++i)
 		{
@@ -537,76 +556,27 @@ namespace WRLandSitesImpl
 	// ---------------------------------------------------------------- L4 the Hollow Colossus
 	void Colossus(FSite& S)
 	{
-		// A 45 m singer of stacked dolomite drums: robe from a broad plinth, the chest carved into a walk-in hollow (an arch
-		// 6 m high, a stair up inside to a door at the back onto the Great Shrine's terrace), arms down and open, head thrown
-		// back mid-note, hair falling behind. She faces the Quiet Rift (local +X).
-		const FSurf Stone = S.P.Dolo;
-		S.K.Add(S.P.DoloDark, FVector(2400.f, 2400.f, 300.f), FVector(0, 0, 150.f), FRotator::ZeroRotator, EWRLookMesh::Cylinder);
-		S.Box(FVector(0, 0, 150.f), FVector(1100.f, 1100.f, 150.f));
-		// The robe: drums narrowing to the waist, folds as vertical ribs.
-		for (int32 i = 0; i < 14; ++i)
+		// A 45 m singer carved whole (SM_VoidColossus_A): a stepped plinth, the robe in deep pleats, the chest a walk-in
+		// hollow open at the front in a tall arch, the stair cut up through the robe to it, arms down and open, palms
+		// forward, head thrown back mid-note, the hair down her back. She faces the Quiet Rift (local +X) and collides as
+		// carved.
+		S.Mesh(TEXT("SM_VoidColossus_A"), FVector(0, 0, -15.f), FRotator::ZeroRotator, FVector(1.f), S.Stone(WRVoidLook::Dolo), true);
+		// Steps up the plinth's front to the stair, and the stair in its cut up through the robe to the chamber's sill.
+		for (int32 j = 0; j < 9; ++j)
 		{
-			const float Z = 300.f + i * 120.f;
-			const float D = FMath::Lerp(1900.f, 1150.f, i / 13.f);
-			S.K.Add(Stone.Dim(0.9f + 0.1f * S.K.Rand(FVector(0, 0, Z), 81)), FVector(D, D * 0.85f, 118.f), FVector(0, 0, Z + 60.f), FRotator(0.f, i * 3.f, 0.f), EWRLookMesh::Cylinder);
-			for (int32 f = 0; f < 12; ++f)
-			{
-				const float A = 2.f * PI * f / 12.f;
-				S.K.Add(S.P.DoloDark, FVector(40.f, 60.f, 118.f), FVector(FMath::Cos(A) * D * 0.5f, FMath::Sin(A) * D * 0.425f, Z + 60.f), FRotator(0.f, FMath::RadiansToDegrees(A), 0.f));
-			}
+			const float X = 1470.f - j * 25.f, Top = 33.f * (j + 1);
+			S.K.Add(S.P.DoloDark, FVector(27.f, 420.f, Top + 30.f), FVector(X, 0.f, (Top - 30.f) * 0.5f));
+			S.Box(FVector(X, 0.f, (Top - 30.f) * 0.5f), FVector(13.f, 210.f, (Top + 30.f) * 0.5f));
 		}
-		S.Box(FVector(0, 0, 300.f + 840.f), FVector(600.f, 550.f, 840.f));
-		// The torso: hollow. Walls of blocks round a 6 m-wide chamber, open at the front in a tall arch.
-		const float T0 = 1980.f, T1 = 3200.f;
-		for (float Z = T0; Z < T1; Z += 100.f)
+		for (int32 i = 0; i < 49; ++i)
 		{
-			const float R = FMath::Lerp(600.f, 520.f, (Z - T0) / (T1 - T0));
-			for (int32 i = 0; i < 22; ++i)
-			{
-				const float A = 2.f * PI * i / 22.f;
-				const bool bArch = FMath::Abs(FMath::Sin(A)) < 0.45f && FMath::Cos(A) > 0.f && Z < T0 + 800.f;
-				if (bArch) continue;
-				S.K.Add(Stone.Dim(0.85f + 0.15f * S.K.Rand(FVector(i, Z, 0), 83)), FVector(110.f, 2.f * R * FMath::Sin(PI / 22.f), 98.f), FVector(FMath::Cos(A) * R, FMath::Sin(A) * R * 0.85f, Z + 50.f), FRotator(0.f, FMath::RadiansToDegrees(A), 0.f));
-			}
+			const float X = 1220.f - i * 21.25f, Z = 300.f + i * 35.f;
+			S.K.Add(S.P.Dolo, FVector(26.f, 390.f, 36.f), FVector(X, 0, Z + 18.f));
+			S.Box(FVector(X, 0, Z + 18.f), FVector(13.f, 195.f, 18.f));
 		}
-		// The chamber's floor and the inner stair up to the back door (the shrine terrace is behind and below: a ramp out).
-		S.K.Add(S.P.DoloDark, FVector(1000.f, 850.f, 40.f), FVector(0, 0, T0 - 20.f), FRotator::ZeroRotator, EWRLookMesh::Cylinder);
-		S.Box(FVector(0, 0, T0 - 20.f), FVector(480.f, 400.f, 20.f));
-		for (int32 i = 0; i < 48; ++i)
-		{
-			// The front steps up from the plinth into the arch.
-			const float X = 1150.f - i * 22.f;
-			const float Z = 300.f + i * 35.f;
-			if (Z > T0) break;
-			S.K.Add(S.P.Dolo, FVector(26.f, 400.f, 36.f), FVector(X, 0, Z + 18.f));
-			S.Box(FVector(X, 0, Z + 18.f), FVector(13.f, 200.f, 18.f));
-		}
-		for (const float Side : { -1.f, 1.f })
-		{
-			// Walls of the climb, so the stair runs in a cut through the robe.
-			S.Box(FVector(900.f, Side * 230.f, 1100.f), FVector(400.f, 30.f, 900.f));
-		}
-		// Shoulders, one robe slipping off the left; the arms hang open, palms forward.
-		S.K.Add(Stone, FVector(1400.f, 500.f, 260.f), FVector(0, 0, T1 + 130.f), FRotator(0.f, 0.f, 0.f), EWRLookMesh::Cylinder);
-		for (const float Side : { -1.f, 1.f })
-		{
-			S.K.Rod(Stone, FVector(0.f, Side * 650.f, T1 + 120.f), FVector(150.f, Side * 820.f, T1 - 1300.f), 300.f);
-			S.K.Rod(Stone, FVector(150.f, Side * 820.f, T1 - 1300.f), FVector(380.f, Side * 760.f, T1 - 2200.f), 240.f);
-			S.K.Add(S.P.Dolo, FVector(120.f, 260.f, 340.f), FVector(420.f, Side * 760.f, T1 - 2400.f), FRotator(10.f, 0.f, 0.f));
-		}
-		S.K.Add(S.P.Dolo, FVector(500.f, 30.f, 400.f), FVector(-120.f, -560.f, T1 - 100.f), FRotator(0.f, 0.f, 18.f));   // the slipped robe's edge
-		// The neck and the head thrown back, mouth open to the sky; hair falling down her back.
-		S.K.Rod(Stone, FVector(0, 0, T1 + 240.f), FVector(-120.f, 0, T1 + 700.f), 360.f);
-		const FVector Head(-260.f, 0.f, T1 + 1000.f);
-		S.K.Add(Stone, FVector(560.f, 480.f, 640.f), Head, FRotator(-35.f, 0.f, 0.f), EWRLookMesh::Cylinder);
-		S.K.Add(S.P.Char, FVector(110.f, 160.f, 70.f), Head + FVector(190.f, 0.f, 220.f), FRotator(-35.f, 0.f, 0.f));
-		for (int32 h = 0; h < 7; ++h)
-		{
-			S.K.Rod(S.P.DoloDark, Head + FVector(-180.f, -180.f + h * 60.f, 100.f), FVector(-700.f, -220.f + h * 70.f, T1 - 300.f), 70.f);
-		}
-		// Inside her chest, a lamp of the Choir's (the hollow reads from the Quire at night).
-		S.Light(FVector(0, 0, T0 + 300.f), Lin(210, 196, 255), 6000.f, 1500.f);
-		S.Light(FVector(1200.f, 0, 400.f), Lin(255, 160, 80), 2600.f, 1200.f);
+		// Inside her chest, a lamp of the Choir's (the hollow reads from the Quire at night); a fire at her feet.
+		S.Light(FVector(0, 0, 2300.f), Lin(210, 196, 255), 6000.f, 1500.f);
+		S.Light(FVector(1500.f, 0, 400.f), Lin(255, 160, 80), 2600.f, 1200.f);
 	}
 
 	// ---------------------------------------------------------------- L3 the Hanging Wood
@@ -628,8 +598,9 @@ namespace WRLandSitesImpl
 			{
 				TArray<FWRLookBlock> B;
 				FKit K(Holder->GetComponentTransform(), B);
-				// The root plate: a torn disc of earth and stone, roots trailing below, a black keel at its heart.
-				K.Add(S.P.Ash, FVector(420.f, 380.f, 90.f), FVector(0, 0, -20.f), FRotator(0.f, 30.f * i, 0.f), EWRLookMesh::Cylinder);
+				// The root plate: a torn clod of earth and stone (a boulder hung point-down, slice 9 look pass: it was a disc),
+				// roots trailing below, a black keel at its heart.
+				WRFoldLook::Rock(S.Land, Holder, i, FVector(460.f, 410.f, 230.f), FVector(0, 0, 25.f), FRotator(180.f, 30.f * i, 0.f), S.Stone(WRVoidLook::Rock * 0.8f), false, 0.f);
 				for (int32 r = 0; r < 7; ++r)
 				{
 					const float RA = 2.f * PI * r / 7.f;
@@ -689,10 +660,10 @@ namespace WRLandSitesImpl
 				S.K.Add(S.P.Char, FVector(14.f, 30.f, 130.f), S.G(M.X + 120.f, M.Y, 420.f), FRotator(0.f, FMath::RadiansToDegrees(FMath::Atan2(P1.Y - P0.Y, P1.X - P0.X)), 0.f));
 			}
 			// The horn's flared lip at the gorge end.
-			Horn(S, S.G(1500.f, Side * 700.f), 360.f, 520.f, 1300.f, 110.f, 12, true);
+			Horn(S, S.G(1500.f, Side * 700.f), 360.f, 520.f, 1300.f, true);
 		}
 		// The gate's two towers on the west.
-		for (const float Side : { -1.f, 1.f }) Column(S, S.G(-2200.f, Side * 420.f), 1100.f, 380.f, false);
+		for (const float Side : { -1.f, 1.f }) Column(S, S.G(-2200.f, Side * 420.f), 1100.f, 380.f);
 		S.K.Add(S.P.Dolo, FVector(300.f, 1220.f, 140.f), S.G(-2200.f, 0.f, 1160.f));
 		S.Box(S.G(-2200.f, 0.f, 1160.f), FVector(150.f, 610.f, 70.f));
 		Brazier(S, S.G(-1900.f, 260.f));
@@ -700,48 +671,38 @@ namespace WRLandSitesImpl
 	}
 
 	// ---------------------------------------------------------------- L6 the Unravelling Viaduct
-	void Viaduct(FSite& S, UMaterialInterface* RockMat)
+	void Viaduct(FSite& S)
 	{
 		// Five spans of 22 m across the ravine (local Y runs along the ravine; the viaduct runs along local X, west to
-		// east). The middle two are broken: their stones hang 2-8 m below the gap, turning slowly on keels. Their gaps
-		// (1.5-2.5 m) are the jump route across.
+		// east): coursed piers with cutwaters (SM_VoidPier_A, 34 m deep from the deck: down into the ravine's floor; deeper
+		// ground, a longer pier), whole spans with their arches, spandrels, deck and parapets (SM_VoidSpan_A). The middle two
+		// are broken off their piers (SM_VoidSpanStub_A); their stones hang below the gap between the stubs, turning
+		// slowly on keels: the jump route across.
 		const float Span = 2200.f;
 		const float DeckZ = FMath::Max(S.Gz(-5500.f, 0.f), S.Gz(5500.f, 0.f)) + 200.f;
+		UMaterialInterface* M = S.Stone(WRVoidLook::Dolo);
 		for (int32 p = 0; p <= 5; ++p)
 		{
 			const float X = -5500.f + p * Span;
-			const float Foot = S.Gz(X, 0.f) - 200.f;
-			// Piers: battered dolomite, from the ravine floor to the deck.
-			for (float Z = Foot; Z < DeckZ - 120.f; Z += 100.f)
-			{
-				S.K.Add(S.P.Dolo.Dim(0.85f + 0.15f * S.K.Rand(FVector(p, Z, 0), 101)), FVector(420.f + (DeckZ - Z) * 0.04f, 560.f, 98.f), FVector(X, 0.f, Z + 50.f));
-			}
-			S.Box(FVector(X, 0, (Foot + DeckZ) * 0.5f), FVector(220.f, 280.f, (DeckZ - Foot) * 0.5f));
+			const float Need = DeckZ - FMath::Min3(S.Gz(X, 0.f), S.Gz(X, -300.f), S.Gz(X, 300.f)) + 300.f;
+			S.Mesh(TEXT("SM_VoidPier_A"), FVector(X, 0.f, DeckZ), FRotator::ZeroRotator, FVector(1.f, 1.f, FMath::Max(1.f, Need / 3400.f)), M, true);
 		}
 		for (int32 sp = 0; sp < 5; ++sp)
 		{
 			const float X0 = -5500.f + sp * Span, X1 = X0 + Span;
-			const bool bBroken = sp == 2 || sp == 3;
-			// The arch: voussoirs, then the deck.
-			if (!bBroken)
+			if (sp != 2 && sp != 3)
 			{
-				for (int32 v = 0; v < 14; ++v)
-				{
-					const float A = PI * (v + 0.5f) / 14.f;
-					const FVector C((X0 + X1) * 0.5f - FMath::Cos(A) * Span * 0.45f, 0.f, DeckZ - 120.f - Span * 0.3f + FMath::Sin(A) * Span * 0.3f);
-					S.K.Add(S.P.Dolo, FVector(170.f, 500.f, 80.f), C, FRotator(FMath::RadiansToDegrees(A) - 90.f, 0.f, 0.f));
-				}
-				S.K.Add(S.P.DoloDark, FVector(Span, 520.f, 60.f), FVector((X0 + X1) * 0.5f, 0.f, DeckZ - 30.f));
-				S.Box(FVector((X0 + X1) * 0.5f, 0.f, DeckZ - 30.f), FVector(Span * 0.5f, 260.f, 30.f));
-				for (const float Side : { -1.f, 1.f }) S.K.Add(S.P.Dolo, FVector(Span, 40.f, 90.f), FVector((X0 + X1) * 0.5f, Side * 240.f, DeckZ + 45.f));
+				S.Mesh(TEXT("SM_VoidSpan_A"), FVector((X0 + X1) * 0.5f, 0.f, DeckZ), FRotator::ZeroRotator, FVector(1.f), M, true);
 				continue;
 			}
-			// Broken: stones frozen mid-fall in a stepping line across the gap, each on its keel, slowly turning.
-			for (int32 k = 0; k < 6; ++k)
+			// the stubs (the mesh runs from its pier's centre toward -X): off the far pier as it is, off the near one turned
+			S.Mesh(TEXT("SM_VoidSpanStub_A"), FVector(X1, 0.f, DeckZ), FRotator::ZeroRotator, FVector(1.f), M, true);
+			S.Mesh(TEXT("SM_VoidSpanStub_A"), FVector(X0, 0.f, DeckZ), FRotator(0.f, 180.f, 0.f), FVector(1.f), M, true);
+			for (int32 k = 0; k < 4; ++k)
 			{
-				const float X = X0 + 260.f + k * 340.f;
-				const float Drop = 200.f + 600.f * FMath::Abs(FMath::Sin(k * 1.3f + sp));
-				KeeledStone(S, k + sp, FVector(260.f, 240.f, 110.f), FVector(X, 30.f * S.K.Jit(FVector(k, sp, 0), 3), DeckZ - Drop), 20.f * k, RockMat, 18.f, 11.f + k, 0.13f * k, true, k % 2 ? 1.2f : -0.9f);
+				const float X = X0 + 650.f + k * 300.f;
+				const float Drop = 150.f + 450.f * FMath::Abs(FMath::Sin(k * 1.3f + sp));
+				KeeledStone(S, k + sp, FVector(230.f, 200.f, 110.f), FVector(X, 30.f * S.K.Jit(FVector(k, sp, 0), 3), DeckZ - Drop), 20.f * k, M, 18.f, 11.f + k, 0.13f * k, true, k % 2 ? 1.2f : -0.9f);
 			}
 		}
 	}
@@ -749,80 +710,97 @@ namespace WRLandSitesImpl
 	// ---------------------------------------------------------------- L7 the Ash-cast cage
 	void AshCage(FSite& S)
 	{
-		// Eight crystal bars round a grey ash cast of the Cantor: tall, long-armed, mouth open.
+		// Eight crystal bars round a grey ash cast of the Cantor, tall, long-armed, mouth open: on a round plinth of dark
+		// dolomite (the land holds a level shelf round it), the bars faceted smoky crystal 11 m tall with their carved bands
+		// (SM_VoidCrystalBar_A), crystal lintels between their heads, the Cantor cast whole (SM_VoidCantor_A).
+		const float Rb = 520.f;
+		float Low = 0.f;
+		for (int32 i = 0; i < 8; ++i) Low = FMath::Min(Low, S.Gz(FMath::Cos(PI * i / 4.f) * 760.f, FMath::Sin(PI * i / 4.f) * 760.f));
+		const float Deep = -Low + 60.f;
+		S.K.Add(S.P.DoloDark.WithPattern(WRLookPattern::Rock), FVector(1520.f, 1520.f, Deep + 40.f), FVector(0, 0, 40.f - (Deep + 40.f) * 0.5f), FRotator::ZeroRotator, EWRLookMesh::Cylinder);
+		S.K.Add(S.P.DoloDark.Dim(0.85f).WithPattern(WRLookPattern::Rock), FVector(1300.f, 1300.f, 30.f), FVector(0, 0, 55.f), FRotator(0.f, 11.f, 0.f), EWRLookMesh::Cylinder);
+		S.Box(FVector(0, 0, 40.f - (Deep + 40.f) * 0.5f), FVector(700.f, 700.f, (Deep + 40.f) * 0.5f));
+		const FSurf Crys = FSurf::Glass(Lin(112, 104, 134), 0.03f);
 		for (int32 i = 0; i < 8; ++i)
 		{
-			const float A = 2.f * PI * i / 8.f;
-			S.K.Hex(S.P.Crystal, FMath::Cos(A) * 420.f, FMath::Sin(A) * 420.f, 0.f, 900.f, 36.f, 30.f * i);
-			// Hexafoil carving on each bar: a pale lit ring.
-			S.K.Add(S.P.Crystal.Dim(1.4f), FVector(90.f, 90.f, 8.f), FVector(FMath::Cos(A) * 420.f, FMath::Sin(A) * 420.f, 460.f), FRotator::ZeroRotator, EWRLookMesh::Cylinder);
-			S.Box(FVector(FMath::Cos(A) * 420.f, FMath::Sin(A) * 420.f, 450.f), FVector(36.f, 36.f, 450.f));
+			const float A = 2.f * PI * i / 8.f, A2 = 2.f * PI * (i + 1) / 8.f;
+			S.KitMesh(TEXT("SM_VoidCrystalBar_A"), FVector(FMath::Cos(A) * Rb, FMath::Sin(A) * Rb, 30.f), FRotator(0.f, 30.f * i + 7.f, FMath::Sin(i * 1.7f) * 1.2f), FVector(1.f), Crys, true, 2.f);
+			S.K.Rod(Crys, FVector(FMath::Cos(A) * Rb, FMath::Sin(A) * Rb, 1080.f), FVector(FMath::Cos(A2) * Rb, FMath::Sin(A2) * Rb, 1080.f), 46.f, true);
 		}
-		S.K.Add(S.P.Crystal, FVector(980.f, 980.f, 40.f), FVector(0, 0, 920.f), FRotator::ZeroRotator, EWRLookMesh::Cylinder);
-		const FSurf AshS = S.P.Ash;
-		S.K.Rod(AshS, FVector(0, 0, 0.f), FVector(0, 0, 380.f), 110.f);         // legs as one robed column
-		S.K.Add(AshS, FVector(120.f, 150.f, 180.f), FVector(0, 0, 470.f), FRotator::ZeroRotator, EWRLookMesh::Cone);
-		S.K.Add(AshS, FVector(70.f, 60.f, 90.f), FVector(10.f, 0, 600.f), FRotator(-25.f, 0.f, 0.f), EWRLookMesh::Cylinder);
-		S.K.Add(S.P.Char, FVector(30.f, 34.f, 40.f), FVector(42.f, 0, 610.f), FRotator(-25.f, 0.f, 0.f));   // the open mouth
-		for (const float Side : { -1.f, 1.f })
-		{
-			S.K.Rod(AshS, FVector(0, Side * 80.f, 540.f), FVector(60.f, Side * 160.f, 250.f), 34.f);
-			S.K.Rod(AshS, FVector(60.f, Side * 160.f, 250.f), FVector(90.f, Side * 150.f, 40.f), 28.f);   // the long arms, to the knees
-		}
-		S.Box(FVector(0, 0, 340.f), FVector(80.f, 120.f, 340.f));
-		S.Light(FVector(0, 0, 980.f), Lin(214, 206, 236), 3000.f, 1400.f);
+		S.Mesh(TEXT("SM_VoidCantor_A"), FVector(0, 0, 66.f), FRotator::ZeroRotator, FVector(1.f), S.Stone(WRVoidLook::Ash * 0.85f), true);
+		S.Light(FVector(0, 0, 1120.f), Lin(214, 206, 236), 3000.f, 1600.f);
+		S.Light(FVector(260.f, 0, 300.f), Lin(170, 150, 230), 1600.f, 900.f);
 	}
 
 	// ---------------------------------------------------------------- L8 the Broken Knee
 	void BrokenKnee(FSite& S)
 	{
-		// A 60 m ridge of white giant bone: the femur's end, condyles to the west, the shaft running east and sheared flat
-		// at its east face (local +X) with the voidglass sheen of a rift ring. A dark crack in the cut face (S-17).
-		for (int32 i = 0; i < 12; ++i)
-		{
-			const float X = -2400.f + i * 300.f;
-			const float D = FMath::Lerp(2200.f, 1300.f, FMath::Clamp((X + 2400.f) / 1800.f, 0.f, 1.f));
-			S.K.Add(S.P.Bone.Dim(0.9f + 0.12f * S.K.Rand(FVector(i, 0, 0), 111)), FVector(310.f, D, D * 0.8f), FVector(X, 0.f, S.Gz(X, 0.f) + D * 0.22f), FRotator(0.f, 0.f, 90.f), EWRLookMesh::Cylinder);
-		}
-		// The condyles: two great knuckles at the west end.
-		for (const float Side : { -1.f, 1.f })
-		{
-			S.K.Add(S.P.Bone, FVector(1500.f, 1300.f, 1300.f), FVector(-2700.f, Side * 700.f, S.Gz(-2700.f, Side * 700.f) + 350.f), FRotator(0.f, 0.f, 90.f), EWRLookMesh::Cylinder);
-		}
-		// The cut face: flat black glass with a violet edge.
-		S.K.Add(S.P.Glass, FVector(30.f, 1300.f, 1050.f), FVector(1240.f, 0.f, S.Gz(1240.f, 0.f) + 300.f));
-		S.K.Add(S.P.GlassEdge, FVector(10.f, 1310.f, 8.f), FVector(1258.f, 0.f, S.Gz(1240.f, 0.f) + 826.f));
-		S.K.Add(S.P.Char, FVector(40.f, 110.f, 380.f), FVector(1250.f, 180.f, S.Gz(1240.f, 0.f) + 190.f));   // the marrow crack
-		S.Box(FVector(-600.f, 0, S.Gz(-600.f, 0.f) + 250.f), FVector(1900.f, 600.f, 500.f));
-		S.Box(FVector(-2700.f, 0, S.Gz(-2700.f, 0.f) + 300.f), FVector(700.f, 1300.f, 600.f));
+		// A 60 m ridge of white giant bone (SM_VoidFemur_A, half sunk, lying along the ground's fall): the femur's end,
+		// condyles to the west, the shaft running east and sheared flat at its east face (local +X) with the voidglass
+		// sheen of a rift ring. A dark crack in the cut face (S-17).
+		const float ZW = S.Gz(-3000.f, 0.f), ZE = S.Gz(1240.f, 0.f);
+		const float Pitch = FMath::RadiansToDegrees(FMath::Atan2(ZE - ZW, 4240.f));
+		const float Z0 = ZW + (ZE - ZW) * 3000.f / 4240.f + 240.f;
+		const FRotator Rf(Pitch, 0.f, 0.f);
+		S.Mesh(TEXT("SM_VoidFemur_A"), FVector(0.f, 0.f, Z0), Rf, FVector(1.f), S.Stone(WRVoidLook::Bone), true);
+		// The cut face: a disc of black glass with a violet rim, the marrow crack dark in it.
+		const FVector Face = FVector(0.f, 0.f, Z0) + Rf.RotateVector(FVector(1248.f, 0.f, 0.f));
+		const FVector Ax = Rf.RotateVector(FVector(1.f, 0.f, 0.f));
+		S.K.Disc(S.P.Glass, Face, Ax, 1010.f, 14.f);
+		S.K.Disc(S.P.GlassEdge, Face - Ax * 10.f, Ax, 1050.f, 6.f);
+		S.K.Add(S.P.Char, FVector(30.f, 100.f, 360.f), Face + Ax * 8.f + FVector(0.f, 170.f, -120.f), Rf);
 	}
 
 	// ---------------------------------------------------------------- L9 the Glass Sea
 	void GlassSea(FSite& S)
 	{
-		// The ground is already black glass (the land's colour); on it: fused cracks catching violet, and footprints fused
-		// in the glass leading toward the collapsed rift's centre and none leading back (S-20).
-		for (int32 i = 0; i < 26; ++i)
+		// The ground is black glass (the land's colour); on it the glass itself: fused plates 1-4 m across, cracked apart
+		// as it cooled, their edges rounded, some heaved up (SM_GlassPlates_*, M_Obsidian: glossy, catching the sky); and
+		// footprints fused in it leading toward the collapsed rift's centre and none leading back (S-20).
+		static const TCHAR* Patches[3] = { TEXT("SM_GlassPlates_A"), TEXT("SM_GlassPlates_B"), TEXT("SM_GlassPlates_C") };
+		UMaterialInterface* Obs = WRVoidLook::Obsidian();
+		const float Rs = 12500.f, Step = 2350.f;
+		const float KeepCull = S.Cull;
+		S.Cull = 70000.f;   // (each patch ~12k triangles, not Nanite: drawn within 700 m; the ground's glass beyond)
+		int32 n = 0;
+		for (float Y = -Rs; Y <= Rs; Y += Step * 0.866f)
 		{
-			const float A = 2.f * PI * i / 26.f + 0.2f * S.K.Jit(FVector(i, 0, 0), 3);
-			const float R0 = 1500.f + 4000.f * S.K.Rand(FVector(i, 1, 0), 5), R1 = R0 + 1800.f + 3000.f * S.K.Rand(FVector(i, 2, 0), 7);
-			S.K.Add(S.P.GlassEdge.Dim(0.5f), FVector(R1 - R0, 8.f, 2.f), S.G(FMath::Cos(A) * (R0 + R1) * 0.5f, FMath::Sin(A) * (R0 + R1) * 0.5f, 1.f), FRotator(0.f, FMath::RadiansToDegrees(A), 0.f));
+			const float Shift = (int32(FMath::RoundToInt((Y + Rs) / (Step * 0.866f))) % 2) * Step * 0.5f;
+			for (float X = -Rs; X <= Rs; X += Step)
+			{
+				const FVector2D P(X + Shift + 300.f * S.K.Jit(FVector(X, Y, 1), 3), Y + 300.f * S.K.Jit(FVector(X, Y, 2), 5));
+				const float Edge = Rs * (0.86f + 0.12f * S.D->Noise(P / 4000.f + FVector2D(4.f, 9.f)));
+				if (P.Size() > Edge) continue;
+				// on the ground: its height at the middle, tipped to the ground's fall across it
+				const float Zc = S.Gz(P.X, P.Y);
+				const float Sx = (S.Gz(P.X + 800.f, P.Y) - S.Gz(P.X - 800.f, P.Y)) / 1600.f, Sy = (S.Gz(P.X, P.Y + 800.f) - S.Gz(P.X, P.Y - 800.f)) / 1600.f;
+				const FRotator Tip(FMath::RadiansToDegrees(FMath::Atan(Sx)), 0.f, -FMath::RadiansToDegrees(FMath::Atan(Sy)));
+				const FQuat Q = FQuat(Tip) * FQuat(FRotator(0.f, 360.f * S.K.Rand(FVector(P, 3.f), 7), 0.f));
+				// (a little larger than their spacing, every other one 3 cm higher: the patches meet in one sea of plates)
+				S.Mesh(Patches[n % 3], FVector(P.X, P.Y, Zc - 3.f + 3.f * (n % 2)), Q.Rotator(), FVector(1.16f, 1.16f, 1.f), Obs, false);
+				++n;
+			}
 		}
+		S.Cull = KeepCull;
 		for (int32 i = 0; i < 30; ++i)
 		{
 			const float X = -9000.f + i * 280.f;
 			const float Y = (i % 2 ? 18.f : -18.f) + 400.f * FMath::Sin(i * 0.15f);
-			S.K.Add(S.P.Char, FVector(30.f, 12.f, 1.f), S.G(X, Y, 0.6f), FRotator(0.f, 4.f * FMath::Cos(i * 0.15f), 0.f));
+			S.K.Add(S.P.Char.Dim(0.6f), FVector(30.f, 12.f, 1.f), S.G(X, Y, 10.5f), FRotator(0.f, 4.f * FMath::Cos(i * 0.15f), 0.f));
 		}
-		S.Light(S.G(0.f, 0.f, 300.f), Lin(123, 79, 214), 4000.f, 6000.f);
+		// a violet light low over its middle (where the rift collapsed), the night's
+		if (S.bDraw)
+		{
+			if (UPointLightComponent* Lt = WRFoldLook::Light(S.Land, S.Root, S.G(0.f, 0.f, 300.f), Lin(123, 79, 214), 4000.f, 6000.f)) WRVoidNight::Light(Lt, 600.f, 4000.f);
+		}
 	}
 
 	// ---------------------------------------------------------------- L10 the Black Beacon
 	void BlackBeacon(FSite& S, UMaterialInterface* LightMat)
 	{
 		// A Choir watch-tower on the cape crowned by a 6 m polished voidglass lens that gathers the rifts' glow and throws a
-		// violet cone 300 m out to sea at night. The keeper's room is its ground floor (S-10).
-		Horn(S, FVector::ZeroVector, 520.f, 380.f, 2200.f, 100.f, 18, true);
+		// violet cone 300 m out to sea at night. The keeper's room is its ground floor (S-10), its door landward (-X).
+		Horn(S, FVector::ZeroVector, 520.f, 380.f, 2200.f, true);
 		S.K.Add(S.P.DoloDark, FVector(900.f, 900.f, 80.f), FVector(0, 0, 2240.f), FRotator::ZeroRotator, EWRLookMesh::Cylinder);
 		for (int32 i = 0; i < 6; ++i)
 		{
@@ -837,67 +815,101 @@ namespace WRLandSitesImpl
 		S.K.Add(S.P.Sail, FVector(180.f, 70.f, 8.f), FVector(-200.f, 200.f, 44.f));
 		S.K.Add(S.P.Iron, FVector(10.f, 10.f, 110.f), FVector(150.f, -150.f, 55.f), FRotator::ZeroRotator, EWRLookMesh::Cylinder);
 		S.K.Disc(S.P.Glass, FVector(150.f, -150.f, 130.f), FVector(1.f, 0.f, 0.f), 60.f, 10.f);
-		for (int32 m = 0; m < 17; ++m) S.K.Add(S.P.Char, FVector(3.f, 2.f, m == 16 ? 14.f : 30.f), FVector(-440.f, -150.f + m * 14.f, 160.f), FRotator(0.f, 0.f, m % 5 == 4 ? 60.f : 0.f));
+		for (int32 m = 0; m < 17; ++m) S.K.Add(S.P.Char, FVector(3.f, 2.f, m == 16 ? 14.f : 30.f), FVector(-430.f, -150.f + m * 14.f, 160.f), FRotator(0.f, 0.f, m % 5 == 4 ? 60.f : 0.f));
 		S.Light(FVector(0, 0, 120.f), Lin(255, 180, 110), 1800.f, 700.f);
 		if (S.bDraw && LightMat)
 		{
-			// The cone out to sea (additive light), and the lens's own glow.
+			// The cone out to sea (additive light) and the lens's own glow: the night's (by day the cone stood in the sky as
+			// a pale ghost, slice 9 look pass).
 			UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(LightMat, S.Land);
 			M->SetVectorParameterValue(TEXT("Color"), Lin(123, 79, 214));
-			M->SetScalarParameterValue(TEXT("Glow"), 0.35f);
-			M->SetScalarParameterValue(TEXT("Edge"), 1.4f);
-			WRFoldLook::Shape(S.Land, S.Root, TEXT("Cone"), FVector(6000.f, 6000.f, 30000.f), FVector(15000.f, 0.f, 2900.f), FRotator(-90.f, 0.f, 0.f), M);
+			M->SetScalarParameterValue(TEXT("Edge"), 2.6f);
+			WRVoidNight::Material(M, TEXT("Glow"), 0.f, 0.22f);
+			// (the cone's tip at the lens, widening out to sea and down onto it: 24 m across where it meets the water 320 m
+			// out, its end under the waves; drawn the other way round it stood behind the tower as a 60 m violet disc)
+			WRFoldLook::Shape(S.Land, S.Root, TEXT("Cone"), FVector(2400.f, 2400.f, 32000.f), FVector(16100.f * 0.986f, 0.f, 2900.f - 16100.f * 0.165f), FRotator(90.f - 9.5f, 0.f, 0.f), M);
 			USpotLightComponent* Spot = NewObject<USpotLightComponent>(S.Land);
 			Spot->SetupAttachment(S.Root);
 			Spot->SetRelativeLocation(FVector(120.f, 0, 2900.f));
-			Spot->SetRelativeRotation(FRotator(-2.f, 0.f, 0.f));
+			Spot->SetRelativeRotation(FRotator(-9.f, 0.f, 0.f));
 			Spot->SetLightColor(Lin(123, 79, 214));
-			Spot->SetIntensity(400000.f);
 			Spot->SetAttenuationRadius(30000.f);
 			Spot->SetOuterConeAngle(9.f);
 			Spot->SetInnerConeAngle(4.f);
 			Spot->SetCastShadows(false);
 			Spot->RegisterComponent();
+			WRVoidNight::Light(Spot, 0.f, 400000.f);
+			if (UPointLightComponent* Lens = WRFoldLook::Light(S.Land, S.Root, FVector(200.f, 0, 2900.f), Lin(150, 110, 240), 6000.f, 1500.f)) WRVoidNight::Light(Lens, 0.f, 6000.f);
 		}
 	}
 
-	// ---------------------------------------------------------------- L1 the Great Rift (its skyline: the column)
+	// ---------------------------------------------------------------- L1 the Great Rift (its light)
 	void GreatRiftColumn(FSite& S, UMaterialInterface* LightMat)
 	{
 		if (!S.bDraw || !LightMat) return;
-		// A 400 m pillar of bent light over the hole: a soft column and three slowly turning lensing rings round it (the
-		// Einstein ring). Additive, so it reads by day as the sky swimming and by night as a violet-white shaft.
+		// The rift by day is its rock (its walls dressed by the Unmade Place) and the glow from its depths: a violet haze in
+		// layers over the dark, the lower walls lit from below. At night a narrow shaft of bent light rises out of it, 14 m
+		// across and 300 m over the lip, three lensing rings turning round it (the Einstein ring). (Slice 9 look pass: a
+		// 112 m-wide translucent column stood over the hole all day, a pale purple pillar on every skyline.)
 		const FWRLandFeature* Hole = S.D->Feature(TEXT("great_rift"));
 		const float R = Hole ? Hole->R * 100.f : 16000.f;
-		UMaterialInstanceDynamic* Col = UMaterialInstanceDynamic::Create(LightMat, S.Land);
-		Col->SetVectorParameterValue(TEXT("Color"), Lin(200, 190, 255));
-		Col->SetScalarParameterValue(TEXT("Glow"), 0.22f);
-		Col->SetScalarParameterValue(TEXT("Edge"), 3.f);
-		WRFoldLook::Shape(S.Land, S.Root, TEXT("Cylinder"), FVector(R * 0.7f, R * 0.7f, 40000.f), FVector(0, 0, 20000.f), FRotator::ZeroRotator, Col);
+		const float Depth = Hole ? Hole->Depth * 100.f : 19600.f;
+		const float Lip = Hole && Hole->Levels.Num() ? S.D->ToWorld(Hole->A, Hole->Levels[0] - Hole->LipDrop).Z - S.World.GetLocation().Z : 0.f;
+		const auto Light = [&](const FLinearColor& C, float Glow, float Night, float Edge)
+		{
+			UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(LightMat, S.Land);
+			M->SetVectorParameterValue(TEXT("Color"), C);
+			M->SetScalarParameterValue(TEXT("Edge"), Edge);
+			WRVoidNight::Material(M, TEXT("Glow"), Glow, Night);
+			return M;
+		};
+		// the shaft, from the black up
+		const float ShaftTop = Lip + 30000.f, ShaftFoot = Lip - Depth + 400.f;
+		WRFoldLook::Shape(S.Land, S.Root, TEXT("Cylinder"), FVector(1400.f, 1400.f, ShaftTop - ShaftFoot), FVector(0, 0, (ShaftTop + ShaftFoot) * 0.5f), FRotator::ZeroRotator, Light(Lin(158, 128, 245), 0.f, 0.22f, 3.f));
 		for (int32 i = 0; i < 3; ++i)
 		{
-			UMaterialInstanceDynamic* Ring = UMaterialInstanceDynamic::Create(LightMat, S.Land);
-			Ring->SetVectorParameterValue(TEXT("Color"), Lin(150, 110, 240));
-			Ring->SetScalarParameterValue(TEXT("Glow"), 0.5f);
-			Ring->SetScalarParameterValue(TEXT("Edge"), 1.2f);
 			USceneComponent* Holder = NewObject<USceneComponent>(S.Land);
 			Holder->SetupAttachment(S.Root);
 			Holder->RegisterComponent();
-			WRFoldLook::Shape(S.Land, Holder, TEXT("Cylinder"), FVector(R * (1.1f + 0.25f * i), R * (1.1f + 0.25f * i), 120.f), FVector::ZeroVector, FRotator::ZeroRotator, Ring);
+			const float Rr = R * (0.32f + 0.12f * i);
+			WRFoldLook::Shape(S.Land, Holder, TEXT("Cylinder"), FVector(Rr, Rr, 90.f), FVector::ZeroVector, FRotator::ZeroRotator, Light(Lin(150, 110, 240), 0.f, 0.45f, 1.2f));
 			FWRLandMover M;
 			M.Comp = Holder;
-			M.Base = FVector(0, 0, 9000.f + i * 11000.f);
+			M.Base = FVector(0, 0, Lip + 7000.f + i * 8500.f);
 			M.Rot = FRotator(6.f + 4.f * i, 0.f, 0.f);
 			M.Spin = 2.f + i;
-			M.Bob = 600.f;
+			M.Bob = 500.f;
 			M.BobPeriod = 40.f + 10.f * i;
 			S.Land->AddMover(M);
 		}
-		// The rim's glass ring catches it: a violet light low over the lip on four sides.
+		// the glow from its depths: a haze in three layers over the black, and the lower walls lit violet
+		for (int32 i = 0; i < 1; ++i)
+		{
+			const float Z = Lip - Depth * 0.86f;
+			WRFoldLook::Shape(S.Land, S.Root, TEXT("Cylinder"), FVector(R * 1.9f, R * 1.9f, 60.f), FVector(0, 0, Z), FRotator(0.f, 40.f * i, 0.f), Light(Lin(123, 79, 214), 0.012f, 0.06f, 1.2f));
+		}
+		for (int32 i = 0; i < 6; ++i)
+		{
+			const float A = 2.f * PI * (i + 0.5f) / 6.f;
+			S.Light(FVector(FMath::Cos(A) * R * 0.75f, FMath::Sin(A) * R * 0.75f, Lip - Depth * 0.82f), Lin(123, 79, 214), 26000.f, R * 0.7f);
+		}
+		// the black at the bottom: laid 6 m over the land's own floor (it read as a bright violet pool by day), the tear's
+		// starless dark with only a faint violet sheen at a slant, so the rift falls away to black with a glow over it
+		UMaterialInterface* TearM = Hole ? LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Terrain/M_VoidTear.M_VoidTear")) : nullptr;
+		if (TearM && Hole->Levels.Num())
+		{
+			UMaterialInstanceDynamic* Tm = UMaterialInstanceDynamic::Create(TearM, S.Land);
+			Tm->SetScalarParameterValue(TEXT("Glow"), 0.13f);
+			Tm->SetScalarParameterValue(TEXT("Stars"), 0.5f);
+			Tm->SetVectorParameterValue(TEXT("Rim"), FLinearColor(0.025f, 0.01f, 0.08f));
+			const float FloorZ = S.D->ToWorld(Hole->A, Hole->Levels[0] - Hole->Depth).Z - S.World.GetLocation().Z + 600.f;
+			WRFoldLook::Shape(S.Land, S.Root, TEXT("Cylinder"), FVector(2.f * R + 3000.f, 2.f * R + 3000.f, 20.f), FVector(0, 0, FloorZ), FRotator::ZeroRotator, Tm);
+		}
+		// The rim's glass ring catches it: a violet light low over the lip on four sides, by night.
 		for (int32 i = 0; i < 4; ++i)
 		{
 			const float A = PI * 0.5f * i + PI * 0.25f;
-			S.Light(FVector(FMath::Cos(A) * R, FMath::Sin(A) * R, 300.f), Lin(123, 79, 214), 9000.f, 5000.f);
+			if (UPointLightComponent* Lt = WRFoldLook::Light(S.Land, S.Root, FVector(FMath::Cos(A) * R, FMath::Sin(A) * R, Lip + 300.f), Lin(123, 79, 214), 9000.f, 5000.f)) WRVoidNight::Light(Lt, 0.f, 9000.f);
 		}
 	}
 
@@ -946,6 +958,15 @@ namespace WRLandSitesImpl
 		S.Fire(FVector(300.f, 300.f, 10.f), 1.f);
 		S.K.Add(S.P.Sail.Dim(0.8f), FVector(190.f, 80.f, 6.f), FVector(80.f, 450.f, 3.f), FRotator(0.f, 20.f, 0.f));
 		S.K.Add(S.P.Greywood, FVector(80.f, 60.f, 60.f), FVector(500.f, 520.f, 30.f), FRotator(0.f, 12.f, 0.f));
+		// (slice 9 look pass) a sailcloth ridge tent over the bedroll, its door to the fire; a second crate, a water butt,
+		// a coil of rope, stakes and a fish-oil lamp on a pole
+		S.K.Add(S.P.Sail.Dim(0.92f), FVector(100.f), FVector(80.f, 470.f, 0.f), FRotator(0.f, 20.f + 180.f + 45.f, 0.f), EWRLookMesh::Tent);
+		S.K.Add(S.P.GreywoodDark, FVector(60.f, 50.f, 45.f), FVector(560.f, 450.f, 22.f), FRotator(0.f, 40.f, 0.f));
+		S.K.Add(S.P.Greywood.Dim(0.8f), FVector(70.f, 70.f, 95.f), FVector(560.f, 180.f, 47.f), FRotator::ZeroRotator, EWRLookMesh::Cylinder);
+		for (int32 h = 0; h < 3; ++h) S.K.Add(S.P.Iron, FVector(74.f, 74.f, 5.f), FVector(560.f, 180.f, 12.f + h * 36.f), FRotator::ZeroRotator, EWRLookMesh::Cylinder);
+		S.K.Add(S.P.Rope, FVector(70.f, 70.f, 16.f), FVector(420.f, 560.f, 8.f), FRotator::ZeroRotator, EWRLookMesh::Cylinder);
+		S.K.Rod(S.P.Greywood, FVector(130.f, 180.f, 0.f), FVector(150.f, 180.f, 260.f), 8.f);
+		S.K.Add(S.P.Fire.Dim(0.6f), FVector(14.f, 14.f, 20.f), FVector(150.f, 180.f, 252.f), FRotator::ZeroRotator, EWRLookMesh::Cylinder);
 	}
 
 	// ---------------------------------------------------------------- story sites
@@ -959,8 +980,11 @@ namespace WRLandSitesImpl
 			{
 				const FVector At = S.G(-300.f, -1100.f + i * 200.f);
 				const bool bOpen = i >= 9;
-				if (!bOpen) S.K.Add(S.P.DoloDark, FVector(26.f, 80.f, 110.f), At + FVector(-60.f, 0.f, 55.f), FRotator(0.f, 0.f, 3.f * S.K.Jit(At, 3)));
-				S.K.Add(bOpen ? S.P.Char : S.P.Ash, FVector(180.f, 80.f, bOpen ? 6.f : 18.f), At + FVector(40.f, 0.f, bOpen ? -2.f : 9.f));
+				// (slice 9 look pass: rough-dressed headstones, SM_CutBlock_A stood on end, leaning a little; the graves
+				// mounded earth, the open ones dug out)
+				if (!bOpen) S.Mesh(TEXT("SM_CutBlock_A"), At + FVector(-60.f, 0.f, -18.f), FRotator(4.f * S.K.Jit(At, 5), 90.f + 6.f * S.K.Jit(At, 7), 3.f * S.K.Jit(At, 3)), FVector(0.42f, 0.17f, 0.86f), S.Stone(WRVoidLook::DoloDark), true);
+				if (bOpen) S.K.Add(S.P.Char, FVector(180.f, 80.f, 6.f), At + FVector(40.f, 0.f, -2.f));
+				else S.K.Add(S.P.Ash.WithPattern(WRLookPattern::Rock), FVector(200.f, 95.f, 50.f), At + FVector(40.f, 0.f, -2.f), FRotator(0.f, 3.f * S.K.Jit(At, 9), 0.f), EWRLookMesh::Sphere);
 				if (bOpen) for (int32 k = 0; k < 4; ++k) S.K.Add(S.P.Ash, FVector(160.f, 10.f, 4.f), At + FVector(220.f + k * 30.f, -30.f + k * 20.f, 1.f), FRotator(0.f, 5.f * k, 0.f));
 			}
 			// The tōrō lantern at the row's head, its flame leaning south.
@@ -979,7 +1003,8 @@ namespace WRLandSitesImpl
 			{
 				const float A = 2.f * PI * i / 14.f;
 				const FVector At(FMath::Cos(A) * 900.f + 1000.f, FMath::Sin(A) * 900.f, 0.f);
-				S.K.Add(S.P.DoloDark, FVector(18.f, 16.f, 12.f), S.G(At.X, At.Y, 14.f), FRotator(0.f, 30.f * i, 10.f));   // floating a hand's width up
+				// floating a hand's width up: field stones (the rocks' shapes, slice 9 look pass: they were white cubes)
+				WRFoldLook::Rock(S.Land, S.Root, i, FVector(26.f, 22.f, 16.f), S.G(At.X, At.Y, 12.f), FRotator(0.f, 30.f * i, 10.f), RockMat, false, 0.f);
 			}
 		}
 		else if (Kind == TEXT("burned_stand"))
@@ -1022,14 +1047,11 @@ namespace WRLandSitesImpl
 		else if (Kind == TEXT("salt_rest"))
 		{
 			// Choir salt pans: rakes leaning on a cone of grey salt, three seated dead facing the sea (not the rifts).
-			for (int32 p = 0; p < 3; ++p)
-			{
-				const FVector At = S.G(-600.f + p * 500.f, -700.f);
-				S.K.Add(S.P.DoloDark, FVector(420.f, 300.f, 16.f), At + FVector(0, 0, 8.f));
-				S.K.Add(S.P.Salt, FVector(380.f, 260.f, 4.f), At + FVector(0, 0, 17.f));
-			}
+			for (int32 p = 0; p < 3; ++p) SaltPan(S, S.G(-600.f + p * 500.f, -700.f), 420.f, 300.f, 4.f * S.K.Jit(FVector(p, 0, 0), 3));
 			const FVector Cone = S.G(-300.f, 200.f);
-			S.K.Add(S.P.Salt.Dim(0.85f), FVector(260.f, 260.f, 180.f), Cone + FVector(0, 0, 90.f), FRotator::ZeroRotator, EWRLookMesh::Cone);
+			// the raked salt in a heap (a cone read as a white pyramid), grey with the land's ash
+			S.K.Add(FSurf::Rock(Lin(160, 157, 150), 0.7f), FVector(300.f, 270.f, 170.f), Cone + FVector(0, 0, 10.f), FRotator(0.f, 20.f, 0.f), EWRLookMesh::Sphere);
+			S.K.Add(FSurf::Rock(Lin(148, 145, 139), 0.7f), FVector(170.f, 150.f, 90.f), Cone + FVector(130.f, 90.f, 0.f), FRotator(0.f, -30.f, 0.f), EWRLookMesh::Sphere);
 			for (int32 r = 0; r < 3; ++r) S.K.Rod(S.P.Greywood, Cone + FVector(120.f, -60.f + r * 60.f, 0.f), Cone + FVector(20.f, -40.f + r * 40.f, 170.f), 6.f);
 			for (int32 d = 0; d < 3; ++d) Seated(S, S.G(400.f, -200.f + d * 160.f), 0.f, 1.f, 0.f);
 		}
@@ -1088,7 +1110,8 @@ namespace WRLandSitesImpl
 				{
 					const float A = FMath::DegreesToRadians(180.f - 60.f + 120.f * i / (8 + r * 2));
 					const FVector At = S.G(FMath::Cos(A) * R, FMath::Sin(A) * R, r * 40.f);
-					S.K.Add(S.P.Dolo, FVector(46.f, 70.f, 40.f), At + FVector(0, 0, 20.f), FRotator(0.f, FMath::RadiansToDegrees(A), 0.f));
+					// (rough-dressed seats, SM_CutBlock_B, each row a step higher)
+					S.Mesh(TEXT("SM_CutBlock_B"), At + FVector(0, 0, -6.f - r * 40.f), FRotator(0.f, FMath::RadiansToDegrees(A) + 90.f, 0.f), FVector(0.24f, 0.31f, (46.f + r * 40.f) / 120.f), S.Stone(WRVoidLook::Dolo), true);
 				}
 			}
 			S.K.Add(S.P.Greywood, FVector(18.f, 3.f, 3.f), S.G(-200.f, 60.f, 2.f), FRotator(0.f, 30.f, 0.f), EWRLookMesh::Cylinder);
@@ -1132,19 +1155,24 @@ namespace WRLandSitesImpl
 		else if (Kind == TEXT("riftmaw_slough"))
 		{
 			// A rift ringed with gnawed bones, a sloughed Riftmaw skin hung over a cairn.
-			for (int32 b = 0; b < 40; ++b)
+			// (gnawed bones of every size scattered in a loose ring, weathered grey-yellow; slice 9 look pass: a perfect ring of
+			// white dashes)
+			for (int32 b = 0; b < 46; ++b)
 			{
-				const float A = 2.f * PI * b / 40.f;
-				S.K.Add(S.P.Bone, FVector(60.f, 12.f, 10.f), S.G(FMath::Cos(A) * 1100.f, FMath::Sin(A) * 1100.f, 4.f), FRotator(0.f, 40.f * b, 8.f));
+				const float A = 2.f * PI * (b + 0.7f * S.K.Jit(FVector(b, 5, 0), 3)) / 46.f;
+				const float Rr = 1100.f + 260.f * S.K.Jit(FVector(b, 6, 0), 5);
+				const float L = 35.f + 70.f * S.K.Rand(FVector(b, 7, 0), 7);
+				S.K.Add(S.P.Bone.Dim(0.62f + 0.2f * S.K.Rand(FVector(b, 8, 0), 9)), FVector(L, L * 0.2f, L * 0.16f), S.G(FMath::Cos(A) * Rr, FMath::Sin(A) * Rr, 3.f), FRotator(10.f * S.K.Jit(FVector(b, 9, 0), 11), 360.f * S.K.Rand(FVector(b, 10, 0), 13), 15.f * S.K.Jit(FVector(b, 11, 0), 15)), b % 3 ? EWRLookMesh::Cylinder : EWRLookMesh::Cube);
 			}
 			Cairn(S, S.G(1400.f, 400.f), 160.f, 10.f);
-			S.K.Add(S.P.Ash.Dim(0.7f), FVector(260.f, 20.f, 200.f), S.G(1400.f, 400.f, 120.f), FRotator(0.f, 30.f, 70.f));
+			// the slough hung over it: a long grey-black skin draped and sagging, its end trailing on the ground
+			S.K.Add(FSurf::Cloth(Lin(64, 60, 58)), FVector(300.f, 200.f, 140.f), S.G(1400.f, 400.f, 150.f), FRotator(0.f, 30.f, 62.f), EWRLookMesh::Awning);
+			S.K.Add(FSurf::Cloth(Lin(56, 52, 50)), FVector(260.f, 90.f, 40.f), S.G(1560.f, 470.f, 8.f), FRotator(4.f, 30.f, 0.f), EWRLookMesh::Awning);
 		}
 		else if (Kind == TEXT("nullwing_roost"))
 		{
 			// A broken horn-tower stub, its top crusted with droppings and voidglass grit, bones under it.
-			Horn(S, FVector::ZeroVector, 520.f, 380.f, 2200.f, 100.f, 16, true, 0.55f);
-			S.K.Add(S.P.Salt.Dim(0.9f), FVector(820.f, 820.f, 30.f), FVector(0, 0, 1220.f), FRotator::ZeroRotator, EWRLookMesh::Cylinder);
+			Horn(S, FVector::ZeroVector, 520.f, 380.f, 2200.f, true, 0.55f, 140.f);
 			for (int32 b = 0; b < 20; ++b) S.K.Add(S.P.Bone, FVector(50.f, 10.f, 10.f), S.G(700.f * S.K.Jit(FVector(b, 0, 0), 1), 700.f * S.K.Jit(FVector(b, 1, 0), 2), 5.f), FRotator(0.f, 37.f * b, 0.f));
 		}
 		else if (Kind == TEXT("last_pilgrim"))
@@ -1174,14 +1202,14 @@ namespace WRLandSitesImpl
 		{
 			// On the bridge's first slabs: thirty dead in rows facing the island, mouths open, two standing at the front with
 			// tuning-staves raised.
-			for (int32 r = 0; r < 5; ++r) for (int32 c = 0; c < 6; ++c) Seated(S, FVector(-900.f - r * 170.f, -425.f + c * 170.f, S.Gz(-900.f - r * 170.f, -425.f + c * 170.f)), 0.f, 1.f, 0.f, true);
+			for (int32 r = 0; r < 5; ++r) for (int32 c = 0; c < 6; ++c) Seated(S, FVector(-900.f - r * 170.f, -425.f + c * 170.f, S.Gz(-900.f - r * 170.f, -425.f + c * 170.f)), 0.f);
 			for (const float Side : { -1.f, 1.f })
 			{
 				const FVector F = S.G(-500.f, Side * 140.f);
-				S.K.Add(S.P.Shroud, FVector(50.f, 54.f, 160.f), F + FVector(0, 0, 80.f), FRotator::ZeroRotator, EWRLookMesh::Cone);
-				S.K.Add(S.P.ShroudDark, FVector(26.f, 28.f, 34.f), F + FVector(0, 0, 175.f), FRotator(-20.f, 0.f, 0.f), EWRLookMesh::Cone);
-				S.K.Rod(S.P.Iron, F + FVector(20.f, Side * 30.f, 120.f), F + FVector(60.f, Side * 40.f, 330.f), 6.f);
-				S.K.Add(S.P.Iron, FVector(4.f, 40.f, 40.f), F + FVector(62.f, Side * 40.f, 350.f));
+				// (a standing Choir figure, SM_VoidWatcher_A at life size, its staff raised in its outstretched hand)
+				S.Mesh(TEXT("SM_VoidWatcher_A"), F - FVector(0, 0, 4.f), FRotator::ZeroRotator, FVector(0.53f), S.Stone(FLinearColor(4.6f, 4.45f, 4.2f)), true);
+				S.K.Rod(S.P.Iron, F + FVector(42.f, 15.f, 20.f), F + FVector(64.f, 15.f, 340.f), 6.f);
+				S.K.Add(S.P.Iron, FVector(4.f, 40.f, 40.f), F + FVector(65.f, 15.f, 360.f));
 			}
 		}
 		else if (Kind == TEXT("war_rack"))
@@ -1197,14 +1225,15 @@ namespace WRLandSitesImpl
 		}
 		else if (Kind == TEXT("cage_watchers"))
 		{
-			// Two Choir statues outside the cage reaching through the bars, their hands bleached white on the crystal.
+			// Two Choir statues (SM_VoidWatcher_A, 2.6 m) stood right at the cage's bars, reaching through, their hands
+			// bleached white on the crystal: the place's point is ~20 m off the cage (its face), so they go by the bars.
+			const FVector2D At2 = WRLand::Vec2(Row->TryGetField(TEXT("at"))), Face2 = Row->HasField(TEXT("face")) ? WRLand::Vec2(Row->TryGetField(TEXT("face"))) : At2;
+			const float X = FMath::Max(0.f, FVector2D::Distance(At2, Face2) * 100.f - 520.f - 95.f);
 			for (const float Side : { -1.f, 1.f })
 			{
-				const FVector F = S.G(-180.f, Side * 300.f);
-				S.K.Add(S.P.Dolo, FVector(70.f, 80.f, 210.f), F + FVector(0, 0, 105.f), FRotator(-12.f, 0.f, 0.f), EWRLookMesh::Cone);
-				S.K.Add(S.P.DoloDark, FVector(34.f, 34.f, 42.f), F + FVector(30.f, 0, 230.f), FRotator(-30.f, 0.f, 0.f), EWRLookMesh::Cylinder);
-				S.K.Rod(S.P.Dolo, F + FVector(20.f, Side * -10.f, 180.f), F + FVector(240.f, Side * -60.f, 170.f), 16.f);
-				S.K.Add(S.P.Salt, FVector(30.f, 14.f, 10.f), F + FVector(250.f, Side * -62.f, 170.f));
+				const FVector F = S.G(X, Side * 230.f);
+				S.Mesh(TEXT("SM_VoidWatcher_A"), F - FVector(0, 0, 6.f), FRotator(0.f, -Side * 8.f, 0.f), FVector(0.76f), S.Stone(WRVoidLook::Dolo), true);
+				S.K.Add(S.P.Salt, FVector(26.f, 16.f, 12.f), F + FRotator(0.f, -Side * 8.f, 0.f).RotateVector(FVector(80.f, 22.f, 194.f)));
 			}
 		}
 		else if (Kind == TEXT("kill_scene"))
@@ -1294,7 +1323,7 @@ namespace WRLandSitesImpl
 		{
 			// The Null Gate's court (35 m) before the gatehouse; the gate machine is its own actor (WRVoidMachines).
 			for (const float Side : { -1.f, 1.f }) Wall(S, FVector2D(-1800.f, Side * 1750.f), FVector2D(1200.f, Side * 1750.f), 800.f, 160.f, 0.1f);
-			for (const float Side : { -1.f, 1.f }) Horn(S, S.G(1500.f, Side * 700.f), 420.f, 300.f, 1600.f, 100.f, 14, true);
+			for (const float Side : { -1.f, 1.f }) Horn(S, S.G(1500.f, Side * 700.f), 420.f, 300.f, 1600.f, true);
 		}
 	}
 
@@ -1308,7 +1337,8 @@ namespace WRLandSitesImpl
 			Wall(S, FVector2D(W, -W), FVector2D(W, W), 380.f, 60.f, 0.5f);
 			Wall(S, FVector2D(-W, W), FVector2D(-W * 0.2f, W), 380.f, 60.f, 0.6f);
 			Wall(S, FVector2D(-W, -W), FVector2D(-W, W * 0.3f), 380.f, 60.f, 0.7f);
-			for (int32 r = 0; r < 8; ++r) S.K.Add(S.P.Dolo, FVector(60.f, 45.f, 40.f), S.G(W * 1.3f * S.K.Jit(FVector(r, 0, Index), 1), W * 1.3f * S.K.Jit(FVector(r, 1, Index), 2), 18.f), FRotator(10.f, 33.f * r, 6.f));
+			// (the fallen stones of its walls, tumbled round it: SM_CutBlock_B at a wall stone's size, half in the dust)
+			for (int32 r = 0; r < 8; ++r) S.Mesh(TEXT("SM_CutBlock_B"), S.G(W * 1.3f * S.K.Jit(FVector(r, 0, Index), 1), W * 1.3f * S.K.Jit(FVector(r, 1, Index), 2), -8.f), FRotator(10.f + 6.f * (r % 3), 33.f * r, 6.f - 9.f * (r % 2)), FVector(0.2f + 0.05f * (r % 3), 0.3f, 0.33f), S.Stone(WRVoidLook::Dolo * (0.86f + 0.05f * (r % 3))), r < 3);
 		}
 		else if (Kind == TEXT("cairn_circle") || Kind == TEXT("cairn_stack"))
 		{
@@ -1324,8 +1354,9 @@ namespace WRLandSitesImpl
 			for (int32 h = 0; h < 6; ++h)
 			{
 				const FVector At = S.G(500.f * S.K.Jit(FVector(h, 0, Index), 1), 500.f * S.K.Jit(FVector(h, 1, Index), 2));
-				S.K.Add(S.P.Ash.Dim(0.8f), FVector(160.f, 160.f, 50.f), At + FVector(0, 0, 10.f), FRotator::ZeroRotator, EWRLookMesh::Cone);
-				S.K.Add(S.P.Char, FVector(50.f, 50.f, 8.f), At + FVector(0, 0, 32.f), FRotator::ZeroRotator, EWRLookMesh::Cylinder);
+				// (a mound of thrown-up ash soil, a squat boulder sunk in the ground in the ash's colour, its hole dark)
+				Boulder(S, h + Index, FVector(190.f, 170.f, 55.f), At - FVector(0, 0, 14.f), 50.f * h, S.Stone(WRVoidLook::Ash * 0.8f), false);
+				S.K.Add(S.P.Char, FVector(50.f, 50.f, 8.f), At + FVector(0, 0, 34.f), FRotator::ZeroRotator, EWRLookMesh::Cylinder);
 			}
 		}
 		else if (Kind == TEXT("greywood_stand"))
@@ -1354,16 +1385,39 @@ namespace WRLandSitesImpl
 				const FVector2D P(500.f * S.K.Jit(FVector(t, 0, Index), 7), 500.f * S.K.Jit(FVector(t, 1, Index), 8));
 				Forest.Add(S.Land, S.Root->GetComponentTransform().TransformPosition(S.G(P.X, P.Y)), 800.f + 300.f * S.K.Rand(FVector(t, 2, Index), 9), 360.f * S.K.Rand(FVector(t, 3, Index), 10), 5.f, 0.f, t, true);
 			}
-			S.K.Add(S.P.Char, FVector(1200.f, 1000.f, 2.f), S.G(0.f, 0.f, 1.f), FRotator(0.f, 30.f, 0.f), EWRLookMesh::Cylinder);
+			// (the scar's char is the ground's own colour now: the flat disc that marked it read as a decal, slice 9)
 		}
 		else if (Kind == TEXT("fire_tower") || Kind == TEXT("watch_post"))
 		{
 			// A greywood lookout on four legs, a ladder, a platform: a vista and a night fire.
 			const float H = Kind == TEXT("fire_tower") ? 1200.f : 600.f;
+			// (slice 9 look pass: legs of whole trunks, cross-braced in stages, a plank parapet round the platform; it read
+			// as a frame of wire)
+			const float Z0 = S.Gz(0, 0);
+			FVector Foot[4], Head[4];
 			for (int32 l = 0; l < 4; ++l)
 			{
 				const FVector2D C(l % 2 ? 180.f : -180.f, l / 2 ? 180.f : -180.f);
-				S.K.Rod(S.P.Greywood, S.G(C.X * 1.4f, C.Y * 1.4f), FVector(C.X, C.Y, S.Gz(0, 0) + H), 18.f);
+				Foot[l] = S.G(C.X * 1.4f, C.Y * 1.4f, -20.f);
+				Head[l] = FVector(C.X, C.Y, Z0 + H);
+				S.K.Rod(S.P.Greywood, Foot[l], Head[l] + FVector(0, 0, 110.f), 30.f);
+			}
+			static const int32 Ring[4] = { 0, 1, 3, 2 };
+			for (float T = 0.18f; T < 0.95f; T += 0.34f)
+			{
+				for (int32 e = 0; e < 4; ++e)
+				{
+					const int32 a = Ring[e], b = Ring[(e + 1) % 4];
+					const FVector A0 = FMath::Lerp(Foot[a], Head[a], T), B0 = FMath::Lerp(Foot[b], Head[b], T);
+					const FVector A1 = FMath::Lerp(Foot[a], Head[a], T + 0.3f), B1 = FMath::Lerp(Foot[b], Head[b], T + 0.3f);
+					S.K.Rod(S.P.GreywoodDark, A0, B0, 14.f);
+					S.K.Rod(S.P.GreywoodDark, A0, B1, 11.f);
+				}
+			}
+			for (int32 e = 0; e < 4; ++e)
+			{
+				const FRotator R(0.f, 90.f * e, 0.f);
+				S.K.Add(S.P.Greywood.Dim(0.9f), FVector(470.f, 10.f, 70.f), FVector(0, 0, Z0 + H + 60.f) + R.RotateVector(FVector(0.f, 232.f, 0.f)), R);
 			}
 			S.K.Add(S.P.GreywoodDark, FVector(460.f, 460.f, 20.f), FVector(0, 0, S.Gz(0, 0) + H), FRotator::ZeroRotator);
 			S.Box(FVector(0, 0, S.Gz(0, 0) + H), FVector(230.f, 230.f, 10.f));
@@ -1380,13 +1434,8 @@ namespace WRLandSitesImpl
 		}
 		else if (Kind == TEXT("salt_pan") || Kind == TEXT("black_sand"))
 		{
-			for (int32 p = 0; p < 4; ++p)
-			{
-				const FVector At = S.G(-500.f + (p % 2) * 500.f, -300.f + (p / 2) * 400.f);
-				S.K.Add(S.P.DoloDark, FVector(420.f, 330.f, 14.f), At + FVector(0, 0, 7.f));
-				S.K.Add(S.P.Salt, FVector(390.f, 300.f, 4.f), At + FVector(0, 0, 15.f));
-			}
-			S.K.Add(S.P.Salt.Dim(0.85f), FVector(180.f, 180.f, 130.f), S.G(500.f, 300.f, 65.f), FRotator::ZeroRotator, EWRLookMesh::Cone);
+			for (int32 p = 0; p < 4; ++p) SaltPan(S, S.G(-500.f + (p % 2) * 500.f, -300.f + (p / 2) * 400.f), 420.f, 330.f, 5.f * S.K.Jit(FVector(p, Index, 0), 3));
+			Boulder(S, Index, FVector(220.f, 200.f, 120.f), S.G(500.f, 300.f, -10.f), 30.f * Index, S.Stone(WRVoidLook::Dolo * 0.85f));
 		}
 		else if (Kind == TEXT("small_theatre") || Kind == TEXT("vista_steps"))
 		{
@@ -1396,17 +1445,23 @@ namespace WRLandSitesImpl
 				for (int32 i = 0; i < 12 + r * 2; ++i)
 				{
 					const float A = FMath::DegreesToRadians(180.f - 70.f + 140.f * i / (11 + r * 2));
-					S.K.Add(S.P.Dolo.Dim(0.9f + 0.08f * (r % 2)), FVector(175.f, 2.f * R * FMath::Sin(FMath::DegreesToRadians(70.f / (11 + r * 2))) + 6.f, 50.f + r * 40.f), S.G(FMath::Cos(A) * R, FMath::Sin(A) * R, (50.f + r * 40.f) * 0.5f), FRotator(0.f, FMath::RadiansToDegrees(A), 0.f));
+					const float Wd = 2.f * R * FMath::Sin(FMath::DegreesToRadians(70.f / (11 + r * 2))) + 6.f;
+					// (rough-dressed blocks, SM_CutBlock_A, each row a step higher)
+					S.Mesh(TEXT("SM_CutBlock_A"), S.G(FMath::Cos(A) * R, FMath::Sin(A) * R, -10.f), FRotator(0.f, FMath::RadiansToDegrees(A), 0.f), FVector(175.f / 220.f, Wd / 170.f, (60.f + r * 40.f) / 150.f), S.Stone(WRVoidLook::Dolo * (0.92f + 0.08f * (r % 2))), true);
 				}
 			}
 		}
 		else if (Kind == TEXT("horn_stub") || Kind == TEXT("roost_tower"))
 		{
-			Horn(S, FVector::ZeroVector, 380.f, 260.f, Kind == TEXT("roost_tower") ? 1800.f : 900.f, 90.f, 14, true, Kind == TEXT("roost_tower") ? 0.75f : 0.6f);
+			Horn(S, FVector::ZeroVector, 380.f, 260.f, Kind == TEXT("roost_tower") ? 1800.f : 900.f, true, Kind == TEXT("roost_tower") ? 0.75f : 0.6f);
 		}
 		else if (Kind == TEXT("quarry"))
 		{
-			for (int32 b = 0; b < 6; ++b) S.K.Add(S.P.Dolo, FVector(180.f, 120.f, 100.f), S.G(-300.f + b * 120.f, 300.f * S.K.Jit(FVector(b, 0, Index), 1), 50.f), FRotator(0.f, 7.f * b, 0.f));
+			for (int32 b = 0; b < 6; ++b)
+			{
+				const FVector Bp = S.G(-300.f + b * 120.f, 300.f * S.K.Jit(FVector(b, 0, Index), 1), -6.f);
+				S.Mesh(b % 2 ? TEXT("SM_CutBlock_B") : TEXT("SM_CutBlock_A"), Bp, FRotator(0.f, 7.f * b + 20.f * S.K.Jit(Bp, 3), 0.f), FVector(0.8f), S.Stone(WRVoidLook::Dolo), true);
+			}
 			for (int32 r = 0; r < 4; ++r) Boulder(S, r + Index, FVector(400.f, 360.f, 300.f), S.G(-500.f + r * 300.f, -600.f), 40.f * r, RockMat);
 		}
 		else if (Kind == TEXT("rubble_teacher") || Kind == TEXT("crust_teacher"))
@@ -1426,18 +1481,41 @@ namespace WRLandSitesImpl
 		}
 		else if (Kind == TEXT("vista_bone"))
 		{
-			// A giant's rib arching out of the dust.
-			for (int32 s = 0; s < 10; ++s)
-			{
-				const float A0 = PI * s / 10.f, A1 = PI * (s + 1) / 10.f;
-				S.K.Rod(S.P.Bone, S.G(0.f, 0.f) + FVector(-FMath::Cos(A0) * 1500.f, 0.f, FMath::Sin(A0) * 1200.f - 100.f), S.G(0.f, 0.f) + FVector(-FMath::Cos(A1) * 1500.f, 0.f, FMath::Sin(A1) * 1200.f - 100.f), 160.f - s * 6.f);
-			}
+			// A giant's rib arching out of the dust (make_meshes' SM_GiantRib_A, 15 m high), its neighbours snapped off and
+			// half in the dust, as a ribcage lies.
+			S.Mesh(TEXT("SM_GiantRib_A"), S.G(0.f, -400.f, -60.f), FRotator(0.f, 90.f, 0.f), FVector(1.5f), S.Stone(WRVoidLook::Bone), true);
+			S.Mesh(TEXT("SM_GiantRib_B"), S.G(420.f, -380.f, -80.f), FRotator(0.f, 94.f, 0.f), FVector(1.45f), S.Stone(WRVoidLook::Bone * 0.95f), true);
+			S.Mesh(TEXT("SM_GiantRib_B"), S.G(-430.f, -420.f, -90.f), FRotator(0.f, 86.f, 0.f), FVector(1.4f), S.Stone(WRVoidLook::Bone * 0.9f), true);
+			S.Mesh(TEXT("SM_GiantRib_C"), S.G(200.f, 900.f, -20.f), FRotator(0.f, 30.f, 0.f), FVector(1.4f), S.Stone(WRVoidLook::Bone * 0.9f), true);
 		}
 		else if (Kind == TEXT("kill_scene"))
 		{
 			Story(S, Kind, nullptr, Forest, RockMat);
 		}
 		// small_rift / rift_ring / rift_pool: the rift itself is the place (WRRift places them from kitPois).
+	}
+
+	// ---------------------------------------------------------------- a cave's mouth (a content land's)
+	void CaveMouth(FSite& S, int32 Seed)
+	{
+		// (slice 9, the round island) The way into a cave its map's land lays underground (WRLandCaves: the rock and the brow
+		// over the mouth are that land's). The frame stands on the mouth, local +X out of it. The Choir marked its ways down:
+		// a point-down cairn either side a few metres out, a fallen block or two of their dolomite, and one of their dead
+		// seated at the side, facing into the dark.
+		// (Slice 9 look pass: the mouths read as black blobs on bare slopes.) The Choir framed their ways down: two jamb
+		// stones and a lintel cut with chant-grooves stand just out from the mouth (SM_VoidPortal_A, their feet sunk); the
+		// rock round it broken out in boulders, a scree of it fanned down the slope below.
+		UMaterialInterface* Rk = S.Stone(WRVoidLook::Rock);
+		const float Fz = FMath::Min3(S.Gz(260.f, -360.f), S.Gz(260.f, 360.f), 0.f);
+		S.Mesh(TEXT("SM_VoidPortal_A"), FVector(260.f, 0.f, Fz - 30.f), FRotator(0.f, 4.f * S.K.Jit(FVector(Seed, 1, 1), 3), 0.f), FVector(1.f), S.Stone(WRVoidLook::Dolo * 0.9f), true);
+		for (const float Side : { -1.f, 1.f })
+		{
+			WRFoldLook::Rock(S.Land, S.Root, Seed + int32(Side + 1.f), FVector(300.f, 260.f, 240.f), S.G(330.f, Side * 700.f, 0.f), FRotator(0.f, 40.f * Side + Seed * 17.f, 0.f), Rk, true, 50.f);
+			WRFoldLook::Rock(S.Land, S.Root, Seed + 3 + int32(Side + 1.f), FVector(170.f, 150.f, 120.f), S.G(560.f, Side * 560.f, 0.f), FRotator(0.f, 70.f * Side + Seed * 11.f, 0.f), Rk, false, 25.f);
+		}
+		S.Mesh(Seed % 2 ? TEXT("SM_Rubble_A") : TEXT("SM_Rubble_B"), S.G(640.f, 0.f, -6.f), FRotator(0.f, Seed * 47.f, 0.f), FVector(1.3f, 1.1f, 1.f), Rk, false);
+		for (const float Side : { -1.f, 1.f }) Cairn(S, S.G(760.f, Side * 330.f), 150.f + 30.f * S.K.Rand(FVector(Side, Seed, 0), 5), 40.f * Side + Seed * 13.f);
+		Seated(S, S.G(900.f, 300.f), 180.f + 15.f, 1.f, 0.15f);
 	}
 
 	// ---------------------------------------------------------------- decoration between the places
@@ -1469,6 +1547,7 @@ namespace WRLandSitesImpl
 			RockParts.Add(H);
 		}
 		TArray<FWRLookBlock> Tufts;
+		int32 NZoned = 0, NPines = 0, NRocks = 0;
 		const float Step = 22.f;
 		for (float Y = D.MapBox.Min.Y; Y < D.MapBox.Max.Y; Y += Step)
 		{
@@ -1491,13 +1570,16 @@ namespace WRLandSitesImpl
 				const float Slope = FMath::Abs(D.Height(M + FVector2D(2.f, 0.f)) - D.Height(M - FVector2D(2.f, 0.f))) + FMath::Abs(D.Height(M + FVector2D(0.f, 2.f)) - D.Height(M - FVector2D(0.f, 2.f)));
 				// The Withered Forest: dense standing dead pines in stands (noise-clustered), 12-22 m.
 				const float Stand = (D.Noise(M / 90.f + FVector2D(1.f, 1.f)) + 1.f) * 0.5f;
+				++NZoned;
 				if (Pines > 0.f && Slope < 4.f && R < Pines * 0.55f * Stand)
 				{
 					Forest.Add(Land, W, 1200.f + 1000.f * R, 360.f * J1, 2.f + 3.f * FMath::Abs(J2), 360.f * J2, int32(FMath::Abs(J1) * 97.f));
+					++NPines;
 					continue;
 				}
 				if (RockD > 0.f && R > 1.f - RockD * 0.12f && RockParts.Num())
 				{
+					++NRocks;
 					const float S = 120.f + 380.f * (R - (1.f - RockD * 0.12f)) / (RockD * 0.12f + 0.001f);
 					UHierarchicalInstancedStaticMeshComponent* H = RockParts[int32(FMath::Abs(J2) * 31.f) % RockParts.Num()];
 					const FBox B = H->GetStaticMesh()->GetBoundingBox();
@@ -1543,6 +1625,7 @@ namespace WRLandSitesImpl
 			}
 			S.Done(26000.f);
 		}
+		UE_LOG(LogWildreach, Log, TEXT("LAND %s decorated: %d cells in its zones, %d dead pines, %d rocks, %d grass blocks"), *D.Id.ToString(), NZoned, NPines, NRocks, Tufts.Num());
 	}
 }
 
@@ -1557,7 +1640,13 @@ void WRLandSites::Build(AWRLand* Land)
 	const double T0 = FPlatformTime::Seconds();
 	FForest Forest;
 	Forest.Init(Land);
-	UMaterialInterface* RockMat = WRFoldLook::RockMat(Land, Lin(150, 146, 140) * 0.32f);
+	// (M_Rock's texture is ~0.03 of its tint: at 0.09 the land's boulders drew pitch black)
+	UMaterialInterface* RockMat = WRVoidLook::Stone(Land, WRVoidLook::Rock);
+	// The made shapes (Tools/art/void_meshes.py): one instanced component per shape over the whole land.
+	FMeshes Shapes;
+	Shapes.Land = Land;
+	Shapes.bDraw = bDraw;
+	FSite::Shapes() = &Shapes;
 	int32 Count = 0;
 	const TArray<TSharedPtr<FJsonValue>>* Pois = nullptr;
 	if (D.Json->TryGetArrayField(TEXT("pois"), Pois))
@@ -1569,6 +1658,37 @@ void WRLandSites::Build(AWRLand* Land)
 			const FTransform T = SiteFrame(Land, P);
 			if (Kind == TEXT("cave"))
 			{
+				// (A content land, slice 9: its map's land lays the cave underground, FWRLandCave::Site = the poi's id, its
+				// rock WRLandCaves'. No mound of its own: the server's AWRCave stands on its big hall's floor, its +X toward the
+				// passage out (AWRCave's layout), its light and contents at the layout's spots; the mouth is dressed here.)
+				const FWRLandDef* CaveLand = nullptr;
+				const FWRLandCave* LC = D.IsContentOnly() ? WRLand::FindCaveBySite(FName(*Str(P, TEXT("id"))), &CaveLand) : nullptr;
+				if (D.IsContentOnly() && !(LC && CaveLand)) UE_LOG(LogWildreach, Warning, TEXT("LAND %s: no land cave for %s (%s): its mound is built"), *D.Id.ToString(), *Str(P, TEXT("id")), *Str(P, TEXT("name")));
+				if (LC && CaveLand)
+				{
+					if (Land->HasAuthority())
+					{
+						const FTransform CT(FRotator(0.f, FMath::RadiansToDegrees(FMath::Atan2(-LC->Dir.Y, -LC->Dir.X)), 0.f), CaveLand->ToWorld(FVector2D(LC->Hall), LC->Hall.Z));
+						if (AWRCave* Cave = Land->GetWorld()->SpawnActorDeferred<AWRCave>(AWRCave::StaticClass(), CT, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn))
+						{
+							Cave->Biome = D.Biome;
+							Cave->Variant = int32(Num(P, TEXT("variant"), 0.f));
+							Cave->bUnderground = true;
+							Cave->CaveId = LC->Id;
+							Cave->FinishSpawning(CT);
+						}
+					}
+					const FVector Mouth = CaveLand->ToWorld(FVector2D(LC->Mouth), LC->Mouth.Z);
+					FSite S(Land, FTransform(FRotator(0.f, FMath::RadiansToDegrees(FMath::Atan2(-LC->Dir.Y, -LC->Dir.X)), 0.f), Mouth), bDraw);
+					CaveMouth(S, Count);
+					S.Done(45000.f);
+					FWRPoi& Poi = FWRPoi::All.AddDefaulted_GetRef();
+					Poi.Name = Str(P, TEXT("name"));
+					Poi.Kind = TEXT("cave");
+					Poi.Location = Mouth;
+					++Count;
+					continue;
+				}
 				// The caves are the island's sculpted mounds (they replicate: the server spawns them).
 				if (Land->HasAuthority())
 				{
@@ -1588,11 +1708,12 @@ void WRLandSites::Build(AWRLand* Land)
 				continue;
 			}
 			FSite S(Land, T, bDraw);
+			if (Num(P, TEXT("landmark"), 0.f) > 0.f || P->HasField(TEXT("landmark"))) S.Cull = 500000.f;
 			if (Kind == TEXT("throat")) Throat(S);
 			else if (Kind == TEXT("colossus")) Colossus(S);
 			else if (Kind == TEXT("hanging_wood")) HangingWood(S, Forest);
 			else if (Kind == TEXT("hollow_fort")) HollowFort(S);
-			else if (Kind == TEXT("viaduct")) Viaduct(S, RockMat);
+			else if (Kind == TEXT("viaduct")) Viaduct(S);
 			else if (Kind == TEXT("ash_cage")) AshCage(S);
 			else if (Kind == TEXT("broken_knee")) BrokenKnee(S);
 			else if (Kind == TEXT("glass_sea")) GlassSea(S);
@@ -1618,6 +1739,47 @@ void WRLandSites::Build(AWRLand* Land)
 		const float MinGap = Num(KitDef, TEXT("minGap"), 150.f);
 		TArray<FVector2D> Taken;
 		if (Pois) for (const TSharedPtr<FJsonValue>& V : *Pois) Taken.Add(WRLand::Vec2(V->AsObject()->TryGetField(TEXT("at"))));
+		// (none on the lines the land keeps clear, "keepOff": on the round island its road; a vista's steps stood on its
+		// edge and the walk test's survivor met them)
+		struct FKeepLine { TArray<FVector2D> Pts; float Reach = 0.f; };
+		TArray<FKeepLine> Keep;
+		if (const TSharedPtr<FJsonObject> KO = D.Section(TEXT("keepOff")))
+		{
+			const float Margin = Num(KO, TEXT("margin"), 20.f);
+			const TArray<TSharedPtr<FJsonValue>>* Lines = nullptr;
+			if (KO->TryGetArrayField(TEXT("lines"), Lines))
+			{
+				for (const TSharedPtr<FJsonValue>& LV : *Lines)
+				{
+					const TSharedPtr<FJsonObject> LO = LV->AsObject();
+					const TArray<TSharedPtr<FJsonValue>>* Pts = nullptr;
+					if (!LO.IsValid() || !LO->TryGetArrayField(TEXT("pts"), Pts)) continue;
+					FKeepLine& L = Keep.AddDefaulted_GetRef();
+					L.Reach = Num(LO, TEXT("w"), 8.f) * 0.5f + Margin;
+					for (const TSharedPtr<FJsonValue>& PV : *Pts) L.Pts.Add(WRLand::Vec2(PV));
+				}
+			}
+		}
+		const auto OnKept = [&Keep](const FVector2D& M) -> bool
+		{
+			for (const FKeepLine& L : Keep)
+				for (int32 i = 0; i + 1 < L.Pts.Num(); ++i)
+					if (FMath::PointDistToSegment(FVector(M, 0.f), FVector(L.Pts[i], 0.f), FVector(L.Pts[i + 1], 0.f)) < L.Reach) return true;
+			return false;
+		};
+		// (nor on the rock faces: round 2's ground put a kill scene on a 40-degree face; the ground within 10 m rising or
+		// falling more than 4 m, about 22 degrees, is no place for one)
+		const auto OnSteep = [&D](const FVector2D& M) -> bool
+		{
+			float Lo = D.Height(M), Hi = Lo;
+			for (int32 k = 0; k < 8; ++k)
+			{
+				const float H = D.Height(M + FVector2D(FMath::Cos(PI * k / 4.f), FMath::Sin(PI * k / 4.f)) * 10.f);
+				Lo = FMath::Min(Lo, H);
+				Hi = FMath::Max(Hi, H);
+			}
+			return Hi - Lo > 4.f;
+		};
 		const TSharedPtr<FJsonObject>* Zones = nullptr;
 		if (KitDef->TryGetObjectField(TEXT("zones"), Zones))
 		{
@@ -1633,11 +1795,12 @@ void WRLandSites::Build(AWRLand* Land)
 				const FWRLandZone* Zone = D.Zones.FindByPredicate([&](const FWRLandZone& Q) { return Q.Id == FName(*ZV.Key); });
 				if (!Zone || Deck.Num() == 0) continue;
 				int32 Placed = 0;
+				FString Where;
 				for (int32 Try = 0; Try < 4000 && Placed < Want; ++Try)
 				{
 					const FVector2D M(FMath::Lerp(D.MapBox.Min.X, D.MapBox.Max.X, (D.Noise(FVector2D(Try * 0.61f, 3.3f)) + 1.f) * 0.5f),
 						FMath::Lerp(D.MapBox.Min.Y, D.MapBox.Max.Y, (D.Noise(FVector2D(7.7f, Try * 0.53f)) + 1.f) * 0.5f));
-					if (!Zone->Contains(M) || D.ZoneAt(M) != Zone || D.CoastDistance(M) < 25.f || D.HoleAt(M, 40.f)) continue;
+					if (!Zone->Contains(M) || D.ZoneAt(M) != Zone || D.CoastDistance(M) < 25.f || D.HoleAt(M, 40.f) || OnKept(M) || OnSteep(M)) continue;
 					bool bClose = false;
 					for (const FVector2D& Q : Taken) if (FVector2D::DistSquared(Q, M) < MinGap * MinGap) { bClose = true; break; }
 					if (bClose) continue;
@@ -1647,14 +1810,17 @@ void WRLandSites::Build(AWRLand* Land)
 					Kit(S, Kind, Forest, RockMat, Placed);
 					S.Done(40000.f);
 					WRLandSites::KitPois().Add({ D.Id, FName(*Kind), M });
+					Where += FString::Printf(TEXT(" %s(%.0f,%.0f)"), *Kind, M.X, M.Y);
 					++Placed;
 					++Count;
 				}
-				UE_LOG(LogWildreach, Log, TEXT("LAND %s: %s %d of %d kit POIs"), *D.Id.ToString(), *ZV.Key, Placed, Want);
+				UE_LOG(LogWildreach, Log, TEXT("LAND %s: %s %d of %d kit POIs:%s"), *D.Id.ToString(), *ZV.Key, Placed, Want, *Where);
 			}
 		}
 	}
 	Decorate(Land, Forest, RockMat);
+	FSite::Shapes() = nullptr;
+	UE_LOG(LogWildreach, Log, TEXT("LAND %s: %d made-shape parts"), *D.Id.ToString(), Shapes.Parts.Num());
 	UE_LOG(LogWildreach, Log, TEXT("LAND %s: %d places built in %.2f s"), *D.Id.ToString(), Count, FPlatformTime::Seconds() - T0);
 }
 

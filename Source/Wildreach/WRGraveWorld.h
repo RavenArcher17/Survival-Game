@@ -174,6 +174,9 @@ private:
 	AWRWorldCache* SpawnCache(const FVector& At, float Yaw, const FString& Title, const TMap<FName, int32>& Items, const FString& Lore, float RefillHours);
 	AWRGraveSpot* SpawnSpot(FName Kind, FName Id, const FVector& At, const FString& Title, const FString& Verb, float Seconds);
 	void StepLights(float Dt);
+	/** Every machine that draws (round 2): the Graveyard's yew nodes wear a churchyard yew's dense near-black dome (the
+	 *  generated trunk and needle clumps, WRGraveLook::YewCrown) instead of the tree kit's sparse yew; still the node. */
+	void StepYews(float Dt);
 	void StepServer(float Dt);
 	void StepState();
 	void StepMorwen(float Dt);
@@ -191,6 +194,7 @@ private:
 	TArray<TWeakObjectPtr<UPointLightComponent>> AllNear;
 	TArray<float> AllNearPower;
 	float LightClock = 0.f;
+	float YewClock = 2.f;
 	float ServerClock = 0.f;
 	float MorwenClock = 0.f;
 	int32 MorwenPhase = 0;

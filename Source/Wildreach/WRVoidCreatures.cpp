@@ -5,6 +5,7 @@
 #include "WRVoidBosses.h"
 #include "WRVoid.h"
 #include "WRVoidWorld.h"
+#include "WRFarm.h"
 #include "WRLand.h"
 #include "WRCreature.h"
 #include "WRBoss.h"
@@ -1024,7 +1025,13 @@ float FWRVoidAI::NoiseReach(const AWRCharacterBase* Who)
 	if (P->HasTag(WRTags::State_Attacking) || P->HasTag(WRTags::State_Casting)) Reach = FMath::Max(Reach, VcT(TEXT("hush.actionReach"), 1300.f));
 	if (P->HasTag(WRTags::State_Dodging)) Reach = FMath::Max(Reach, VcT(TEXT("hush.rollReach"), 900.f));
 	if (Reach <= 0.f) return 0.f;
-	const FName Zone = WRLand::ZoneAt(P->GetActorLocation());
+	// (On the round island the ground's zones are the island's; the Wasteland's own are its content land's, slice 9.)
+	FName Zone = WRLand::ZoneAt(P->GetActorLocation());
+	if (const FWRLandDef* C = WRLand::ContentLand(TEXT("wasteland")))
+	{
+		const FWRLandZone* Z = C->ZoneAt(C->ToMap(P->GetActorLocation()));
+		Zone = Z ? Z->Id : NAME_None;
+	}
 	if (Zone == TEXT("V1")) Reach *= VcT(TEXT("hush.litterMult"), 1.3f);
 	float Share = 1.f;
 	if (const UWorld* W = P->GetWorld())
@@ -1807,6 +1814,13 @@ void UWRVoidLife::PlaceDens(AWRLand* Land)
 	UWorld* World = Land ? Land->GetWorld() : nullptr;
 	const TSharedPtr<FJsonObject> S = D ? D->Section(TEXT("spawns")) : nullptr;
 	if (!World || !S.IsValid() || World->GetNetMode() == NM_Client) return;
+	// (Held off where the Wasteland comes by a map's own file, the round island, slice 9: WRBiome::CreaturesHeld. Its dens,
+	// the Riftmaws in the large rifts and the Hush on the road come with its creatures' pass.)
+	if (WRBiome::CreaturesHeld(D->Biome))
+	{
+		UE_LOG(LogWildreach, Log, TEXT("VOID %s: dens held off (WRBiome::CreaturesHeld)"), *D->Id.ToString());
+		return;
+	}
 	const float Gap = VcNum(S, TEXT("denGap"), 170.f);
 	const float Act = VcNum(S, TEXT("activation"), 12000.f);
 	const float Respawn = VcNum(S, TEXT("respawn"), 600.f);

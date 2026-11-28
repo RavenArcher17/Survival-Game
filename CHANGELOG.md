@@ -2,6 +2,44 @@
 
 ## Unreleased
 
+### Round island: the Graveyard and the Corrupted wasteland (11-27)
+
+The next two lands on the round island, between the Ocean and the Volcanic, each the Old Island's own land moved into
+its wedge with everything in it; their creatures stay off until the creatures pass.
+- **The Graveyard:** the Grave Fields' burial mounds by the sea, the Mausoleum Rows, the Bone Pits and Chapel Heights,
+  with the Spine's west face standing at its back (the Lantern Stair cut up it, Rootgrave's pass through it, the Bone
+  Giant lying in the pass); past the crest the Downs fall in chalk spurs to the meadow. The catacombs lie under it as they
+  did, their crypt mouths and shafts open in the ground. Its road climbs the old Funeral Road past the Chapel of Nhal
+  and goes through Rootgrave's pass.
+- **The Corrupted wasteland:** the Withered Forest beside the Graveyard, the Grey Strand along the sea, the Quire, the
+  Rift Fields with the Great Rift (a round hole, the Unmade Place hanging in it), the Glass Sea, the Gauntlet Road; past
+  the Spine's crest its grey foot falls to the meadow. Its four caves run underground.
+- **Their shrines and path masters:** Morwen at the Lychgate Chapel and Maren at the Quiet Rift.
+- **Looked over from 81 spots and fixed:**
+  - **Ground:**
+    - The Spine's face and Rootgrave were stretched walls; they're eased into slopes now, then given rock: jagged edges, broken ledges, spurs and gullies.
+    - The Downs' tops are rounded chalk domes (they were sharp cones).
+    - Rootgrave's pass is carved to the road's grade.
+    - The Ash-cast Cage, the Hollow Fort and the Root-split Tombs stand on level shelves (the Tombs' set into its slope as a terrace).
+    - The road up Rootgrave's cleft no longer has a levee along its downhill edge.
+    - The Wasteland's flats are grey crust, char and ash in drifts (it was one tan from shore to rift, with sand-pale blotches).
+  - **The Graveyard's places:**
+    - The Chapel of Nhal is a roofless ruin with moulded vault ribs, set in a walled churchyard of graves, tombs and yews.
+    - The Great Yew is a hollow giant, split open, its fallen limb on crutches, inside a ring wall.
+    - Churchyard yews are dense and near-black, leafy all the way into the crown.
+    - The chalk stream runs to the sea, with water at the Ford of Washing and in the Lantern Pond.
+    - The Lantern Stair is a stone stair laid up the slope.
+    - The Bone Giant lies sunk into the pass among its offerings.
+    - Grave clusters and paths surround the hand sites.
+    - Lamps make the chapel and the lychgate read by night.
+  - **The Wasteland's places:**
+    - Built from carved meshes: the Throat's bent horn, the Colossus, the Broken Knee's femur, the viaduct's piers and arches, the Ash Cage's crystal bars, the Glass Sea's fused plates, and stone laid wall by wall.
+    - The camps are beached hulls.
+    - The Great Rift's walls are lined in strata, with its stair cut into them and the Beacon's beam by night.
+  - **Play:** both roads walk clear end to end (the churchyard wall and a seeded kit place stood in them); the crypt M1 has a floor round its stairwell; the Rift's void takes a body only in the rift.
+  - **Memory:** the catacombs' skulls and bones are a quarter of the geometry they were (the ossuary's walls hold thousands), and every land's rounded shapes drop their hidden end caps: the generated meshes went from 3.2 GB to 2.4 GB.
+  - **Dev:** `wr.MeshMem` logs what the generated meshes hold by actor; `-wrscenerycost` logs each Graveyard place's cost; `WRCmd tp x y z` drops you from a height (into a room under the ground).
+
 ### Round island: the Storm peaks and the Desert (11-26)
 
 The next two lands on the round island (Raven: "keep going", the standing plan: two above-ground lands at a time, all the

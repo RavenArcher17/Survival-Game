@@ -227,6 +227,47 @@ struct WILDREACH_API FWRLandDef
 	FBox2D MapBox = FBox2D(ForceInit);
 	TSharedPtr<FJsonObject> Json;
 
+	// ---- A content land (slice 9, the round island: the Corrupted wasteland's Data/wildreach_wasteland.json). A map whose
+	// own heightfield land holds a function land's ground brings that land's content by a file of its own, the same
+	// schema as its land file with every position in the map's metres: its places, rifts, features, zones, dens, bosses,
+	// gathering. It builds no ground of its own ("groundFrom": the map's land whose ground it stands on): its heights are
+	// that land's samples, its coast that land's shore, its zones the cells its file carries. Its actor waits for that
+	// land's ground, then builds its hole walls and its places like the Old Island's land (WRLandSites, WRVoidWorld).
+	/** The land whose ground this one stands on ("groundFrom": the round island's "island"); None for every other land. */
+	FName GroundFrom;
+	bool IsContentOnly() const { return !GroundFrom.IsNone(); }
+	/** The Old Island's land this content was moved from (the file's own "id": "wasteland"); this land's Id is that and the
+	 *  map's short name ("wasteland_wildreach"), so the Old Island's land keeps its id on every map. */
+	FName MovedFrom;
+	/** The ground land (GroundFrom), once both are read (Registry, SetCurrentMap); null before or on another map. */
+	const FWRLandDef* GroundDef = nullptr;
+	/** Its features and coast wait for the ground land's samples (read when its map begins: SetCurrentMap). */
+	bool bContentPending = false;
+	/** How the map moved its content whole about its middle (the Great Rift and the Unmade Place in it, "riftCentre"): an old
+	 *  offset's angle a (degrees, about the old middle) lies at WholeTurn + WholeSense * a here (WholeSense -1: the map
+	 *  mirrors the land, "mirrored"). 0 and +1 on the Old Island. Found from the moved places' angles (FinishContent). */
+	float WholeTurn = 0.f;
+	float WholeSense = 1.f;
+	/** Its zone per cell (the file's "zoneGrid": the old zone ids over the map's wedge, "~" none), an index into Zones or -1. */
+	FVector2D ZoneCellOrigin = FVector2D::ZeroVector;
+	float ZoneCellSize = 16.f;
+	int32 ZoneCellW = 0, ZoneCellH = 0;
+	TArray<int8> ZoneCells;
+	/** Signed distance (m) to the ground land's shore (its samples' sea level) over MapBox grown by CoastMargin, every
+	 *  CoastCell m: positive on land. The Grey Strand's edge, the kit and the dens keep off the sea by it. */
+	FVector2D CoastOrigin = FVector2D::ZeroVector;
+	float CoastCell = 8.f;
+	int32 CoastW = 0, CoastH = 0;
+	TArray<float> CoastField;
+	/** A content land's ground is read (its features' levels, its coast, its whole turn): after its ground land's samples. */
+	void FinishContent(const FWRLandDef& GroundLand);
+	/** Its features from the land file (their levels from the base ground at their own points; a content land's "hole"
+	 *  carries its lip ring's level, "level"). */
+	void ParseFeatures(const TSharedPtr<FJsonObject>& J);
+	/** A content land's moved-whole frame for an old offset (map metres, about the old middle) and an old yaw (degrees). */
+	FVector2D WholeOffset(const FVector2D& Old) const;
+	float WholeYaw(float OldYaw) const { return WholeTurn + WholeSense * OldYaw; }
+
 	// ---- A heightfield land (cooks/build-biome-forest.md 2.1-2.3: the Ancient forest). Its ground is a grid of samples
 	// read from a file beside the land's json ("heightfield": file, x0, y0, step, samples, unitsPerMetre, offset,
 	// surface), bilinear between them, instead of the crest-and-coast function; its colour comes from a zone-letter grid
@@ -340,15 +381,19 @@ struct WILDREACH_API FWRLandDef
 	}
 	/** Within the land's coast box grown by MarginM. */
 	bool Contains(const FVector& W, float MarginM = 300.f) const;
-	/** The ground's height (m) at a map point, holes ignored. */
+	/** The ground's height (m) at a map point, holes ignored. (A content land: its ground land's, its features already cut
+	 *  into those samples.) */
 	float Height(const FVector2D& M) const;
 	/** Before the features: crest base + noise + coast (the features read their levels from it). */
 	float BaseHeight(const FVector2D& M) const;
-	/** Signed distance (m) to the coast: positive inside the land. */
+	/** Signed distance (m) to the coast: positive inside the land. (A content land: to its ground land's shore, a big
+	 *  number well inland.) */
 	float CoastDistance(const FVector2D& M) const;
 	/** Inside a hole feature (grown by Grow m). */
 	const FWRLandFeature* HoleAt(const FVector2D& M, float Grow = 0.f) const;
 	const FWRLandFeature* Feature(FName Id) const;
+	/** The zone at a map point (a content land: its road's corridor, else its zone cells, else its polygons; null outside
+	 *  them all, where the Old Island's land answers its last zone). */
 	const FWRLandZone* ZoneAt(const FVector2D& M) const;
 	/** The ground's colour (linear) and roughness at a point whose surface normal is N. */
 	FLinearColor Ground(const FVector2D& M, const FVector& N, float& OutRough) const;
@@ -378,7 +423,13 @@ namespace WRLand
 	 *  their map files (WRBiome::FromMapFile: the forest, the Swamp) stand on its ground and are its zones' biomes. */
 	WILDREACH_API const FWRLandDef* MapLand();
 	WILDREACH_API const FWRLandDef* Find(FName Id);
-	/** The live land containing a game point (its coast box + 300 m), or null. */
+	/** The live content land of a biome (FWRLandDef::IsContentOnly: the round island's Wasteland), or null. */
+	WILDREACH_API const FWRLandDef* ContentLand(FName Biome);
+	/** The live land of a biome that holds its content: the content land where a map brings one, else the Old Island's
+	 *  land of that biome while it is live (its places, rifts, bosses and hazards read it), or null. */
+	WILDREACH_API const FWRLandDef* LiveOf(FName Biome);
+	/** The live land containing a game point (its coast box + 300 m), or null. Content lands are never the answer (their
+	 *  ground is their ground land's: that land is). */
 	WILDREACH_API const FWRLandDef* At(const FVector& World);
 	/** That land's biome, or None. */
 	WILDREACH_API FName BiomeAt(const FVector& World);
@@ -507,6 +558,12 @@ private:
 	/** One chunk of a far-detail land at Level (stride 2^Level samples), with or without collision. */
 	bool BuildLodChunk(const FIntPoint& Cell, int32 Level, bool bCollision, bool bAsync);
 	void BuildHoles();
+	/** A content land's hole (slice 9, the round island): the ring of ground the hole walls hand over to its ground land's
+	 *  cut (that land drops its squares round the hole whole, so its edge steps): a skirt just under that ground from the
+	 *  walls' top ring (FromR, m) outward, sinking further out where the ground's far detail drops bigger squares. */
+	void BuildHoleRim(const FWRLandFeature& F, float FromR, float WallTopDrop);
+	/** How long a content land has waited for its ground land (s), for the log. */
+	float ContentWait = 0.f;
 	/** Rain on a heightfield land: its ground's Wet look (M_LandGround's Wet scalar) eased in and out. */
 	void StepWet(float DeltaSeconds);
 	TArray<FIntPoint> Queue;

@@ -261,6 +261,7 @@ using namespace WRVoidWorldImpl;
 
 void WRVoidWorld::LandReady(AWRLand* Land)
 {
+	// (The Old Island's land, or on the round island its content land, slice 9: the same work, its ground the island's.)
 	if (!Land || !Land->Def() || Land->Def()->Biome != TEXT("wasteland")) return;
 	VwBuildKeepsakes(Land);
 	if (Land->GetNetMode() == NM_Client) return;
@@ -302,7 +303,15 @@ void WRVoidWorld::Harvested(AWRResourceNode* Node, AWRCharacterBase* Gatherer, b
 	if (Node->ItemId == TEXT("mandrake") && bLastHit)
 	{
 		// The pull: the root shivers in your hands for 0.9 s (dust off the leaves, a thin rising whine), then screams.
-		const TSharedPtr<FJsonObject> Row = [&]() { const FWRLandDef* D = WRLand::At(Node->GetActorLocation()); return D ? D->Section(TEXT("mandrake")) : TSharedPtr<FJsonObject>(); }();
+		// (The land there, or the Wasteland's live land: on the round island the ground is the island land's and the
+		// Wasteland's rows its content land's, slice 9.)
+		const TSharedPtr<FJsonObject> Row = [&]()
+		{
+			const FWRLandDef* D = WRLand::At(Node->GetActorLocation());
+			TSharedPtr<FJsonObject> R = D ? D->Section(TEXT("mandrake")) : TSharedPtr<FJsonObject>();
+			if (!R.IsValid()) if (const FWRLandDef* W = WRLand::LiveOf(TEXT("wasteland"))) R = W->Section(TEXT("mandrake"));
+			return R;
+		}();
 		const float Shiver = VwNum(Row, TEXT("shiver"), 0.9f), Radius = VwNum(Row, TEXT("radius"), 12.f) * 100.f, Stagger = VwNum(Row, TEXT("stagger"), 0.8f);
 		const FVector At = Node->GetActorLocation() + FVector(0, 0, 40.f);
 		WRFx::Broadcast(Node, TEXT("void.mandrake.shiver"), At, FRotator::ZeroRotator, 1.f, TEXT("void.mandrake.shiver"));

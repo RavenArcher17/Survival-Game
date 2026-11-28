@@ -7,6 +7,7 @@
 #include "WRCharacter.h"
 #include "WRCombatLibrary.h"
 #include "WRCreature.h"
+#include "WRFarm.h"
 #include "WRFx.h"
 #include "WRGameplayTags.h"
 #include "WRGameState.h"
@@ -225,8 +226,12 @@ bool UWRGraveHazards::ShouldCreateSubsystem(UObject* Outer) const
 
 bool UWRGraveHazards::IsTickable() const
 {
+	// The island's map, or a map that brings the Graveyard by its own file (slice 8, the round island: its pits, lime and
+	// draughts from Data/wildreach_graveyard.json).
 	const UWorld* World = GetWorld();
-	return World && World->GetNetMode() != NM_Client && WRGrave::Live() && FWRGraveData::Get().bLoaded && FString(World->GetMapName()).Contains(TEXT("Island"));
+	if (!World || World->GetNetMode() == NM_Client || !WRGrave::Live()) return false;
+	const FWRGraveData& D = FWRGraveData::Get();
+	return D.bLoaded && (D.bMapFile || FString(World->GetMapName()).Contains(TEXT("Island")));
 }
 
 bool UWRGraveHazards::InLime(const FVector& At, float* OutSurface)
@@ -244,13 +249,15 @@ void UWRGraveHazards::SpawnLids()
 {
 	UWorld* World = GetWorld();
 	int32 N = 0;
+	// (No den wakes where the Graveyard's creatures are held off, a map file's land: WRBiome::CreaturesHeld.)
+	const bool bHeld = WRBiome::CreaturesHeld(WRGrave::Biome());
 	for (const FWRGraveData::FPit& P : FWRGraveData::Get().Subsidence)
 	{
 		const FTransform T(P.At + FVector(0.f, 0.f, 4.f));
 		AWRGraveLid* L = World->SpawnActorDeferred<AWRGraveLid>(AWRGraveLid::StaticClass(), T, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
 		if (!L) continue;
 		L->FloorZ = P.Floor;
-		L->bDen = P.bDen;
+		L->bDen = P.bDen && !bHeld;
 		L->FinishSpawning(T);
 		++N;
 	}

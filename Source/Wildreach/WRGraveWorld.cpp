@@ -8,6 +8,7 @@
 #include "WRFx.h"
 #include "WRGameState.h"
 #include "WRGraveTypes.h"
+#include "WRGraveLook.h"
 #include "WRInventory.h"
 #include "WRLand.h"
 #include "WRPathComponent.h"
@@ -63,6 +64,15 @@ namespace WRGraveWorldImpl
 	{
 		const FWRItemDef* D = FWRItemRegistry::Get().Find(Id);
 		return D ? D->Name : Id.ToString();
+	}
+	/** A spot laid out in a site's frame (Local: forward, left, up over the ground). On a map file (slice 8, the round
+	 *  island) its height is the map's ground there plus Local.Z: the site's own height is the ground only at its point,
+	 *  and the scenery stands each piece on the ground under it; on the Old Island, as it always was. */
+	FVector SiteSpot(const FWRGraveData::FSite& S, const FVector& Local)
+	{
+		FVector At = S.At + FRotator(0.f, S.Yaw, 0.f).RotateVector(Local);
+		if (FWRGraveData::Get().bMapFile) At.Z = WRLand::GroundZAt(At, S.At.Z) + Local.Z;
+		return At;
 	}
 }
 
@@ -295,14 +305,19 @@ void UWRGraveWorld::OnWorldBeginPlay(UWorld& InWorld)
 	Super::OnWorldBeginPlay(InWorld);
 	FString Map = UWorld::RemovePIEPrefix(InWorld.GetMapName());
 	Map.RemoveFromStart(InWorld.StreamingLevelsPrefix);
-	if (!Map.EndsWith(FWRTuning::Get().Str(TEXT("graveyardWorld.map"), TEXT("L_Island"))) || !WRGrave::Live()) return;
-	if (!FWRGraveData::Get().bLoaded)
+	// The island's map, or a map that brings the Graveyard by its own file (slice 8, the round island: WRBiome::LandHere,
+	// Data/wildreach_graveyard.json on the island land's ground).
+	const bool bHere = Map.EndsWith(FWRTuning::Get().Str(TEXT("graveyardWorld.map"), TEXT("L_Island")))
+		|| (WRBiome::FromMapFile(WRGrave::Biome()) && WRBiome::LandHere(WRGrave::Biome(), Map, TEXT("graveyardWorld.map")));
+	if (!bHere || !WRGrave::Live()) return;
+	const FWRGraveData& D = FWRGraveData::Get();
+	if (!D.bLoaded)
 	{
-		UE_LOG(LogWildreach, Warning, TEXT("GRAVEYARD is live but Data/graveyard.json didn't load: nothing of the Graveyard is built"));
+		UE_LOG(LogWildreach, Warning, TEXT("GRAVEYARD is live but Data/%s didn't load: nothing of the Graveyard is built"), *D.File);
 		return;
 	}
 	bActive = true;
-	UE_LOG(LogWildreach, Log, TEXT("GRAVEYARD live on %s: waiting for the ground"), *Map);
+	UE_LOG(LogWildreach, Log, TEXT("GRAVEYARD live on %s from Data/%s: waiting for the ground"), *Map, *D.File);
 }
 
 void UWRGraveWorld::BuildScenery()
@@ -318,7 +333,8 @@ void UWRGraveWorld::BuildScenery()
 		FVector At(F.Centre, 0.f);
 		float Z = 0.f;
 		WRLand::GroundUnder(At, Z);
-		Pieces.Add({ TEXT("field"), F.Id, FVector(F.Centre, Z), 0.f, i, 0 });
+		// (in a frame turned as the map turned its rows: a map file's FField::Turn, 0 on the Old Island)
+		Pieces.Add({ TEXT("field"), F.Id, FVector(F.Centre, Z), F.Turn, i, 0 });
 	}
 	for (int32 i = 0; i < D.Roads.Num(); ++i) if (D.Roads[i].Points.Num()) Pieces.Add({ TEXT("road"), D.Roads[i].Id, D.Roads[i].Points[0], 0.f, i, 0 });
 	{
@@ -346,12 +362,16 @@ void UWRGraveWorld::StepBuild()
 	if (!bQueued)
 	{
 		WaitClock += World->GetDeltaSeconds();
-		const FWRLandDef* Def = nullptr;
-		for (const FWRLandDef& L : WRLand::All()) if (L.Biome == WRGrave::Biome()) Def = &L;
+		// (A map that brings the Graveyard by its own file, the round island: its ground is the map's land, its height
+		// there from the start; its first chunks in is the same wait the Graveyard's own land was. The Old Island's
+		// graveyard land is parsed on every map but stands only on the island's.)
+		const bool bMapFile = FWRGraveData::Get().bMapFile;
+		const FWRLandDef* Def = bMapFile ? WRLand::MapLand() : nullptr;
+		if (!bMapFile) for (const FWRLandDef& L : WRLand::All()) if (L.Biome == WRGrave::Biome()) Def = &L;
 		AWRLand* Land = Def ? UWRLandSubsystem::FindLand(World, Def->Id) : nullptr;
-		if (!Land || !Land->IsGroundReady())
+		if (!(bMapFile && !Def) && (!Land || !Land->IsGroundReady()))
 		{
-			if (WaitClock > 60.f) { WaitClock = 0.f; UE_LOG(LogWildreach, Warning, TEXT("GRAVEYARD still waiting for its land's ground (Data/lands/graveyard.json)")); }
+			if (WaitClock > 60.f) { WaitClock = 0.f; UE_LOG(LogWildreach, Warning, TEXT("GRAVEYARD still waiting for its land's ground (%s)"), bMapFile ? TEXT("the map's land") : TEXT("Data/lands/graveyard.json")); }
 			return;
 		}
 		BuildScenery();
@@ -511,8 +531,8 @@ void UWRGraveWorld::SpawnServerActors()
 	// ---- caches (GY 2.4-2.5) ----
 	for (const FWRGraveData::FSite& S : D.Sites)
 	{
-		if (S.Id == TEXT("H5")) SpawnCache(S.At + FRotator(0.f, S.Yaw, 0.f).RotateVector(FVector(260.f, -340.f, 60.f)), S.Yaw, TEXT("The smith's anvil"), { { TEXT("iron_ingot"), 6 } }, TEXT("An anvil set on a smith's grave. The iron's still good."), Tn(TEXT("graveyardWorld.anvilRefillHours"), 168.f));
-		if (S.Id == TEXT("H9")) SpawnCache(S.At + FRotator(0.f, S.Yaw, 0.f).RotateVector(FVector(-600.f, 500.f, 40.f)), S.Yaw, TEXT("Lime barrows"), { { TEXT("quicklime"), 6 } }, TEXT("Quicklime in barrows by the warm kiln, raked out and never carted."), Tn(TEXT("graveyardWorld.limeRefillHours"), 24.f));
+		if (S.Id == TEXT("H5")) SpawnCache(SiteSpot(S, FVector(260.f, -340.f, 60.f)), S.Yaw, TEXT("The smith's anvil"), { { TEXT("iron_ingot"), 6 } }, TEXT("An anvil set on a smith's grave. The iron's still good."), Tn(TEXT("graveyardWorld.anvilRefillHours"), 168.f));
+		if (S.Id == TEXT("H9")) SpawnCache(SiteSpot(S, FVector(-600.f, 500.f, 40.f)), S.Yaw, TEXT("Lime barrows"), { { TEXT("quicklime"), 6 } }, TEXT("Quicklime in barrows by the warm kiln, raked out and never carted."), Tn(TEXT("graveyardWorld.limeRefillHours"), 24.f));
 	}
 	for (const FWRGraveData::FRoom& R : D.Rooms)
 	{
@@ -525,7 +545,7 @@ void UWRGraveWorld::SpawnServerActors()
 	for (const FWRGraveData::FLore& L : D.Lore)
 	{
 		FVector At = FVector::ZeroVector;
-		if (const FWRGraveData::FSite* S = L.Site.IsNone() ? nullptr : D.FindSite(L.Site)) At = S->At + FRotator(0.f, S->Yaw, 0.f).RotateVector(WRTune(*FString::Printf(TEXT("graveyardWorld.keepsakeAt.%s.x"), *L.Site.ToString()), 300.f) * FVector::ForwardVector) + FVector(0.f, 0.f, 40.f);
+		if (const FWRGraveData::FSite* S = L.Site.IsNone() ? nullptr : D.FindSite(L.Site)) At = SiteSpot(*S, FVector(WRTune(*FString::Printf(TEXT("graveyardWorld.keepsakeAt.%s.x"), *L.Site.ToString()), 300.f), 0.f, 40.f));
 		else if (const FWRGraveData::FRoom* R = L.Room.IsNone() ? nullptr : D.FindRoom(L.Room)) At = R->At + FVector(0.f, 0.f, 95.f);
 		if (At.IsZero()) continue;
 		AWRGraveSpot* Sp = SpawnSpot(TEXT("keepsake"), L.Item, At, ItemName(L.Item), TEXT("Take"), 0.f);
@@ -563,14 +583,14 @@ void UWRGraveWorld::SpawnServerActors()
 	{
 		for (int32 i = 0; i < 3; ++i)
 		{
-			const FVector At = Row->At + FRotator(0.f, Row->Yaw, 0.f).RotateVector(FVector(-1300.f + 1200.f * i, -460.f + 380.f * i, 0.f));
+			const FVector At = SiteSpot(*Row, FVector(-1300.f + 1200.f * i, -460.f + 380.f * i, 0.f));
 			AWRGraveSpot* Sp = SpawnSpot(TEXT("dig"), FName(*FString::Printf(TEXT("H2_cenotaph_%d"), i)), At, TEXT("A named grave"), TEXT("Dig"), 3.f);
 			if (Sp) { Sp->Tool = TEXT("pick"); Sp->Gives.Add(TEXT("lore_lantern_tag"), 1); Sp->Gives.Add(TEXT("paper_lantern"), 1); }
 		}
 		// Morwen's first quest (GY 2.11 "Keep the light"): five tōrō on the Row to light at night.
 		for (int32 i = 0; i < 5; ++i)
 		{
-			const FVector At = Row->At + FRotator(0.f, Row->Yaw, 0.f).RotateVector(FVector(-2400.f + 1200.f * i, -1150.f, 0.f));
+			const FVector At = SiteSpot(*Row, FVector(-2400.f + 1200.f * i, -1150.f, 0.f));
 			AWRGraveSpot* Sp = SpawnSpot(TEXT("lantern"), FName(*FString::Printf(TEXT("H2_toro_%d"), i)), At, TEXT("A dark tōrō"), TEXT("Light it"), 1.5f);
 			if (Sp) { Sp->bFlame = true; Sp->bNightOnly = true; Sp->Quest = TEXT("toro_lit"); }
 		}
@@ -597,7 +617,7 @@ void UWRGraveWorld::Tick(float DeltaTime)
 		StepBuild();
 		if (!bSceneryDone) return;
 	}
-	if (World->GetNetMode() != NM_DedicatedServer) StepLights(DeltaTime);
+	if (World->GetNetMode() != NM_DedicatedServer) { StepLights(DeltaTime); StepYews(DeltaTime); }
 	StepState();
 	if (World->GetNetMode() == NM_Client) return;
 	StepServer(DeltaTime);
@@ -660,6 +680,84 @@ void UWRGraveWorld::StepState()
 		if (!S || S->StateFlag.IsNone()) continue;
 		const bool bOn = S->StateFlag == TEXT("crypt") ? State->bChapelCryptOpen : S->StateFlag == TEXT("seventh") ? State->bSeventhOpen : false;
 		if (bOn != S->bStateShown) S->ApplyState(bOn);
+	}
+}
+
+void UWRGraveWorld::StepYews(float Dt)
+{
+	// The yew nodes are the server's (cut for yew logs, grown back over two game days) and replicate to every machine;
+	// each, once it's here, gets its look: its own parts hidden (WRResourceLook's tree kit yew, a red trunk under sparse
+	// star-shaped cards), a churchyard yew's trunk and crown added to it, owned by it (they hide with it when it's cut).
+	// Looked at again every few seconds (a node's look can be put back by its replication).
+	YewClock -= Dt;
+	if (YewClock > 0.f) return;
+	YewClock = 3.f;
+	UWorld* World = GetWorld();
+	UMaterialInterface* Tinted = FWRBuildLook::Material(EWRLookMat::Tinted);
+	UStaticMesh* Trunk = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Art/Gen/SM_YewTrunk_A.SM_YewTrunk_A"));
+	UStaticMesh* Clump[3] = { LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Art/Gen/SM_YewClump_A.SM_YewClump_A")),
+		LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Art/Gen/SM_YewClump_B.SM_YewClump_B")), LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Art/Gen/SM_YewClump_C.SM_YewClump_C")) };
+	if (!World || !Tinted || !Trunk || !Clump[0] || !Clump[1] || !Clump[2]) return;
+	static const FName Tag(TEXT("GraveYew"));
+	const float Cull = WRTune(TEXT("world.nodeCullDistance"), 30000.f);
+	for (TActorIterator<AWRResourceNode> It(World); It; ++It)
+	{
+		AWRResourceNode* N = *It;
+		if (!N || N->ItemId != TEXT("yew_log") || !WRGrave::Contains(N->GetActorLocation())) continue;
+		for (UActorComponent* C : N->GetComponents())
+		{
+			UPrimitiveComponent* P = Cast<UPrimitiveComponent>(C);
+			if (P && !P->ComponentHasTag(Tag) && !P->bHiddenInGame) P->SetHiddenInGame(true);
+		}
+		if (N->Tags.Contains(Tag)) continue;
+		N->Tags.Add(Tag);
+		USceneComponent* Root = NewObject<USceneComponent>(N);
+		Root->SetupAttachment(N->GetRootComponent());
+		Root->SetUsingAbsoluteScale(true);
+		Root->ComponentTags.Add(Tag);
+		Root->RegisterComponent();
+		Root->SetWorldScale3D(FVector(1.f));
+		const FVector At = N->GetActorLocation();
+		const int32 Seed = int32(GetTypeHash(At.GridSnap(10.f).ToString()) % 997u);
+		const auto R01 = [Seed](int32 k) { return FMath::Frac(FMath::Sin(float(Seed * 131 + k * 977)) * 43758.5453f); };
+		const float H = 820.f + 420.f * R01(1), W = H * (0.7f + 0.18f * R01(2));
+		TArray<FTransform> T;
+		TArray<int32> Which;
+		WRGraveLook::YewCrown(T, Which, FVector::ZeroVector, H, W, H * 0.05f, Seed, FMath::Max(0.5f, W / 900.f * 0.85f));
+		const auto Part = [&](UStaticMesh* Mesh, const TArray<FTransform>& Ts, const WRLookKit::FSurf& S, float Grain)
+		{
+			UInstancedStaticMeshComponent* I = NewObject<UInstancedStaticMeshComponent>(N);
+			I->SetStaticMesh(Mesh);
+			I->SetMaterial(0, Tinted);
+			I->SetupAttachment(Root);
+			I->ComponentTags.Add(Tag);
+			I->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			I->SetCanEverAffectNavigation(false);
+			I->SetCullDistances(0, int32(Cull));
+			I->SetNumCustomDataFloats(10);
+			I->RegisterComponent();
+			I->AddInstances(Ts, false, false, false);
+			for (int32 k = 0; k < Ts.Num(); ++k)
+			{
+				const float Data[10] = { R01(40 + k), Grain, 1.f, S.Color.R * (0.85f + 0.3f * R01(80 + k)), S.Color.G * (0.85f + 0.3f * R01(80 + k)), S.Color.B * (0.85f + 0.3f * R01(80 + k)), S.Metal, S.Rough, S.Glow, S.Pattern };
+				I->SetCustomData(k, Data, k == Ts.Num() - 1);
+			}
+		};
+		Part(Trunk, { FTransform(FRotator(0.f, 360.f * R01(3), 0.f), FVector(0.f, 0.f, -15.f), FVector(H / 1000.f)) }, WRGraveLook::YewBark(), 2.f);
+		// (round 3) The scanned leaves over the dome; with them the clumps are its shade (YewShade).
+		const bool bLeaves = WRGraveLook::YewLeaves(N, Root, T, Which, Seed, Cull);
+		for (int32 v = 0; v < 3; ++v)
+		{
+			TArray<FTransform> Tv;
+			for (int32 k = 0; k < T.Num(); ++k)
+			{
+				if (Which[k] % 3 != v) continue;
+				FTransform Tk = T[k];
+				if (bLeaves) Tk.SetScale3D(Tk.GetScale3D() * WRGraveLook::YewShadeScale);
+				Tv.Add(Tk);
+			}
+			if (Tv.Num()) Part(Clump[v], Tv, bLeaves ? WRGraveLook::YewShade(1.2f) : WRGraveLook::YewGreen(1.f), 0.f);
+		}
 	}
 }
 

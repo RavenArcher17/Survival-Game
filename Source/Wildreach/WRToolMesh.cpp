@@ -52,7 +52,7 @@ void FWRToolMesh::Tri(const FVector& A, const FVector& B, const FVector& C, cons
 	Tris.Append({ First, First + 1, First + 2 });
 }
 
-void FWRToolMesh::Lathe(const FVector& Start, const FVector& Axis, float Length, const TArray<FVector>& Profile, int32 Sides, const FLinearColor& Colour, float Rough, float Bend, float Seed)
+void FWRToolMesh::Lathe(const FVector& Start, const FVector& Axis, float Length, const TArray<FVector>& Profile, int32 Sides, const FLinearColor& Colour, float Rough, float Bend, float Seed, bool bCaps)
 {
 	using namespace WRToolMeshDetail;
 	FVector AY, AZ;
@@ -90,7 +90,7 @@ void FWRToolMesh::Lathe(const FVector& Start, const FVector& Axis, float Length,
 	// Caps at both ends (a fan from the middle), flat.
 	for (const int32 End : { 0, Profile.Num() - 1 })
 	{
-		if (Profile[End].Y <= 0.01f) continue;
+		if (!bCaps || Profile[End].Y <= 0.01f) continue;
 		const FVector Out = End == 0 ? -Axis : Axis;
 		const float T = Profile[End].X;
 		const FVector Bow = Bend >= 0.f ? AY * Bend * FMath::Sin(PI * T) : AZ * Bend * T * T;

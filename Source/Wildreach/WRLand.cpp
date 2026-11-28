@@ -83,6 +83,12 @@ namespace
 		return Map;
 	}
 
+	void WRLandFinishContent();
+
+	/** How far (m) inside a content land's hole its ground land's cut starts (round_ground.mjs hides the round island's
+	 *  samples within the Great Rift's radius less 2 m; the walls stand on that circle: AWRLand::BuildHoles). */
+	constexpr float WRLandContentCutIn = 2.f;
+
 	TArray<FWRLandDef>& Registry()
 	{
 		static TArray<FWRLandDef> Lands;
@@ -107,8 +113,60 @@ namespace
 				if (J.IsValid() && Def.Parse(J)) Lands.Add(MoveTemp(Def));
 				else UE_LOG(LogWildreach, Error, TEXT("LAND could not load %s"), *File);
 			}
+			// The content lands a map brings by its own file (slice 9, the round island: the Wasteland's
+			// Data/wildreach_wasteland.json): for each map's own land, each biome of its zones whose Old Island land is a
+			// function land (no heightfield: all its content lives in its land file), Data/<map>_<biome>.json when it says
+			// "groundFrom". Added last, so every land above keeps its place in the list (the first land of a map is its
+			// ground); live only on its map (WRLand::IsLive). Its id is the Old Island land's and the map's, so the Old
+			// Island's land keeps "wasteland" on every map.
+			TArray<FWRLandDef> Content;
+			for (const FWRLandDef& L : Lands)
+			{
+				if (L.Map.IsEmpty() || L.ZoneBiomes.Num() == 0) continue;
+				const FString Short = L.Map.StartsWith(TEXT("L_")) ? L.Map.Mid(2).ToLower() : L.Map.ToLower();
+				TSet<FName> Biomes;
+				for (const TPair<TCHAR, FName>& ZB : L.ZoneBiomes) Biomes.Add(ZB.Value);
+				for (const FName& B : Biomes)
+				{
+					const bool bFunctionLand = Lands.ContainsByPredicate([B](const FWRLandDef& O)
+					{
+						return O.Map.IsEmpty() && O.Biome == B && O.Json.IsValid() && !O.Json->HasField(TEXT("heightfield"));
+					});
+					if (!bFunctionLand) continue;
+					const FString Path = FPaths::Combine(FWRTuning::DataDir(), Short + TEXT("_") + B.ToString() + TEXT(".json"));
+					FString Text;
+					TSharedPtr<FJsonObject> J;
+					if (!FFileHelper::LoadFileToString(Text, *Path)) continue;
+					const TSharedRef<TJsonReader<>> R = TJsonReaderFactory<>::Create(Text);
+					FJsonSerializer::Deserialize(R, J);
+					if (!J.IsValid() || !J->HasField(TEXT("groundFrom"))) continue;
+					FWRLandDef Def;
+					if (!Def.Parse(J))
+					{
+						UE_LOG(LogWildreach, Error, TEXT("LAND could not load the content land %s"), *Path);
+						continue;
+					}
+					Def.MovedFrom = Def.Id;
+					Def.Id = FName(*FString::Printf(TEXT("%s_%s"), *Def.Id.ToString(), *Short));
+					Content.Add(MoveTemp(Def));
+				}
+			}
+			for (FWRLandDef& C : Content) Lands.Add(MoveTemp(C));
+			// (the list is whole now: a content land whose ground land's samples are already read finishes here)
+			WRLandFinishContent();
 		}
 		return Lands;
+	}
+
+	void WRLandFinishContent()
+	{
+		// Every content land still waiting whose ground land's samples are read: its features' levels, its coast, its turn.
+		for (FWRLandDef& D : Registry())
+		{
+			if (!D.bContentPending) continue;
+			const FWRLandDef* G = Registry().FindByPredicate([&D](const FWRLandDef& O) { return O.Id == D.GroundFrom; });
+			if (G && G->bHeightfield && G->HfN > 1) D.FinishContent(*G);
+		}
 	}
 }
 
@@ -529,6 +587,8 @@ bool FWRLandDef::Parse(const TSharedPtr<FJsonObject>& J)
 	SeaFloor = LNum(J, TEXT("seaFloor"), -12.f);
 	Priority = int32(LNum(J, TEXT("priority"), 0.f));
 	J->TryGetStringField(TEXT("map"), Map);
+	FString GroundStr;
+	if (J->TryGetStringField(TEXT("groundFrom"), GroundStr) && !GroundStr.IsEmpty()) GroundFrom = FName(*GroundStr);
 	const TSharedPtr<FJsonObject>* ZB = nullptr;
 	if (J->TryGetObjectField(TEXT("zoneBiomes"), ZB))
 	{
@@ -630,6 +690,71 @@ bool FWRLandDef::Parse(const TSharedPtr<FJsonObject>& J)
 		if (!Map.IsEmpty() && Map != CurrentMapRef()) bHeightfieldPending = true;
 		else WRLandHfImpl::ParseHeightfield(*this, J, *N);
 	}
+	if (IsContentOnly())
+	{
+		// A content land (slice 9, the round island): no ground of its own. Its zones per cell ("zoneGrid": the old zone ids
+		// over the map's wedge, spelled out cell by cell, "~" where it isn't this land), its box that grid's; its features
+		// and coast wait for its ground land's samples (FinishContent, from the registry or SetCurrentMap).
+		const TSharedPtr<FJsonObject>* G = nullptr;
+		if (J->TryGetObjectField(TEXT("zoneGrid"), G))
+		{
+			ZoneCellSize = FMath::Max(1.f, LNum(*G, TEXT("cell"), 16.f));
+			ZoneCellOrigin = FVector2D(LNum(*G, TEXT("x0"), 0.f), LNum(*G, TEXT("y0"), 0.f));
+			ZoneCellW = FMath::Max(0, int32(LNum(*G, TEXT("width"), 0.f)));
+			ZoneCellH = FMath::Max(0, int32(LNum(*G, TEXT("height"), 0.f)));
+			ZoneCells.Init(INDEX_NONE, ZoneCellW * ZoneCellH);
+			// A row names each cell's zone by its id ("V1V1spine~", longest id first so "V1" never eats "V10"), or by its
+			// one-letter "letter".
+			TArray<int32> Order;
+			for (int32 z = 0; z < Zones.Num(); ++z) Order.Add(z);
+			Order.Sort([this](int32 A, int32 B) { return Zones[A].Id.GetStringLength() > Zones[B].Id.GetStringLength(); });
+			const TArray<TSharedPtr<FJsonValue>>* Rows = nullptr;
+			int32 Short = 0;
+			if ((*G)->TryGetArrayField(TEXT("rows"), Rows))
+			{
+				for (int32 j = 0; j < ZoneCellH && j < Rows->Num(); ++j)
+				{
+					const FString Row = (*Rows)[j]->AsString();
+					int32 p = 0, i = 0;
+					while (p < Row.Len() && i < ZoneCellW)
+					{
+						int32 Found = INDEX_NONE, Len = 1;
+						if (Row[p] != TEXT('~'))
+						{
+							for (const int32 z : Order)
+							{
+								const FString Zid = Zones[z].Id.ToString();
+								if (Zid.Len() > 0 && Row.Mid(p, Zid.Len()) == Zid) { Found = z; Len = Zid.Len(); break; }
+							}
+							if (Found == INDEX_NONE) for (int32 z = 0; z < Zones.Num() && Found == INDEX_NONE; ++z) if (Zones[z].Letter == Row[p]) Found = z;
+						}
+						ZoneCells[j * ZoneCellW + i++] = int8(Found);
+						p += Len;
+					}
+					if (i != ZoneCellW || p != Row.Len()) ++Short;
+				}
+			}
+			if (Short) UE_LOG(LogWildreach, Warning, TEXT("LAND %s: %d of its zone grid's rows don't spell %d cells"), *Id.ToString(), Short, ZoneCellW);
+			MapBox = FBox2D(ZoneCellOrigin, ZoneCellOrigin + FVector2D(ZoneCellW, ZoneCellH) * ZoneCellSize);
+		}
+		if (!MapBox.bIsValid)
+		{
+			// (no grid: its zones' own outlines)
+			for (const FWRLandZone& Z : Zones) { for (const TArray<FVector2D>& P : Z.Polys) for (const FVector2D& Q : P) MapBox += Q; for (const FVector2D& Q : Z.Road) MapBox += Q; }
+		}
+		bContentPending = true;
+		return Zones.Num() > 0 && !Map.IsEmpty() && MapBox.bIsValid;
+	}
+	ParseFeatures(J);
+	if (bHeightfieldPending) return true;   // read when its map begins
+	if (bHeightfield) return HfN > 1 && HfHeights.Num() == HfN * HfN;
+	return Coast.Num() >= 3 && HeightCurve.Num() >= 2;
+}
+
+void FWRLandDef::ParseFeatures(const TSharedPtr<FJsonObject>& J)
+{
+	Features.Reset();
+	const TArray<TSharedPtr<FJsonValue>>* A = nullptr;
 	// Features last: their levels read the base ground (crest + noise + coast) at their own points.
 	if (J->TryGetArrayField(TEXT("features"), A))
 	{
@@ -666,7 +791,13 @@ bool FWRLandDef::Parse(const TSharedPtr<FJsonObject>& J)
 			}
 			else if (Fe.Kind == TEXT("hole"))
 			{
-				// The lip: the ring's own ground, so the walls start where the ground ends.
+				// The lip: the ring's own ground, so the walls start where the ground ends. (A content land's file carries
+				// it, "level": the ring's level its ground land's hole was cut to, before the lip's drop: round_ground.mjs.)
+				if (F->HasField(TEXT("level")))
+				{
+					Fe.Levels.Add(LNum(F, TEXT("level"), 0.f));
+					continue;
+				}
 				float Sum = 0.f;
 				for (int32 i = 0; i < 16; ++i)
 				{
@@ -691,9 +822,135 @@ bool FWRLandDef::Parse(const TSharedPtr<FJsonObject>& J)
 			Fe.Depth = LNum(C, TEXT("depth"), 5.f);
 		}
 	}
-	if (bHeightfieldPending) return true;   // read when its map begins
-	if (bHeightfield) return HfN > 1 && HfHeights.Num() == HfN * HfN;
-	return Coast.Num() >= 3 && HeightCurve.Num() >= 2;
+}
+
+FVector2D FWRLandDef::WholeOffset(const FVector2D& Old) const
+{
+	const float A = FMath::DegreesToRadians(WholeTurn);
+	const FVector2D E(Old.X, Old.Y * WholeSense);
+	return FVector2D(E.X * FMath::Cos(A) - E.Y * FMath::Sin(A), E.X * FMath::Sin(A) + E.Y * FMath::Cos(A));
+}
+
+void FWRLandDef::FinishContent(const FWRLandDef& GroundLand)
+{
+	// (slice 9, the round island) Its ground is its ground land's from here: the same frame (that land's origin and map
+	// centre), its features' levels read off those samples (the walls, the road's grade), its coast that land's shore.
+	GroundDef = &GroundLand;
+	Origin = GroundLand.Origin;
+	MapCentre = GroundLand.MapCentre;
+	bContentPending = false;
+	if (Json.IsValid()) ParseFeatures(Json);
+	// How the map moved the land's middle whole (the Great Rift, the Unmade Place in it, Vorhollow's dais and the stair on
+	// its wall): each place it moved with the hole, at its angle about the hole here against its angle about the Old
+	// Island's (the places in reach of the old hole, and the Unmade Place's), averaged; mirrored when the file says so.
+	bool bMirrored = false;
+	if (Json.IsValid()) Json->TryGetBoolField(TEXT("mirrored"), bMirrored);
+	WholeSense = bMirrored ? -1.f : 1.f;
+	WholeTurn = 0.f;
+	int32 Pairs = 0;
+	const FWRLandDef* Old = MovedFrom.IsNone() ? nullptr : WRLand::Find(MovedFrom);
+	const FWRLandFeature* HoleNew = Features.FindByPredicate([](const FWRLandFeature& F) { return F.Kind == TEXT("hole"); });
+	const FWRLandFeature* HoleOld = Old ? Old->Features.FindByPredicate([](const FWRLandFeature& F) { return F.Kind == TEXT("hole"); }) : nullptr;
+	if (Old && Old->Json.IsValid() && HoleNew && HoleOld)
+	{
+		FVector2D Sum = FVector2D::ZeroVector;
+		const auto Match = [&](const TArray<TSharedPtr<FJsonValue>>* NewList, const TArray<TSharedPtr<FJsonValue>>* OldList, float Reach)
+		{
+			if (!NewList || !OldList) return;
+			for (const TSharedPtr<FJsonValue>& OV : *OldList)
+			{
+				const TSharedPtr<FJsonObject> O = OV->AsObject();
+				FString PoiId;
+				if (!O.IsValid() || !O->TryGetStringField(TEXT("id"), PoiId)) continue;
+				const FVector2D OldOff = WRLand::Vec2(O->TryGetField(TEXT("at"))) - HoleOld->A;
+				if (OldOff.Size() < 5.f || OldOff.Size() > Reach) continue;
+				for (const TSharedPtr<FJsonValue>& NV : *NewList)
+				{
+					const TSharedPtr<FJsonObject> P = NV->AsObject();
+					FString NewId;
+					if (!P.IsValid() || !P->TryGetStringField(TEXT("id"), NewId) || NewId != PoiId) continue;
+					const FVector2D NewOff = WRLand::Vec2(P->TryGetField(TEXT("at"))) - HoleNew->A;
+					if (NewOff.Size() < 5.f) break;
+					const float A = FMath::Atan2(NewOff.Y, NewOff.X) - WholeSense * FMath::Atan2(OldOff.Y, OldOff.X);
+					Sum += FVector2D(FMath::Cos(A), FMath::Sin(A));
+					++Pairs;
+					break;
+				}
+			}
+		};
+		const TArray<TSharedPtr<FJsonValue>>* NewPois = nullptr;
+		const TArray<TSharedPtr<FJsonValue>>* OldPois = nullptr;
+		Json->TryGetArrayField(TEXT("pois"), NewPois);
+		Old->Json->TryGetArrayField(TEXT("pois"), OldPois);
+		Match(NewPois, OldPois, HoleOld->R + 40.f);
+		const TSharedPtr<FJsonObject> NewUm = Section(TEXT("unmade")), OldUm = Old->Section(TEXT("unmade"));
+		NewPois = OldPois = nullptr;
+		if (NewUm.IsValid()) NewUm->TryGetArrayField(TEXT("pois"), NewPois);
+		if (OldUm.IsValid()) OldUm->TryGetArrayField(TEXT("pois"), OldPois);
+		Match(NewPois, OldPois, 1.0e6f);
+		if (!Sum.IsNearlyZero()) WholeTurn = FMath::RadiansToDegrees(FMath::Atan2(Sum.Y, Sum.X));
+	}
+	// The coast: the ground land's samples above the sea (0 m) are land; each cell's distance to the nearest of the other
+	// kind (an 8-neighbour chamfer, two passes), over the land's box and a margin (its sea edge reaches past its zones).
+	const float Margin = 300.f;
+	CoastCell = 8.f;
+	CoastOrigin = MapBox.Min - FVector2D(Margin);
+	CoastW = FMath::CeilToInt((MapBox.Max.X - MapBox.Min.X + 2.f * Margin) / CoastCell) + 1;
+	CoastH = FMath::CeilToInt((MapBox.Max.Y - MapBox.Min.Y + 2.f * Margin) / CoastCell) + 1;
+	const int32 Cells = CoastW * CoastH;
+	TArray<uint8> Dry;
+	Dry.SetNumUninitialized(Cells);
+	int32 NDry = 0;
+	for (int32 j = 0; j < CoastH; ++j)
+	{
+		for (int32 i = 0; i < CoastW; ++i)
+		{
+			const bool b = GroundLand.Height(CoastOrigin + FVector2D(i, j) * CoastCell) > 0.f;
+			Dry[j * CoastW + i] = b ? 1 : 0;
+			NDry += b ? 1 : 0;
+		}
+	}
+	constexpr float Far = 1.0e6f;
+	TArray<float> ToSea, ToLand;
+	ToSea.SetNumUninitialized(Cells);
+	ToLand.SetNumUninitialized(Cells);
+	for (int32 k = 0; k < Cells; ++k) { ToSea[k] = Dry[k] ? Far : 0.f; ToLand[k] = Dry[k] ? 0.f : Far; }
+	const auto Chamfer = [this](TArray<float>& Dist)
+	{
+		constexpr float Dg = 1.41421356f;
+		for (int32 j = 0; j < CoastH; ++j) for (int32 i = 0; i < CoastW; ++i)
+		{
+			float& V = Dist[j * CoastW + i];
+			if (i > 0) V = FMath::Min(V, Dist[j * CoastW + i - 1] + 1.f);
+			if (j > 0)
+			{
+				V = FMath::Min(V, Dist[(j - 1) * CoastW + i] + 1.f);
+				if (i > 0) V = FMath::Min(V, Dist[(j - 1) * CoastW + i - 1] + Dg);
+				if (i + 1 < CoastW) V = FMath::Min(V, Dist[(j - 1) * CoastW + i + 1] + Dg);
+			}
+		}
+		for (int32 j = CoastH - 1; j >= 0; --j) for (int32 i = CoastW - 1; i >= 0; --i)
+		{
+			float& V = Dist[j * CoastW + i];
+			if (i + 1 < CoastW) V = FMath::Min(V, Dist[j * CoastW + i + 1] + 1.f);
+			if (j + 1 < CoastH)
+			{
+				V = FMath::Min(V, Dist[(j + 1) * CoastW + i] + 1.f);
+				if (i + 1 < CoastW) V = FMath::Min(V, Dist[(j + 1) * CoastW + i + 1] + Dg);
+				if (i > 0) V = FMath::Min(V, Dist[(j + 1) * CoastW + i - 1] + Dg);
+			}
+		}
+	};
+	Chamfer(ToSea);
+	Chamfer(ToLand);
+	CoastField.SetNumUninitialized(Cells);
+	for (int32 k = 0; k < Cells; ++k)
+	{
+		// (half a cell either side of the line between a dry and a wet cell)
+		CoastField[k] = Dry[k] ? FMath::Min(Far, ToSea[k] * CoastCell - CoastCell * 0.5f) : -FMath::Min(Far, ToLand[k] * CoastCell - CoastCell * 0.5f);
+	}
+	UE_LOG(LogWildreach, Log, TEXT("LAND %s: content on %s's ground (%d features; moved whole %.1f deg%s, from %d places; coast %d x %d cells, %d%% dry)"),
+		*Id.ToString(), *GroundLand.Id.ToString(), Features.Num(), WholeTurn, bMirrored ? TEXT(" mirrored") : TEXT(""), Pairs, CoastW, CoastH, Cells ? NDry * 100 / Cells : 0);
 }
 
 bool FWRLandDef::Contains(const FVector& W, float MarginM) const
@@ -722,6 +979,18 @@ float FWRLandDef::Noise(const FVector2D& P) const
 
 float FWRLandDef::CoastDistance(const FVector2D& M) const
 {
+	if (IsContentOnly())
+	{
+		// (slice 9, the round island) Its ground land's shore (FinishContent's field, bilinear): the Grey Strand's edge
+		// where the map's sea is, a long way inland everywhere else (its old west and north shores are other lands now).
+		if (CoastField.Num() != CoastW * CoastH || CoastW < 2 || CoastH < 2) return 1.0e6f;
+		const float FX = (M.X - CoastOrigin.X) / CoastCell, FY = (M.Y - CoastOrigin.Y) / CoastCell;
+		if (FX < 0.f || FY < 0.f || FX > CoastW - 1 || FY > CoastH - 1) return 1.0e6f;
+		const int32 I = FMath::Min(FMath::FloorToInt(FX), CoastW - 2), J = FMath::Min(FMath::FloorToInt(FY), CoastH - 2);
+		const float TX = FX - I, TY = FY - J;
+		const auto F = [this](int32 X, int32 Y) { return CoastField[Y * CoastW + X]; };
+		return FMath::Lerp(FMath::Lerp(F(I, J), F(I + 1, J), TX), FMath::Lerp(F(I, J + 1), F(I + 1, J + 1), TX), TY);
+	}
 	float Best = TNumericLimits<float>::Max();
 	for (int32 i = 0, j = Coast.Num() - 1; i < Coast.Num(); j = i++) Best = FMath::Min(Best, WRLand::DistToSegment(M, Coast[j], Coast[i]));
 	return InPoly(M, Coast) ? Best : -Best;
@@ -729,6 +998,8 @@ float FWRLandDef::CoastDistance(const FVector2D& M) const
 
 float FWRLandDef::BaseHeight(const FVector2D& M) const
 {
+	// (A content land: its ground land's, slice 9; before its ground is read, the sea's floor.)
+	if (IsContentOnly()) return GroundDef ? GroundDef->Height(M) : SeaFloor;
 	if (bHeightfield) return HfHeight(M);
 	// The Spine: height by distance from its crest, eased between the curve's keys.
 	const float D = Crest.Num() >= 2 ? WRLand::DistToPolyline(M, Crest) : 1000.f;
@@ -756,6 +1027,9 @@ float FWRLandDef::BaseHeight(const FVector2D& M) const
 
 float FWRLandDef::Height(const FVector2D& M) const
 {
+	// A content land's features are already in its ground land's samples (round_ground.mjs cut the rift's round hole and
+	// its lip, dug the crust's pits; the flats, the road's grade, the gorge and the ravine came over with the old ground).
+	if (IsContentOnly()) return BaseHeight(M);
 	float H = BaseHeight(M);
 	for (const FWRLandFeature& F : Features)
 	{
@@ -816,6 +1090,22 @@ const FWRLandFeature* FWRLandDef::Feature(FName FeatureId) const
 
 const FWRLandZone* FWRLandDef::ZoneAt(const FVector2D& M) const
 {
+	if (IsContentOnly())
+	{
+		// (slice 9, the round island) The road's corridor first, as on the Old Island; then the zone cells its file carries
+		// (the map's own sub-zones there, the ground's colours match them); its moved outlines only without a grid. Nothing
+		// outside them: past its wedge the ground is another land's.
+		for (const FWRLandZone& Z : Zones) if (Z.Road.Num() >= 2 && Z.Contains(M)) return &Z;
+		if (ZoneCells.Num() == ZoneCellW * ZoneCellH && ZoneCellW > 0)
+		{
+			const int32 I = FMath::FloorToInt((M.X - ZoneCellOrigin.X) / ZoneCellSize), J = FMath::FloorToInt((M.Y - ZoneCellOrigin.Y) / ZoneCellSize);
+			if (I < 0 || J < 0 || I >= ZoneCellW || J >= ZoneCellH) return nullptr;
+			const int32 Z = ZoneCells[J * ZoneCellW + I];
+			return Zones.IsValidIndex(Z) ? &Zones[Z] : nullptr;
+		}
+		for (const FWRLandZone& Z : Zones) if (Z.Contains(M)) return &Z;
+		return nullptr;
+	}
 	if (bHeightfield)
 	{
 		const TCHAR L = GridLetter(M);
@@ -1372,6 +1662,8 @@ void WRLand::SetCurrentMap(const FString& Map)
 		const TSharedPtr<FJsonObject>* Hf = nullptr;
 		if (D.Json.IsValid() && D.Json->TryGetObjectField(TEXT("heightfield"), Hf)) WRLandHfImpl::ParseHeightfield(D, D.Json, *Hf);
 	}
+	// And the content lands that stand on them (slice 9, the round island's Wasteland): their features and coast now.
+	WRLandFinishContent();
 }
 
 const FString& WRLand::CurrentMap()
@@ -1404,6 +1696,8 @@ bool WRLand::IsLive(const FWRLandDef& Def)
 	// A land with its own map (the round island) is there and nowhere else; the Old Island's lands only on the island's
 	// map (or before any world has begun), when their biome is live.
 	const FString& Cur = CurrentMapRef();
+	// (A content land, slice 9: on its map while its biome is brought there by its map file and live, its ground read.)
+	if (Def.IsContentOnly()) return Def.Map == Cur && Def.GroundDef && WRBiome::IsLive(Def.Biome);
 	if (!Def.Map.IsEmpty()) return Def.Map == Cur;
 	if (!Cur.IsEmpty() && !Cur.Contains(TEXT("Island"))) return false;
 	return WRBiome::IsLive(Def.Biome);
@@ -1414,15 +1708,27 @@ const FWRLandDef* WRLand::Find(FName Id)
 	return Registry().FindByPredicate([Id](const FWRLandDef& D) { return D.Id == Id; });
 }
 
+const FWRLandDef* WRLand::ContentLand(FName Biome)
+{
+	return Registry().FindByPredicate([Biome](const FWRLandDef& D) { return D.IsContentOnly() && D.Biome == Biome && IsLive(D); });
+}
+
+const FWRLandDef* WRLand::LiveOf(FName Biome)
+{
+	if (const FWRLandDef* C = ContentLand(Biome)) return C;
+	return Registry().FindByPredicate([Biome](const FWRLandDef& D) { return D.Biome == Biome && !D.IsContentOnly() && IsLive(D); });
+}
+
 const FWRLandDef* WRLand::At(const FVector& World)
 {
 	// Lands may overlap (the Graveyard over the forest's west face of the Spine, the pass it cuts open): the land whose
 	// ground is there wins, the higher priority on a tie; a land with no ground there is only the answer if none has.
+	// (A content land never: its ground is its ground land's, which answers there.)
 	const FWRLandDef* Best = nullptr;
 	bool bBestGround = false;
 	for (const FWRLandDef& D : Registry())
 	{
-		if (!D.Contains(World) || !IsLive(D)) continue;
+		if (D.IsContentOnly() || !D.Contains(World) || !IsLive(D)) continue;
 		const bool bGround = !D.HfHiddenAt(D.ToMap(World));
 		if (!Best || (bGround && !bBestGround) || (bGround == bBestGround && D.Priority > Best->Priority))
 		{
@@ -1453,6 +1759,12 @@ float WRLand::GroundZAt(const FVector& World, float Fallback)
 	if (!D) return Fallback;
 	const FVector2D M = D->ToMap(World);
 	if (D->HoleAt(M)) return Fallback;
+	// (A content land's hole in this ground, slice 9: the round island's Great Rift, cut in its samples, is open there too.)
+	for (const FWRLandDef& C : Registry())
+	{
+		if (C.GroundDef != D || !C.IsContentOnly()) continue;
+		if (C.HoleAt(C.ToMap(World)) && IsLive(C)) return Fallback;
+	}
 	return D->Origin.Z + D->Height(M) * 100.f;
 }
 
@@ -1651,11 +1963,23 @@ void UWRLandSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 		Land->LandId = Def.Id;
 		Land->FinishSpawning(FTransform(Def.Origin));
 		Lands.Add(Land);
-		UE_LOG(LogWildreach, Log, TEXT("LAND %s (%s) building at %s"), *Def.Id.ToString(), *Def.Biome.ToString(), *Def.Origin.ToCompactString());
-		// Its camps (PlayerStarts, safe zones, starter stations): before the game mode picks anyone's start this frame.
-		if (InWorld.GetNetMode() != NM_Client) AWRLand::SpawnCamps(&InWorld, Def);
+		const FString OnGround = Def.IsContentOnly() ? FString::Printf(TEXT(" (its content only, on %s's ground)"), *Def.GroundFrom.ToString()) : FString();
+		UE_LOG(LogWildreach, Log, TEXT("LAND %s (%s) building at %s%s"), *Def.Id.ToString(), *Def.Biome.ToString(), *Def.Origin.ToCompactString(), *OnGround);
+		// Its camps (PlayerStarts, safe zones, starter stations): before the game mode picks anyone's start this frame. (A
+		// content land's camps are its map's own land's.)
+		if (InWorld.GetNetMode() != NM_Client && !Def.IsContentOnly()) AWRLand::SpawnCamps(&InWorld, Def);
 	}
-	if (!bOldIsland) return;
+	if (!bOldIsland)
+	{
+		// (slice 9, the round island) A content land's rifts take max health as the Old Island's do: Rest gives it back
+		// (WRVoid::Start). Its Grey Crossing is the Old Island's way in alone: no boats here (WRLandThings::Start).
+		for (const TWeakObjectPtr<AWRLand>& L : Lands)
+		{
+			const FWRLandDef* D = L.IsValid() ? L->Def() : nullptr;
+			if (D && D->IsContentOnly()) { WRVoid::Start(&InWorld); break; }
+		}
+		return;
+	}
 	// The server's live things (the crossings, rifts, machines): replicated, so only it spawns them.
 	if (InWorld.GetNetMode() != NM_Client && Lands.Num()) WRLandThings::Start(&InWorld);
 	WRVoid::Start(&InWorld);
@@ -1707,6 +2031,8 @@ void AWRLand::BeginPlay()
 	LightMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Terrain/M_VoidLight.M_VoidLight"));
 	if (!GroundMat) UE_LOG(LogWildreach, Error, TEXT("LAND %s: /Game/Terrain/M_LandGround is missing (Tools/terrain/build_void_materials.py)"), *LandId.ToString());
 	const FWRLandDef* D = Def();
+	// A content land (slice 9, the round island) builds no ground: it waits for its ground land's (Tick).
+	if (D && D->IsContentOnly()) return;
 	if (D && D->bHeightfield && GroundMat && GetNetMode() != NM_DedicatedServer)
 	{
 		// One instance for the whole land so rain can wet all of it at once (StepWet).
@@ -1800,6 +2126,27 @@ void AWRLand::Tick(float DeltaSeconds)
 		StepWet(DeltaSeconds);
 		return;
 	}
+	if (D->IsContentOnly() && !bGroundDone)
+	{
+		// (slice 9, the round island) A content land's places wait for its ground land's first pass (its chunks round the
+		// views and the camps are in; its heights are known everywhere from the samples): then its hole walls meet that
+		// land's cut, and next tick its places, rifts and live things go up as the Old Island's land's did.
+		const AWRLand* G = UWRLandSubsystem::FindLand(GetWorld(), D->GroundFrom);
+		if (!G || !G->IsGroundReady() || !D->GroundDef)
+		{
+			ContentWait += DeltaSeconds;
+			if (ContentWait > 60.f)
+			{
+				ContentWait = 0.f;
+				UE_LOG(LogWildreach, Warning, TEXT("LAND %s still waiting for %s's ground"), *LandId.ToString(), *D->GroundFrom.ToString());
+			}
+			return;
+		}
+		BuildHoles();
+		bGroundDone = true;
+		UE_LOG(LogWildreach, Log, TEXT("LAND %s: %s's ground is in; its hole walls built"), *LandId.ToString(), *D->GroundFrom.ToString());
+		return;
+	}
 	if (!bGroundDone)
 	{
 		for (int32 n = 0; n < D->ChunksPerFrame && Queue.Num(); ++n)
@@ -1821,7 +2168,8 @@ void AWRLand::Tick(float DeltaSeconds)
 	{
 		bSitesDone = true;
 		// A heightfield land's places are its own world's (the Ancient forest: UWRForestWorld builds them from
-		// Data/forest.json); the land file's pois and kit are the function lands'.
+		// Data/forest.json); the land file's pois and kit are the function lands' (and a content land's, slice 9: the
+		// round island's Wasteland from its own file, on its ground land's ground).
 		if (D->bHeightfield) return;
 		WRLandSites::Build(this);
 		// The server's rifts sit on the places just made (the kit pass's rift rings among them).
@@ -2313,6 +2661,10 @@ bool AWRLand::BuildLodChunk(const FIntPoint& Cell, int32 Level, bool bCollision,
 		}
 		for (int32 r = 0; r + 1 < Rim.Num(); ++r)
 		{
+			// (Not along a stretch of the rim with no ground over it: a square with a corner in a cut is dropped on both
+			// sides of the chunk's edge, so a skirt there hung in the open as a band across the cut. Slice 9: two bands
+			// crossed the Great Rift's hole where the chunks' edges run through it.)
+			if (Gone[Rim[r].Y * VX + Rim[r].X] || Gone[Rim[r + 1].Y * VX + Rim[r + 1].X]) continue;
 			const int32 T0 = r * 2, B0 = T0 + 1, T1 = T0 + 2, B1 = T0 + 3;
 			Sk.Tris.Append({ T0, B0, T1, T1, B0, B1, T0, T1, B0, T1, B1, B0 });
 		}
@@ -2325,8 +2677,21 @@ bool AWRLand::BuildLodChunk(const FIntPoint& Cell, int32 Level, bool bCollision,
 			const int32 A = j * VX + i;
 			return Gone[A] || Gone[A + 1] || Gone[A + VX] || Gone[A + VX + 1];
 		};
+		// (Not round a live content land's hole, slice 9: the Great Rift's own skirt lies a few centimetres under this ground
+		// there, BuildHoleRim, and these stood out of it in the cut's notches as dark slivers along the lip.)
+		TArray<FVector, TInlineAllocator<2>> RimHoles;   // middle x, y and reach (map m)
+		for (const FWRLandDef& C : WRLand::All())
+		{
+			if (!C.IsContentOnly() || C.GroundDef != &D || !WRLand::IsLive(C)) continue;
+			for (const FWRLandFeature& F : C.Features) if (F.Kind == TEXT("hole")) RimHoles.Add(FVector(F.A.X, F.A.Y, F.R + 44.f));
+		}
 		const auto HoleSkirt = [&](int32 Ai, int32 Aj, int32 Bi, int32 Bj)
 		{
+			if (RimHoles.Num())
+			{
+				const FVector2D Mid = D.HfOrigin + FVector2D(float(I0 + Is[Ai] + I0 + Is[Bi]) * 0.5f, float(J0 + Js[Aj] + J0 + Js[Bj]) * 0.5f) * D.HfStep;
+				for (const FVector& H : RimHoles) if (FVector2D::Distance(Mid, FVector2D(H.X, H.Y)) < H.Z) return;
+			}
 			const int32 T0 = Sk.Verts.Num();
 			AddVert(Sk, I0 + Is[Ai], J0 + Js[Aj], 0.f);
 			// (m: the cave's floor just inside a mouth's cut runs in under the ground's level, and 15 cm left the crack;
@@ -2519,6 +2884,10 @@ void AWRLand::BuildHoles()
 		// pushed in and out by noise (overhangs near the top, a slow flare below) so it reads as torn ground, not a pipe.
 		const int32 Cols = 160;
 		const int32 Rows = FMath::Max(4, FMath::RoundToInt(F.Depth / 8.f));
+		// (A content land, slice 9: its ground land's cut hides the samples within the hole's radius less 2 m, round_ground.mjs,
+		// so its ground reaches in to there in squares: the walls start on that circle, the cut's steps lie over the skirt
+		// round them (BuildHoleRim), and the hole's edge is the walls' clean ring, as on the Old Island.)
+		const float WallR = D.IsContentOnly() ? F.R - WRLandContentCutIn : F.R;
 		TArray<FVector> Verts;
 		TArray<FVector> Normals;
 		TArray<FLinearColor> Colours;
@@ -2532,10 +2901,10 @@ void AWRLand::BuildHoles()
 			{
 				const float Ang = 2.f * PI * (c % Cols) / Cols;
 				const FVector2D Dir(FMath::Cos(Ang), FMath::Sin(Ang));
-				const FVector2D Edge = F.A + Dir * F.R;
+				const FVector2D Edge = F.A + Dir * WallR;
 				const float Top = D.Height(Edge);
 				const float Push = r == 0 ? 0.f : D.Noise(FVector2D(Ang * 9.f, Down / 14.f) + FVector2D(3.f, 7.f)) * 5.f + D.Noise(FVector2D(Ang * 31.f, Down / 5.f)) * 1.6f + (Down / F.Depth) * 6.f;
-				const FVector2D P = F.A + Dir * (F.R + Push);
+				const FVector2D P = F.A + Dir * (WallR + Push);
 				Verts.Add(D.ToWorld(P, Top - Down) - D.Origin);
 				Normals.Add(FVector(-Dir.X, -Dir.Y, 0.f));
 				const float Band = 0.8f + 0.25f * D.Noise(FVector2D(Ang * 20.f, Down / 3.f));
@@ -2571,6 +2940,9 @@ void AWRLand::BuildHoles()
 		if (GroundMat) Wall->SetMaterial(0, GroundMat);
 		Wall->RegisterComponent();
 		Chunks.Add(Wall);
+		// (A content land, slice 9: the ground round the walls' top is its ground land's, cut in squares: the skirt that
+		// closes the gap between them.)
+		if (D.IsContentOnly()) BuildHoleRim(F, WallR, 0.01f);
 		// The black at the bottom: a disc of the tear's starless dark, no collision (falling past the lip is the end).
 		TArray<FVector> DV;
 		TArray<int32> DT;
@@ -2600,4 +2972,83 @@ void AWRLand::BuildHoles()
 		Floor->RegisterComponent();
 		Chunks.Add(Floor);
 	}
+}
+
+void AWRLand::BuildHoleRim(const FWRLandFeature& F, float FromR, float WallTopDrop)
+{
+	// The ground land drops every square with a corner inside its cut (its samples within the hole's radius less 2 m are
+	// hidden: round_ground.mjs), so its edge steps round the hole between the walls' top ring and a square or two out, a
+	// coarser square further from the view; through those steps you looked down past the walls' back into nothing. A ring
+	// of that same ground (its colours, layers, wet look, its material) laid from the walls' top outward just under its
+	// surface, solid, sinking a little at first and faster further out (the far squares are bigger, their ground coarser),
+	// shows only where the ground land has none. (Near the walls only a centimetre or so under: it looks like that ground,
+	// so where the two cross nothing shows, and a deeper step there threw a hairline shadow along each square's edge.)
+	const FWRLandDef& D = *Def();
+	const FWRLandDef* G = D.GroundDef;
+	if (!G || !G->bHeightfield || G->HfN < 2) return;
+	const AWRLand* GroundActor = UWRLandSubsystem::FindLand(GetWorld(), G->Id);
+	UMaterialInterface* Look = GroundActor ? GroundActor->GroundLook() : GroundMat.Get();
+	const bool bLook = GetNetMode() != NM_DedicatedServer;
+	const bool bLayers = bLook && G->bLayered;
+	static const float Out[] = { 0.f, 1.f, 2.5f, 4.5f, 7.f, 10.f, 14.f, 19.f, 25.f, 32.f, 40.f, 48.f };
+	const int32 NR = UE_ARRAY_COUNT(Out);
+	const int32 Cols = 160;
+	TArray<FVector> Verts, Normals;
+	TArray<FLinearColor> Colours;
+	TArray<FVector2D> UV, UV1, UV2, UV3;
+	TArray<FProcMeshTangent> Tangents;
+	TArray<int32> Tris;
+	for (int32 c = 0; c <= Cols; ++c)
+	{
+		const float Ang = 2.f * PI * (c % Cols) / Cols;
+		const FVector2D Dir(FMath::Cos(Ang), FMath::Sin(Ang));
+		for (int32 r = 0; r < NR; ++r)
+		{
+			const FVector2D P = F.A + Dir * (FromR + Out[r]);
+			const float Sink = WallTopDrop + (Out[r] <= 12.f ? Out[r] * 0.012f : 0.144f + (Out[r] - 12.f) * 0.09f);
+			Verts.Add(D.ToWorld(P, D.Height(P) - Sink) - D.Origin);
+			const int32 SI = FMath::Clamp(FMath::RoundToInt((P.X - G->HfOrigin.X) / G->HfStep), 0, G->HfN - 1);
+			const int32 SJ = FMath::Clamp(FMath::RoundToInt((P.Y - G->HfOrigin.Y) / G->HfStep), 0, G->HfN - 1);
+			const float DX = G->HfSample(SI + 1, SJ) - G->HfSample(SI - 1, SJ), DY = G->HfSample(SI, SJ + 1) - G->HfSample(SI, SJ - 1);
+			const FVector Nrm = FVector(-DX, -DY, 2.f * G->HfStep).GetSafeNormal();
+			Normals.Add(Nrm);
+			float Rough = 0.9f;
+			FLinearColor C = bLook ? G->HfGround(SI, SJ, Nrm, Rough) : FLinearColor::White;
+			C.A = 1.f - Rough;
+			Colours.Add(C);
+			const float ShoreWet = bLook ? G->HfWet(SI, SJ) : -1.f;
+			UV.Add(ShoreWet >= 0.f ? FVector2D(ShoreWet, 0.f) : P / 4.f);
+			if (bLayers)
+			{
+				float L[6] = { 0.f, 0.f, 0.f, 0.f, 0.f, 0.f };
+				G->HfLayers(SI, SJ, L);
+				UV1.Add(FVector2D(L[0], L[1]));
+				UV2.Add(FVector2D(L[2], L[3]));
+				UV3.Add(FVector2D(L[4], L[5]));
+			}
+			Tangents.Add(FProcMeshTangent(FVector(1.f, 0.f, 0.f), false));
+		}
+	}
+	// Wound as the ground's chunks are (outward as their +X, round as their +Y): facing up.
+	for (int32 c = 0; c < Cols; ++c)
+	{
+		for (int32 r = 0; r + 1 < NR; ++r)
+		{
+			const int32 A = c * NR + r, B = A + 1, Cn = A + NR, E = Cn + 1;
+			Tris.Append({ A, Cn, E, A, E, B });
+		}
+	}
+	UProceduralMeshComponent* Rim = NewObject<UProceduralMeshComponent>(this);
+	Rim->SetupAttachment(RootComponent);
+	Rim->bUseAsyncCooking = true;
+	Rim->SetCollisionProfileName(TEXT("BlockAll"));
+	Rim->SetCollisionObjectType(ECC_WorldStatic);
+	Rim->SetCanEverAffectNavigation(false);
+	Rim->LDMaxDrawDistance = D.DrawDistance;
+	Rim->SetCachedMaxDrawDistance(D.DrawDistance);
+	if (bLayers) Rim->CreateMeshSection_LinearColor(0, Verts, Tris, Normals, UV, UV1, UV2, UV3, Colours, Tangents, true);
+	else Rim->CreateMeshSection_LinearColor(0, Verts, Tris, Normals, UV, Colours, Tangents, true);
+	if (Look) Rim->SetMaterial(0, Look);
+	Rim->RegisterComponent();
+	Chunks.Add(Rim);
 }

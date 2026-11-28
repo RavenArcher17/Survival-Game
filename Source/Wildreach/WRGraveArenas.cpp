@@ -11,6 +11,7 @@
 #include "WRBoss.h"
 #include "WRCharacter.h"
 #include "WRCreature.h"
+#include "WRFarm.h"
 #include "WRFx.h"
 #include "WRGraveTypes.h"
 #include "WRInventory.h"
@@ -32,6 +33,9 @@ namespace WRGraveArenaImpl
 			Out = Hit.ImpactPoint;
 			return true;
 		}
+		// (A map file, the round island: its ground has collision only near players; the land's own height within the
+		// same reach stands in. A room's floor is the scenery's, built on every machine: traced.)
+		if (WRGrave::MapGround(At, Up, Down, Out)) return true;
 		Out = At;
 		return false;
 	}
@@ -202,6 +206,11 @@ bool UWRGraveArenas::Place(FName BossId)
 	{
 		if (It->CreatureId == BossId) return true;   // placed already (a reload of the subsystem)
 	}
+	// Held off where the Graveyard comes by a map's own file (slice 8, the round island: WRBiome::CreaturesHeld) until its
+	// creatures come on: the arenas' pieces (the bell on its wheel, the egg sacs, the chandelier, the chapel's tombs and
+	// the Necromancy altar) stand all the same; the Gravedigger has none but himself.
+	const bool bHeld = WRBiome::CreaturesHeld(WRGrave::Biome());
+	if (bHeld && BossId == TEXT("gravedigger")) return true;
 	// The ground under the arena must be in (the land's chunks, the chapel's / room's floor built on this machine).
 	FVector G;
 	if (!GaGround(World, Centre, G, 300.f, 1500.f)) return false;
@@ -292,6 +301,11 @@ bool UWRGraveArenas::Place(FName BossId)
 			}
 		}
 		GaGround(World, Centre + R.RotateVector(FVector(800.f, 0.f, 0.f)), Start, 400.f, 1500.f);
+	}
+	if (bHeld)
+	{
+		UE_LOG(LogWildreach, Log, TEXT("GRAVE arena %s: its pieces placed, the boss held off on this map"), *BossId.ToString());
+		return true;
 	}
 	const FTransform Where(FRotator(0.f, Yaw + 180.f, 0.f), Start + FVector(0.f, 0.f, 50.f));
 	if (AWRCreatureSpawner* Spawner = World->SpawnActorDeferred<AWRCreatureSpawner>(AWRCreatureSpawner::StaticClass(), Where, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn))

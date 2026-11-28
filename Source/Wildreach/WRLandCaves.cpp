@@ -556,7 +556,7 @@ void AWRLandCaves::ComputeCube(const FWRLandDef* L, const FIntVector& Key, float
 	// (the forest's steep ground grown as walls: its earth and sandstone, or where it is basalt, the Great Falls' bowl,
 	// the Volcanic's dark basalt)
 	const bool bOwnRock = (Caves.Num() > 0 || (Wl.bAny && (L->RockWallBiome == Out.Biome || Wl.bAnywhere)))
-		&& (Out.Biome == TEXT("forest") || Out.Biome == TEXT("swamp") || Out.Biome == TEXT("storm_peaks") || Out.Biome == TEXT("desert"));
+		&& (Out.Biome == TEXT("forest") || Out.Biome == TEXT("swamp") || Out.Biome == TEXT("storm_peaks") || Out.Biome == TEXT("desert") || Out.Biome == TEXT("wasteland"));
 	if (Wl.bAny && Wl.bBasalt && L->RockWallBiome == Out.Biome) Out.Biome = TEXT("volcanic");
 	else if (Out.Biome != TEXT("volcanic") && !bOwnRock) Out.Biome = TEXT("tundra");
 	const bool bIce = Out.Biome == TEXT("tundra");
@@ -765,7 +765,7 @@ void AWRLandCaves::ComputeCube(const FWRLandDef* L, const FIntVector& Key, float
 				// the flow ran, dustier and rougher on the floor.
 				const float N1 = LcN3(P / 520.f), N2 = LcN3(P / 170.f + FVector(7.f, 3.f, 1.f));
 				const bool bEarth = Out.Biome == TEXT("forest"), bKarst = Out.Biome == TEXT("swamp");
-				const bool bGranite = Out.Biome == TEXT("storm_peaks"), bSand = Out.Biome == TEXT("desert"), bNoLava = bEarth || bKarst || bGranite || bSand;
+				const bool bGranite = Out.Biome == TEXT("storm_peaks"), bSand = Out.Biome == TEXT("desert"), bVoid = Out.Biome == TEXT("wasteland"), bNoLava = bEarth || bKarst || bGranite || bSand || bVoid;
 				FLinearColor B = FMath::Lerp(LcLin(46, 43, 41), LcLin(64, 60, 56), LcSm(-0.4f, 0.6f, N2));
 				B = FMath::Lerp(B, LcLin(86, 54, 36), 0.7f * LcSm(0.35f, 0.75f, N1));
 				const float OnFloor = LcSm(0.55f, 0.85f, Nrm.Z), Glaze = bNoLava ? 0.f : LcSm(0.9f, 2.2f, Above) * (1.f - OnFloor);
@@ -796,6 +796,15 @@ void AWRLandCaves::ComputeCube(const FWRLandDef* L, const FIntVector& Key, float
 					B = FMath::Lerp(B, LcLin(66, 104, 92), 0.35f * LcSm(0.55f, 0.85f, LcN3(P / 90.f + FVector(5.f, 2.f, 7.f))) * (1.f - OnFloor));
 					B = FMath::Lerp(B, LcLin(82, 82, 84), 0.7f * OnFloor);
 				}
+				else if (bVoid)
+				{
+					// (slice 9) The Wasteland's: grey dolomite, the colour drawn out of it, darker in its joints, a black glass
+					// glaze where a rift once opened in the rock; the floor grey dust.
+					B = FMath::Lerp(LcLin(104, 100, 96), LcLin(136, 132, 126), LcSm(-0.4f, 0.6f, N2));
+					B = FMath::Lerp(B, LcLin(70, 66, 64), 0.5f * LcSm(0.25f, 0.7f, N1));
+					B = FMath::Lerp(B, LcLin(16, 14, 22), 0.4f * LcSm(0.62f, 0.86f, LcN3(P / 80.f + FVector(3.f, 6.f, 2.f))) * (1.f - OnFloor));
+					B = FMath::Lerp(B, LcLin(120, 116, 110), 0.7f * OnFloor);
+				}
 				else if (bSand)
 				{
 					// The Desert's: red sandstone laid down in bands (the old dunes turned to rock), paler where it's worn, the
@@ -806,7 +815,7 @@ void AWRLandCaves::ComputeCube(const FWRLandDef* L, const FIntVector& Key, float
 					B = FMath::Lerp(B, LcLin(212, 206, 194), 0.6f * LcSm(0.62f, 0.85f, LcN3(P / 70.f + FVector(1.f, 8.f, 3.f))) * (1.f - OnFloor));
 					B = FMath::Lerp(B, LcLin(196, 160, 112), 0.8f * OnFloor);
 				}
-				B = FMath::Lerp(B, FMath::Lerp(LcLin(38, 52, 22), LcLin(58, 66, 30), LcSm(-0.3f, 0.5f, LcN3(P / 45.f))), 0.85f * Moss * (bSand ? 0.f : 1.f));
+				B = FMath::Lerp(B, FMath::Lerp(LcLin(38, 52, 22), LcLin(58, 66, 30), LcSm(-0.3f, 0.5f, LcN3(P / 45.f))), 0.85f * Moss * (bSand || bVoid ? 0.f : 1.f));
 				// Seep water: a puddle stands level in the floor's hollows (its waterline from cave_layout: the floor's lowest
 				// 40% under its footprint), the rock round it damp and darker. UV1.y = how far under the waterline, +0.3 (m,
 				// 0..0.6: 0 dry, over 0.3 under water). It changes linearly across each triangle, so the material finds the
@@ -1143,7 +1152,8 @@ void AWRLandCaves::BuildFormations()
 		const bool bEarth = Cave.Biome == TEXT("forest"), bKarst = Cave.Biome == TEXT("swamp");
 		const FColor Col = bIce ? FWRToolMesh::Pack(FLinearColor(0.75f, 0.82f, 0.9f), 0.2f) : bEarth ? FWRToolMesh::Pack(LcLin(78, 64, 48), 0.85f)
 			: bKarst ? FWRToolMesh::Pack(LcLin(132, 128, 114), 0.4f) : Cave.Biome == TEXT("storm_peaks") ? FWRToolMesh::Pack(LcLin(96, 98, 102), 0.8f)
-			: Cave.Biome == TEXT("desert") ? FWRToolMesh::Pack(LcLin(160, 102, 68), 0.9f) : FWRToolMesh::Pack(LcLin(38, 36, 38), 0.45f);
+			: Cave.Biome == TEXT("desert") ? FWRToolMesh::Pack(LcLin(160, 102, 68), 0.9f) : Cave.Biome == TEXT("wasteland") ? FWRToolMesh::Pack(LcLin(118, 114, 108), 0.85f)
+			: FWRToolMesh::Pack(LcLin(38, 36, 38), 0.45f);
 		const FColor RootCol = FWRToolMesh::Pack(LcLin(56, 40, 27), 0.9f);
 		const FSurf Foxfire = FSurf::Lit(FLinearColor(0.32f, 0.95f, 0.42f) * 0.35f, 1.4f), Cap = FSurf::Stone(FLinearColor(0.42f, 0.36f, 0.26f), 0.8f);
 		const FVector2D U1 = bIce ? FVector2D(1.f, 0.f) : FVector2D(0.f, 0.f), U2 = bIce ? FVector2D(0.f, 1.f) : FVector2D(0.f, 0.f);

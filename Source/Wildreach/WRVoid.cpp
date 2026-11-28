@@ -5,6 +5,7 @@
 // corrects), a touch that burns (through ApplyHit), and a pulse every 40-90 s: the inrush stops for a second, the
 // stones' shadows sharpen, and they drop for 2 s. Numbers in tuning "void".
 #include "WRVoid.h"
+#include "WRVoidUnmade.h"
 #include "WRVoidHazards.h"
 #include "Wildreach.h"
 #include "WRAttributeSet.h"
@@ -364,8 +365,10 @@ void AWRRift::BuildLook()
 	{
 		UMaterialInstanceDynamic* Halo = UMaterialInstanceDynamic::Create(LightM, this);
 		Halo->SetVectorParameterValue(TEXT("Color"), VC(123, 79, 214));
-		Halo->SetScalarParameterValue(TEXT("Glow"), 0.45f);
-		Halo->SetScalarParameterValue(TEXT("Edge"), 2.5f);
+		Halo->SetScalarParameterValue(TEXT("Edge"), 3.2f);
+		// (faint by day: at full glow the halo read as a purple crystal standing in the grass; the tear's own black and
+		// rim are the look by day, the halo the night's)
+		WRVoidNight::Material(Halo, TEXT("Glow"), 0.1f, 0.45f);
 		WRFoldLook::Shape(this, RootComponent, TEXT("Sphere"), FVector(H * 0.75f, H * 0.75f, H * 1.5f), FVector(0, 0, H * 0.5f), FRotator::ZeroRotator, Halo);
 	}
 	WRFoldLook::Light(this, RootComponent, FVector(0, 0, H * 0.5f), VC(123, 79, 214), bLarge ? 18000.f : 7000.f, bLarge ? 6000.f : 2000.f);
@@ -390,7 +393,7 @@ void AWRRift::BuildLook()
 	}
 	FWRBuildLook::Spawn(this, RootComponent, B, VC(163, 158, 149), false);
 	// The floating stones: the pack's rocks, grey, each on a black keel (their place is a function of the clock).
-	UMaterialInterface* RockMat = WRFoldLook::RockMat(this, VC(150, 146, 140) * 0.3f);
+	UMaterialInterface* RockMat = WRVoidLook::Stone(this, WRVoidLook::Rock);   // (at 0.3 x grey M_Rock drew them black)
 	for (int32 i = 0; i < Rubble; ++i)
 	{
 		FVector At;

@@ -8,6 +8,7 @@
 #include "WRCharacterBase.h"
 #include "WRCombatLibrary.h"
 #include "WRCreature.h"
+#include "WRFarm.h"
 #include "WRFx.h"
 #include "WRGameplayTags.h"
 #include "WRInventory.h"
@@ -24,6 +25,7 @@
 #include "WRVoid.h"
 #include "WRVoidCreatures.h"
 #include "WRVoidPath.h"
+#include "WRVoidUnmade.h"
 #include "WRVoidWorld.h"
 #include "WRWorldSystems.h"
 #include "AbilitySystemComponent.h"
@@ -96,13 +98,18 @@ namespace WRVoidBossImpl
 	/** The land file's boss block (wasteland.json "bosses"). */
 	TSharedPtr<FJsonObject> VbBossRow(FName Id)
 	{
+		// (The live land's first: the Old Island's and the round island's content land, slice 9, are both in the list on
+		// every map; else the first that has it, as before.)
+		TSharedPtr<FJsonObject> First;
 		for (const FWRLandDef& D : WRLand::All())
 		{
 			const TSharedPtr<FJsonObject> B = D.Section(TEXT("bosses"));
 			const TSharedPtr<FJsonObject>* R = nullptr;
-			if (B.IsValid() && B->TryGetObjectField(Id.ToString(), R)) return *R;
+			if (!B.IsValid() || !B->TryGetObjectField(Id.ToString(), R)) continue;
+			if (WRLand::IsLive(D)) return *R;
+			if (!First.IsValid() && !D.IsContentOnly()) First = *R;
 		}
-		return nullptr;
+		return First;
 	}
 	FVector2D VbV2(const TSharedPtr<FJsonObject>& O, const TCHAR* F)
 	{
@@ -202,7 +209,9 @@ bool FWRVoidBoss::TickIdle(AWRBoss* Boss, float DeltaSeconds)
 	// The Echo's loop: by night it walks its 2.4 km route at 3 m/s; by day it rests on the VbGlass Sea (the route's first point).
 	const TSharedPtr<FJsonObject> R = VbBossRow(Boss->CreatureId);
 	const TArray<TSharedPtr<FJsonValue>>* Route = nullptr;
-	const FWRLandDef* D = WRLand::Find(TEXT("wasteland"));
+	// (The live Wasteland land: the round island's content land there, slice 9.)
+	const FWRLandDef* D = WRLand::LiveOf(TEXT("wasteland"));
+	if (!D) D = WRLand::Find(TEXT("wasteland"));
 	if (!R.IsValid() || !D || !R->TryGetArrayField(TEXT("route"), Route) || Route->Num() < 2) return false;
 	FVbState& S = VbSt(Boss);
 	const bool bNight = WRWorld::IsNightTable(Boss, TEXT("wasteland"));
@@ -898,6 +907,9 @@ void FWRVoidBoss::PlaceArenas(AWRLand* Land)
 	UWorld* World = Land ? Land->GetWorld() : nullptr;
 	const TSharedPtr<FJsonObject> Bosses = D ? D->Section(TEXT("bosses")) : nullptr;
 	if (!World || !Bosses.IsValid() || World->GetNetMode() == NM_Client) return;
+	// (Bosses are creatures: held off where the Wasteland comes by a map's own file, the round island, slice 9:
+	// WRBiome::CreaturesHeld. Their places stand all the same: the Null Gate, Vorhollow's island in the rift.)
+	const bool bHeld = WRBiome::CreaturesHeld(D->Biome);
 	for (const TPair<FString, TSharedPtr<FJsonValue>>& KV : Bosses->Values)
 	{
 		if (KV.Key.StartsWith(TEXT("_"))) continue;
@@ -907,10 +919,12 @@ void FWRVoidBoss::PlaceArenas(AWRLand* Land)
 		if (R->HasField(TEXT("lipBelow")))
 		{
 			// The island hangs at the rift's centre below the lip (the stage places itself; the boss sits on its dais).
+			// (Where the map moved the rift whole, slice 9, the stage turns with it: its chain bridge reaches the lip at the
+			// bridgehead and the last choir, FWRLandDef::WholeTurn; square to the world on the Old Island.)
 			const FVector2D Lip = VbV2(R, TEXT("lip"));
 			const float LipZ = D->Origin.Z + D->Height(Lip) * 100.f;
 			G = FVector(G.X, G.Y, LipZ - R->GetNumberField(TEXT("lipBelow")) * 100.f);
-			const FTransform ST(G);
+			const FTransform ST(FRotator(0.f, D->WholeTurn, 0.f), G);
 			if (AWRVorhollowStage* Stage = World->SpawnActorDeferred<AWRVorhollowStage>(AWRVorhollowStage::StaticClass(), ST, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn))
 			{
 				Stage->LipZ = LipZ;
@@ -925,6 +939,11 @@ void FWRVoidBoss::PlaceArenas(AWRLand* Land)
 			const FVector2D Face = VbV2(R, TEXT("gateFace"));
 			const FTransform GT(FRotator(0.f, FMath::RadiansToDegrees(FMath::Atan2(Face.Y - GateAt.Y, Face.X - GateAt.X)), 0.f), GW);
 			World->SpawnActor<AWRNullGate>(AWRNullGate::StaticClass(), GT);
+		}
+		if (bHeld)
+		{
+			UE_LOG(LogWildreach, Log, TEXT("VOID boss %s's arena at %s (the boss held off: WRBiome::CreaturesHeld)"), *KV.Key, *G.ToCompactString());
+			continue;
 		}
 		const FTransform Where(FRotator(0.f, float(R->HasField(TEXT("yaw")) ? R->GetNumberField(TEXT("yaw")) : 0.0), 0.f), G + FVector(0, 0, 100.f));
 		if (AWRCreatureSpawner* Sp = World->SpawnActorDeferred<AWRCreatureSpawner>(AWRCreatureSpawner::StaticClass(), Where, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn))
@@ -997,8 +1016,9 @@ void AWRNullGate::Build()
 	// Local frame: X through the gate (toward the bridge), Y across it. The gatehouse: two counterweight towers either side
 	// of the 8 m opening (their shafts open at slit windows), a roof beam carrying the two pulleys, curtain walls out to the
 	// court's sides, the portcullis (a grid of iron bars) hung on two chains from the pulleys down to the counterweights.
-	UMaterialInterface* Stone = WRFoldLook::RockMat(this, VbDolo * 0.35f);
-	UMaterialInterface* Iron = WRFoldLook::RockMat(this, FLinearColor(0.035f, 0.033f, 0.035f));
+	// (M_Rock's texture is ~0.03 of its tint: at 0.035-0.25 the gatehouse drew black)
+	UMaterialInterface* Stone = WRVoidLook::Stone(this, WRVoidLook::Dolo);
+	UMaterialInterface* Iron = WRVoidLook::Stone(this, WRVoidLook::Iron);
 	const bool bDraw = GetNetMode() != NM_DedicatedServer;
 	const auto Solid = [&](const TCHAR* Shape, const FVector& Size, const FVector& At, const FRotator& Rot, UMaterialInterface* M, bool bCollide) -> UStaticMeshComponent*
 	{
@@ -1007,19 +1027,34 @@ void AWRNullGate::Build()
 		if (C && !bDraw) C->SetVisibility(false);
 		return C;
 	};
+	// A wall of the gatehouse: its box collides; it is drawn as the Choir's coursed stone (SM_VoidWall_*, slice 9 look
+	// pass: plain boxes read as primitive) along its longer side.
+	int32 WallSeed = 0;
+	const auto Dressed = [&](const FVector& Size, const FVector& At, float Ruin) -> UStaticMeshComponent*
+	{
+		UStaticMeshComponent* C = Solid(TEXT("Cube"), Size, At, FRotator::ZeroRotator, Stone, true);
+		if (!bDraw) return C;
+		if (C) C->SetVisibility(false);
+		const bool bAlongX = Size.X >= Size.Y;
+		const FVector Dir = bAlongX ? FVector(1.f, 0.f, 0.f) : FVector(0.f, 1.f, 0.f);
+		const FVector Foot = At - FVector(0.f, 0.f, Size.Z * 0.5f);
+		const float Half = (bAlongX ? Size.X : Size.Y) * 0.5f;
+		WRVoidLook::Wall(this, RootComponent, Foot - Dir * Half, Foot + Dir * Half, Size.Z, bAlongX ? Size.Y : Size.X, Ruin, Stone, false, ++WallSeed);
+		return C;
+	};
 	for (const float Side : { -1.f, 1.f })
 	{
 		// The counterweight tower: a hollow shaft (four walls), a slit window facing the court, the stone weight inside.
 		const FVector Tower(0.f, Side * 650.f, 0.f);
-		Solid(TEXT("Cube"), FVector(500.f, 60.f, 1300.f), Tower + FVector(0, -Side * 220.f, 650.f), FRotator::ZeroRotator, Stone, true);
-		Solid(TEXT("Cube"), FVector(500.f, 60.f, 1300.f), Tower + FVector(0, Side * 220.f, 650.f), FRotator::ZeroRotator, Stone, true);
-		Solid(TEXT("Cube"), FVector(60.f, 500.f, 1300.f), Tower + FVector(220.f, 0, 650.f), FRotator::ZeroRotator, Stone, true);
-		Solid(TEXT("Cube"), FVector(60.f, 500.f, 560.f), Tower + FVector(-220.f, 0, 280.f), FRotator::ZeroRotator, Stone, true);
-		Solid(TEXT("Cube"), FVector(60.f, 500.f, 560.f), Tower + FVector(-220.f, 0, 1020.f), FRotator::ZeroRotator, Stone, true);   // the slit between 560 and 740
+		Dressed(FVector(500.f, 60.f, 1300.f), Tower + FVector(0, -Side * 220.f, 650.f), 0.f);
+		Dressed(FVector(500.f, 60.f, 1300.f), Tower + FVector(0, Side * 220.f, 650.f), 0.f);
+		Dressed(FVector(60.f, 500.f, 1300.f), Tower + FVector(220.f, 0, 650.f), 0.f);
+		Dressed(FVector(60.f, 500.f, 560.f), Tower + FVector(-220.f, 0, 280.f), 0.f);
+		Dressed(FVector(60.f, 500.f, 560.f), Tower + FVector(-220.f, 0, 1020.f), 0.f);   // the slit between 560 and 740
 		Solid(TEXT("Cube"), FVector(560.f, 560.f, 60.f), Tower + FVector(0, 0, 1330.f), FRotator::ZeroRotator, Stone, false);
 		if (UStaticMeshComponent* W = Solid(TEXT("Cube"), FVector(300.f, 300.f, 260.f), Tower + FVector(0, 0, 900.f), FRotator::ZeroRotator, Stone, false)) Weights.Add(W);
 		// The curtain wall out to the court's side.
-		Solid(TEXT("Cube"), FVector(160.f, 900.f, 800.f), FVector(0, Side * 1350.f, 400.f), FRotator::ZeroRotator, Stone, true);
+		Dressed(FVector(160.f, 900.f, 800.f), FVector(0, Side * 1350.f, 400.f), 0.25f);
 		// The pulley in the roof beam over the opening's side.
 		if (UStaticMeshComponent* P = Solid(TEXT("Cylinder"), FVector(160.f, 160.f, 40.f), FVector(0, Side * 380.f, 1260.f), FRotator(0.f, 0.f, 90.f), Iron, false)) Pulleys.Add(P);
 		ChainEnds.Add(TPair<FVector, FVector>(FVector(0, Side * 380.f, 1180.f), Tower + FVector(0, 0, 1030.f)));
@@ -1152,11 +1187,12 @@ void AWRVorhollowStage::Build()
 	// The island: a 72 m disc of Choir paving on a rock body, a 30 m voidglass keel underneath. Seven pieces: the Stage
 	// (the dais, 30 m) and six sectors of the outer ring, each its own frame (with collision) so it can split and orbit.
 	// Six stepped stone rings rise toward the dais (the amphitheatre); six voice pillars stand on the third ring.
-	UMaterialInterface* Pave = WRFoldLook::RockMat(this, VbDolo * 0.42f);
-	UMaterialInterface* Rock = WRFoldLook::RockMat(this, FLinearColor(0.06f, 0.058f, 0.055f));
-	UMaterialInterface* GlassM = WRFoldLook::RockMat(this, VbGlass);
-	UMaterialInterface* Iron = WRFoldLook::RockMat(this, FLinearColor(0.035f, 0.033f, 0.035f));
-	UMaterialInterface* Bronze = WRFoldLook::RockMat(this, FLinearColor(0.2f, 0.12f, 0.05f));
+	// (M_Rock's texture is ~0.03 of its tint: at 0.035-0.42 the whole island drew black; the keels are voidglass)
+	UMaterialInterface* Pave = WRVoidLook::Stone(this, WRVoidLook::Dolo * 0.8f);
+	UMaterialInterface* Rock = WRVoidLook::Stone(this, WRVoidLook::Rock * 0.7f);
+	UMaterialInterface* GlassM = WRVoidLook::Obsidian();
+	UMaterialInterface* Iron = WRVoidLook::Stone(this, WRVoidLook::Iron);
+	UMaterialInterface* Bronze = WRVoidLook::Stone(this, FLinearColor(5.2f, 3.1f, 1.4f));
 	const bool bDraw = GetNetMode() != NM_DedicatedServer;
 	const auto Solid = [&](USceneComponent* Parent, const TCHAR* Shape, const FVector& Size, const FVector& At, const FRotator& Rot, UMaterialInterface* M, bool bCollide)
 	{
@@ -1175,7 +1211,8 @@ void AWRVorhollowStage::Build()
 		P->RegisterComponent();
 		Solid(P, TEXT("Cylinder"), FVector(2 * RStage, 2 * RStage, 120.f), FVector(0, 0, 540.f), FRotator::ZeroRotator, Pave, true);
 		Solid(P, TEXT("Cylinder"), FVector(1200.f, 1200.f, 60.f), FVector(0, 0, 630.f), FRotator::ZeroRotator, Pave, true);   // the dais top
-		Solid(P, TEXT("Cone"), FVector(2 * RStage, 2 * RStage, 1500.f), FVector(0, 0, -270.f), FRotator(180.f, 0.f, 0.f), Rock, false);
+		// its rock body: a boulder hanging point-down under the paving (an engine cone read as a funnel)
+		if (bDraw) WRFoldLook::Rock(this, P, 2, FVector(2.1f * RStage, 2.1f * RStage, 1900.f), FVector(0, 0, 490.f), FRotator(180.f, 20.f, 0.f), Rock, false, 0.f);
 		Solid(P, TEXT("Cone"), FVector(500.f, 500.f, 3000.f), FVector(0, 0, -2400.f), FRotator(180.f, 0.f, 0.f), GlassM, false);   // the keel
 		// The Void altar on the dais (it survives the split on the Stage piece).
 		Solid(P, TEXT("Cube"), FVector(220.f, 140.f, 110.f), FVector(-300.f, 0, 715.f), FRotator::ZeroRotator, Pave, true);
@@ -1207,7 +1244,7 @@ void AWRVorhollowStage::Build()
 		}
 		// The rock body under it and its own voidglass keel (pieces float by the floating rule).
 		const float MA = FMath::DegreesToRadians(Mid);
-		Solid(P, TEXT("Cone"), FVector(R - RStage, (R - RStage) * 1.2f, 1300.f), FVector(FMath::Cos(MA) * (RStage + R) * 0.5f, FMath::Sin(MA) * (RStage + R) * 0.5f, -300.f), FRotator(180.f, 0.f, 0.f), Rock, false);
+		if (bDraw) WRFoldLook::Rock(this, P, i + 3, FVector((R - RStage) * 1.15f, (R - RStage) * 1.35f, 1400.f), FVector(FMath::Cos(MA) * (RStage + R) * 0.5f, FMath::Sin(MA) * (RStage + R) * 0.5f, 380.f), FRotator(180.f, Mid + 90.f, 0.f), Rock, false, 0.f);
 		Solid(P, TEXT("Cone"), FVector(200.f, 200.f, 1400.f), FVector(FMath::Cos(MA) * (RStage + R) * 0.5f, FMath::Sin(MA) * (RStage + R) * 0.5f, -1300.f), FRotator(180.f, 0.f, 0.f), GlassM, false);
 		// The keel-stone at its centre (an Arcane hit or anchor salt wards it): a black spike standing out of the paving.
 		Solid(P, TEXT("Cone"), FVector(90.f, 90.f, 260.f), FVector(FMath::Cos(MA) * (RStage + R) * 0.55f, FMath::Sin(MA) * (RStage + R) * 0.55f, 560.f), FRotator::ZeroRotator, GlassM, true);
@@ -1243,13 +1280,18 @@ void AWRVorhollowStage::Build()
 			const float T = (k + 0.5f) / Links;
 			const FVector P = FMath::Lerp(Eye, Anchor, T) - FVector(0, 0, 300.f * 4.f * T * (1.f - T));
 			const FRotator Rot = (Anchor - Eye).Rotation() + FRotator(0.f, 0.f, k % 2 ? 90.f : 0.f);
-			if (bDraw) WRFoldLook::Shape(this, Chain, TEXT("Cylinder"), FVector(60.f, 18.f, 26.f), P, Rot + FRotator(90.f, 0.f, 0.f), Iron);
+			if (bDraw) WRFoldLook::Shape(this, Chain, TEXT("Cylinder"), FVector(120.f, 38.f, 52.f), P, Rot + FRotator(90.f, 0.f, 0.f), Iron);
 		}
 		Chains.Add(Chain);
-		// The anchor stone: a 6 m Choir block with a bronze eye and a cairn on top.
-		Solid(RootComponent, TEXT("Cube"), FVector(600.f, 600.f, 600.f), Anchor + FVector(0, 0, 0.f), FRotator(0.f, 90.f * c, 0.f), Pave, true);
+		// The anchor stone: a 6 m Choir block with a bronze eye and a cairn on top (its box collides; drawn as a dressed
+		// block, SM_CutBlock_A, and a point-down cairn, SM_VoidCairn_A).
+		if (UStaticMeshComponent* Block = Solid(RootComponent, TEXT("Cube"), FVector(600.f, 600.f, 600.f), Anchor + FVector(0, 0, 0.f), FRotator(0.f, 90.f * c, 0.f), Pave, true)) Block->SetVisibility(false);
+		if (bDraw)
+		{
+			WRVoidLook::Place(this, RootComponent, TEXT("SM_CutBlock_A"), FTransform(FRotator(0.f, 90.f * c + 8.f, 0.f), Anchor - FVector(0, 0, 330.f), FVector(640.f / 220.f, 640.f / 170.f, 650.f / 150.f)), Pave, false);
+			WRVoidLook::Place(this, RootComponent, TEXT("SM_VoidCairn_A"), FTransform(FRotator(0.f, 37.f * c, 0.f), Anchor + FVector(0, 0, 300.f), FVector(1.6f)), Pave, false);
+		}
 		Solid(RootComponent, TEXT("Cylinder"), FVector(160.f, 160.f, 40.f), Anchor + FVector(-FMath::Cos(A) * 310.f, -FMath::Sin(A) * 310.f, 0.f), FRotator(90.f, FMath::RadiansToDegrees(A), 0.f), Bronze, false);
-		Solid(RootComponent, TEXT("Cone"), FVector(160.f, 160.f, 200.f), Anchor + FVector(0, 0, 400.f), FRotator(180.f, 0.f, 0.f), Pave, false);
 	}
 	// The chain bridge: 124 m from the west lip to the island's west rim, 2 x 1 m slabs on two chains with iron stirrups.
 	{
@@ -1291,7 +1333,8 @@ void AWRVorhollowStage::Build()
 	for (int32 b = 0; b < 30; ++b) if (bDraw) WRFoldLook::Shape(this, Gullet, TEXT("Cube"), FVector(60.f, 20.f, 14.f), FVector(FMath::Sin(b * 2.3f) * 1100.f, FMath::Cos(b * 1.7f) * 1100.f, 8.f), FRotator(0.f, b * 37.f, 0.f), Pave);
 	if (bDraw) WRFoldLook::Light(this, Gullet, FVector(0, 0, 900.f), VbViolet, 6000.f, 2600.f);
 	Gullet->SetVisibility(false, true);
-	if (HasAuthority())
+	// (A creature: held off with Vorhollow where the Wasteland comes by a map's own file, WRBiome::CreaturesHeld.)
+	if (HasAuthority() && !WRBiome::CreaturesHeld(TEXT("wasteland")))
 	{
 		// The Void heart hangs at the centre (it shares Vorhollow's health).
 		if (AWRCreature* H = AWRCreature::SpawnCreature(GetWorld(), TEXT("void_heart"), GetActorLocation() + FVector(0, 0, -9000.f + 400.f), FRotator::ZeroRotator))
@@ -1390,10 +1433,12 @@ void AWRVorhollowStage::Tick(float DeltaSeconds)
 	if (VoidClock > 0.5f)
 	{
 		VoidClock = 0.f;
-		const float Floor = LipZ - WRTune(TEXT("voidBosses.voidFloor"), 19000.f);
+		// (in the rift only: on the round island every cave mouth, crypt stair and tube is a hole in the one land's ground,
+		// and a walker falling at a Graveyard crypt's mouth was Unmade 2 km from the rift, slice 9)
+		const float Floor = LipZ - WRTune(TEXT("voidBosses.voidFloor"), 19000.f), Reach = WRTune(TEXT("voidBosses.voidReach"), 18000.f);
 		for (TActorIterator<AWRCharacter> It(GetWorld()); It; ++It)
 		{
-			if (!It->IsAlive() || !WRLand::InHole(It->GetActorLocation()) || It->GetActorLocation().Z > Floor || InGullet.Contains(*It)) continue;
+			if (!It->IsAlive() || FVector::Dist2D(It->GetActorLocation(), GetActorLocation()) > Reach || !WRLand::InHole(It->GetActorLocation()) || It->GetActorLocation().Z > Floor || InGullet.Contains(*It)) continue;
 			VbHurt(this, *It, 99999.f, 5, true, It->GetActorLocation());
 			if (AWRPlayerController* PC = Cast<AWRPlayerController>(It->GetController())) PC->ClientNotify(TEXT("Unmade: the black took you."));
 		}

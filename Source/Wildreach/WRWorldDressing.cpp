@@ -308,6 +308,10 @@ static const FWRHarvestSpec HarvestSpecs[] = {
 	// Storm peaks (Tools/terrain/storm_peaks.mjs): wind-bent mountain pine and krummholz, granite boulders, alpine scrub.
 	{ TEXT("storm_pine"), TEXT("tree"), TEXT("wood"), 26.f }, { TEXT("granite_rock"), TEXT("rock"), TEXT("stone"), 100.f },
 	{ TEXT("storm_shrub"), TEXT("shrub"), TEXT("fiber"), 50.f }, { TEXT("storm_granite"), TEXT("rock"), TEXT("stone"), 100.f },
+	// The Graveyard's Downs and the Spine's face, the Wasteland's Spine foot (slices 8-9, Tools/terrain/grave_waste_dressing.mjs):
+	// chalk boulders and grey-green scrub; grey stone and dead grey scrub.
+	{ TEXT("chalk_rock"), TEXT("rock"), TEXT("stone"), 100.f }, { TEXT("grave_shrub"), TEXT("shrub"), TEXT("fiber"), 50.f },
+	{ TEXT("void_rock"), TEXT("rock"), TEXT("stone"), 100.f }, { TEXT("void_shrub"), TEXT("shrub"), TEXT("fiber"), 50.f },
 	// The Swamp (Tools/terrain/swamp.mjs; cooks/biome-swamp.md 2.7): bald cypress and dead cypress give cypress logs (rot-
 	// proof wood), red mangrove and cypress knees wood, reeds, pitcher plants and the scrub fibre, bone piles bone.
 	{ TEXT("swamp_cypress"), TEXT("tree"), TEXT("cypress_log"), 34.f }, { TEXT("swamp_mangrove"), TEXT("tree"), TEXT("wood"), 28.f },
@@ -436,6 +440,10 @@ void AWRDressing::Build(const TSharedPtr<FJsonObject>& Instances)
 		{ TEXT("storm_shrub"), { { Sphere, FLinearColor(0.12f, 0.15f, 0.1f), FVector(100, 100, 50), 12, false, 12000, FVector::ZeroVector } } },
 		// (the round island's Storm peaks, slice 6: its lichened granite)
 		{ TEXT("storm_granite"), { { Sphere, FLinearColor(0.2f, 0.2f, 0.21f), FVector(240, 210, 150), 30, true, 24000, FVector(8, 0, 0) } } },
+		{ TEXT("chalk_rock"), { { Sphere, FLinearColor(0.5f, 0.49f, 0.46f), FVector(220, 190, 130), 30, true, 24000, FVector(8, 0, 0) } } },
+		{ TEXT("grave_shrub"), { { Sphere, FLinearColor(0.12f, 0.14f, 0.1f), FVector(100, 100, 50), 12, false, 12000, FVector::ZeroVector } } },
+		{ TEXT("void_rock"), { { Sphere, FLinearColor(0.22f, 0.21f, 0.2f), FVector(240, 210, 150), 30, true, 24000, FVector(8, 0, 0) } } },
+		{ TEXT("void_shrub"), { { Sphere, FLinearColor(0.2f, 0.19f, 0.18f), FVector(100, 100, 50), 12, false, 12000, FVector::ZeroVector } } },
 		// The Swamp (cooks/biome-swamp.md 2.2): bald cypress on its flared buttress with the flat feathery crown in tiers and
 		// grey Spanish moss hanging off it (drawn over the art tree too); dead cypress weathered grey, limbs snapped and
 		// reaching up; red mangrove on its arching prop roots; reed clumps with cattails; pitcher plants, red-veined, lids
@@ -638,6 +646,15 @@ void AWRDressing::Build(const TSharedPtr<FJsonObject>& Instances)
 		{ TEXT("storm_shrub"), { Shrubs, FVector(0, 0, 200), 5, false, 12000, FVector::ZeroVector, true, nullptr,
 			{ { TEXT("Snow Color"), FLinearColor(0.42f, 0.45f, 0.38f) } },
 			{ { TEXT("Amount Min"), 0.f }, { TEXT("Amount Max"), WRTune(TEXT("world.stormCoatMax"), 0.6f) } } } },
+		// (slices 8-9) Chalk boulders on the Graveyard's Downs and the Spine's face (M_Rock's texture is ~0.03 of its tint:
+		// 7 reads as weathered chalk), grey-green scrub (hawthorn and gorse on the downs); the Wasteland's Spine foot grey
+		// stone and the shrubs coated grey (the void draws the colour out).
+		{ TEXT("chalk_rock"), { Rocks, FVector(220, 190, 130), 25, true, 24000, FVector(8, 0, 0), false, RockMat, { { TEXT("Tint"), FLinearColor(7.f, 6.9f, 6.5f) } }, { { TEXT("Lichen"), 0.25f } } } },
+		{ TEXT("grave_shrub"), { Shrubs, FVector(0, 0, 190), 5, false, 12000, FVector::ZeroVector, true, nullptr,
+			{ { TEXT("Snow Color"), FLinearColor(0.36f, 0.4f, 0.32f) } }, { { TEXT("Amount Min"), 0.f }, { TEXT("Amount Max"), 0.45f } } } },
+		{ TEXT("void_rock"), { Rocks, FVector(240, 210, 150), 25, true, 24000, FVector(8, 0, 0), false, RockMat, { { TEXT("Tint"), FLinearColor(4.2f, 4.1f, 4.f) } }, { { TEXT("Dust"), 0.35f } } } },
+		{ TEXT("void_shrub"), { Shrubs, FVector(0, 0, 170), 5, false, 12000, FVector::ZeroVector, true, nullptr,
+			{ { TEXT("Snow Color"), FLinearColor(0.55f, 0.53f, 0.5f) } }, { { TEXT("Amount Min"), 0.7f }, { TEXT("Amount Max"), 1.f } } } },
 		// The Swamp: the island's conifers stand in for bald cypress (a deciduous conifer; its moss is the shapes' above),
 		// the scrub coated moss grey-green.
 		// Reeds (round island look pass): the MW pack's grass clumps drawn tall and slim, olive-gold, as Hearthmoot's lake
@@ -2279,7 +2296,9 @@ void AWRCave::SpawnContents()
 	// A burrower colony (Kilnmites nest here and mine ore once tamed; Glacimaws lurk under the ice).
 	const FTransform SpawnAt(FRotator::ZeroRotator, LC ? SpotW(LC->DenSpot) : Floor(FVector(-300, 0, 0)));
 	// (the Storm peaks' Coilburrows held off where the land comes by a map's own file: WRBiome::CreaturesHeld)
-	if (AWRCreatureSpawner* Spawner = bStormCave && WRBiome::CreaturesHeld(Biome) ? nullptr : GetWorld()->SpawnActorDeferred<AWRCreatureSpawner>(AWRCreatureSpawner::StaticClass(), SpawnAt, this))
+	// (slices 8-9: any land brought by its map file holds its caves' creatures, not only the Storm's: the Desert's and the
+	// Wasteland's land caves spawned kilnmites while their creatures were held)
+	if (AWRCreatureSpawner* Spawner = WRBiome::CreaturesHeld(Biome) ? nullptr : GetWorld()->SpawnActorDeferred<AWRCreatureSpawner>(AWRCreatureSpawner::StaticClass(), SpawnAt, this))
 	{
 		Spawner->CreatureId = bStormCave ? FName(TEXT("coilburrow")) : bFrost ? FName(TEXT("glacimaw")) : FName(TEXT("kilnmite"));
 		Spawner->Count = bStormCave ? 3 : bFrost ? 1 : 2;

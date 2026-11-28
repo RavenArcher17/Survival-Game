@@ -430,16 +430,17 @@ namespace WRForestLook
 				Limb(Pts[i], Pts[i + 1], FMath::Lerp(R0, R1, A0), FMath::Lerp(R0, R1, A1), C, Sides);
 			}
 		}
-		/** A rounded lump (an apple, a skull dome, a knot): a lathe sphere. */
-		void Ball(const FVector& Centre, float R, const FLinearColor& C, float Rough = 0.8f, float Squash = 1.f)
+		/** A rounded lump (an apple, a skull dome, a knot): a lathe sphere, Sides round and Rings from pole to pole (small
+		 *  ones need fewer: the Graveyard's ossuary walls hold thousands of skulls). Its poles are left open (0.5 cm). */
+		void Ball(const FVector& Centre, float R, const FLinearColor& C, float Rough = 0.8f, float Squash = 1.f, int32 Sides = 10, int32 Rings = 6)
 		{
 			TArray<FVector> P;
-			for (int32 i = 0; i <= 6; ++i)
+			for (int32 i = 0; i <= Rings; ++i)
 			{
-				const float A = PI * i / 6.f;
-				P.Add(FVector(i / 6.f, FMath::Max(0.5f, R * FMath::Sin(A)), FMath::Max(0.5f, R * FMath::Sin(A))));
+				const float A = PI * i / Rings;
+				P.Add(FVector(float(i) / Rings, FMath::Max(0.5f, R * FMath::Sin(A)), FMath::Max(0.5f, R * FMath::Sin(A))));
 			}
-			M.Lathe(Centre - FVector(0, 0, R * Squash), FVector::UpVector, 2.f * R * Squash, P, 10, C, Rough);
+			M.Lathe(Centre - FVector(0, 0, R * Squash), FVector::UpVector, 2.f * R * Squash, P, Sides, C, Rough, 0.f, 0.f, false);
 		}
 		/** A rope or chain (as rope) between two points with a little sag. */
 		void Line(const FVector& P0, const FVector& P1, float R, float SagCm, const FLinearColor& C, int32 Steps = 8)

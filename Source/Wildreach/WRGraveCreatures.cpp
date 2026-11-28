@@ -10,6 +10,7 @@
 #include "WRCharacter.h"
 #include "WRCombatLibrary.h"
 #include "WRCreature.h"
+#include "WRFarm.h"
 #include "WRFx.h"
 #include "WRGameplayTags.h"
 #include "WRGameState.h"
@@ -173,7 +174,17 @@ void UWRGraveBody::RollRiftborn(AWRCreature* C)
 	// The rifts in the south (the wasteland's edge past the neck) send some of the Graveyard's own back changed: one tier
 	// up in health and their every blow carries curse. Only the three the cook names, only south of fromY.
 	static const TSet<FName> Kinds = { FName(TEXT("gravehound")), FName(TEXT("wraithmoth")), FName(TEXT("tombback")) };
-	if (!Kinds.Contains(C->CreatureId) || C->GetActorLocation().Y < GcT(TEXT("riftborn.fromY"), 445000.f)) return;
+	if (!Kinds.Contains(C->CreatureId)) return;
+	if (FWRGraveData::Get().bMapFile)
+	{
+		// (slice 8, the round island: the old fromY band by the Void border is the Graveyard's side against the Corrupted
+		// wasteland here: within riftborn.nearWasteland cm of the wasteland's ground, eight looks round.)
+		const float Near = GcT(TEXT("riftborn.nearWasteland"), 25000.f);
+		bool bNear = false;
+		for (int32 k = 0; k < 8 && !bNear; ++k) bNear = WRLand::BiomeAt(C->GetActorLocation() + FRotator(0.f, 45.f * k, 0.f).Vector() * Near) == TEXT("wasteland");
+		if (!bNear) return;
+	}
+	else if (C->GetActorLocation().Y < GcT(TEXT("riftborn.fromY"), 445000.f)) return;
 	if (FMath::FRand() * 100.f >= GcT(TEXT("riftborn.share"), 15.f)) return;
 	Set(WRGraveFlag::Riftborn, true);
 	if (UWRAttributeSet* A = C->GetAttributes())
@@ -1306,8 +1317,10 @@ bool UWRGraveLife::ShouldCreateSubsystem(UObject* Outer) const
 
 bool UWRGraveLife::IsTickable() const
 {
+	// (Held off where the Graveyard comes by a map's own file, the round island, until its creatures' pass:
+	// WRBiome::CreaturesHeld; no dens, no corpse-fog hounds.)
 	const UWorld* World = GetWorld();
-	return World && World->GetNetMode() != NM_Client && WRGrave::Live() && FWRGraveData::Get().bLoaded;
+	return World && World->GetNetMode() != NM_Client && WRGrave::Live() && FWRGraveData::Get().bLoaded && !WRBiome::CreaturesHeld(WRGrave::Biome());
 }
 
 void UWRGraveLife::NoteDeath(AWRCreature* Dead, AActor* Killer)
