@@ -656,7 +656,7 @@
     "screenInSeconds": 0.15, "screenOutSeconds": 0.12, "screenRise": 14, "tabInSeconds": 0.15, "noticeSeconds": 4, "noticeMinSeconds": 1.6,
     "settleSeconds": 3, "bannerSeconds": 4, "discoverSeconds": 5, "bossCardSeconds": 3.6, "bossCardRange": 6000, "toastSeconds": 6, "hintSeconds": 9, "hintGatherRange": 400, "hintTameRange": 700,
     "discoverRadius": { "camp": 4000, "cave": 2500, "pass": 4000, "boss": 4500, "miniboss": 3500 },
-    "menuCamera": { "x": 114000, "y": -125000, "z": 12500, "yaw": 205, "pitch": -6, "fov": 75 },
+    "menuCamera": { "x": 114000, "y": -125000, "z": 12500, "yaw": 205, "pitch": -6, "fov": 75 }, "firstDrawSeconds": 2, "firstDrawFrames": 20, "_firstDraw": "A map's first firstDrawSeconds s and firstDrawFrames frames are not drawn (behind the loading cover): its first frames faulted the GPU while assets were still coming in.", "_menuCameras": "A map's own menu camera (the same fields as menuCamera, any left out from it): the round island's looks over the lake to Hearthmoot, the volcano and the Ember spires on the left, the forest on the right.", "menuCameras": { "L_Wildreach": { "x": 33000, "y": 135000, "z": 2700, "yaw": -124, "pitch": -3, "fov": 75 } },
     "_lookCamera": "The main menu's look picker frames your survivor: distance cm from a point height cm above the body's middle, yaw degrees off its facing (other angles tried when rock is in the way), fov; a warm key light of light candelas (radius cm) beside the camera.",
     "lookCamera": { "distance": 300, "height": 45, "yaw": 20, "fov": 40, "light": 120, "lightRadius": 900, "bodyHeight": 185, "headRoom": 0.1, "footRoom": 0.06, "minDistance": 180, "maxDistance": 1200, "stageInset": 0.04 } },
   "crops": { "commonMinutes": 20, "rareMinutes": 120 },

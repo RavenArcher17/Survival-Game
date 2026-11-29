@@ -21,7 +21,7 @@ Remove-Item Env:NoDefaultCurrentDirectoryInExePath -ErrorAction SilentlyContinue
 
 "[$(Get-Date -Format 'HH:mm:ss')] BuildCookRun ($Config) -> $Out" | Tee-Object -FilePath $log
 $extra = @(if ($SkipEditorBuild) { '-nocompileeditor' }) + @(if ($SkipCook) { '-skipcook' } else { '-cook' })
-& $uat BuildCookRun "-project=$project" -noP4 -platform=Win64 "-clientconfig=$Config" -build "-map=/Game/Maps/L_Island" @extra `
+& $uat BuildCookRun "-project=$project" -noP4 -platform=Win64 "-clientconfig=$Config" -build "-map=/Game/Maps/L_Wildreach+/Game/Maps/L_Island" @extra `
 	-stage -pak -archive "-archivedirectory=$Out" -utf8output -unattended 2>&1 | Tee-Object -FilePath $log -Append | Select-String -Pattern 'BUILD SUCCESSFUL|BUILD FAILED|ERROR|Error:' | Select-Object -Last 20
 if ($LASTEXITCODE -ne 0) { "[$(Get-Date -Format 'HH:mm:ss')] FAILED (exit $LASTEXITCODE), see $log"; exit 1 }
 
@@ -67,7 +67,7 @@ function Count-Rows($file, $key) { try { return @((Get-Content -Raw -Encoding ut
 $lands = @('fire (L_Island)', 'frost (L_Island)', 'lightning (storm_peaks)', 'swamp') + @(Get-ChildItem (Join-Path $root 'Data\lands') -Filter *.json | ForEach-Object { $_.BaseName })
 $info = [ordered]@{
 	game = 'Wildreach'; version = $version; config = $Config; commit = "$commit"; uncommittedChanges = $dirty
-	builtAt = (Get-Date).ToString('yyyy-MM-ddTHH:mm:sszzz'); map = '/Game/Maps/L_Island'; store = $Store
+	builtAt = (Get-Date).ToString('yyyy-MM-ddTHH:mm:sszzz'); map = '/Game/Maps/L_Wildreach'; maps = @('/Game/Maps/L_Wildreach', '/Game/Maps/L_Island'); store = $Store
 	sizes = $sizes
 	features = [ordered]@{
 		lands = $lands

@@ -729,6 +729,11 @@ the Blue Wall (-35 to -70 m) and the abyss (-90 m) 2.55 km out; most of its plac
   island only as its own: each master's row in Data/wildreach_world.json carries "marks", moved with its land by the
   land's content script (`WRWorld::QuestMark`). `Tools/terrain/round_pois.mjs` puts every land cave with a surface
   way in on the map (only the Volcanic's and the Tundra's were); the Wasteland's camps are named.
+- **The front end (11-29):** GameDefaultMap is L_Wildreach (the menu's island: no world, nothing saved); its camera
+  is tuning flow.menuCameras.L_Wildreach (the lake, over to the volcano and Hearthmoot); leaving a world opens the
+  GameDefaultMap; Tools/package.ps1 cooks both maps; Tools/uishots.ps1 -MainMenu starts on the GameDefaultMap. A world's
+  first 2 s / 20 frames aren't drawn (Wildreach.cpp WRFirstDraw, flow.firstDrawSeconds/Frames): its first frames
+  faulted the GPU in Nanite's VSM culling about one world load in two (standalone or hosted, either map).
 - **Run order now:** `round_island.mjs` (layout changes only), `fire_frost.mjs`, `forest_swamp.mjs`,
   `storm_desert.mjs`, `grave_waste.mjs`, `round_ground.mjs`, `fire_frost_dressing.mjs`, `forest_swamp_content.mjs`,
   `storm_desert_content.mjs`, `grave_waste_content.mjs`, `ocean_content.mjs`, `forest_swamp_dressing.mjs`,

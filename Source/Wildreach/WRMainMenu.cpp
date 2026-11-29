@@ -19,6 +19,7 @@
 #include "WRUIStyle.h"
 #include "WRUIWidgets.h"
 #include "WRTuning.h"
+#include "WRLand.h"
 #include "WRPathLook.h"
 #include "WRPathTypes.h"
 #include "Camera/CameraActor.h"
@@ -2015,10 +2016,17 @@ void SWRMainMenu::ShowBackdrop(APlayerController* PC, bool bShow)
 		Backdrop.Reset();
 		return;
 	}
-	// A fixed view of the island for the menu (the tundra forest by the sea at Tundra camp 2) rather than wherever you
-	// spawned. World Partition streams around the camera, so the body waits without moving (the ground under it may unload).
-	const FVector At(WRTune(TEXT("flow.menuCamera.x"), 114000.f), WRTune(TEXT("flow.menuCamera.y"), -125000.f), WRTune(TEXT("flow.menuCamera.z"), 12500.f));
-	const FRotator Look(WRTune(TEXT("flow.menuCamera.pitch"), -6.f), WRTune(TEXT("flow.menuCamera.yaw"), 205.f), 0.f);
+	// A fixed view of the island for the menu rather than wherever you spawned: tuning flow.menuCamera (the Old Island's
+	// tundra forest by the sea at Tundra camp 2), or the map's own in flow.menuCameras.<map> (the round island's lake,
+	// Hearthmoot across it). World Partition streams around the camera, so the body waits without moving (the ground under
+	// it may unload).
+	const TSharedPtr<FJsonObject> Cams = FWRTuning::Get().Object(TEXT("flow.menuCameras"));
+	const TSharedPtr<FJsonObject>* Own = nullptr;
+	const FString Key = WRLand::CurrentMap().IsEmpty() ? FPackageName::GetShortName(World->GetMapName()) : WRLand::CurrentMap();
+	const bool bOwn = Cams.IsValid() && Cams->TryGetObjectField(UWorld::RemovePIEPrefix(Key), Own);
+	const auto Num = [&](const TCHAR* F, float Fallback) { double V = 0.0; return bOwn && (*Own)->TryGetNumberField(F, V) ? float(V) : WRTune(*(FString(TEXT("flow.menuCamera.")) + F), Fallback); };
+	const FVector At(Num(TEXT("x"), 114000.f), Num(TEXT("y"), -125000.f), Num(TEXT("z"), 12500.f));
+	const FRotator Look(Num(TEXT("pitch"), -6.f), Num(TEXT("yaw"), 205.f), 0.f);
 	ACameraActor* Cam = Backdrop.Get();
 	if (!Cam)
 	{
@@ -2034,7 +2042,7 @@ void SWRMainMenu::ShowBackdrop(APlayerController* PC, bool bShow)
 	}
 	Cam->SetActorLocationAndRotation(At, Look);
 	Cam->GetCameraComponent()->SetConstraintAspectRatio(false);
-	Cam->GetCameraComponent()->SetFieldOfView(WRTune(TEXT("flow.menuCamera.fov"), 75.f));
+	Cam->GetCameraComponent()->SetFieldOfView(Num(TEXT("fov"), 75.f));
 	PC->SetViewTarget(Cam);
 	if (Survivor && Survivor->HasAuthority())
 	{

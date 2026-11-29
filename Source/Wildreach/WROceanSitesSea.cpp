@@ -8,13 +8,13 @@
 
 namespace WROceanParts
 {
-	namespace { float Gz(FBuild& B, float X, float Y) { return B.G(X, Y, 0.f); } }
+	namespace { float SeaGz(FBuild& B, float X, float Y) { return B.G(X, Y, 0.f); } }
 
 	bool SeaSite(FOcCtx& C)
 	{
 		FBuild& B = C.B;
 		const FName K = C.A->Kind;
-		const float G = Gz(B, 0, 0);
+		const float G = SeaGz(B, 0, 0);
 		const float Sea = C.SeaZ();
 		if (K == TEXT("sunken_market"))
 		{
@@ -23,11 +23,11 @@ namespace WROceanParts
 			// (look round 5: a checkerboard of separate pale squares. The made square: flags laid in rows, lifted, broken,
 			// silted over in drifts; the stalls worn stone, two of them down; the fountain's carved fish.)
 			const bool bFloor = OcGenPaint(C, TEXT("SM_OceanMarketFloor_A"), FVector(0, 0, G), FRotator::ZeroRotator, FVector(1.f), true, true, true, 0.f);
-			if (!bFloor) for (int32 px = -6; px <= 6; ++px) for (int32 py = -6; py <= 6; ++py) if ((px + py) % 2 == 0) B.K.Add(OcLime(0.75f + 0.1f * B.Rand(px * 13 + py)), FVector(196.f, 196.f, 14.f), FVector(px * 200.f, py * 200.f, Gz(B, px * 200.f, py * 200.f) + 2.f));
+			if (!bFloor) for (int32 px = -6; px <= 6; ++px) for (int32 py = -6; py <= 6; ++py) if ((px + py) % 2 == 0) B.K.Add(OcLime(0.75f + 0.1f * B.Rand(px * 13 + py)), FVector(196.f, 196.f, 14.f), FVector(px * 200.f, py * 200.f, SeaGz(B, px * 200.f, py * 200.f) + 2.f));
 			for (int32 s = 0; s < 10; ++s)
 			{
 				const FVector St = FRotator(0.f, s * 36.f, 0.f).RotateVector(FVector(1100.f, 0, 0));
-				const float Gs = bFloor ? G : Gz(B, St.X, St.Y);
+				const float Gs = bFloor ? G : SeaGz(B, St.X, St.Y);
 				const bool bDown = s == 3 || s == 7;
 				if (!OcGenPaint(C, bDown ? TEXT("SM_OceanStall_B") : TEXT("SM_OceanStall_A"), FVector(St.X, St.Y, Gs - 4.f), FRotator(0.f, s * 36.f, 0.f), FVector(1.f), true, true, true, 0.f))
 				{
@@ -58,7 +58,7 @@ namespace WROceanParts
 			{
 				const float A = B.Rand(k * 3) * 2.f * PI, D = 350.f + 2400.f * FMath::Sqrt(B.Rand(k * 7));
 				const FVector F(FMath::Cos(A) * D, FMath::Sin(A) * D, 0.f);
-				const float Gf = Gz(B, F.X, F.Y);
+				const float Gf = SeaGz(B, F.X, F.Y);
 				OcKelpPlant(C, FVector(F.X, F.Y, Gf), Sea - Gf, 30.f + 25.f * (B.Rand(k) - 0.5f), k, Sea - Gf > 1500.f);
 			}
 			B.K.Add(OcLime(0.8f), FVector(200.f, 160.f, 120.f), FVector(0, 0, G + 50.f));
@@ -73,15 +73,15 @@ namespace WROceanParts
 			for (int32 u = 0; u < 30; ++u)
 			{
 				const FVector P((B.Rand(u) - 0.5f) * 2400.f, (B.Rand(u + 50) - 0.5f) * 2400.f, 0.f);
-				B.Ball(FVector(P.X, P.Y, Gz(B, P.X, P.Y) + 8.f), 9.f, OcUrchin(), 0.6f);
-				for (int32 s = 0; s < 6; ++s) B.K.Spike(FSurf::Stone(OcUrchin() * 1.2f, 0.5f), FVector(P.X, P.Y, Gz(B, P.X, P.Y) + 8.f), FRotator(25.f + s * 10.f, s * 60.f, 0.f).Vector(), 2.f, 14.f);
+				B.Ball(FVector(P.X, P.Y, SeaGz(B, P.X, P.Y) + 8.f), 9.f, OcUrchin(), 0.6f);
+				for (int32 s = 0; s < 6; ++s) B.K.Spike(FSurf::Stone(OcUrchin() * 1.2f, 0.5f), FVector(P.X, P.Y, SeaGz(B, P.X, P.Y) + 8.f), FRotator(25.f + s * 10.f, s * 60.f, 0.f).Vector(), 2.f, 14.f);
 			}
 			for (int32 k = 0; k < 14; ++k)
 			{
 				const float A = k / 14.f * 2.f * PI;
 				const FVector F(FMath::Cos(A) * 1600.f, FMath::Sin(A) * 1600.f, 0.f);
-				OcKelpPlant(C, FVector(F.X, F.Y, Gz(B, F.X, F.Y)), Sea - Gz(B, F.X, F.Y), A * 57.3f + 90.f, k + 7, false);
-				OcKelpPlant(C, FVector(F.X, F.Y, 0.f) * 1.12f + FVector(0, 0, Gz(B, F.X * 1.12f, F.Y * 1.12f)), Sea - Gz(B, F.X * 1.12f, F.Y * 1.12f), A * 57.3f + 70.f, k + 31, false);
+				OcKelpPlant(C, FVector(F.X, F.Y, SeaGz(B, F.X, F.Y)), Sea - SeaGz(B, F.X, F.Y), A * 57.3f + 90.f, k + 7, false);
+				OcKelpPlant(C, FVector(F.X, F.Y, 0.f) * 1.12f + FVector(0, 0, SeaGz(B, F.X * 1.12f, F.Y * 1.12f)), Sea - SeaGz(B, F.X * 1.12f, F.Y * 1.12f), A * 57.3f + 70.f, k + 31, false);
 			}
 			return true;
 		}
@@ -93,7 +93,7 @@ namespace WROceanParts
 			{
 				const FRotator R(0.f, m * 45.f, 0.f);
 				const FVector P = R.RotateVector(FVector(1800.f, 0, 0));
-				const float Gm = Gz(B, P.X, P.Y);
+				const float Gm = SeaGz(B, P.X, P.Y);
 				// (look round 5: smooth cylinders; the made stones, tapered, worn, cracked, their rope groove and wave band, the
 				// tide's weed and barnacles; a rusted ring on a staple, the rotted rope)
 				const FRotator Rm(2.f * (B.Rand(m) - 0.5f), m * 45.f + 30.f * B.Rand(m + 9), 2.f * (B.Rand(m + 3) - 0.5f));
@@ -147,7 +147,7 @@ namespace WROceanParts
 			// strakes, the high curved prow, silted on its side)
 			// (round 6: on the reef slope the bow's frames went under the rising sand and the prow stood alone 8 m off: she
 			// lies along the slope now, pitched to the ground under her bow and stern)
-			const float Gst = Gz(B, -900.f, 0.f), Gbw = Gz(B, 900.f, 0.f);
+			const float Gst = SeaGz(B, -900.f, 0.f), Gbw = SeaGz(B, 900.f, 0.f);
 			const float Bz = 0.5f * (Gst + Gbw) - 25.f;
 			const FRotator Rw(FMath::RadiansToDegrees(FMath::Atan2(Gbw - Gst, 1800.f)), 0.f, 14.f);
 			if (OcGenPaint(C, TEXT("SM_OceanBarqueWreck_A"), FVector(0, 0, Bz), Rw, FVector(1.f), true, true, false, 0.f))
@@ -182,7 +182,7 @@ namespace WROceanParts
 				for (int32 c = 0; c < N; ++c)
 				{
 					const FVector Pc = Gc + FRotator(0.f, 137.5f * c + 360.f * B.Rand(g * 11), 0.f).Vector() * (40.f + 260.f * FMath::Sqrt((c + 0.5f) / N) * (0.8f + 0.4f * B.Rand(g * 13 + c)));
-					OcClamMade(C, FVector(Pc.X, Pc.Y, Gz(B, Pc.X, Pc.Y)), 360.f * B.Rand(g * 17 + c), 0.9f + 0.9f * B.Rand(g * 19 + c), Cl++);
+					OcClamMade(C, FVector(Pc.X, Pc.Y, SeaGz(B, Pc.X, Pc.Y)), 360.f * B.Rand(g * 17 + c), 0.9f + 0.9f * B.Rand(g * 19 + c), Cl++);
 				}
 				// (round 5 second pass: the rubble the boulders' own shapes, small, half in the sand; no sand-heap discs)
 				static const TCHAR* Rb[3] = { TEXT("SM_OceanBoulder_A"), TEXT("SM_OceanBoulder_B"), TEXT("SM_OceanBoulder_C") };
@@ -190,14 +190,14 @@ namespace WROceanParts
 				{
 					const FVector Pr = Gc + FRotator(0.f, 360.f * B.Rand(g * 23 + r), 0.f).Vector() * (80.f + 260.f * B.Rand(g * 29 + r));
 					const float Rs = 0.1f + 0.14f * B.Rand(g * 31 + r);
-					if (!OcGenPaint(C, Rb[(g + r) % 3], FVector(Pr.X, Pr.Y, Gz(B, Pr.X, Pr.Y) - 6.f), FRotator(0.f, 60.f * r + 17.f * g, 0.f), FVector(Rs, Rs, Rs * 0.7f), false, false, 1, 0.f))
-						OcRockInst(C, g * 7 + r, FVector(40.f, 34.f, 22.f) * (0.6f + B.Rand(g * 31 + r)), FVector(Pr.X, Pr.Y, Gz(B, Pr.X, Pr.Y)), FRotator(0.f, 60.f * r, 0.f), OcReefRock() * 0.7f, false, 8.f);
+					if (!OcGenPaint(C, Rb[(g + r) % 3], FVector(Pr.X, Pr.Y, SeaGz(B, Pr.X, Pr.Y) - 6.f), FRotator(0.f, 60.f * r + 17.f * g, 0.f), FVector(Rs, Rs, Rs * 0.7f), false, false, 1, 0.f))
+						OcRockInst(C, g * 7 + r, FVector(40.f, 34.f, 22.f) * (0.6f + B.Rand(g * 31 + r)), FVector(Pr.X, Pr.Y, SeaGz(B, Pr.X, Pr.Y)), FRotator(0.f, 60.f * r, 0.f), OcReefRock() * 0.7f, false, 8.f);
 				}
 			}
 			for (int32 s = 0; s < 60; ++s)
 			{
 				const float Sx = (B.Rand(s) - 0.5f) * 3000.f, Sy = (B.Rand(s + 40) - 0.5f) * 3000.f;
-				B.K.Add(OcShell(), FVector(18.f, 12.f, 4.f), FVector(Sx, Sy, Gz(B, Sx, Sy) + 1.f), FRotator(0.f, s * 23.f, 10.f), EWRLookMesh::Cone);
+				B.K.Add(OcShell(), FVector(18.f, 12.f, 4.f), FVector(Sx, Sy, SeaGz(B, Sx, Sy) + 1.f), FRotator(0.f, s * 23.f, 10.f), EWRLookMesh::Cone);
 			}
 			return true;
 		}

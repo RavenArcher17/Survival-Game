@@ -15,6 +15,12 @@
   outside the Desert it thins out past 1 km and is gone by 1.8 (from inside, 4 and 5.5 km).
 - **A new loading screen:** the lake at golden hour with the round island's peaks behind it (it was the Old Island's
   tundra).
+- **The main menu is on the round island:** the game starts on it, the menu looking over the lake to the volcano, the
+  Ember spires and Hearthmoot's walls (it was the Old Island's tundra shore). Leaving a world comes back to it, and a
+  package cooks both maps.
+- **Fixed: a crash loading a world** (hosting one or playing one alone, either map): about one load in two crashed the
+  graphics driver in its first frames, drawing the world while its assets were still coming in. The world isn't drawn
+  for its first 2 seconds and 20 frames, behind the loading cover.
 - **The Ocean's shrines** have the tide's wrack, shells and driftwood at their foot (they had the volcano's sulfur crust,
   drawn in the Ocean's sea-green as cyan tiles).
 

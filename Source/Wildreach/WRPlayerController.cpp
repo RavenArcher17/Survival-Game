@@ -262,15 +262,19 @@ void AWRPlayerController::ReturnToMenu()
 		SWRMainMenu::Open(this);
 		return;
 	}
+	// Back to the front end: the game's own map (the round island's since 11-29: GameDefaultMap).
+	FString Front;
+	if (!GConfig || !GConfig->GetString(TEXT("/Script/EngineSettings.GameMapsSettings"), TEXT("GameDefaultMap"), Front, GEngineIni) || Front.IsEmpty()) Front = TEXT("/Game/Maps/L_Wildreach");
+	Front = FPackageName::ObjectPathToPackageName(Front);
 	// The host leaving closes the world for everyone: they're told it closed and was saved, a moment before it goes.
 	if (AnnounceHostClosing())
 	{
 		FTimerHandle Handle;
-		GetWorldTimerManager().SetTimer(Handle, FTimerDelegate::CreateWeakLambda(this, [this]() { UGameplayStatics::OpenLevel(this, TEXT("/Game/Maps/L_Island"), true); }),
+		GetWorldTimerManager().SetTimer(Handle, FTimerDelegate::CreateWeakLambda(this, [this, Front]() { UGameplayStatics::OpenLevel(this, FName(*Front), true); }),
 			FMath::Max(0.1f, WRTune(TEXT("access.hostCloseDelay"), 0.5f)), false);
 		return;
 	}
-	UGameplayStatics::OpenLevel(this, TEXT("/Game/Maps/L_Island"), true);
+	UGameplayStatics::OpenLevel(this, FName(*Front), true);
 }
 
 bool AWRPlayerController::AnnounceHostClosing()

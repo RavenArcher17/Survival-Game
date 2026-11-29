@@ -92,7 +92,8 @@ if ($MainMenu) { $screens = $menuScreens }
 elseif ($Flow) { $screens = $flowScreens }
 else { foreach ($f in $flowScreens.GetEnumerator()) { $screens[$f.Key] = $f.Value } }
 if ($Only.Count -gt 0) { $Only = $Only | ForEach-Object { $_ -split ',' } }
-$cmds = if ($MainMenu) { @('WRBotPause 1', 'wait 3') } else { @('WRBotPause 1', 'WRFlow quiet on', 'WRFlow hints off', 'wait 3',
+# (the front end is the round island since 11-29: its island takes ~45 s to come in on a first run, under the loading screen)
+$cmds = if ($MainMenu) { @('WRBotPause 1', 'wait 50') } else { @('WRBotPause 1', 'WRFlow quiet on', 'WRFlow hints off', 'wait 3',
 	'WRGive wood 80', 'WRGive stone 50', 'WRGive fiber 30', 'WRGive hide 8', 'WRGive raw_meat 6', 'WRGive berries 8',
 	'WRGive copper_ore 12', 'WRGive tin_ore 4', 'WRGive kibble 3', 'WRGive narcotic 2', 'WRGive cooked_meat 2',
 	'WRGive hunting_bow 1', 'WRGive stone_arrow 20', 'WRGive tranq_arrow 10', 'WRGive stone_hatchet 1', 'WRGive stone_pick 1',
@@ -116,7 +117,9 @@ if ($MainMenu) {
 	$feedPort = $Port + 1000
 	[System.IO.File]::WriteAllText("$logs\feed.mjs", "import http from 'http'; http.createServer((q, r) => { r.writeHead(200, { 'Content-Type': 'application/json' }); r.end(JSON.stringify({ tag_name: 'v$($parts -join '.')' })); }).listen($feedPort, '127.0.0.1');")
 	$s = Start-Process node -ArgumentList "`"$logs\feed.mjs`"" -PassThru -WindowStyle Hidden
-	$c = Start-Process $ue -ArgumentList "`"$project`" /Game/Maps/L_Island?Path=fire?WRName=${name}?Body=f -game -windowed -ResX=1600 -ResY=900 -unattended -nosound -wrbot -wrworld=uishotsmenu -wrupdatefeed=http://127.0.0.1:$feedPort/latest `"-ini:GameUserSettings:[Wildreach.Menu]:Name=$name,[Wildreach.Menu]:Body=f,[Wildreach.Menu]:Path=fire`" `"-ExecCmds=t.MaxFPS 60`" `"-wrbotcmds=$($cmds -join '|')`" -abslog=`"$logs\client.log`"" -PassThru
+	# (the game's own front-end map, as a player's game starts: DefaultEngine.ini GameDefaultMap, its package)
+	$front = ((Get-Content (Join-Path $root 'Config\DefaultEngine.ini') | Where-Object { $_ -match '^GameDefaultMap=' } | Select-Object -First 1) -replace '^GameDefaultMap=', '' -replace '\.\w+$', '').Trim()
+	$c = Start-Process $ue -ArgumentList "`"$project`" ${front}?Path=fire?WRName=${name}?Body=f -game -windowed -ResX=1600 -ResY=900 -unattended -nosound -wrbot -wrworld=uishotsmenu -wrupdatefeed=http://127.0.0.1:$feedPort/latest `"-ini:GameUserSettings:[Wildreach.Menu]:Name=$name,[Wildreach.Menu]:Body=f,[Wildreach.Menu]:Path=fire`" `"-ExecCmds=t.MaxFPS 60`" `"-wrbotcmds=$($cmds -join '|')`" -abslog=`"$logs\client.log`"" -PassThru
 } else {
 	$s = Start-Process $ue -ArgumentList "`"$project`" /Game/Maps/L_Island -server -nullrhi -unattended -nosound -port=$Port -wrworld=uishots $tune -abslog=`"$logs\server.log`"" -PassThru -WindowStyle Hidden
 	Start-Sleep -Seconds 30
