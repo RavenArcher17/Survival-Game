@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+### Round island: the journal map and loose ends (11-28)
+
+- **The map shows the round island:** the journal's map and the death screen's wake map drew the Old Island's
+  picture on the round island. It has its own now, drawn from its ground (each land in its own colours, shaded relief,
+  contours, the lake, the rivers and the Swamp's water), and the explored-map fog lines up with it.
+- **Quest map marks** (the places a master shows you) point at the round island's places, not where they were on the
+  Old Island.
+- **Every cave is on the map:** only the Volcanic's and the Tundra's six were; all 31 with a way in from the surface are.
+  The Wasteland's camps have names (they were "camp").
+- **The Haboob Wall no longer hangs over the horizon as orange domes** from the meadow and Hearthmoot: seen from
+  outside the Desert it thins out past 1 km and is gone by 1.8 (from inside, 4 and 5.5 km).
+- **A new loading screen:** the lake at golden hour with the round island's peaks behind it (it was the Old Island's
+  tundra).
+- **The Ocean's shrines** have the tide's wrack, shells and driftwood at their foot (they had the volcano's sulfur crust,
+  drawn in the Ocean's sea-green as cyan tiles).
+
 ### Round island: the Ocean shore (11-28, first stage)
 
 The last land above ground on the round island: the Old Island's Ocean & reefs moved into its wedge between the Swamp
@@ -23,6 +39,95 @@ and the Graveyard with everything in it, its sea too. Its creatures stay off unt
 - **Fixed:** Necromancy and Void players wake at their own land's camps (they woke at Hearthmoot); Siren's Hollow's rock
   islands stood 44 m tall at a hundred times their spots (on the Old Island too); the Pound's wall had end caps roofing
   its lagoon and its walkway's paving and parapets turned crosswise.
+- **Looked over and fixed (round 1):**
+  - Under water, the colour and fog follow the camera, not the survivor: a camera just under the surface looked out of
+    clear air, one just over it through blue.
+  - The sea reaches the high tide's line on the flat beaches (it ended there in 4 m steps).
+  - The coast road and the island road over the sand are a pale trodden track (they were a dark band across the White
+    Strand); the rock pools are wet dark hollows (they were teal paint); the old ground's straight surface lines wander.
+  - The Spine's rocks stand on its ground (they floated up to 100 m over it); the Sluiceway Bridge spans its channel,
+    its deck level with the banks (it stood 30 m off, over dry ground, on the Old Island too).
+  - The Ocean road's first stretch runs on the bank, not through the Gate Inlet's water.
+- **The evening's cost:** at sundown the low sun drew the round island's thousands of ground pieces into the shadows
+  over the whole sea floor in view (over the reef 25 ms a frame, everywhere else about 10). Small far shapes are left out
+  of the shadows now: 8 ms over the reef, 6.5 elsewhere, and the ridges' and houses' shadows look the same.
+- **A walk and dive test** (Tools/octest.ps1): the Ocean road from the middle camp to the crossroads, into the Saltkin
+  Mine, up the Pound's stair, dives to the Kelp Cathedral and the Whale Fall, and the frame rate at the camp and over
+  the reef.
+- **Looked over and fixed (round 2):**
+  - **The Ocean's five caves are real caves in the ground**, like every other land's: the Saltkin Mine driven into the
+    Spine's hillside behind a timbered portal (its rails curving out to a spoil heap, a tipped cart), the Pearl Cave
+    under a reef mound, the Blowhole Grotto under the shelf with the Spouting Horn's vent up out of its hall, Siren's
+    Hollow half drowned in its headland (its lagoon inside at the sea's level, a ledge round its walls, its sea way in
+    from the deep side), and Lazarus Deep in the Blue Wall. Their rock is bedded cream-grey limestone, wet and dark under
+    the sea with a band of weed where the tide works; the sea stands in them and rises and falls with the tide; coral
+    and sponge grow where other caves hang drips. The Saltkin Mine is crusted with salt, and Lazarus Deep is dark.
+  - The Drowned Hall moves as one piece: the Bell Tower stands over its stairwell again (it stood 32 m off), and its
+    ways in open into it (the Bell Tower's stair, the Low Gate's trench, the Sluice door's shaft).
+  - **The stacks** are jointed limestone: blocky beds, clefts, a notch on the sea side, guano and a tide band, turf on
+    their broken tops, fallen blocks round their feet. The Beacon's stair runs in a groove cut into its rock, and the
+    offshore stacks vary from 6 to 24 m.
+  - **The Pound** is pale ashlar on a battered plinth: buttresses, merlons, drain spouts, its lagoon face wet and weedy,
+    five stretches broken down. The Long Dyke's stumps are the same ashlar, every third one broken and taller.
+  - **The Drowned Hall's rooms** have coursed walls, pilasters, cornices and ribbed vaults. The flooded rooms are darker
+    and greener, with weed, barnacles, silt and fallen columns. The Air Dome holds still water. The Bell Tower is rebuilt
+    with quoins, belfry arches, pinnacles and a stepped spire.
+- **Looked over and fixed (round 3):**
+  - **The Ocean's caves have their own dressing** (they had the Volcanic's): sea glow coming up through the water in
+    the flooded chambers (Lazarus Deep's a faint cold blue), with glinting things on the floor; tide pools in the dry
+    chambers' hollows; no stalactites over the water. The Saltkin Mine has its miners' lanterns on chains and posts in
+    every chamber and along the drift, with halite crusting the rock round them.
+  - **The caves' ores lie on their floors** at their spots, with rock salt in the Saltkin Mine (a grey boss crusted with
+    halite, not the dark ore lump) and oysters in the Pearl Cave. The Pearl Cave's culvert to the Drowned Hall is gone:
+    on the round island the two lie 450 m apart.
+  - **The Gullery stands on a sea cliff**: a headland raised behind it on the nearest real shore, its foot in the sea
+    (it stood alone on the shelf's flat turf). Its whitewash is in the rock's own colours, its nests fewer and ragged.
+  - **The stacks** carry their own colours: beds, darker joints, the tide's wet, a weed and barnacle band, lichen,
+    guano streaks under their ledges; dark weedy blocks at their feet. Siren's islands are dark wet rock.
+  - The Spouting Horn throws a column of spray, not a ball. The shore waves' foam is a narrow edge, not a lace over the
+    flats and a grid over the far sea. The kelp's fronds stop at the surface and lie along it.
+  - The Pound's outer stair stands on a coursed wall; its sluices are real openings through the wall, one burst and
+    choked; its broken stretches have lost their parapet and walkway. The Long Dyke's head is a broken stump.
+  - The Air Dome's water lies still; the Archive has pigeonhole racks of charts and tablets; the Sluice Works' wheels
+    have hubs, rims, spokes and teeth turned the right way.
+  - The Saltgate Vale plays the Salt Terraces' music (it played the reef's); bubbles rise from a diver's mouth; the
+    water under the other seas goes down to 52 m (it stopped at 15).
+- **Looked over and fixed (round 4):**
+  - **No more pale ice-blue round things just under the sea** (the stacks' feet, the Bell Tower's rock, the Long Dyke):
+    the sea's shallow colour lay over them. The shallows are darker and clearer now, so the sand and rock under them
+    show through; beaches keep their teal.
+  - **The Blowhole Grotto's water is no longer black:** the Spouting Horn's shaft made it a skylit cave, whose beam fog
+    is lit only by lights. Under water the sea's own murk now fills it.
+  - **The Gullery stands on a narrow promontory** with rocky sides, not in a broad dark mound; its whitewash is six
+    colonies' patches and streaks, not a white line along every ledge. **Siren's Hollow's headland** is a cliffed,
+    bedded rock, not a smooth dome.
+  - The Drowned Hall's passages are laid stone with arched doorways (they were pale faceted placeholder tubes). The
+    Saltkin Mine's salt crystals are small and grey-pink, set in the rock (they were white boxes), its lamps brighter.
+  - The kelp reads as dark olive-brown masses under the surface, not poles with flags; the man o' war fleet's tentacles
+    curl. The barnacle clumps on the flats are dark wet rock with barnacles, not white discs.
+  - The Long Dyke's sunken courses are laid true along its wall and dark with weed (a stair-stepped pale band showed
+    through the water). The Pearl Cave's water no longer lies over the open sea outside its mouth.
+- **The Ocean's places made real (rounds 5-6):** every place on the shore and under the sea was still the Old Island's kit
+  of boxes, discs and cylinders. Now:
+  - **The Saltkin towns:** the Upper Town's terraced rows and the village are rubble-stone houses in ochre and coral
+    limestone with shell-tile or slab roofs, chimneys, shutters, yards, net and fish racks; the village lived in again,
+    with smoke, sailcloth patches and market stalls round a well. Below the Tsunami Line only wall stubs and a wrecked
+    boat are left.
+  - **The Harpooners' Hall** is a buttressed longhouse with a whale-jaw door; **the Gate of Shells** a towered gatehouse
+    in shell-crusted walls; **the Sunwatch Mirrors** bronze mirrors on carved stands along a paved way, sun discs on poles;
+    **the Tide Clock** a carved tide gauge in a basin that fills and drains with the real tide; **the Driftwood Chapel** a
+    vault of whale ribs; **the Whalebone Arch** a pair of real jawbones in cairns; the salt pans, the kelp pits (one
+    still burning), the Shipwright's Slip (now on the Gate Inlet's shore), Turtle Beach and the Mangrove Mouth (now a
+    tidal mud flat) and the small places along the coast.
+  - **The fallen Colossus** is a 40 m sandstone figure lying face down in the lagoon, chained, its carved face turned up
+    (it was an inflatable-looking toy with a striped ball for a head).
+  - **Under the sea:** giant kelp with bladders and a canopy, swaying (the Kelp Cathedral a forest of columns); giant
+    clams in clusters; a whale's skeleton on the bottom; the Colossus's hand; dressed mooring stones; the Impaled Ship a
+    clinker-built wreck run onto the rocks, the Sunwatch Barque's keel and frames in the silt; the Sunken Market's laid
+    flags, stalls and a fountain with a carved fish.
+  - Real mangroves with prop roots, only where the tide reaches; Hae-won's stilt house of driftwood boards and thatch;
+    the stacks' fallen blocks in their own stone; dry-stone terrace walls that follow the ground (the ones running
+    downhill stepped like white dominoes and are gone).
 
 ### Round island: the Graveyard and the Corrupted wasteland (11-27)
 

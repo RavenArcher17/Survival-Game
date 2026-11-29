@@ -1,5 +1,6 @@
 #include "WRUIStyle.h"
 #include "WRTuning.h"
+#include "WRMapReveal.h"
 #include "Brushes/SlateImageBrush.h"
 #include "Brushes/SlateDynamicImageBrush.h"
 #include "IImageWrapper.h"
@@ -111,7 +112,7 @@ namespace WRUI
 	{
 		const FString N = Name.ToString();
 		const bool bTile = N == TEXT("stone") || N == TEXT("leather") || N == TEXT("parchment");
-		const FVector2D Size = bTile ? FVector2D(256.f, 256.f) : N == TEXT("rivet") ? FVector2D(16.f, 16.f) : N.StartsWith(TEXT("wheel")) ? FVector2D(600.f, 600.f) : N == TEXT("map") ? FVector2D(WRTune(TEXT("ui.mapPixels"), 1009.f), WRTune(TEXT("ui.mapPixels"), 1009.f)) : FVector2D(256.f, 256.f);
+		const FVector2D Size = bTile ? FVector2D(256.f, 256.f) : N == TEXT("rivet") ? FVector2D(16.f, 16.f) : N.StartsWith(TEXT("wheel")) ? FVector2D(600.f, 600.f) : N.StartsWith(TEXT("map")) ? FVector2D(WRMapPicture::Pixels(), WRMapPicture::Pixels()) : FVector2D(256.f, 256.f);
 		return FileBrush(N + TEXT(".png"), Size, bTile ? ESlateBrushTileType::Both : ESlateBrushTileType::NoTile, false);
 	}
 

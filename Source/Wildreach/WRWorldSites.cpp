@@ -525,6 +525,29 @@ void AWRShrine::BuildLook()
 			K.Add(FSurf::Cloth(Band[i % 3]), FVector(1.f, 10.f, 34.f), P - FVector(0, 0, 18.f), FRotator(0.f, (A1 - A0).Rotation().Yaw, 4.f * K.Jit(P, 2)));
 		}
 	}
+	else if (Biome == TEXT("ocean"))
+	{
+		// (Ocean look round 5: the sulfur crust below took the Ocean's sea-green accent, and its glazed scabs drew as cyan
+		// tiles round the Reef Lighthouse's dais) The tide's leavings at the dais foot: dark wrack in tangles, a few shells
+		// and a bleached stick of driftwood.
+		const FSurf Wrack = FSurf::Stone(FLinearColor(FColor(58, 54, 30)) * 0.4f, 0.45f);
+		const FSurf Shell = FSurf::Stone(FLinearColor(FColor(214, 206, 188)) * 0.55f, 0.6f);
+		const FSurf Drift = FSurf::Stone(FLinearColor(FColor(168, 160, 146)) * 0.5f, 0.85f);
+		for (int32 i = 0; i < 10; ++i)
+		{
+			const float A = 36.f * i + 9.f + 10.f * K.Jit(FVector(i, 7, 0), 1);
+			const FVector At = FRotator(0.f, A, 0.f).Vector() * (R + 25.f + 55.f * K.Rand(FVector(A, 3, 0), 2));
+			const float Gz = SiteGroundZ(this, FVector2D(At));
+			for (int32 s = 0; s < 3; ++s)
+			{
+				const FVector Off = FRotator(0.f, A + 50.f * s, 0.f).Vector() * (12.f * s);
+				K.Add(Wrack, FVector(46.f + 30.f * K.Rand(At, s + 4), 7.f + 4.f * K.Rand(At, s + 7), 3.f), At + Off + FVector(0, 0, Gz + 1.5f), FRotator(0.f, A * 1.7f + 61.f * s, 0.f));
+			}
+			if (i % 2 == 0) K.Add(Shell, FVector(9.f, 7.f, 4.f), At + FRotator(0.f, A + 90.f, 0.f).Vector() * 22.f + FVector(0, 0, Gz + 2.f), FRotator(0.f, A * 3.f, 0.f), EWRLookMesh::Sphere);
+		}
+		const FVector D0 = FRotator(0.f, 200.f, 0.f).Vector() * (R + 90.f);
+		K.Rod(Drift, D0 + FVector(-70.f, 10.f, SiteGroundZ(this, FVector2D(D0)) + 5.f), D0 + FVector(80.f, -25.f, SiteGroundZ(this, FVector2D(D0)) + 4.f), 5.f);
+	}
 	else
 	{
 		// Sulfur crust round the dais foot: yellow scabs where the vents' breath settled.

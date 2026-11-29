@@ -76,17 +76,28 @@ const walk = (v) => {
 /** The map's turn at an old point (degrees), and an old world-axis offset there mirrored and turned. */
 const turnAt = (at) => OCM.turnAt(at);
 const rigid = (at) => { const R = OCM.rigidAt(at); return (dx, dy) => R.offset(dx, dy).map(r1); };
+/** An old point [x, y(, z...)] that belongs to something laid out about `at` (the Hall, a cave) moved whole with it:
+ *  turned about its middle as the map turns there, not stretched point by point (the Bell Tower came out 32 m from its
+ *  chamber, the Bell Chamber's air pocket 37 m from its room); heights kept. */
+const rigidPt = (at) => { const R = OCM.rigidAt(at); return (p) => { const [X, Y] = R.place(p[0] - at[0], p[1] - at[1]); return [r1(X), r1(Y), ...p.slice(2)]; }; };
+const HALL_PT = rigidPt(D.hall.at), CAVE_PT = Object.fromEntries(D.caves.map((c) => [c.id, rigidPt([c.x, c.y])]));
+/** An old object with x/y moved whole by such a mover, its height kept (keepZ) or over the new ground as mvObj sets it. */
+const mvWith = (o, mv, keepZ) => { const out = mvObj(o, keepZ), [X, Y] = mv([o.x, o.y]); out.x = X; out.y = Y; if (typeof o.z === "number" && !keepZ) out.z = r2(hAt(X, Y) + lift(o.x, o.y, o.z)); return out; };
 /** An old yaw (degrees, game: 0 east, 90 south, at an old point) as the map turns it there; an old compass bearing
  *  (0 north, 90 east: the Pound's stairs, mirrors and sluices, the caves' mouths) is a yaw 90 less. */
 const compass = (at, c) => bearing(at, c - 90);
 const bearing = (at, a) => Math.round(((OCM.MIRROR ? turnAt(at) - a : turnAt(at) + a) % 360 + 360) % 360);
 
+// (where round_ground.mjs laid the caves: Saved/RoundIsland/ocean_caves.json)
+const OCF = (() => { try { return read("Saved/RoundIsland/ocean_caves.json"); } catch { return {}; } })(), CAVE_DZ = {};
 const out = {};
 const SPECIAL = ["frame", "caves", "hall", "airPockets", "arenas", "rips", "tsunami", "sites", "decor", "resources", "landmarks"];
 for (const [k, v] of Object.entries(D)) if (!SPECIAL.includes(k)) out[k] = walk(v);
 
 // the places on the ground (the sea's on the sea floor) and the landmarks
-out.landmarks = D.landmarks.map((l) => mvObj(l));
+out.landmarks = D.landmarks.map((l) => (l.id === "bell_tower" ? mvWith(l, HALL_PT) : mvObj(l)));
+// (the bell window's secret is in the Bell Tower)
+if (Array.isArray(out.secrets)) out.secrets = out.secrets.map((q, i) => (D.secrets[i].kind === "bell_window" ? { ...q, at: HALL_PT(D.secrets[i].at) } : q));
 // (on land on the new ground itself: where the old land's edge was filled (the straits) the old ground under a site isn't
 // its ground, the Mangrove Mouth stood 12 m under it)
 out.sites = D.sites.map((s) => { const o = mvObj(s); if (!s.sea) o.z = r2(hAt(o.x, o.y)); return o; });
@@ -103,6 +114,13 @@ out.sites = D.sites.map((s) => { const o = mvObj(s); if (!s.sea) o.z = r2(hAt(o.
 		}
 		Object.assign(b, { x: r1(best.px), y: r1(best.py), z: r2(hAt(best.px, best.py)), yaw: Math.round(best.yaw) });
 	}
+}
+// (look round 3) the Gullery is a sea cliff's colony: on the shore round_ground.mjs raised a headland behind it
+// (Saved/RoundIsland/ocean_places.json), its front foot at the tide line, facing the sea.
+{
+	const g = out.sites.find((q) => q.id === "gullery"), P = (() => { try { return read("Saved/RoundIsland/ocean_places.json"); } catch { return {}; } })().gullery;
+	if (g && P) Object.assign(g, { x: P.x, y: P.y, z: P.z, yaw: P.yaw });
+	else console.log("gullery: no headland laid (Saved/RoundIsland/ocean_places.json): left where it maps");
 }
 // the camps: the round island's, nearest first, each facing the sea
 {
@@ -121,8 +139,38 @@ out.decor = Object.fromEntries(Object.entries(D.decor).map(([k, rows]) => [k, ro
 	const [X, Y] = OCM.toRound([r[0], r[1]]);
 	return [r1(X), r1(Y), r2(hAt(X, Y) + lift(r[0], r[1], r[2])), yaw(r[0], r[1], r[3]), ...r.slice(4)];
 })]));
+// (look round 5) mangroves grow in the tide's mud: 83 of the 104 moved onto dry dunes and terraces up to 8 m over the
+// sea, so only those on ground within 0.8 m of the sea's level or under it stay (the Mangrove Mouth's mud flat,
+// round_ground.mjs, has them)
+if (out.decor.mangrove) out.decor.mangrove = out.decor.mangrove.filter((r) => hAt(r[0], r[1]) < 0.8);
+// (look round 5) a terrace wall stands along a bench, level: the ones that came out running down a slope (more than 1 in
+// 8) or into the water (an end under 2 m) stepped down it in white blocks like dominoes, one across the Gate Inlet's bank
+if (out.decor.wall) out.decor.wall = out.decor.wall.filter((r) => Math.min(r[2], r[5]) >= 2 && Math.abs(r[5] - r[2]) / Math.max(1, Math.hypot(r[3] - r[0], r[4] - r[1])) <= 0.125);
+// (look round 5) the Shipwright's Slip stood 120 m up the bank from the Gate Inlet, 7 m over the sea: set on the nearest
+// shore within 300 m (ground 0.4-2 m up, the water 0.6 m deep 25 m one way (the inlet is shallow) and the land up 1.2 m 25 m the other), its
+// slip running down into the water (the site turns itself to the inlet's line)
+{
+	const s = out.sites.find((q) => q.id === "shipwrights_slip");
+	if (s) {
+		let best = null;
+		for (let r = 0; r <= 300 && !best; r += 4) {
+			const n = r ? Math.max(8, Math.round(r / 3)) : 1;
+			for (let k = 0; k < n; k++) {
+				const a = k / n * 2 * Math.PI, x = s.x + r * Math.cos(a), y = s.y + r * Math.sin(a), z = hAt(x, y);
+				if (z < 0.4 || z > 2) continue;
+				for (let q = 0; q < 16; q++) {
+					const b = q * Math.PI / 8, dx = Math.cos(b), dy = Math.sin(b);
+					if (hAt(x + dx * 25, y + dy * 25) < -0.6 && hAt(x - dx * 25, y - dy * 25) > 1.2) { best = { x, y, z, r }; break; }
+				}
+				if (best) break;
+			}
+		}
+		if (best) Object.assign(s, { x: r1(best.x), y: r1(best.y), z: r2(best.z) });
+		console.log(best ? `shipwrights_slip: on the shore ${best.r} m from where it mapped` : "shipwrights_slip: no shore within 300 m: left where it maps");
+	}
+}
 // the gathering: in the Hall and the caves at their own heights, the rest over the ground (the sea floor)
-out.resources = D.resources.map((r) => mvObj(r, !!(r.hall || r.cave)));
+out.resources = D.resources.map((r) => (r.hall ? mvWith(r, HALL_PT, true) : r.cave && CAVE_PT[r.cave] ? mvWith(r, CAVE_PT[r.cave], true) : mvObj(r)));
 // the caves: the first room's middle moved, the rooms, the mouth, the sea's way in and the islands turned about it; the
 // floor and the roof kept
 out.caves = D.caves.map((c) => {
@@ -131,15 +179,49 @@ out.caves = D.caves.map((c) => {
 	if (c.mouth) { const [mx, my] = rot(c.mouth.dx, c.mouth.dy); o.mouth = { ...c.mouth, dx: mx, dy: my, yaw: compass(at, c.mouth.yaw) }; }
 	if (c.sea) { const [sx, sy] = rot(c.sea.dx, c.sea.dy); o.sea = { ...c.sea, dx: sx, dy: sy }; }
 	if (c.islands) o.islands = c.islands.map(([dx, dy, r]) => [...rot(dx, dy), r]);
+	// (look round 2: each is a land cave now, laid by round_ground.mjs on these rooms (WRLandCaves builds its rock):
+	// "landCave" its id there; its mouth the real opening (offset from x/y, its floor z, yaw the way it faces out), and
+	// Siren's Hollow's sea way's opening the same)
+	const L = OCF[c.id];
+	if (L) {
+		o.landCave = L.land;
+		if (typeof L.floor === "number" && L.floor !== c.floor) { const dz = L.floor - c.floor; o.floor = r2(L.floor); if (typeof o.z === "number") o.z = r2(o.z + dz); CAVE_DZ[c.id] = dz; }
+		o.mouth = { ...o.mouth, dx: r1(L.mouth[0] - o.x), dy: r1(L.mouth[1] - o.y), z: r2(L.mouth[2]), yaw: Math.round(Math.atan2(-L.dir[1], -L.dir[0]) / RAD) };
+		if (L.sea && o.sea) o.sea = { ...o.sea, dx: r1(L.sea[0] - o.x), dy: r1(L.sea[1] - o.y), z: r2(L.sea[2]) };
+	}
 	return o;
 });
 // the Drowned Hall: its middle moved, its rooms turned about it, their heights kept; its ways as points
 {
 	const at = D.hall.at, rot = rigid(at), [X, Y] = OCM.toRound(at);
-	out.hall = { ...walk(D.hall), at: [r1(X), r1(Y)], turn: Math.round(turnAt(at)), rooms: D.hall.rooms.map((r) => { const [dx, dy] = rot(r.dx, r.dy); return { ...r, dx, dy }; }) };
+	out.hall = { ...walk(D.hall), at: [r1(X), r1(Y)], turn: Math.round(turnAt(at)), rooms: D.hall.rooms.map((r) => { const [dx, dy] = rot(r.dx, r.dy); return { ...r, dx, dy }; }),
+		// (the Pearl culvert is left out: the Pearl Cave, its far end, is a land cave 450 m off on the round island)
+		ways: D.hall.ways.filter((w) => !(typeof w.from === "string" && OCF[w.from])).map((w) => ({ ...walk(w), ...(Array.isArray(w.from) ? { from: HALL_PT(w.from) } : {}), ...(Array.isArray(w.at) ? { at: HALL_PT(w.at) } : {}) })) };
+}
+// (in a cave whose level moved, what stands in it moves with it)
+out.resources = out.resources.map((r, i) => { const dz = CAVE_DZ[D.resources[i].cave]; return dz && typeof r.z === "number" ? { ...r, z: r2(r.z + dz) } : r; });
+// (look round 3) what is gathered in a land cave stands at that cave's own ore spots (round_ground.mjs laid them on its
+// floor by its walls; the old rooms' points moved whole could stand in rock or in the air), and two caves get what their
+// names promise: rock salt in the Saltkin Mine, oysters in the Pearl Cave (under the sea there, like the Hall's clams)
+{
+	const EXTRA = { saltkin_mine: [["rock_salt", 3]], pearl_cave: [["oyster", 4]] }, byCave = {};
+	out.resources.forEach((r, i) => { const c = D.resources[i]?.cave; if (c && OCF[c]) (byCave[c] ??= []).push(r); });
+	for (const [c, list] of Object.entries(EXTRA)) if (OCF[c]) for (const [item, n] of list) for (let k = 0; k < n; k++) {
+		const r = { item, x: 0, y: 0, z: 0, cave: c }; (byCave[c] ??= []).push(r); out.resources.push(r);
+	}
+	for (const [c, list] of Object.entries(byCave)) {
+		const ore = LAND.caves.find((q) => q.id === OCF[c].land)?.spots?.ore ?? [];
+		if (!ore.length) continue;
+		list.forEach((r, k) => {
+			const p = ore[k % ore.length], lap = Math.floor(k / ore.length), a = lap * 2.1;
+			r.x = r1(p[0] + lap * 1.6 * Math.cos(a)); r.y = r1(p[1] + lap * 1.6 * Math.sin(a)); r.z = r2(p[2] + 0.2);
+			if (r.item === "oyster" && r.z < 0) r.under = true;
+		});
+	}
 }
 // the air pockets: at their own heights
-out.airPockets = D.airPockets.map((a) => mvObj(a, true));
+out.airPockets = D.airPockets.map((a) => (a.hall ? mvWith(a, HALL_PT, true) : a.cave && CAVE_PT[a.cave] ? mvWith(a, CAVE_PT[a.cave], true) : mvObj(a, true)))
+	.map((a) => { const dz = CAVE_DZ[a.cave]; return dz ? { ...a, z: r2(a.z + dz), ...(typeof a.top === "number" ? { top: r2(a.top + dz) } : {}) } : a; });
 // the arenas: the Pound's middle, its stairs', mirrors' and sluices' bearings turned (its "yaw" the turn), its flat kept;
 // Old Barnacle's spares and rocks turned about his middle
 {
@@ -220,7 +302,22 @@ console.log(`ocean: ${Object.entries(counts).map(([k, v]) => `${v} ${k}`).join("
 	// (Hae-won stands in her stilt house over the Mirror Pool: her floor goes with the house's ground, not the pool's bed
 	// under her, which put her half a metre into its porch floor)
 	const house = D.sites.find((q) => q.id === "haewon_house"), houseNew = out.sites.find((q) => q.id === "haewon_house");
-	for (const m of WORLD.masters) if (MASTERS.includes(m.id)) { const p = place(m); if (house && houseNew && typeof m.floor === "number") p.floor = r2(houseNew.z + (m.floor - house.z)); W.masters.push({ id: m.id, map: "L_Wildreach", at: p.at, yaw: p.yaw, land: "island", ...(p.floor !== undefined ? { floor: p.floor } : {}) }); }
+	// (her quests' map marks, world.json quests.haewon "mark" on the Old Island: each the place it marks, moved: the site or
+	// landmark of its name, else the nearest within 300 m; one per quest, null where there is none: WRWorld::QuestMark)
+	const bare = (t) => String(t || "").toLowerCase().replace(/^the /, "").replace(/[^a-z]/g, "");
+	const markOf = (mk, label) => {
+		if (!Array.isArray(mk)) return null;
+		const named = label && [...out.sites, ...out.landmarks].find((q) => bare(q.name) === bare(label));
+		if (named) return [r1(named.x), r1(named.y), r2(named.z ?? hAt(named.x, named.y))];
+		let best = null;
+		for (const q of [...D.sites, ...D.landmarks]) { const d = Math.hypot(q.x - mk[0], q.y - mk[1]); if (d < 300 && (!best || d < best.d)) best = { d, id: q.id }; }
+		const n = best && [...out.sites, ...out.landmarks].find((q) => q.id === best.id);
+		if (n) return [r1(n.x), r1(n.y), r2(n.z ?? hAt(n.x, n.y))];
+		const [X, Y] = OCM.toRound([mk[0], mk[1]]);
+		return [r1(X), r1(Y), r2(hAt(X, Y))];
+	};
+	const marks = (id) => (WORLD.quests && WORLD.quests[id] || []).map((q) => markOf(q.mark, q.markName));
+	for (const m of WORLD.masters) if (MASTERS.includes(m.id)) { const p = place(m); if (house && houseNew && typeof m.floor === "number") p.floor = r2(houseNew.z + (m.floor - house.z)); W.masters.push({ id: m.id, map: "L_Wildreach", at: p.at, yaw: p.yaw, land: "island", ...(p.floor !== undefined ? { floor: p.floor } : {}), marks: marks(m.id) }); }
 	W.biomes = W.biomes || {};
 	const row = WORLD.biomes.ocean, c = OCM.toRound(row.centre);
 	W.biomes.ocean = { ...row, centre: [r1(c[0]), r1(c[1])], ...(row.land ? { land: "island" } : {}) };

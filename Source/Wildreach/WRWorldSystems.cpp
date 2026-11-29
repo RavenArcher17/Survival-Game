@@ -368,6 +368,28 @@ TSharedPtr<FJsonObject> WRWorld::Data()
 	return D;
 }
 
+bool WRWorld::QuestMark(FName Master, int32 Index, FVector& OutWorld, FString& OutName)
+{
+	const TSharedPtr<FJsonObject> Quests = Obj(TEXT("quests"));
+	const TArray<TSharedPtr<FJsonValue>>* Rows = nullptr;
+	if (!Quests.IsValid() || !Quests->TryGetArrayField(Master.ToString(), Rows) || !Rows->IsValidIndex(Index)) return false;
+	const TSharedPtr<FJsonObject> R = (*Rows)[Index]->AsObject();
+	const TArray<TSharedPtr<FJsonValue>>* At = nullptr;
+	if (!R.IsValid() || !R->TryGetArrayField(TEXT("mark"), At) || At->Num() < 3) return false;
+	R->TryGetStringField(TEXT("markName"), OutName);
+	if (WRLand::OwnLandMap())
+	{
+		const TSharedPtr<FJsonObject> Own = WOwnMaster(Master.ToString());
+		const TArray<TSharedPtr<FJsonValue>>* Marks = nullptr;
+		if (!Own.IsValid() || !Own->TryGetArrayField(TEXT("marks"), Marks) || !Marks->IsValidIndex(Index)) return false;
+		const TArray<TSharedPtr<FJsonValue>>* M = nullptr;
+		if (!(*Marks)[Index].IsValid() || !(*Marks)[Index]->TryGetArray(M) || M->Num() < 3) return false;
+		At = M;
+	}
+	OutWorld = FVector((*At)[0]->AsNumber(), (*At)[1]->AsNumber(), (*At)[2]->AsNumber()) * 100.0;
+	return true;
+}
+
 TSharedPtr<FJsonObject> WRWorld::Obj(const FString& Path)
 {
 	TSharedPtr<FJsonObject> O = Data();

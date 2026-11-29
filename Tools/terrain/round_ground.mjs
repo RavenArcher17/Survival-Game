@@ -966,20 +966,37 @@ const GW_UNDER = [], OC_UNDER = [];
 	// in the Blue Wall the same; the Spouting Horn's vent hidden.
 	{
 		const O = OCM.OLD_OCEAN;
-		for (const c of O.caves) {
-			const R = OCM.rigidAt([c.x, c.y]), rooms = c.rooms.map(([dx, dy, r]) => [...R.place(dx, dy), r]);
-			for (const [X, Y, r] of rooms) OC_UNDER.push([X, Y, X + 0.1, Y, r + 6]);
-			if (c.kind !== "adit" && c.kind !== "wall") continue;
-			const [MX, MY] = R.place(c.mouth.dx, c.mouth.dy), [FX, FY] = rooms[0], L = Math.hypot(FX - MX, FY - MY) || 1, ux = (FX - MX) / L, uy = (FY - MY) / L;
-			if (at(MX, MY) < 0) continue;
-			const w = c.mouth.w || 5;
-			around(MX, MY, 14, (k, d) => { H[k] = lerp(c.floor, H[k], smooth(5, 14, d)); });
-			inRect(MX + ux * 3, MY + uy * 3, Math.atan2(uy, ux) / DEG, 3.5, w / 2 + 0.6, (k) => { S[k] = 255; });
-			OC_UNDER.push([MX, MY, FX, FY, w / 2 + 2]);
-		}
-		const RH = OCM.rigidAt(O.hall.at);
+		// (its caves are laid with the land's own caves below, slice 10 look round 2)
+		const RH = OCM.rigidAt(O.hall.at), HP = (p) => RH.place(p[0] - O.hall.at[0], p[1] - O.hall.at[1]);
+		const hallRoom = (id) => { const r = O.hall.rooms.find((q) => q.id === id); return r && { ...r, at: RH.place(r.dx, r.dy) }; };
 		for (const r of O.hall.rooms) { const [X, Y] = RH.place(r.dx, r.dy); OC_UNDER.push([X, Y, X + 0.1, Y, r.r + 6]); }
-		for (const b of O.blowholes || []) if (b.horn) { const [X, Y] = OCM.toRound([b.x, b.y]); inRect(X, Y, 0, 2.2, 2.2, (k) => { S[k] = 255; }); OC_UNDER.push([X, Y, X + 0.1, Y, 4]); }
+		// The Hall's ways in (look round 2: the ground covered all three): the Bell Tower's stairwell open under the tower
+		// (4 x 4 m, square to the Hall); the Low Gate's sill 2-3 m under the sea floor, so the floor scoured out in front of it,
+		// a trench 7 m wide falling to its sill over 16 m, its sides eased over 5 m; the Sluice Works' culvert coming up
+		// under the Long Dyke's 7th stump (a hole there). Each held as underground.
+		const turn = OCM.turnAt(O.hall.at);
+		for (const w of O.hall.ways) {
+			if (w.id === "bell_dive" && Array.isArray(w.from)) {
+				const [X, Y] = HP(w.from), rm = hallRoom(w.to);
+				inRect(X, Y, turn, 2.0, 2.0, (k) => { S[k] = 255; });
+				if (rm) OC_UNDER.push([X, Y, rm.at[0], rm.at[1], 3]);
+			} else if (w.id === "low_gate" && Array.isArray(w.at)) {
+				const [X, Y] = HP(w.at), rm = hallRoom(w.to), sill = w.at[2] - 0.3;
+				if (!rm) continue;
+				const L0 = Math.hypot(X - rm.at[0], Y - rm.at[1]) || 1, ux = (X - rm.at[0]) / L0, uy = (Y - rm.at[1]) / L0;
+				around(X + ux * 8, Y + uy * 8, 26, (k, d) => {
+					const x = -HALF + (k % N) * STEP, y = -HALF + Math.floor(k / N) * STEP, sAl = (x - X) * ux + (y - Y) * uy, lat = Math.abs(-(x - X) * uy + (y - Y) * ux);
+					if (sAl < -1) return;
+					const floor = sill + Math.max(0, sAl) * 0.18, w8 = 1 - smooth(3.5, 8.5, lat);
+					if (w8 > 0 && H[k] > floor) H[k] = lerp(H[k], floor, w8);
+				});
+				OC_UNDER.push([X, Y, rm.at[0], rm.at[1], 4]);
+			} else if (w.id === "sluice_door" && Array.isArray(w.to)) {
+				const [X, Y] = OCM.toRound([w.to[0], w.to[1]]), rm = hallRoom(w.from);
+				inRect(X, Y, 0, 1.6, 1.6, (k) => { S[k] = 255; });
+				if (rm) OC_UNDER.push([X, Y, rm.at[0], rm.at[1], 3]);
+			}
+		}
 	}
 	// (for grave_waste_content.mjs: the rift's lip as cut here)
 	fs.mkdirSync(path.join(root, "Saved/RoundIsland"), { recursive: true });
@@ -1897,6 +1914,357 @@ const clearOfCaves = (x, y, r) => CAVES.every((c) => c.shapes.every((s) => s.k =
 		});
 	}
 }
+// (look round 5) The Blowhole Shelf's rock pools were cut in the Old Island's 5 m ground: steep-rimmed, a 15-25 m pool on
+// a few samples, and the sea's line round each ran as a hexagon. The Ocean's low ground (within 3 m of the sea's level,
+// clear of the Pound) is softened three times over its 3 x 3 neighbours, so the pools' rims slope and their shores run
+// round: not at a cliff's foot (its neighbours over 4 m apart) and no more than 0.4 m a pass, so the coast stays where it
+// was; not within 70 m of the Ocean's places, shrines and Hae-won's house either (the Mirror Pool and its hollows were
+// filled); the caves and the Gullery are laid on it after.
+{
+	const ks = [], keepPts = [];
+	try {
+		const OJ = JSON.parse(fs.readFileSync(path.join(root, "Data/wildreach_ocean.json"), "utf8"));
+		for (const q of [...(OJ.sites || []), ...(OJ.landmarks || [])]) keepPts.push([q.x, q.y]);
+		const WJ = JSON.parse(fs.readFileSync(path.join(root, "Data/wildreach_world.json"), "utf8"));
+		for (const r of (WJ.shrines && WJ.shrines.list) || []) if (r.biome === "ocean" && Array.isArray(r.at)) keepPts.push(r.at);
+	} catch { /* the first run: no content yet */ }
+	const KEEP = 70, keepCell = new Map();
+	for (const [x, y] of keepPts) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+		const key = (Math.floor(x / KEEP) + a) + "," + (Math.floor(y / KEEP) + b);
+		if (!keepCell.has(key)) keepCell.set(key, []);
+		keepCell.get(key).push([x, y]);
+	}
+	const kept = (x, y) => (keepCell.get(Math.floor(x / KEEP) + "," + Math.floor(y / KEEP)) || []).some(([px, py]) => Math.hypot(x - px, y - py) < KEEP);
+	for (let j = 1; j < N - 1; j++) for (let i = 1; i < N - 1; i++) {
+		const k = j * N + i;
+		if (OWN[k] !== LAND_INDEX.ocean || Math.abs(H[k] - SEA_LEVEL) > 3) continue;
+		const x = -HALF + i * STEP, y = -HALF + j * STEP;
+		if (Math.hypot(x - O_POUND.centre[0], y - O_POUND.centre[1]) < 200 || kept(x, y)) continue;
+		ks.push(k);
+	}
+	let most = 0;
+	for (let pass = 0; pass < 3; pass++) {
+		const nh = new Float32Array(ks.length);
+		ks.forEach((k, q) => {
+			let lo = H[k], hi = H[k];
+			for (const d of [-N - 1, -N, -N + 1, -1, 1, N - 1, N, N + 1]) { lo = Math.min(lo, H[k + d]); hi = Math.max(hi, H[k + d]); }
+			if (hi - lo > 4) { nh[q] = H[k]; return; }
+			nh[q] = (4 * H[k] + 2 * (H[k - 1] + H[k + 1] + H[k - N] + H[k + N]) + H[k - N - 1] + H[k - N + 1] + H[k + N - 1] + H[k + N + 1]) / 16;
+		});
+		ks.forEach((k, q) => { const d = Math.max(-0.4, Math.min(0.4, nh[q] - H[k])); most = Math.max(most, Math.abs(d)); H[k] += d; });
+	}
+	log(`the Ocean's low ground softened (its rock pools round): ${ks.length} samples (most ${most.toFixed(2)} m a pass)`);
+}
+// The Ocean's caves (slice 10, look round 2): the Saltkin Mine, the Pearl Cave, Siren's Hollow, the Blowhole Grotto and
+// Lazarus Deep laid underground as every other land's caves are (WRLandCaves' rock, formations and lights; their room
+// shells in WROceanScenery were plain boxes and domes), on their own rooms: each moved whole with the map about its first
+// room (ocean_map.mjs rigidAt), a chamber per old room at the old floor (the sea's heights kept: the Ocean's content stands
+// in them, ocean_content.mjs), the ways between them, and the way in from a real opening:
+//   - the Saltkin Mine's adit level from the foot of the Spine's face (its old mouth was 4 m up the face, the porch cut
+//     into it undone by the later passes), a level porch of spoil in front of it;
+//   - the sea caves' ways rising out of the sea floor (the Pearl Cave's mouth was 8 m under it, Siren's Hollow's 11 m, the
+//     Blowhole Grotto's under the shelf), swum, not walked (left out of the walkability check);
+//   - Siren's Hollow's at the sea's level in the flank of the headland over it, half drowned, and its sea way from the deep
+//     side; its lagoon at the sea's level inside, a ledge round its walls 4 m over it (the cave's bench), a niche off the
+//     ledge its cache; Lazarus Deep's side passage up to its chamber 20 m over the floor.
+// The cover is raised over them where it is thin, as for every cave: the Pearl Cave's rooms under a reef mound of the
+// sea floor, the Blowhole Grotto's under a knoll on the shelf (the Spouting Horn's vent a shaft up out of its hall), Siren's
+// Hollow's great hall (36 m high) under a headland of its own, the raised ground's surface rock where steep, turf on top,
+// wet rock at the tide. Saved/RoundIsland/ocean_caves.json gives ocean_content.mjs their openings.
+// (look round 4) A raised headland's steep ground laid in rock, as the Graveyard's faces are: taken from a point wandered
+// up to 8 m (its brows and feet run jagged), in beds 4-8 m thick whose heights wander (ledges breaking off within tens of
+// metres), roughened, with low spurs; only ever raised, so the cave under it and the crag on it keep their ground. The
+// raised domes read as smooth clay mounds with tabs of rock stuck on.
+function rockHeadland(ks, seed) {
+	const H0 = new Map();
+	for (const k of ks) for (let dj = -3; dj <= 3; dj++) for (let di = -3; di <= 3; di++) { const q = k + dj * N + di; if (!H0.has(q)) H0.set(q, H[q]); }
+	const h0 = (i, j) => { const q = j * N + i; return H0.has(q) ? H0.get(q) : H[q]; };
+	const at0 = (x, y) => {
+		const fi = (x + HALF) / STEP, fj = (y + HALF) / STEP, i = Math.floor(fi), j = Math.floor(fj), u = fi - i, v = fj - j;
+		return (h0(i, j) * (1 - u) + h0(i + 1, j) * u) * (1 - v) + (h0(i, j + 1) * (1 - u) + h0(i + 1, j + 1) * u) * v;
+	};
+	let n = 0, most = 0;
+	for (const k of ks) {
+		const i = k % N, j = (k - i) / N;
+		if (i < 4 || j < 4 || i > N - 5 || j > N - 5) continue;
+		const g = Math.hypot(h0(i + 1, j) - h0(i - 1, j), h0(i, j + 1) - h0(i, j - 1)) / (2 * STEP);
+		const f = smooth(0.35, 0.8, g), fw = smooth(0.15, 0.45, g);
+		if (fw <= 0.01) continue;
+		const x = -HALF + i * STEP, y = -HALF + j * STEP;
+		let z = at0(x + 8 * fw * fbm(x / 40, y / 40, seed, 3), y + 8 * fw * fbm(x / 40 + 5.2, y / 40 - 1.3, seed + 1, 3));
+		const band = 4 + 4 * (0.5 + 0.5 * fbm(x / 120, y / 120, seed + 2, 2)), off = 6 * fbm(x / 35, y / 35, seed + 3, 2), t = (z + off) / band, fr = t - Math.floor(t);
+		z = lerp(z, (Math.floor(t) + smooth(0.3, 0.7, fr)) * band - off, 0.45 * f);
+		z += f * (1.6 * (0.5 - Math.abs(fbm(x / 12, y / 12, seed + 4, 2))) + 4 * fbm(x / 60, y / 60, seed + 5, 3)) + fw * 0.6 * (0.5 - Math.abs(fbm(x / 7, y / 7, seed + 6, 2)));
+		const z0 = h0(i, j);
+		if (z <= z0 + 0.02) continue;
+		H[k] = z; n++; most = Math.max(most, z - z0);
+	}
+	return { n, most };
+}
+const OC_CAVES = {};
+{
+	const O = OCM.OLD_OCEAN, PLAN = {
+		saltkin_mine: { id: "o1", kind: "cave", roles: ["entry", "gallery", "hall", "deep"], pocketOff: 1 },
+		pearl_cave: { id: "o2", kind: "ocean", roles: ["entry", "hall", "deep"], pocketOff: 1 },
+		sirens_hollow: { id: "o3", kind: "room", roles: ["room"] },
+		blowhole_grotto: { id: "o4", kind: "ocean", roles: ["hall", "deep", "entry"], pocketOff: 1 },
+		lazarus_deep: { id: "o5", kind: "ocean", roles: ["entry", "hall", "deep"] },
+	};
+	const unit = (a, b) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / L, (b[1] - a[1]) / L]; };
+	const R2 = (v) => +v.toFixed(2);
+	/** A point inside a room's wall (its narrow radius, inset) on the line toward a point. */
+	const inWall = (q, to, k = 0.8) => { const [ux, uy] = unit([q.X, q.Y], to); return [q.X + ux * q.r * k, q.Y + uy * q.r * k]; };
+	/** A way rising from P0 (floor f0) out along `out` at `grade` until its floor reaches the ground: its points every 2 m,
+	 *  then 3 m on at the ground's level (the land caves' opening: the passage's floor running out onto the ground). */
+	const rampOut = (P0, f0, out, grade, hw, th) => {
+		const pts = [];
+		for (let t = 0; t <= 90; t += 2) {
+			const x = P0[0] + out[0] * t, y = P0[1] + out[1] * t, z = f0 + grade * t, g = sampleH(x, y);
+			if (z >= g - 0.4) { const zg = Math.min(z, g); pts.push([x, y, zg, hw, th], [x + out[0] * 3, y + out[1] * 3, zg, hw, th]); return { pts, open: [x, y, zg] }; }
+			pts.push([x, y, z, hw, th]);
+		}
+		const e = pts[pts.length - 1];
+		return { pts, open: [e[0], e[1], e[2]] };
+	};
+	for (const c0 of O.caves) {
+		const P = PLAN[c0.id];
+		if (!P) continue;
+		const R = OCM.rigidAt([c0.x, c0.y]), seed = 9173 + 131 * Object.keys(PLAN).indexOf(c0.id), Rg = rng(seed);
+		const rooms = c0.rooms.map(([dx, dy, r], k) => { const [X, Y] = R.place(dx, dy); return { X, Y, r, k }; });
+		const h = Math.max(4.5, c0.roof);
+		// The Saltkin Mine's level: the old floor (60 m) lies 26 m under the new ground at its old mouth (the Spine's side
+		// came out higher and even here, a 25-degree hillside), so its adit is driven in from the old mouth at the hillside's
+		// own height there (the mean of the ground 6 m round it) and its rooms keep their places at that level
+		// (ocean_content.mjs moves what stands in them by the same); its porch is a terrace of spoil tipped out in front.
+		let f = c0.floor, adit = null;
+		if (c0.kind === "adit") {
+			const M0 = R.place(c0.mouth.dx, c0.mouth.dy);
+			let z = 0;
+			for (let k = 0; k < 8; k++) z += sampleH(M0[0] + 6 * Math.cos(k * Math.PI / 4), M0[1] + 6 * Math.sin(k * Math.PI / 4)) / 8;
+			adit = { at: M0, z0: z, score: 0 };
+			f = +z.toFixed(2);
+		}
+		const shapes = [], held = [];
+		const halls = rooms.map((q, k) => ({ k: "hall", role: P.roles[k] || "hall", c: [q.X, q.Y, f], r: [q.r * 1.05, q.r * (0.82 + 0.1 * Rg())], yaw: Math.round(Rg() * 180), h }));
+		shapes.push(...halls);
+		// the ways between the rooms (none where two overlap: they open into each other), wandering a little
+		for (let k = 1; k < rooms.length; k++) {
+			const a = rooms[k - 1], b = rooms[k], L = Math.hypot(b.X - a.X, b.Y - a.Y);
+			if (L < 0.85 * (a.r + b.r)) continue;
+			const A = inWall(a, [b.X, b.Y]), B = inWall(b, [a.X, a.Y]), [ux, uy] = unit(A, B), off = (Rg() < 0.5 ? -1 : 1) * (1.5 + 2 * Rg());
+			const M = [(A[0] + B[0]) / 2 - uy * off, (A[1] + B[1]) / 2 + ux * off], hw = c0.dry ? 2.2 : 2.6, th = c0.dry ? 4.0 : 4.6;
+			shapes.push({ k: "tube", role: "way", p: [[...A, f, hw, th], [...M, f, hw, th], [...B, f, hw, th]] });
+		}
+		// the way in
+		let mouth, dir;
+		const Mold = R.place(c0.mouth.dx, c0.mouth.dy), near = rooms.reduce((m, q) => (Math.hypot(q.X - Mold[0], q.Y - Mold[1]) - q.r < Math.hypot(m.X - Mold[0], m.Y - Mold[1]) - m.r ? q : m), rooms[0]);
+		const out = unit([near.X, near.Y], Mold), W0 = inWall(near, Mold), hwM = (c0.mouth.w || 6) / 2, thM = c0.mouth.h || 5;
+		if (c0.kind === "adit") {
+			// from the spot found at the face's foot, straight in to the first room
+			const F = adit ? adit.at : Mold, o1 = unit([rooms[0].X, rooms[0].Y], F), W1 = inWall(rooms[0], F);
+			shapes.push({ k: "tube", role: "entrance", p: [[F[0] + o1[0] * 3, F[1] + o1[1] * 3, f, hwM, thM], [...F, f, hwM, thM], [...W1, f, hwM, thM]] });
+			out[0] = o1[0]; out[1] = o1[1];
+			mouth = [F[0], F[1], f];
+			// its porch: level at the floor 9 m out and 5 m either side, eased over 17 m out and 10 m to the sides (the spoil
+			// tipped down the hillside in front, walkable off its edges)
+			for (let j = Math.floor((F[1] - 30 + HALF) / STEP); j <= Math.ceil((F[1] + 30 + HALF) / STEP); j++) for (let i = Math.floor((F[0] - 30 + HALF) / STEP); i <= Math.ceil((F[0] + 30 + HALF) / STEP); i++) {
+				const k = j * N + i, x = -HALF + i * STEP, y = -HALF + j * STEP, sAl = (x - F[0]) * out[0] + (y - F[1]) * out[1], lat = Math.abs(-(x - F[0]) * out[1] + (y - F[1]) * out[0]);
+				if (sAl < -0.5) continue;
+				const w = (1 - smooth(9, 26, sAl)) * (1 - smooth(5, 15, lat));
+				if (w > 0) H[k] += (f - H[k]) * w;
+			}
+		} else if (c0.kind === "wall") {
+			// out of the wall's foot onto the deep floor
+			shapes.push({ k: "tube", role: "entrance", p: [[Mold[0] + out[0] * 3, Mold[1] + out[1] * 3, f, hwM, thM], [...Mold, f, hwM, thM], [...W0, f, hwM, thM]] });
+			mouth = [Mold[0], Mold[1], f];
+		} else if (c0.id === "sirens_hollow") {
+			// at the sea's level, half drowned, in the headland's flank (the bench narrows every way below the ledge by its
+			// depth: its widths allow for it)
+			const zm = Math.min(-1.5, sampleH(...Mold));
+			shapes.push({ k: "tube", role: "entrance", p: [[Mold[0] + out[0] * 3, Mold[1] + out[1] * 3, zm, hwM + 3, thM], [...Mold, zm, hwM + 3, thM], [...inWall(near, Mold, 0.7), zm, hwM + 3, thM]] });
+			mouth = [Mold[0], Mold[1], zm];
+		} else {
+			const ramp = rampOut(Mold, f, out, 0.5, hwM, thM);
+			shapes.push({ k: "tube", role: "entrance", p: [[...ramp.pts[ramp.pts.length - 1].slice(0, 2), ramp.open[2], hwM, thM], ...ramp.pts.slice(0, -1).reverse(), [...W0, f, hwM, thM]] });
+			mouth = ramp.open;
+		}
+		dir = unit(mouth, [near.X, near.Y]);
+		// Siren's Hollow's sea way, from the deep side up out of the sea floor (raised over by nothing: held out of the cover)
+		if (c0.sea) {
+			const S0 = R.place(c0.sea.dx, c0.sea.dy), o2 = unit([rooms[0].X, rooms[0].Y], S0), ramp = rampOut(S0, c0.sea.z, o2, 0.5, (c0.sea.w || 8) / 2 + 3, c0.sea.h || 6);
+			held.push({ k: "tube", role: "seaway", p: [...ramp.pts.slice().reverse(), [...inWall(rooms[0], S0, 0.8), c0.sea.z, (c0.sea.w || 8) / 2 + 3, c0.sea.h || 6]] });
+		}
+		// Lazarus Deep's side passage: a chimney up from its middle chamber to a small chamber 20 m over the floor (the cache)
+		if (Array.isArray(c0.side)) {
+			const [sx, sy] = R.place(c0.side[0], c0.side[1]), zt = c0.side[2], m = rooms[1] || rooms[0], A = inWall(m, [sx, sy]), [ux, uy] = unit(A, [sx, sy]);
+			shapes.push({ k: "tube", role: "chimney", p: [[...A, f, 1.8, 3.2], [(A[0] + sx) / 2, (A[1] + sy) / 2, (f + zt) / 2, 1.8, 3.2], [sx - ux * 2.5, sy - uy * 2.5, zt, 1.8, 3.2]] });
+			shapes.push({ k: "hall", role: "pocket", c: [sx, sy, zt], r: [3.4, 2.8], yaw: Math.round(Math.atan2(uy, ux) * 180 / Math.PI), h: 3.6 });
+		}
+		// the cache's pocket: off a chamber, square to the way on, through a crawl (Siren's Hollow's a niche off its ledge)
+		if (P.pocketOff !== undefined || c0.id === "sirens_hollow") {
+			const q = rooms[P.pocketOff ?? 0], nx = rooms[(P.pocketOff ?? 0) + 1] || rooms[0];
+			let [ux, uy] = nx === q ? [1, 0] : unit([q.X, q.Y], [nx.X, nx.Y]);
+			if (c0.id === "sirens_hollow") { const a = Math.atan2(out[1], out[0]) + Math.PI / 2; ux = Math.cos(a); uy = Math.sin(a); }
+			const side = Rg() < 0.5 ? 1 : -1, px = -uy * side, py = ux * side;
+			const ledge = c0.id === "sirens_hollow", zp = ledge ? 4 : f, rr = ledge ? [1.65, 1.6] : [3.0, 2.4], d = q.r * 1.05 + (ledge ? 3.2 : 6.5);
+			const C = [q.X + px * d, q.Y + py * d], A = [q.X + px * q.r * 0.8, q.Y + py * q.r * 0.8];
+			shapes.push({ k: "tube", role: "crawl", p: [[...A, zp, 1.5, 2.9], [C[0] - px * 1.2, C[1] - py * 1.2, zp, 1.5, 2.9]] });
+			shapes.push({ k: "hall", role: "pocket", c: [...C, zp], r: rr, yaw: Math.round(Math.atan2(py, px) * 180 / Math.PI), h: 2.6 });
+		}
+		const c = { kind: P.kind, id: P.id, biome: "ocean", name: c0.name.replace(/^the /, "The "), site: c0.id, theme: c0.id, seed, mouth: mouth.map(R2), dir, shapes, swim: !c0.dry };
+		c.main = halls.reduce((m, q) => (q.r[0] * q.r[1] > m.r[0] * m.r[1] ? q : m), halls[0]);
+		if (c0.id === "sirens_hollow") { c.bench = [+(4 - f).toFixed(2), 3]; c.room = undefined; }
+		// the cover raised where it is thin (the ground it changes given its surfaces after)
+		const xs = [], ys = [];
+		for (const q of [...shapes, ...held]) { if (q.k === "tube") for (const p of q.p) { xs.push(p[0]); ys.push(p[1]); } else { xs.push(q.c[0]); ys.push(q.c[1]); } }
+		const B0 = [Math.floor((Math.min(...xs) - 60 + HALF) / STEP), Math.ceil((Math.max(...xs) + 60 + HALF) / STEP), Math.floor((Math.min(...ys) - 60 + HALF) / STEP), Math.ceil((Math.max(...ys) + 60 + HALF) / STEP)];
+		const before = new Map();
+		for (let j = Math.max(1, B0[2]); j <= Math.min(N - 2, B0[3]); j++) for (let i = Math.max(1, B0[0]); i <= Math.min(N - 2, B0[1]); i++) before.set(j * N + i, H[j * N + i]);
+		const raised = raiseCave(c, 1.5, null);
+		c.shapes.push(...held);
+		// (look round 4) Siren's Hollow's headland stood as a smooth dome over its great hall: its top flattened and its sea
+		// sides steepened into cliffs (the raise brought most of the way to its top from 45 % of it), then laid in rock;
+		// nothing within 16 m of the mouth or the sea way changed, nothing lowered.
+		if (c0.id === "sirens_hollow") {
+			const keep = [[c.mouth[0], c.mouth[1]], ...held.flatMap((q) => q.k === "tube" ? q.p.map((p) => [p[0], p[1]]) : [])];
+			const keepAt = (x, y) => smooth(8, 22, Math.min(...keep.map((p) => Math.hypot(x - p[0], y - p[1]))));
+			const ks = [];
+			let top = 0;
+			for (const [k, z0] of before) if (H[k] - z0 >= 0.25) top = Math.max(top, H[k] - z0);
+			for (const [k, z0] of before) {
+				const r = H[k] - z0;
+				if (r < 0.25) continue;
+				const x = -HALF + (k % N) * STEP, y = -HALF + Math.floor(k / N) * STEP, kp = keepAt(x, y);
+				const mesa = top * smooth(0, 0.45, r / top) + 1.2 * fbm(x / 30, y / 30, 1941, 2);
+				if (mesa > r) H[k] = z0 + r + (mesa - r) * kp;
+				if (kp > 0.5) ks.push(k);
+			}
+			const rk = rockHeadland(ks, 1950);
+			log(`Siren's Hollow's headland made a cliffed mesa (${ks.length} samples), rock over ${rk.n} (most ${rk.most.toFixed(1)} m)`);
+		}
+		// the Spouting Horn's vent: a shaft up out of the Blowhole Grotto's hall (its first room) through the knoll
+		if (c0.id === "blowhole_grotto") {
+			const q = rooms[0];
+			c.shapes.push({ k: "shaft", role: "vent", under: halls[0].role, c: [q.X, q.Y], r: 1.4, z: [f + h - 1.5, sampleH(q.X, q.Y) + 3] });
+		}
+		let re = 0;
+		for (const [k, z0] of before) {
+			if (H[k] - z0 < 0.25) continue;
+			const z = H[k];
+			if (z < -1.5) continue;
+			const sl = Math.hypot(H[k + 1] - H[k - 1], H[k + N] - H[k - N]) / (2 * STEP);
+			S[k] = z < 1.4 ? SURF.o_wetrock : sl > 0.62 + 0.1 * fbm((k % N) / 6, Math.floor(k / N) / 6, 1612, 2) ? SURF.o_granite : SURF.o_terrace;
+			re++;
+		}
+		CAVES.push(c);
+		OC_CAVES[c0.id] = { land: c.id, floor: f, mouth: c.mouth, dir: c.dir.map((v) => +v.toFixed(4)), ...(c0.sea ? { sea: held[0].p[0].slice(0, 3).map(R2) } : {}) };
+		log(`cave ${c.id} (${c0.name}): ${rooms.length} rooms at ${f} m, mouth at ${c.mouth.map((v) => v.toFixed(0)).join(", ")} (ground ${sampleH(c.mouth[0], c.mouth[1]).toFixed(1)})${adit ? `, its level ${f} m (was ${c0.floor})` : ""}, raised ${raised.toFixed(1)} m over ${re} samples`);
+	}
+	fs.mkdirSync(path.join(root, "Saved/RoundIsland"), { recursive: true });
+	fs.writeFileSync(path.join(root, "Saved/RoundIsland/ocean_caves.json"), JSON.stringify(OC_CAVES, null, 1));
+}
+// The Gullery (slice 10, look round 3): a sea-bird crag belongs to a sea cliff, and it stood alone on the shelf's flat
+// turf. It is set on the nearest real open-sea shore to its spot (the sea shelving away before it, the land up behind and
+// on both sides: not the flats' channels, not a spit; clear of the other places and the caves' mouths), its front foot
+// (SM_OceanGullCliff_A's origin) at the tide line facing the sea, and a headland raised behind it to its top (19 m): a
+// rolling turf top falling back to the ground over 110 m inland and to its sides from 13 to 42 m out (steep: bare rock),
+// the sea let in to its foot. Saved/RoundIsland/ocean_places.json gives ocean_content.mjs its spot.
+{
+	const O = OCM.OLD_OCEAN, g0 = O.sites.find((q) => q.id === "gullery"), places = {};
+	if (g0) {
+		const [sx, sy] = OCM.toRound([g0.x, g0.y]);
+		const others = [...O.sites.filter((q) => q.id !== "gullery"), ...O.landmarks].map((q) => OCM.toRound([q.x, q.y]));
+		const mouths = Object.values(OC_CAVES).map((c) => c.mouth);
+		let best = null;
+		for (let r = 0; r <= 1200 && !best; r += 6) {
+			const n = r ? Math.max(8, Math.round(r / 4)) : 1;
+			for (let k = 0; k < n; k++) {
+				const a = k / n * 2 * Math.PI, x = sx + r * Math.cos(a), y = sy + r * Math.sin(a), z = sampleH(x, y);
+				if (z < 0.3 || z > 2.5) continue;
+				if (OWN[Math.round((y + HALF) / STEP) * N + Math.round((x + HALF) / STEP)] !== LAND_INDEX.ocean) continue;
+				if (others.some(([ox, oy]) => Math.hypot(x - ox, y - oy) < 90) || mouths.some((m) => Math.hypot(x - m[0], y - m[1]) < 120)) continue;
+				// facing the deepest water 30 and 80 m off; the open sea shelving away before it (1 m deep 30 m out, 2 m 60 m
+				// out, 3 m 100 m out, 1 m 35 m to each side 50 m out: not an inlet or a channel through the flats, where it
+				// stood until look round 5), the land up 1.2 m 30 m behind
+				let d = null;
+				for (let q = 0; q < 36; q++) { const b = q * Math.PI / 18, z2 = sampleH(x + 30 * Math.cos(b), y + 30 * Math.sin(b)) + sampleH(x + 80 * Math.cos(b), y + 80 * Math.sin(b)); if (!d || z2 < d.z) d = { b, z: z2 }; }
+				const ux = Math.cos(d.b), uy = Math.sin(d.b), vx = -uy, vy = ux;
+				if (sampleH(x + ux * 30, y + uy * 30) > -1 || sampleH(x + ux * 60, y + uy * 60) > -2 || sampleH(x + ux * 100, y + uy * 100) > -3 || sampleH(x - ux * 30, y - uy * 30) < 1.2) continue;
+				if (sampleH(x + ux * 50 + vx * 35, y + uy * 50 + vy * 35) > -1 || sampleH(x + ux * 50 - vx * 35, y + uy * 50 - vy * 35) > -1) continue;
+				if (sampleH(x + vx * 24 - ux * 14, y + vy * 24 - uy * 14) < 0.5 || sampleH(x - vx * 24 - ux * 14, y - vy * 24 - uy * 14) < 0.5) continue;
+				if (!best || r < best.r) best = { x, y, ux, uy, vx, vy, r, zf: z };
+			}
+		}
+		if (best) {
+			const { x: gx, y: gy, ux, uy, vx, vy, zf } = best, TOP = 19, R = 130;
+			let up = 0, down = 0;
+			const raised = [];
+			for (let j = Math.max(1, Math.floor((gy - R + HALF) / STEP)); j <= Math.min(N - 2, Math.ceil((gy + R + HALF) / STEP)); j++)
+				for (let i = Math.max(1, Math.floor((gx - R + HALF) / STEP)); i <= Math.min(N - 2, Math.ceil((gx + R + HALF) / STEP)); i++) {
+					const k = j * N + i, x = -HALF + i * STEP, y = -HALF + j * STEP, dx = x - gx, dy = y - gy;
+					const u = dx * ux + dy * uy, v = dx * vx + dy * vy, av = Math.abs(v) + 6 * fbm(x / 30, y / 30, 1931, 2);
+					if (u < -3) {
+						// the headland: its top rolling, falling back inland; its sides steep from the crag's ends (13 m out:
+						// its ends fall away from 8 m) so the crag is the promontory's face, not a cliff set in a broad mound;
+						// the crag's own faces (0.8 to 6.8 m back) hide the step up behind its front
+						const top = zf + TOP * (1 - smooth(25, 110, -u)) + 1.6 * fbm(x / 40, y / 40, 1932, 3);
+						const w = (1 - smooth(10, 24, av)) * smooth(3, 7, -u), z = H[k] + (top - H[k]) * w;
+						if (z > H[k] + 0.05) { H[k] = z; up++; raised.push(k); }
+					} else {
+						// the sea let in to its foot
+						const w = smooth(0.5, 2.5, u) * (1 - smooth(14, 26, Math.abs(v))) * (1 - smooth(22, 36, u)), z = H[k] + (zf - 2.2 - H[k]) * w;
+						if (z < H[k] - 0.05) { H[k] = z; down++; if (z > -1.5) S[k] = SURF.o_wetrock; }
+					}
+				}
+			// (look round 4) its sides laid in rock (they stood as smooth dark slopes either side of the crag), not under the
+			// crag's own body (its 26 m width, 10 m back from its foot)
+			const rk = rockHeadland(raised.filter((k) => {
+				const dx = -HALF + (k % N) * STEP - gx, dy = -HALF + Math.floor(k / N) * STEP - gy;
+				return !(Math.abs(dx * vx + dy * vy) < 14 && dx * ux + dy * uy > -10);
+			}), 1960);
+			log(`gullery: its headland's sides in rock over ${rk.n} samples (most ${rk.most.toFixed(1)} m)`);
+			// its ground once it stands (the slopes read with every neighbour raised): bare granite where steep, the land's
+			// own cover behind it over its top, or turf (the shelf's flats it was raised from drew it a dark mound, the
+			// urchin barrens' purple-grey a dark ramp)
+			const bi = Math.round((gx - ux * 140 + HALF) / STEP), bj = Math.round((gy - uy * 140 + HALF) / STEP), back = S[bj * N + bi];
+			const cover = back === SURF.o_road || back === SURF.o_wetsand || back === SURF.o_wetrock || back === SURF.o_pool || back === SURF.o_shelf || back === SURF.o_barren ? SURF.o_terrace : back;
+			for (const k of raised) {
+				const x = -HALF + (k % N) * STEP, y = -HALF + Math.floor(k / N) * STEP;
+				const sl = Math.hypot(H[k + 1] - H[k - 1], H[k + N] - H[k - N]) / (2 * STEP);
+				S[k] = sl > 0.62 + 0.1 * fbm(x / 22, y / 22, 1933, 2) ? SURF.o_granite : H[k] > zf + 2.5 ? cover : S[k];
+			}
+			const yaw = Math.round(Math.atan2(uy, ux) * 180 / Math.PI);
+			places.gullery = { x: +gx.toFixed(1), y: +gy.toFixed(1), z: +sampleH(gx, gy).toFixed(2), yaw };
+			log(`gullery: on the shore ${best.r} m from its spot, facing ${yaw}, a headland raised over ${up} samples (its top in surface ${cover}), the sea let in over ${down}`);
+		} else log("gullery: NO SHORE within 1200 m of its spot");
+	}
+	fs.writeFileSync(path.join(root, "Saved/RoundIsland/ocean_places.json"), JSON.stringify(places, null, 1));
+}
+// (Ocean look round 5) The Mangrove Mouth stood on the dunes 1 m over the sea beside the Swamp's delta, its mangroves on
+// dry sand: the ground round it (95 m, its edge wandering) laid down to a tidal mud flat, from 0.5 m under the sea's level
+// to 0.4 m over it with creeks wandering through, in grey-brown silt (the Swamp's mud read black under the tide); only
+// ever lowered (the roads are laid over it after).
+{
+	const m0 = OCM.OLD_OCEAN.sites.find((q) => q.id === "mangrove_mouth");
+	if (m0) {
+		const [mx, my] = OCM.toRound([m0.x, m0.y]), R = 100;
+		let n = 0;
+		for (let j = Math.floor((my - R - 30 + HALF) / STEP); j <= Math.ceil((my + R + 30 + HALF) / STEP); j++)
+			for (let i = Math.floor((mx - R - 30 + HALF) / STEP); i <= Math.ceil((mx + R + 30 + HALF) / STEP); i++) {
+				const k = j * N + i, x = -HALF + i * STEP, y = -HALF + j * STEP;
+				const d = Math.hypot(x - mx, y - my) + 32 * fbm(x / 70, y / 70, 1971, 3) + 10 * fbm(x / 18, y / 18, 1974, 2);
+				const w = 1 - smooth(R - 25, R + 20, d);
+				if (w <= 0.01) continue;
+				const creek = 1 - smooth(0.04, 0.14, Math.abs(fbm(x / 70, y / 70, 1972, 3)));
+				const flat = SEA_LEVEL + 0.25 + 0.3 * fbm(x / 25, y / 25, 1973, 2) - 0.55 * creek;
+				const z = H[k] + (flat - H[k]) * w;
+				if (z >= H[k] - 0.02) continue;
+				H[k] = z; n++;
+				if (w > 0.5) S[k] = SURF.o_oyster;
+			}
+		log(`the Mangrove Mouth laid down to a tidal mud flat: ${n} samples`);
+	}
+}
 // The Hollow Root (the forest's hidden sub-biome, slice 4): its fourteen rooms under the Eldest and the ways between
 // them (forest.json "hollow" and its "hollow" routes) laid as one underground network like the caves: each room a
 // chamber at its old depth under the ground where it maps (its old size, turned with the map), the ways passages along
@@ -2210,6 +2578,21 @@ const ROAD_BED = new Uint8Array(N * N);
 		if (d < rd.half && Math.hypot(-HALF + (k % N) * STEP, -HALF + Math.floor(k / N) * STEP) >= CITY_FLAT) S[k] = SNOWY.has(S[k]) || S[k] === SURF.snow_road ? SURF.snow_road : rd.main && d > rd.half * ROAD_TRACK ? SURF.verge : rd.main ? SURF.main_road : SURF.road;
 	}
 	log("roads done");
+	// (Ocean look round 6) on the Ocean's sand a road is its pale trodden track (the Ocean's own pass makes the first ones
+	// so, but a road laid here after, the Inlet camp's path, drew the island's dark gravel class: a jagged dark band
+	// zigzagging over the white sand): where some of the ground 8-12 m round it is sand
+	{
+		const SANDY = new Set([SURF.sand, SURF.dune, SURF.o_wetsand, SURF.o_shallows, SURF.o_shelf]);
+		let n = 0;
+		for (let j = 3; j < N - 3; j++) for (let i = 3; i < N - 3; i++) {
+			const k = j * N + i;
+			if (OWN[k] !== LAND_INDEX.ocean || S[k] !== SURF.road) continue;
+			let sandy = 0;
+			for (const [di, dj] of [[3, 0], [-3, 0], [0, 3], [0, -3], [2, 2], [-2, 2], [2, -2], [-2, -2]]) if (SANDY.has(S[k + dj * N + di])) sandy++;
+			if (sandy >= 2) { S[k] = SURF.o_road; n++; }
+		}
+		log(`the Ocean's roads over sand a pale track: ${n} samples`);
+	}
 }
 // (the walls eased again where the roads' banks, the pass's notch and ramp left them steeper than the talus, the beds kept)
 // (the hidden ground and every land cave's rooms and passages, 15 m round, held too: the caves were laid on the first
@@ -2232,8 +2615,12 @@ cutShelves("after the talus");
 // laid in beds 6-10 m thick whose heights wander (ledges that break off within tens of metres), roughened, with low spurs.
 // None of it within 6 m of a road's bed, a cave, the hidden ground, or the lands' places, camps and fields, and eased in
 // over 28 m more, so all of those still stand where they stood.
+// (Ocean look round 5: the Ocean's steep ground too, the Spine's face, Saltgate's gap, the Sluiceway's banks and the
+// terraces' risers, which stood as smooth striped slopes beside the Graveyard's rock; its places, caves and headlands
+// kept. Its crests are not rounded: that is the chalk's.)
 {
-	const LT = new Uint8Array(LANDS.length); LT[LAND_INDEX.graveyard] = LT[LAND_INDEX.wasteland] = 1;
+	const LT = new Uint8Array(LANDS.length); LT[LAND_INDEX.graveyard] = LT[LAND_INDEX.wasteland] = LT[LAND_INDEX.ocean] = 1;
+	const LR = new Uint8Array(LANDS.length); LR[LAND_INDEX.graveyard] = LR[LAND_INDEX.wasteland] = 1;
 	const TL = (k) => LT[OWN[k]] || (NBR[k] >= 0 && LT[NBR[k]]);
 	let i0 = N, i1 = -1, j0 = N, j1 = -1;
 	for (let k = 0; k < N * N; k++) if (TL(k)) { const i = k % N, j = (k - i) / N; if (i < i0) i0 = i; if (i > i1) i1 = i; if (j < j0) j0 = j; if (j > j1) j1 = j; }
@@ -2247,7 +2634,7 @@ cutShelves("after the talus");
 	for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (ROAD_BED[j * N + i] || !TL(j * N + i)) dist[(j - j0) * W + (i - i0)] = 0;
 	// (the lands' content as the last chain made it: its places don't move with the ground, only their heights)
 	const readJ = (f) => { try { return JSON.parse(fs.readFileSync(path.join(root, f), "utf8")); } catch { return null; } };
-	const GJ = readJ("Data/wildreach_graveyard.json"), WJ = readJ("Data/wildreach_wasteland.json");
+	const GJ = readJ("Data/wildreach_graveyard.json"), WJ = readJ("Data/wildreach_wasteland.json"), OJ = readJ("Data/wildreach_ocean.json");
 	if (GJ) {
 		for (const s of GJ.sites || []) seed(s.x, s.y, s.landmark ? 70 : 40);
 		for (const s of GJ.kit || []) seed(s.x, s.y, 16);
@@ -2266,6 +2653,19 @@ cutShelves("after the talus");
 		for (const r of (WJ.rifts && WJ.rifts.list) || []) seed(r.at[0], r.at[1], (r.zone || 25) + 5);
 		for (const c of WJ.crust || []) seed(c.at[0], c.at[1], (c.r || 8) + 4);
 	}
+	if (OJ) {
+		for (const q of OJ.sites || []) seed(q.x, q.y, 45);
+		for (const q of OJ.landmarks || []) seed(q.x, q.y, q.size ? q.size / 2 + 40 : 70);
+		for (const q of OJ.kit || []) seed(q.x, q.y, 16);
+		for (const q of OJ.spots || []) seed(q.x, q.y, 10);
+		for (const p of OJ.road || []) seed(p[0], p[1], 8);
+	}
+	// (the Ocean's land caves whole, and its headlands: shaped and laid in rock by their own passes)
+	for (const c of CAVES) if (c.biome === "ocean") {
+		seed(c.mouth[0], c.mouth[1], 30);
+		for (const q of c.shapes) if (q.k === "tube") for (const p of q.p) seed(p[0], p[1], 18); else if (q.c) seed(q.c[0], q.c[1], (Array.isArray(q.r) ? Math.max(...q.r) : q.r || 10) + 30);
+	}
+	{ const g = (() => { try { return JSON.parse(fs.readFileSync(path.join(root, "Saved/RoundIsland/ocean_places.json"), "utf8")).gullery; } catch { return null; } })(); if (g) seed(g.x, g.y, 150); }
 	// (two-pass chamfer distance, metres)
 	const D1 = STEP, D2 = STEP * Math.SQRT2;
 	for (let j = 0; j < Hh; j++) for (let i = 0; i < W; i++) {
@@ -2291,7 +2691,7 @@ cutShelves("after the talus");
 		let rounded = 0, most = 0;
 		for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
 			const k = j * N + i, q = (j - j0) * W + (i - i0);
-			if (!TL(k) || ROAD_BED[k] || H0[k] < SEA_LEVEL + 2) continue;
+			if (!TL(k) || !LR[OWN[k]] || ROAD_BED[k] || H0[k] < SEA_LEVEL + 2) continue;
 			const over = H0[k] - B[q] - 1.5;
 			if (over <= 0) continue;
 			const d = 0.8 * over * smooth(6, 34, dist[q]);
@@ -2327,7 +2727,7 @@ cutShelves("after the talus");
 		H[k] = z;
 		n++;
 	}
-	log(`the Graveyard's and the Wasteland's faces given rock: ${n} samples (most ${most.toFixed(1)} m)`);
+	log(`the Graveyard's, the Wasteland's and the Ocean's faces given rock: ${n} samples (most ${most.toFixed(1)} m)`);
 }
 probe("faces");
 
@@ -2525,7 +2925,8 @@ if (GREAT_FALLS) {
 	}
 	log(`caves: ${CAVES.length} (${skies} skylights), ${CAVES.reduce((t, c) => t + c.feats.length, 0)} formations, ${n} samples of ground cut`);
 	// Every passage walkable both ways, with the game's rock noise (cave_check.mjs).
-	const bad = CAVES.map((c) => [c, [...checkCave(c), ...(c.brow ? checkMouth(c, sampleH) : [])]]).filter(([, i]) => i.length);
+	// (the Ocean's sea caves are swum: left out)
+	const bad = CAVES.filter((c) => !c.swim).map((c) => [c, [...checkCave(c), ...(c.brow ? checkMouth(c, sampleH) : [])]]).filter(([, i]) => i.length);
 	log(bad.length ? `CAVES NOT WALKABLE:${bad.map(([c, i]) => `\n  ${c.id}: ${i.join("; ")}`).join("")}` : "caves walkable: every passage and mouth, both ways");
 }
 // ---- the Crevasse Maze's crevasses (round 14) ----------------------------------------------------------------------

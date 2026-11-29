@@ -23,6 +23,7 @@
 #include "WRWorldDressing.h"
 #include "WRWorldSystems.h"
 #include "Components/PointLightComponent.h"
+#include "Camera/PlayerCameraManager.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Net/UnrealNetwork.h"
@@ -864,9 +865,29 @@ void UWRDesertWorld::StepLights(float Dt)
 		{
 			const FLinearColor Night = FLinearColor(S->WallDust.GetLuminance() * 0.8f, S->WallDust.GetLuminance() * 0.85f, S->WallDust.GetLuminance()) * 0.18f;
 			const FLinearColor Want = FMath::Lerp(S->WallDust, Night, Ease);
+			// (11-28: from the meadow and Hearthmoot each volume of the chain's end, 2-3 km off, stood over the horizon as a
+			// glowing orange dome) The wall is the Desert's sight: from in the Desert it thins past desertWorld.wallFogFadeFrom
+			// m from the view and is gone by wallFogFadeTo; from anywhere else (seen end-on, its fog's ellipsoids read as
+			// domes) past wallFogFadeOutsideFrom and gone by wallFogFadeOutsideTo.
+			FVector View = FVector::ZeroVector;
+			const APlayerController* PC = GetWorld()->GetFirstPlayerController();
+			const bool bView = PC && PC->PlayerCameraManager;
+			if (bView) View = PC->PlayerCameraManager->GetCameraLocation();
+			const bool bInDesert = !bView || !WRLand::OwnLandMap() || WRLand::BiomeAt(View) == TEXT("desert");
+			const float From = WRTune(bInDesert ? TEXT("desertWorld.wallFogFadeFrom") : TEXT("desertWorld.wallFogFadeOutsideFrom"), bInDesert ? 4000.f : 1000.f) * 100.f;
+			const float To = WRTune(bInDesert ? TEXT("desertWorld.wallFogFadeTo") : TEXT("desertWorld.wallFogFadeOutsideTo"), bInDesert ? 5500.f : 1800.f) * 100.f;
+			const float Dens = WRTune(TEXT("desertWorld.wallFogDensity"), 0.05f), Foot = WRTune(TEXT("desertWorld.wallFogFoot"), 0.5f);
 			for (ULocalFogVolumeComponent* V : S->WallFogs)
 			{
-				if (V && !V->FogAlbedo.Equals(Want, 0.004f)) { V->FogAlbedo = Want; V->MarkRenderStateDirty(); }
+				if (!V) continue;
+				const float Fade = bView ? 1.f - FMath::SmoothStep(From, To, float(FVector::Dist2D(View, V->GetComponentLocation()))) : 1.f;
+				const bool bShow = Fade > 0.01f;
+				if (V->IsVisible() != bShow) V->SetVisibility(bShow);
+				if (!bShow) continue;
+				bool bDirty = false;
+				if (!V->FogAlbedo.Equals(Want, 0.004f)) { V->FogAlbedo = Want; bDirty = true; }
+				if (FMath::Abs(V->RadialFogExtinction - Dens * Fade) > 0.0005f) { V->RadialFogExtinction = Dens * Fade; V->HeightFogExtinction = Foot * Fade; bDirty = true; }
+				if (bDirty) V->MarkRenderStateDirty();
 			}
 		}
 	}

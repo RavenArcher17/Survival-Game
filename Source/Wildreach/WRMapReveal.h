@@ -6,6 +6,17 @@
 
 class FJsonObject;
 
+/** The journal map's picture for the map being played: tuning ui.maps.<map> (image Data/UI/<image>.png, its world corner
+ *  min and width size in cm, pixels across: the round island's, Tools/terrain/round_map.mjs), else the Old Island's
+ *  map.png with ui.mapMin / ui.mapSize / ui.mapPixels (Tools/terrain/world_map.py). */
+namespace WRMapPicture
+{
+	WILDREACH_API float MinCm();
+	WILDREACH_API float SizeCm();
+	WILDREACH_API float Pixels();
+	WILDREACH_API FName Image();
+}
+
 /**
  * The fill-in map (RAVEN-PLANNED "a map you complete by exploring"; cooks/ui-controls.md 2.12, cookpass-ui 3.9): what
  * each player has seen, as a grid of ui.reveal.cellCm cells (8 m) over the map picture (ui.mapMin / ui.mapSize, so it

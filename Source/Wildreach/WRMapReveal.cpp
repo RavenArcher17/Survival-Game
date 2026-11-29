@@ -4,6 +4,7 @@
 #include "Wildreach.h"
 #include "WRTuning.h"
 #include "WRWorldSystems.h"
+#include "WRLand.h"
 #include "Dom/JsonObject.h"
 #include "EngineUtils.h"
 #include "GameFramework/Controller.h"
@@ -16,6 +17,16 @@ namespace WRRevealDetail
 {
 	constexpr int32 TileCells = 64;
 	constexpr int32 TileBytes = TileCells * TileCells / 8;   // 512
+}
+
+namespace WRMapPicture
+{
+	static FString Key(const TCHAR* Field) { return FString::Printf(TEXT("ui.maps.%s.%s"), *WRLand::CurrentMap(), Field); }
+	static bool Own() { return !WRLand::CurrentMap().IsEmpty() && WRTune(*Key(TEXT("pixels")), 0.f) > 0.f; }
+	float MinCm() { const float Old = WRTune(TEXT("ui.mapMin"), -201800.f); return Own() ? WRTune(*Key(TEXT("min")), Old) : Old; }
+	float SizeCm() { const float Old = WRTune(TEXT("ui.mapSize"), 403600.f); return Own() ? WRTune(*Key(TEXT("size")), Old) : Old; }
+	float Pixels() { const float Old = WRTune(TEXT("ui.mapPixels"), 1009.f); return Own() ? WRTune(*Key(TEXT("pixels")), Old) : Old; }
+	FName Image() { return Own() ? FName(*(TEXT("map_") + WRLand::CurrentMap())) : FName(TEXT("map")); }
 }
 
 UWRMapRevealComponent::UWRMapRevealComponent()
@@ -41,10 +52,10 @@ UWRMapRevealComponent* UWRMapRevealComponent::For(const AActor* PlayerOrState)
 
 void UWRMapRevealComponent::Size()
 {
-	// The grid covers the map picture (ui.mapMin / ui.mapSize: it grows with the continent) in cellCm cells.
+	// The grid covers the map picture (WRMapPicture: the map being played) in cellCm cells.
 	CellCm = FMath::Max(100.f, WRTune(TEXT("ui.reveal.cellCm"), 800.f));
-	MinCm = WRTune(TEXT("ui.mapMin"), -201800.f);
-	SpanCm = FMath::Max(1000.f, WRTune(TEXT("ui.mapSize"), 403600.f));
+	MinCm = WRMapPicture::MinCm();
+	SpanCm = FMath::Max(1000.f, WRMapPicture::SizeCm());
 	N = FMath::Max(1, FMath::CeilToInt(SpanCm / CellCm));
 	T = FMath::DivideAndRoundUp(N, WRRevealDetail::TileCells);
 	Bits.SetNumZeroed(T * T * WRRevealDetail::TileBytes);
@@ -53,6 +64,8 @@ void UWRMapRevealComponent::Size()
 void UWRMapRevealComponent::BeginPlay()
 {
 	Super::BeginPlay();
+	// (the map being played may not be known yet when the component is made: the round island has a picture of its own)
+	if (!FMath::IsNearlyEqual(MinCm, WRMapPicture::MinCm()) || !FMath::IsNearlyEqual(SpanCm, FMath::Max(1000.f, WRMapPicture::SizeCm()))) Size();
 }
 
 bool UWRMapRevealComponent::Cell(int32 X, int32 Y) const

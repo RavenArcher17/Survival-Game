@@ -335,7 +335,14 @@ function DL_CELL() { return read("Data/lands/desert.json").zoneGrid.cell; }
 	W.shrines.list = (W.shrines.list || []).filter((r) => !ours(r));
 	for (const r of WORLD.shrines.list) if (ours(r) && Array.isArray(r.at)) W.shrines.list.push(place(r, r.biome));
 	W.masters = (W.masters || []).filter((m) => m.id !== "vesna" && m.id !== "amastan");
-	for (const m of WORLD.masters) if (m.id === "vesna" || m.id === "amastan") { const p = place(m, m.biome); W.masters.push({ id: m.id, map: "L_Wildreach", at: p.at, yaw: p.yaw, land: "island", ...(p.floor !== undefined ? { floor: p.floor } : {}) }); }
+	// (their quests' map marks, world.json quests.<id> "mark" on the Old Island, moved with their land: one per quest, null
+	// where there is none: WRWorld::QuestMark)
+	const marks = (m) => (WORLD.quests && WORLD.quests[m.id] || []).map((q) => {
+		if (!Array.isArray(q.mark)) return null;
+		const [X, Y] = SD.toRound(m.biome, q.mark);
+		return [r1(X), r1(Y), r2(m.biome === "desert" ? hAt(X, Y) + (q.mark[2] - SD.desertOldRaw(q.mark)) : hAt(X, Y))];
+	});
+	for (const m of WORLD.masters) if (m.id === "vesna" || m.id === "amastan") { const p = place(m, m.biome); W.masters.push({ id: m.id, map: "L_Wildreach", at: p.at, yaw: p.yaw, land: "island", ...(p.floor !== undefined ? { floor: p.floor } : {}), marks: marks(m) }); }
 	W.biomes = W.biomes || {};
 	for (const id of ["storm_peaks", "desert"]) {
 		// (the Desert's centre was its middle camp's: the land's middle, the Pan's west edge)

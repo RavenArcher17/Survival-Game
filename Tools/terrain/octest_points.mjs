@@ -30,12 +30,13 @@ const walks = [];
 		walks.push({ name: "into the Saltkin Mine's first room", start: cm([mouth[0] + ux * 14, mouth[1] + uy * 14]), pts: [to(mouth, 200), to(first, 300)], floorCm: Math.round(c.floor * 100) });
 	}
 }
-// Up the Pound's outer stair onto its wall walk (WROceanScenery Pound: the first stair's bearing; its flight runs 12 m along
-// the outer face from 2.2 m out of the wall's outer face (wall 5 m thick), a landing 1.5 m out at its top).
+// Up the Pound's outer stair onto its wall walk (WROceanScenery Pound, look round 2: a flying stair straight out from the
+// wall on the first stair's bearing, from the terrace over the ditch: its foot 19 m out of the wall's line, its top 4 m,
+// the walk 2.5 m; the walk ends about 8 m up on the walkway).
 {
 	const T = O.arenas.thalassor, a = (T.stairs && T.stairs.length ? T.stairs[0] : 0) * Math.PI / 180, R = T.wall, rad = [Math.cos(a), Math.sin(a)], tan = [-Math.sin(a), Math.cos(a)];
 	const P = (r, t) => [T.at[0] + rad[0] * r + tan[0] * t, T.at[1] + rad[1] * r + tan[1] * t];
-	walks.push({ name: "up the Pound's outer stair to its wall walk", start: cm(P(R + 7.2, -14)), pts: [to(P(R + 7.2, -6), 150), to(P(R + 7.2, 6), 150), to(P(R + 6.5, 6), 200)] });
+	walks.push({ name: "up the Pound's outer stair to its wall walk", start: cm(P(R + 23, 0)), pts: [to(P(R + 19, 0), 120), to(P(R + 4, 0), 100), to(P(R + 2.5, 0), 80)], floorCm: Math.round(((T.wallTop ?? 30.9) - 0.3) * 100) });
 }
 // Dives: dropped into the sea at the Drowned Hall's Bell Chamber, the Whale Fall and the Kelp Cathedral, each must swim to
 // within 6 m of its floor (WRDive logs the depth).

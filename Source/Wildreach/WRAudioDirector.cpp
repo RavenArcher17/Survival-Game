@@ -838,8 +838,9 @@ void UWRAudioDirector::StartMusic(EMusic Which)
 			if (bOGate) Try.Add(TEXT("pass.saltgate"));
 			if (PoolName == TEXT("explore"))
 			{
+				// (the round island's Saltgate Vale, O6, inland behind the Spine: the Salt Terraces' piece, not the reef's)
 				const FName OZ = WROcean::ZoneAt(Listener);
-				Try.Add(OZ == TEXT("O1") || OZ == TEXT("O2") ? FName(TEXT("explore.ocean.a")) : OZ == TEXT("O3") ? FName(TEXT("explore.ocean.b")) : FName(TEXT("explore.ocean.c")));
+				Try.Add(OZ == TEXT("O1") || OZ == TEXT("O2") ? FName(TEXT("explore.ocean.a")) : OZ == TEXT("O3") || OZ == TEXT("O6") ? FName(TEXT("explore.ocean.b")) : FName(TEXT("explore.ocean.c")));
 			}
 		}
 		// The Desert (cooks/biome-desert.md 2.16): the Hourhold's own cue, the Wall's storm piece, a camp's, the pass's

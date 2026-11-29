@@ -13,8 +13,10 @@ namespace WROceanLook
 
 	inline FLinearColor OcSRGB(uint8 R, uint8 G, uint8 B) { return FLinearColor(FColor(R, G, B)); }
 	// ---- the palette (cook 2.2's hex values; linear, a little under the albedo so it sits in the sun like stone does)
-	inline FSurf OcLime(float K = 1.f) { return FSurf::Stone(OcSRGB(0xC9, 0xA4, 0x6A) * 0.55f * K, 0.9f); }        // coral limestone
-	inline FSurf OcLimeDark(float K = 1.f) { return FSurf::Stone(OcSRGB(0x8E, 0x74, 0x4E) * 0.5f * K, 0.9f); }
+	// (look round 2: the honey C9A46A read dark ochre, the Pound and the Dyke near black in their own shade; the Saltkin
+	// dressed a pale cream-grey limestone)
+	inline FSurf OcLime(float K = 1.f) { return FSurf::Stone(OcSRGB(0xDA, 0xD2, 0xBE) * 0.6f * K, 0.9f); }        // coral limestone
+	inline FSurf OcLimeDark(float K = 1.f) { return FSurf::Stone(OcSRGB(0x9E, 0x96, 0x82) * 0.5f * K, 0.9f); }
 	inline FSurf OcOchre(float K = 1.f) { return FSurf::Stone(OcSRGB(0xB9, 0x8A, 0x52) * 0.52f * K, 0.92f); }      // terrace walls
 	inline FSurf OcSalt() { return FSurf::Stone(OcSRGB(0xF2, 0xEF, 0xE6) * 0.78f, 0.7f); }
 	inline FSurf OcWetBlack() { return FSurf::Glaze(OcSRGB(0x2A, 0x2A, 0x28) * 0.5f, 0.3f); }
@@ -47,6 +49,21 @@ namespace WROceanLook
 	inline FLinearColor OcKelp() { return OcSRGB(0x8A, 0x7A, 0x2E) * 0.5f; }
 	inline FLinearColor OcUrchin() { return OcSRGB(0x5A, 0x2E, 0x6A) * 0.5f; }
 	inline FLinearColor OcRockTint() { return OcSRGB(0xC9, 0xA4, 0x6A); }
+	// The coast's rock in M_Rock (the made shapes, the rock set): its texture is about 0.03 of its tint, so a pale stone
+	// wants 4-7 (at the palette's 0.3-0.6 every boulder on the coast drew black). The coral limestone of the stacks and
+	// the shelf (honey-pale), the Spine's granite, the reef's bleached rubble.
+	inline FLinearColor OcLimeRock() { return FLinearColor(6.6f, 6.2f, 5.2f); }
+	inline FLinearColor OcGranite() { return FLinearColor(4.2f, 4.0f, 3.7f); }
+	inline FLinearColor OcReefRock() { return FLinearColor(6.2f, 5.9f, 5.0f); }
+	// (look round 2) The made places in the kit's own material (its rock pattern, the colour exact, as the Graveyard's and
+	// the Wasteland's): the stacks' and the gullery's bedded limestone, the Dyke's and the Pound's dressed stone; the
+	// gulls' whitewash, the sea-pink turf on a flat top, the tide's band of dark weed and barnacles, wet stone.
+	inline FSurf OcStackRock(float K = 1.f) { return FSurf::Rock(OcSRGB(0xD4, 0xCD, 0xBA) * 0.58f * K, 0.9f); }
+	inline FSurf OcAshlar(float K = 1.f) { return FSurf::Rock(OcSRGB(0xDC, 0xD5, 0xC2) * 0.6f * K, 0.88f); }
+	inline FSurf OcGuano() { return FSurf::Stone(OcSRGB(0xF2, 0xF0, 0xE8) * 0.82f, 0.85f); }
+	inline FSurf OcTurf() { return FSurf::Cloth(OcSRGB(0x86, 0x96, 0x52) * 0.5f); }
+	inline FSurf OcWeedBand() { return FSurf::Cloth(OcSRGB(0x40, 0x46, 0x26) * 0.5f); }
+	inline FSurf OcWetLime(float K = 1.f) { return FSurf::Stone(OcSRGB(0x8C, 0x88, 0x76) * 0.5f * K, 0.4f); }
 
 	// ---- shared Saltkin pieces ----
 
@@ -233,28 +250,48 @@ namespace WROceanLook
 
 	/** Giant kelp: a holdfast on the floor and a stipe rising Height cm to the surface, gas floats and blades along it,
 	 *  the last 2 m lying along the surface (the canopy mat). Code mesh (organic). */
-	inline void OcKelpStipe(FBuild& B, const FVector& Floor, float Height, float Yaw, int32 Seed)
+	inline void OcKelpStipe(FBuild& B, const FVector& Floor, float Height, float Yaw, int32 Seed, float SeaTop = -1.0e9f)
 	{
-		const FLinearColor Col = OcKelp();
+		// (look round 4: from over the water it read as poles with flags and grey-white litter. Dark olive-brown masses at
+		// and just under the surface: the stipe sways up and bends over 30 cm under the water, never out of it; its blades
+		// off it on the way up, and the canopy a bunch of blades lying under the surface so the sea tints them; rough, so the
+		// sky doesn't glint off them.)
+		const FLinearColor Col = OcSRGB(0x52, 0x46, 0x1E) * 0.4f, Dark = OcSRGB(0x3A, 0x32, 0x16) * 0.4f;
+		const bool bSea = SeaTop > -1.0e8f;
+		const float Under = bSea ? SeaTop - 30.f : 1.0e9f;
+		const float Hh = FMath::Max(80.f, FMath::Min(Floor.Z + Height, Under) - Floor.Z);
+		const bool bAtSurface = bSea && Floor.Z + Height >= Under - 60.f;
 		TArray<FVector> Pts;
-		const int32 Segs = FMath::Clamp(int32(Height / 250.f), 3, 14);
-		const FVector Drift = FRotator(0.f, Yaw, 0.f).Vector();
+		const int32 Segs = FMath::Clamp(int32(Hh / 220.f), 3, 16);
+		const FVector Drift = FRotator(0.f, Yaw, 0.f).Vector(), Side0 = FRotator(0.f, Yaw + 90.f, 0.f).Vector();
 		for (int32 i = 0; i <= Segs; ++i)
 		{
 			const float T = float(i) / Segs;
-			const float Sway = 60.f * FMath::Sin(T * 3.f + Seed) * T;
-			Pts.Add(Floor + FVector(0, 0, Height * T) + Drift * (Sway + 120.f * T * T));
+			const float Sway = 90.f * FMath::Sin(T * 3.3f + Seed) * T;
+			const float Lean = 60.f * FMath::Sin(T * 2.1f + Seed * 1.7f) * T;
+			Pts.Add(Floor + FVector(0, 0, Hh * T) + Drift * (Sway + 160.f * T * T) + Side0 * Lean);
 		}
-		// The canopy: the stipe lies along the surface for 2 m.
-		Pts.Add(Pts.Last() + Drift * 200.f + FVector(0, 0, 10.f));
-		B.M.Tube(Pts, 3.f, 5, Col, 0.6f);
-		B.Ball(Floor + FVector(0, 0, 12.f), 22.f, OcKelp() * 0.6f, 0.9f, 0.5f);                          // the holdfast
+		const int32 UnderN = Pts.Num();
+		// The canopy: bent over along the drift, 2-4 m, a little under the surface.
+		const float Lie = bAtSurface ? 200.f + 200.f * B.Rand(Seed * 7 + 3) : 80.f;
+		for (int32 c = 1; c <= 3; ++c) Pts.Add(Pts[UnderN - 1] + Drift.RotateAngleAxis(15.f * FMath::Sin(float(c + Seed)), FVector::UpVector) * (Lie * c / 3.f) - FVector(0, 0, bAtSurface ? 0.f : 15.f * c));
+		B.M.Tube(Pts, 3.f, 5, Col, 0.85f);
+		B.Ball(Floor + FVector(0, 0, 12.f), 22.f, Dark, 0.9f, 0.5f);                                    // the holdfast
 		for (int32 i = 1; i < Pts.Num(); ++i)
 		{
 			const FVector P = Pts[i];
-			B.Ball(P, 6.f, Col * 1.15f, 0.4f);                                                               // a gas float
-			const FVector Side = FRotator(0.f, Yaw + 90.f + (i % 2) * 180.f, 0.f).Vector();
-			B.M.Lathe(P, (Side + FVector(0, 0, 0.4f)).GetSafeNormal(), 150.f, { FVector(0.f, 1.f, 1.f), FVector(0.4f, 22.f, 2.f), FVector(1.f, 4.f, 1.f) }, 4, Col * 1.05f, 0.5f);
+			const bool bCanopy = i >= UnderN - 1;
+			B.Ball(P, 5.f, Col * 1.05f, 0.85f);                                                             // a gas float
+			const int32 NB = bCanopy ? 4 : 1;
+			for (int32 b = 0; b < NB; ++b)
+			{
+				const float Fan = bCanopy ? (b - 1.5f) * 24.f + 14.f * (B.Rand(Seed + i * 5 + b) - 0.5f) : 0.f;
+				const FVector Side = FRotator(0.f, Yaw + 90.f + (i % 2) * 180.f + Fan, 0.f).Vector();
+				FVector Dir = bCanopy ? (Side * 0.55f + Drift * 0.85f).GetSafeNormal() : (Side * 0.7f + Drift * 0.6f + FVector(0, 0, 0.15f)).GetSafeNormal();
+				const float Len = (bCanopy ? 150.f : 110.f) + 60.f * B.Rand(Seed + i * 3 + b);
+				if (bSea && P.Z + Dir.Z * Len > SeaTop - 18.f) Dir = FVector(Dir.X, Dir.Y, FMath::Min(Dir.Z, (SeaTop - 18.f - P.Z) / Len)).GetSafeNormal();
+				B.M.Lathe(P, Dir, Len, { FVector(0.f, 1.f, 1.f), FVector(0.35f, 22.f, 1.5f), FVector(1.f, 5.f, 1.f) }, 4, (b % 2 ? Dark : Col), 0.85f);
+			}
 		}
 	}
 

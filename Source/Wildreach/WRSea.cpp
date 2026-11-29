@@ -263,9 +263,34 @@ namespace WRSeaDetail
 			It->SetMaterialScalar(FName(*Args[0]), FCString::Atof(*Args[1]));
 		}
 	}
+	/** wr.SeaColour <material colour> r g b (sRGB 0-255): one of the sea material's colours live. */
+	static void SeaColour(const TArray<FString>& Args, UWorld* World)
+	{
+		if (Args.Num() < 4 || !World)
+		{
+			return;
+		}
+		const FLinearColor C(FColor(FCString::Atoi(*Args[1]), FCString::Atoi(*Args[2]), FCString::Atoi(*Args[3])));
+		for (TActorIterator<AWRSea> It(World); It; ++It)
+		{
+			It->SetMaterialColour(FName(*Args[0]), C);
+		}
+	}
+	static FAutoConsoleCommandWithWorldAndArgs SeaColourCommand(TEXT("wr.SeaColour"),
+		TEXT("wr.SeaColour <name> r g b: set a sea material colour live, sRGB 0-255 (look checks; tuning.json sea.colours keeps it)."),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&SeaColour));
 	static FAutoConsoleCommandWithWorldAndArgs SeaParamCommand(TEXT("wr.SeaParam"),
 		TEXT("wr.SeaParam <name> <value>: set a sea material scalar live (look checks; tuning.json sea.scalars keeps it)."),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&SeaParam));
+}
+
+void AWRSea::SetMaterialColour(FName Name, const FLinearColor& Value)
+{
+	if (Material)
+	{
+		Material->SetVectorParameterValue(Name, Value);
+		UE_LOG(LogWildreach, Log, TEXT("SEA %s = %s"), *Name.ToString(), *Value.ToString());
+	}
 }
 
 void AWRSea::SetMaterialScalar(FName Name, float Value)

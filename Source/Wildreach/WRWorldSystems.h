@@ -30,6 +30,10 @@ namespace WRWorld
 	/** A dotted path into world.json ("events.eruption"), or null. */
 	WILDREACH_API TSharedPtr<FJsonObject> Obj(const FString& Path);
 	WILDREACH_API float Num(const FString& Path, float Fallback);
+	/** The place a master's quest Index shows you on your map (world.json quests: "mark" [x, y, z] map metres, "markName"),
+	 *  in world cm. On a map with a land of its own only that map's own (Data/<map>_world.json masters row "marks", one per
+	 *  quest, moved with the land by its content script): world.json's are the Old Island's. False if there is none. */
+	WILDREACH_API bool QuestMark(FName Master, int32 Index, FVector& OutWorld, FString& OutName);
 
 	/** Server, from ApplyHit before anything lands: true = this blow does nothing (a path master, a merchant hit by a
 	 *  survivor, a summoned boss sealed to another party). Also notes who hurt the invaders. */

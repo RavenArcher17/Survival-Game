@@ -163,7 +163,9 @@ void WRResourceLook::Apply(AWRResourceNode* Node, UStaticMeshComponent* Collider
 	else if (Item == TEXT("webspinner_silk") || Item == TEXT("spore_sac") || Item == TEXT("oyster_cap")) Body = FVector2D(140.f, 220.f);
 	// The Ocean's (cooks/build-biome-ocean.md 2.5): tidecoral, sea kelp, sea grapes, oysters, urchins, salt, sea-glass,
 	// driftwood, kelp ash, bronze scrap, the caves' topaz (WROceanNodes.cpp models them).
-	const bool bOceanNode = WROcean::IsNodeItem(Item) && WROcean::Contains(At);
+	// (look round 3: the rock salt of the Saltkin Mine, high in the Spine outside the Ocean's zones, drew as the caves' dark ore
+	// lump: rock salt is the Ocean's halite boss wherever the Desert doesn't model it)
+	const bool bOceanNode = WROcean::IsNodeItem(Item) && (WROcean::Contains(At) || (Item == TEXT("rock_salt") && !WRDesert::Contains(At)));
 	if (bOceanNode) Body = WROcean::NodeBody(Item);
 	// The Desert's (cooks/build-biome-desert.md 2.5): sunstone, sunglass, rock salt, nitre, clay, red ochre, gold flakes,
 	// the umbrella thorns, date palms and prickly pear (WRDesertNodes.cpp models them).
@@ -284,7 +286,7 @@ void WRResourceLook::Apply(AWRResourceNode* Node, UStaticMeshComponent* Collider
 		Place(Fit(Main, FVector(0.f, 0.f, bForest ? 1100.f : bStorm ? 760.f : bTundra ? 950.f : 720.f), 30.f));
 		Bits->SetStaticMesh(nullptr);
 	}
-	else if (Item == TEXT("stone") || bOre)
+	else if ((Item == TEXT("stone") || bOre) && !bOceanNode)
 	{
 		Place(Fit(Main, FVector(230.f, 200.f, 150.f), 35.f, FRotator(Rand.FRandRange(-6.f, 6.f), 0.f, Rand.FRandRange(-6.f, 6.f))));
 		if (bOre)

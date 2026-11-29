@@ -71,8 +71,9 @@ namespace WRMapTab
 	// peaks, Tools/terrain/world_map.py), so they're tuning (ui.mapMin / ui.mapSize), written by that script.
 	// Read when used, never at file scope: a packaged game builds file-scope values before it can read Data/ (a fatal
 	// error on startup), where the editor loads this module later.
-	float MapMin() { return WRTune(TEXT("ui.mapMin"), -201800.f); }    // world cm at the picture's left / top edge
-	float MapSize() { return WRTune(TEXT("ui.mapSize"), 403600.f); }   // world cm across the picture
+	// (the round island has its own: WRMapPicture picks the map being played's)
+	float MapMin() { return WRMapPicture::MinCm(); }    // world cm at the picture's left / top edge
+	float MapSize() { return WRMapPicture::SizeCm(); }  // world cm across the picture
 	constexpr float MaxZoom = 8.f;
 
 	FLinearColor Hex(const TCHAR* H) { return FLinearColor(FColor::FromHex(H)); }
@@ -399,24 +400,22 @@ namespace WRMapTab
 		}
 		// A place a master showed you on your map for a finished quest (world.json quests: "mark" [x, y, z] map metres,
 		// "markName"): Yara Kesh shows you the Lid Gate (cooks/biome-sky.md 2.13).
+		// (WRWorld::QuestMark: on the round island its own, moved with the land; world.json's are the Old Island's)
 		if (QLog)
 		{
-			const TSharedPtr<FJsonObject> Quests = WRWorld::Obj(TEXT("quests"));
 			for (const FWRQuestRep& Q : QLog->Quests)
 			{
-				const TArray<TSharedPtr<FJsonValue>>* Rows = nullptr;
-				if (!Quests.IsValid() || !Quests->TryGetArrayField(Q.Master.ToString(), Rows)) continue;
-				for (int32 i = 0; i < Q.Index && i < Rows->Num(); ++i)
+				for (int32 i = 0; i < Q.Index; ++i)
 				{
-					const TSharedPtr<FJsonObject> R = (*Rows)[i]->AsObject();
-					const TArray<TSharedPtr<FJsonValue>>* At = nullptr;
-					if (!R.IsValid() || !R->TryGetArrayField(TEXT("mark"), At) || At->Num() < 3) continue;
+					FVector At;
+					FString Name;
+					if (!WRWorld::QuestMark(Q.Master, i, At, Name)) continue;
 					FMarker& M = Out.AddDefaulted_GetRef();
 					M.Key = FString::Printf(TEXT("mark:%s:%d"), *Q.Master.ToString(), i);
 					M.Cat = ECat::Boss;
 					M.Kind = TEXT("mark");
-					R->TryGetStringField(TEXT("markName"), M.Name);
-					M.World = FVector((*At)[0]->AsNumber(), (*At)[1]->AsNumber(), (*At)[2]->AsNumber()) * 100.0;
+					M.Name = Name;
+					M.World = At;
 				}
 			}
 		}
@@ -786,7 +785,7 @@ namespace WRMapTab
 			Box(Layer, FVector2D::ZeroVector, Size, WRUI::White(), Hex(TEXT("18242E")));
 			const float Img = Size.Y * S.Zoom;
 			const FVector2D ImgPos = ToLocal(FVector(MapMin(), MapMin(), 0.f), Size);
-			if (const FSlateBrush* Map = WRUI::Image(TEXT("map")))
+			if (const FSlateBrush* Map = WRUI::Image(WRMapPicture::Image()))
 			{
 				FSlateDrawElement::MakeBox(Out, Layer + 1, Geo.ToPaintGeometry(FVector2D(Img, Img), FSlateLayoutTransform(ImgPos)), Map);
 			}

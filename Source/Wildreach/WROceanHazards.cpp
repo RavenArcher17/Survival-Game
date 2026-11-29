@@ -239,8 +239,10 @@ void UWROceanHazards::Setup()
 			TArray<FVector> Line;
 			const FVector Root(Rng.FRandRange(-10.f, 10.f), Rng.FRandRange(-6.f, 6.f), -2.f);
 			const float Len = Rng.FRandRange(300.f, 800.f);
-			for (int32 k = 0; k <= 10; ++k) { const float A = k / 10.f; Line.Add(Root + FVector(FMath::Sin(A * 6.f + t) * 30.f * A, FMath::Cos(A * 5.f + t) * 25.f * A, -Len * A)); }
-			M.Tube(Line, t == 0 ? 2.f : 1.f, 4, Tent, 0.3f);
+			// (look round 4: straight 8 m tentacles under a little float read from over the water as poles with flags: they
+			// trail and curl, thin, thinning, drifting off downstream)
+			for (int32 k = 0; k <= 16; ++k) { const float A = k / 16.f; Line.Add(Root + FVector(FMath::Sin(A * 9.f + t) * 70.f * A + 160.f * A * A, FMath::Cos(A * 7.f + t * 1.7f) * 60.f * A, -Len * A * (0.85f - 0.25f * A))); }
+			M.Tube(Line, t == 0 ? 1.2f : 0.6f, 4, Tent * 0.8f, 0.5f);
 		}
 		M.ApplyTo(Mesh);
 		ManLooks.Add(Look);
@@ -366,7 +368,9 @@ void UWROceanHazards::StepBlowholes()
 		BlowTold[i] = false;
 		if (!bNear) continue;
 		const float H = B.bHorn ? HzTn(TEXT("blowhole.hornHeight"), 4000.f) : HzTn(TEXT("blowhole.height"), 600.f);
-		WRFx::Broadcast(World, B.bHorn ? FName(TEXT("ocean.horn_column")) : FName(TEXT("ocean.blowhole_column")), B.At, FRotator::ZeroRotator, H / 600.f, TEXT("ocean.blowhole_burst"));
+		// (look round 3: the horn's recipe is already its 40 m column by its speeds; scaled by its height its spray stood
+		// as a 50 m opaque white ball: its sprites at about their own size, a plume that thins as it rises)
+		WRFx::Broadcast(World, B.bHorn ? FName(TEXT("ocean.horn_column")) : FName(TEXT("ocean.blowhole_column")), B.At, FRotator::ZeroRotator, B.bHorn ? HzTn(TEXT("blowhole.hornSpray"), 2.f) : H / 600.f, TEXT("ocean.blowhole_burst"));
 		const float R = B.bHorn ? HzTn(TEXT("blowhole.hornRadius"), 400.f) : HzTn(TEXT("blowhole.radius"), 200.f);
 		HzEachBody(World, [&](AWRCharacterBase* V)
 		{

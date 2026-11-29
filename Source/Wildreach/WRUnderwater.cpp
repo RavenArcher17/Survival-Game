@@ -245,6 +245,10 @@ void WRUnderwater::ApplyFog(UExponentialHeightFogComponent* Fog, UWorld* World, 
 {
 	static float Blend = 0.f;
 	static float SavedFalloff = -1.f, SavedMax = -1.f, SavedStart = -1.f;
+	// (look round 4: a flooded cave with a shaft to the sky, the Blowhole Grotto under the Spouting Horn, turns the sky's
+	// volumetric fog on by day for its beam (WRSky SkylitCave); volumetric fog is lit only by lights, so the water there
+	// drew black, not the sea's murk. Under water the sea's own fog has it: volumetric off, back as it was on surfacing.)
+	static bool bVolumetricHeld = false;
 	// (by the camera's point, not the head: ViewUnder)
 	FVector View = FVector::ZeroVector;
 	const bool bUnder = ViewUnder(World, &View);
@@ -258,6 +262,11 @@ void WRUnderwater::ApplyFog(UExponentialHeightFogComponent* Fog, UWorld* World, 
 			Fog->SetStartDistance(SavedStart);
 			SavedFalloff = -1.f;
 		}
+		if (bVolumetricHeld)
+		{
+			Fog->SetVolumetricFog(true);
+			bVolumetricHeld = false;
+		}
 		return;
 	}
 	if (SavedFalloff < 0.f)
@@ -265,6 +274,11 @@ void WRUnderwater::ApplyFog(UExponentialHeightFogComponent* Fog, UWorld* World, 
 		SavedFalloff = Fog->FogHeightFalloff;
 		SavedMax = Fog->FogMaxOpacity;
 		SavedStart = Fog->StartDistance;
+	}
+	if (Blend > 0.5f && Fog->bEnableVolumetricFog)
+	{
+		Fog->SetVolumetricFog(false);
+		bVolumetricHeld = true;
 	}
 	const FWRTuning& T = FWRTuning::Get();
 	const float Vis = bUnder ? WRUnderwaterFog::VisibilityAt(World, View, nullptr) : T.Num(TEXT("underwater.visShallow"), 40.f);

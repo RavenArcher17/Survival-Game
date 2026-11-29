@@ -215,7 +215,10 @@ export function addSkylight(c, H, seed, chance) {
 /** Formations, lights and the contents' spots, from the final ground. */
 export function dressCave(c, H, biome, seed) {
 	const R = rng(seed ^ 0x5bd1), rr = (a, b) => a + (b - a) * R();
-	const ice = biome === "tundra", forest = biome === "forest", swamp = biome === "swamp", storm = biome === "storm_peaks", desert = biome === "desert";
+	const ice = biome === "tundra", forest = biome === "forest", swamp = biome === "swamp", storm = biome === "storm_peaks", desert = biome === "desert", ocean = biome === "ocean";
+	// (the Ocean's: the sea's mean line in them, m; the Saltkin Mine dry and high, Lazarus Deep 60 m down in the dark)
+	const SEA = 0.6, mine = ocean && c.site === "saltkin_mine", abyss = ocean && c.site === "lazarus_deep";
+	const SEA_GLOW = abyss ? [0.3, 0.5, 1] : [0.35, 0.88, 0.8], LAMP = [1, 0.74, 0.46];
 	const feats = [], lights = [], spots = { ore: [] };
 	const halls = c.shapes.filter((s) => s.k === "hall"), tubes = c.shapes.filter((s) => s.k === "tube");
 	const role = (r) => halls.find((h) => h.role === r);
@@ -284,6 +287,19 @@ export function dressCave(c, H, biome, seed) {
 			}
 		}
 	}
+	const pool = (h, f0, f1, s0, s1, q) => {
+		const p = spot(h, f0, f1, 2.2, s1 + 0.6);
+		if (!p) return;
+		const A = rr(s0, s1), Bq = A * rr(0.6, 0.85), yaw = R() * 360, ya = yaw * Math.PI / 180, fl = [];
+		for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) {
+			const u = i / 3, v = j / 3;
+			if (u * u + v * v > 1) continue;
+			const z = caveFloorAt(c, p[0] + Math.cos(ya) * u * A - Math.sin(ya) * v * Bq, p[1] + Math.sin(ya) * u * A + Math.cos(ya) * v * Bq, h.c[2]);
+			if (!isNaN(z)) fl.push(z);
+		}
+		fl.sort((a, b) => a - b);
+		feat("puddle", p[0], p[1], fl.length ? fl[Math.floor(fl.length * q)] + 0.02 : h.c[2], A, Bq, yaw);
+	};
 	const shaftSky = c.shapes.find((q) => q.k === "shaft" && q.talus);
 	const nearCone = (x, y) => !!shaftSky && Math.hypot(x - shaftSky.c[0], y - shaftSky.c[1]) < shaftSky.talus[2] + 1.2;
 	if (c.kind !== "room") {
@@ -348,6 +364,35 @@ export function dressCave(c, H, biome, seed) {
 				for (let k = 2 + Math.floor(R() * 3); k > 0; k--) { const s = rr(0.6, 1.4), px = x + rr(-1.2, 1.2), py = y + rr(-1.2, 1.2); if (laneDist(px, py) > 1.6 + s * 0.5) feat("rock", px, py, h.c[2] - 0.2, s, s * rr(0.3, 0.5), R() * 360); }
 			}
 			light(Dp.c[0], Dp.c[1], Dp.c[2] + Math.min(2.5, Dp.h * 0.6), [1, 0.72, 0.4], 420, 8);
+		} else if (ocean && mine) {
+			// The Saltkin Mine (dry, high in the Spine): the miners' lamps, warm, hung in every chamber by its wall and along
+			// the drift every 16 m (its timber and salt are drawn by WRLandCaves); the pocket dark but for one.
+			for (const h of halls) {
+				const a = R() * Math.PI * 2, [x, y] = at(h, Math.cos(a) * h.r[0] * 0.7, Math.sin(a) * h.r[1] * 0.7);
+				light(x, y, h.c[2] + Math.min(2.6, h.h * 0.6), LAMP, h === pocket ? 400 : 1800, h === pocket ? 6 : 14);
+			}
+			for (const t of tubes) {
+				let run = 8;
+				for (let i = 1; i < t.p.length; i++) {
+					const a = t.p[i - 1], b = t.p[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+					for (let d = run; d < L; d += 16) {
+						const u = d / L, x = a[0] + (b[0] - a[0]) * u, y = a[1] + (b[1] - a[1]) * u, f = a[2] + (b[2] - a[2]) * u;
+						if (halls.some((h) => Math.hypot((x - h.c[0]) / h.r[0], (y - h.c[1]) / h.r[1]) < 1.1)) continue;
+						light(x, y, f + Math.min(2.2, (t.p[i][4] ?? 3) * 0.65), LAMP, 850, 10);
+					}
+					run = (run - L) % 16; if (run < 0) run += 16;
+				}
+			}
+		} else if (ocean) {
+			// The Ocean's sea caves (limestone): where the sea stands in a chamber its light comes up through the water,
+			// blue-green (the day through the sea way, the phosphor of what lives in it; Lazarus Deep's a cold blue, faint);
+			// a chamber over the sea line keeps tide pools in its floor's hollows from the spring tides, a faint glow off
+			// them.
+			for (const h of [B, Dp]) {
+				if (h.c[2] < SEA - 0.8) light(h.c[0], h.c[1], Math.min(SEA - 1.2, h.c[2] + Math.min(3, h.h * 0.5)), SEA_GLOW, abyss ? 900 : 1700, abyss ? 10 : 13);
+				else { pool(h, 0.25, 0.75, 1.4, 2.6, 0.5); if (h === Dp) pool(h, 0.25, 0.75, 1.0, 1.8, 0.5); light(h.c[0], h.c[1], h.c[2] + Math.min(3, h.h * 0.6), SEA_GLOW, 500, 9); }
+			}
+			light(pocket.c[0], pocket.c[1], pocket.c[2] + 1.2, SEA_GLOW, 260, 5);
 		} else if (!ice) {
 			// The Volcanic's: cracks still glowing in the hall and the deep chamber (a zig-zag of short lit seams and an
 			// ember light), a lava bench along one of the hall's walls, sulfur crusting round the gas.
@@ -390,7 +435,7 @@ export function dressCave(c, H, biome, seed) {
 		}
 	} else {
 		const room = role("room");
-		light(room.c[0], room.c[1], room.c[2] + 3, ice ? [0.4, 0.65, 1] : forest ? [0.42, 1, 0.5] : swamp ? [0.35, 0.78, 0.72] : [1, 0.45, 0.15], 5000, 18);
+		light(room.c[0], room.c[1], room.c[2] + 3, ice ? [0.4, 0.65, 1] : forest ? [0.42, 1, 0.5] : swamp ? [0.35, 0.78, 0.72] : ocean ? SEA_GLOW : [1, 0.45, 0.15], 5000, 18);
 	}
 	// Breakdown: blocks fallen from the roof lying in the big chambers (solid, off the ways); gravel over every floor and
 	// along the passages' sides (no collision: small enough to walk over); in the lava tubes a puddle or two where
@@ -440,7 +485,7 @@ export function dressCave(c, H, biome, seed) {
 		}
 	}
 	// Under a skylight: the rubble of the fallen roof, and the rim's rocks up on the ground round its opening.
-	const sky = c.shapes.find((s) => s.k === "shaft");
+	const sky = c.shapes.find((s) => s.k === "shaft" && s.talus);
 	if (sky) {
 		// The day's light thrown about the chamber off the sunlit cone (by day only: the game scales it by the daylight).
 		// Without it the chamber was black round a sunlit patch, and the eye's adjustment to the dark blew the patch out

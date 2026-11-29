@@ -51,6 +51,11 @@ struct WILDREACH_API FWROceanData
 		/** The map's turn here (degrees; a map file's "turn", 0 on the Old Island): the rooms', mouth's and islands'
 		 *  offsets are already in world axes, the builder's own straight lines (the mine's adit) turn by it. */
 		float Turn = 0.f;
+		/** The land's underground cave this one is (a map file's "landCave": WRLandCaves builds its rock, halls and tubes;
+		 *  the scenery only dresses it), and its mouth's floor height (cm, "mouth.z"; bMouthZ if given). */
+		FName LandCave;
+		float MouthZ = 0.f;
+		bool bMouthZ = false;
 	};
 	struct FHallRoom { FName Id; FString Name; FVector At = FVector::ZeroVector; float R = 8.f; bool bAir = false; bool bDome = false; float AirTop = 0.f, WaterTop = 0.f; };
 	struct FNode { FName Item; FVector At = FVector::ZeroVector; bool bUnder = false; bool bWild = false; FName Cave; float Size = 1.f; };

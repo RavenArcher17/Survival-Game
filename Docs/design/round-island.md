@@ -643,9 +643,8 @@ the Blue Wall (-35 to -70 m) and the abyss (-90 m) 2.55 km out; most of its plac
   Things laid out about a middle move whole (`rigidAt`: the caves', the Hall's rooms, the Pound).
 - **Ground (round_ground.mjs landO):** the old ground and sea floor where they map; past the crest **O6 the Saltgate
   Vale** falls to the meadow (O_FOOT 950). The Ocean has its own coast and sea: the generic beach and floor only at its
-  borders, eased out over BLEND_W. The Pound's ground is stamped round (rigid, 145 m). Holes and underground ways for its
-  caves and the Hall's rooms (`OC_UNDER`, a room's radius + 6 m), the Saltkin Mine's adit and Lazarus Deep's mouth cut
-  as porches at their floors, the Spouting Horn's vent. Sub-zones O1-O7 on the digits 1-7 (each land's own letter before
+  borders, eased out over BLEND_W. The Pound's ground is stamped round (rigid, 145 m). Underground ways for the Hall's
+  rooms (`OC_UNDER`, a room's radius + 6 m) and its ways in; its caves are land caves (below). Sub-zones O1-O7 on the digits 1-7 (each land's own letter before
   its sub-zones; only the Ocean's 6 was still drawn), its sea sector O4/O5 out to the island's edge; surfaces o_* 113-127.
 - **The stream (round_island.mjs + ocean_stream.json):** the Spine stands across the lake's stream's way, and Saltgate (the
   pass, its saddle at 61 m) lands where the stream met the bay, so the stream now runs straight from the lake's outlet down
@@ -669,6 +668,72 @@ the Blue Wall (-35 to -70 m) and the abyss (-90 m) 2.55 km out; most of its plac
   (WRTide: the outline's distance field, a still volume to -110 m and moving bands over it, one volume a frame), the sea's
   detail following it, underwater sight by the island's zones on a map file, sea-floor chunks kept under the Ocean's sea
   (34 more), and the deep rescue (WRGameMode) skips a body over a land's own ground.
+- **Look round 1 (11-28):** underwater grade and fog by the camera's point (WRUnderwater::ViewUnder); the Ocean's sea mask
+  to the high tide (OCEAN_LAND_ABOVE 2.8 m); o_road a pale soft track, o_pool wet rock, the old surfaces sampled with a
+  wander; heights over the old raw ground (oceanRaw); the Sluiceway Bridge snapped to its channel. Tools/octest.ps1
+  (octest_points.mjs): the road, the mine, the Pound's stair, two dives, the frame rate at the camp and over the reef.
+- **The evening's shadows (look round 2, island-wide):** at a low sun every ground chunk between the sun and the sea floor
+  in view was drawn into the virtual shadow pages (the reef from the Bell Tower 24.9 ms of draw at 18:00). Config
+  DefaultScalability [ShadowQuality@3] r.Shadow.RadiusThreshold=0.03 (the engine's Epic 0.01): 8.0 ms there, ~6.5
+  elsewhere; side by side at 1/3/6% the ridges' and houses' shadows read the same.
+- **Caves are land caves (look round 2):** the five Ocean caves are laid by round_ground.mjs with every land's caves
+  (island.json caves o1-o5, biome ocean, theme = the old id; WRLandCaves builds their rock) on their old rooms: each moved
+  whole (rigidAt about its first room), a hall per room at the old floor (radius x1.05 by x0.82-0.92, turned at random),
+  tubes between rooms that don't overlap, a pocket (the cache) off a chamber. Ways in: the Saltkin Mine's adit from its old
+  mouth at the hillside's height there (87.4 m: the old 60 m floor was 26 m under the new ground; ocean_content.mjs moves
+  its nodes and pockets by the same) with a spoil terrace in front; the sea caves' ways rise out of the sea floor at a
+  grade of 0.5 (swum: `swim`, out of the walk check); Siren's Hollow under its own headland (raiseCave: ~22 m), its
+  mouth at the sea's level in the flank, its sea way from the deep side, its ledge the cave's bench [24, 3] (z +4, every
+  way below it widened by the bench's depth), its cache a niche off the ledge; the Blowhole Grotto under a knoll with the
+  Spouting Horn's vent a shaft (no talus: dressCave's skylight dressing only for a shaft with one); Lazarus Deep's
+  side chimney up to a pocket at -40 m. The raised ground is given surfaces (wet rock under 1.4 m, granite where steep,
+  terrace turf on top). Saved/RoundIsland/ocean_caves.json -> wildreach_ocean.json caves[].landCave, mouth (the opening:
+  offset, z, facing out), floor.
+- **The Drowned Hall moves whole:** its ways' own points, its air pockets, the Bell Tower and its bell window, and the
+  nodes in its rooms and in the caves turn with the rooms (ocean_content.mjs rigidPt; point by point the tower stood 32 m
+  from its chamber). Its ways in are open: a 4 x 4 m hole at the Bell Tower's stairwell, a trench scoured to the Low
+  Gate's sill (7 m wide, rising 0.18 over 16 m), a hole under the Long Dyke's 7th stump for the Sluice culvert; each held
+  as underground (OC_UNDER).
+- **The Gullery (look round 3, 5)** is a sea cliff's: round_ground.mjs sets it on the nearest real open-sea shore to
+  where it maps (its foot 0.3-2.5 m up; facing the deepest water 30 and 80 m off, the sea shelving away before it, 1 m
+  deep 30 m out, 2 m 60 m out, 3 m 100 m out and 1 m 35 m to each side; the land 1.2 m up 30 m behind and 24 m to both
+  sides; 90 m clear of the other places, 120 m of the caves' mouths). Until look round 5 it stood on a channel through
+  the tidal flats; it is now on the north coast over the reef bay, ~430 m from where it maps. A headland is raised behind
+  it to the crag's top (19 m, a rolling turf top falling back to the ground over 25-110 m inland and to its sides
+  steeply from 10 to 24 m out, so the crag is the promontory's face; its sides laid in rock by rockHeadland, bare granite
+  where steep), the sea let in to its foot (2.2 m under it, out to 36 m). Its spot goes to ocean_content.mjs in
+  Saved/RoundIsland/ocean_places.json.
+- **The caves' dressing (look round 3):** cave_layout.mjs has the Ocean's own set (it gave them the Volcanic's cracks,
+  embers, lava benches and sulfur): a chamber under the sea lit blue-green from its water (Lazarus Deep's cold blue,
+  faint), one over it with tide pools in its floor's hollows; the Saltkin Mine's lamps, warm, in each chamber and every
+  16 m along its drift. What is gathered in the caves stands at the land cave's ore spots, with rock salt in the Saltkin
+  Mine (3) and oysters in the Pearl Cave (4, under the sea). The Pearl culvert (to the Hall's Pearl Beds) is left out: the
+  Pearl Cave is 450 m from the Hall on the round island.
+- **The headlands in rock (look round 4):** round_ground.mjs rockHeadland() lays a raised headland's steep ground in
+  rock as the Graveyard's faces are (wandered 8 m, beds 4-8 m thick, roughened, spurs), only ever raising it. Siren's
+  Hollow's cover is first made a mesa (its raise brought most of the way to its top from 45 % of it, nothing within
+  22 m of the mouth or the sea way changed), then rocked; the Gullery's headland is rocked beside its crag, not under it.
+- **The sea's shallows (look round 4):** the sea material (the WaterMaterials pack's M_Ocean) colours its water by depth
+  and view angle from Colour (shallow) to ColourDeep, so anything a metre under took the shallow colour as a pale halo.
+  tuning sea: Colour 18,64,80, ColourVariation 14,50,64, Opacity 0.6, FadeDistance 100 (darker, clearer: the floor
+  shows through). WRSea's mesh has no vertex colours (white), so the pack's edge-foam branch is off and its shore waves
+  are drawn everywhere (sea.scalars OceanShore_*). wr.SeaParam / wr.SeaColour set its numbers and colours live.
+- **Under water in a skylit cave:** WRUnderwater::ApplyFog holds the sky's volumetric fog off while the camera is under
+  water (a skylit cave turns it on by day for its beam, and it is lit only by lights: the Blowhole Grotto drew black).
+- **The journal map (11-28):** the map tab and the death screen's wake map drew the Old Island's picture (Data/UI/map.png)
+  on the round island. `Tools/terrain/round_map.mjs` draws Data/UI/map_L_Wildreach.png from the ground (one pixel a
+  4 m sample: the navy sea darkening with depth and a pale glow on the coast, the land in its own surface or zone colours
+  shaded from the north-west, contours every 50 m, the lake, the Swamp's open water and the rivers), and
+  `WRMapPicture` (WRMapReveal.cpp) picks a map's own picture and bounds from tuning ui.maps.<map> (min, size cm,
+  pixels), the fill-in map's grid with it. Quest map marks (world.json quests "mark", the Old Island's) show on the round
+  island only as its own: each master's row in Data/wildreach_world.json carries "marks", moved with its land by the
+  land's content script (`WRWorld::QuestMark`). `Tools/terrain/round_pois.mjs` puts every land cave with a surface
+  way in on the map (only the Volcanic's and the Tundra's were); the Wasteland's camps are named.
+- **Run order now:** `round_island.mjs` (layout changes only), `fire_frost.mjs`, `forest_swamp.mjs`,
+  `storm_desert.mjs`, `grave_waste.mjs`, `round_ground.mjs`, `fire_frost_dressing.mjs`, `forest_swamp_content.mjs`,
+  `storm_desert_content.mjs`, `grave_waste_content.mjs`, `ocean_content.mjs`, `forest_swamp_dressing.mjs`,
+  `storm_desert_dressing.mjs`, `grave_waste_dressing.mjs`, `ocean_dressing.mjs`, `round_pois.mjs`, `hearthmoot.mjs`,
+  `far_canopy.mjs`, `round_map.mjs`.
 
 ## How it is built (from slice 1, 11-19)
 

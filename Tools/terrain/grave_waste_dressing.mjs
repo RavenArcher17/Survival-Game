@@ -133,6 +133,6 @@ for (const [k, v] of Object.entries(out)) { D.instances[k] = [...(D.instances[k]
 D.pois = (D.pois || []).filter((p) => p.biome !== "graveyard" && p.biome !== "wasteland");
 for (const s of G.sites || []) if (s.landmark || s.kind === "camp") D.pois.push({ name: s.name || s.id, kind: s.kind === "camp" ? "camp" : "landmark", x: Math.round(s.x * 100), y: Math.round(s.y * 100), z: Math.round((s.z || hAt(s.x, s.y)) * 100), biome: "graveyard" });
 for (const p of W.pois || []) if (p.landmark) D.pois.push({ name: p.name || p.id, kind: "landmark", x: Math.round(p.at[0] * 100), y: Math.round(p.at[1] * 100), z: Math.round(hAt(p.at[0], p.at[1]) * 100), biome: "wasteland" });
-for (const c of W.camps || []) D.pois.push({ name: "camp", kind: "camp", x: Math.round(c.x * 100), y: Math.round(c.y * 100), z: Math.round(c.z * 100), biome: "wasteland" });
+(W.camps || []).forEach((c, i) => D.pois.push({ name: `Wasteland camp ${i + 1}`, kind: "camp", x: Math.round(c.x * 100), y: Math.round(c.y * 100), z: Math.round(c.z * 100), biome: "wasteland" }));
 fs.writeFileSync(path.join(root, "Data/wildreach_dressing.json"), JSON.stringify(D));
 console.log(`grave/waste dressing: ${Object.entries(out).map(([k, v]) => `${k} ${v.length / 5}`).join(", ")}; ${off} pieces of other dressing off them; ${((Date.now() - t0) / 1000).toFixed(1)} s`);

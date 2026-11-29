@@ -71,7 +71,7 @@ void UWROceanCoralLife::TickComponent(float Dt, ELevelTick T, FActorComponentTic
 bool WROcean::IsNodeItem(FName Item)
 {
 	static const TSet<FName> Items = { TEXT("tidecoral"), TEXT("bronze_scrap"), TEXT("kelp_ash"), TEXT("salt"), TEXT("sea_glass"), TEXT("driftwood"), TEXT("oyster"),
-		TEXT("urchin"), TEXT("sea_kelp"), TEXT("sea_grapes"), TEXT("gem_topaz") };
+		TEXT("urchin"), TEXT("sea_kelp"), TEXT("sea_grapes"), TEXT("gem_topaz"), TEXT("rock_salt"), TEXT("bone") };
 	return Items.Contains(Item);
 }
 
@@ -82,6 +82,7 @@ FVector2D WROcean::NodeBody(FName Item)
 	if (Item == TEXT("salt") || Item == TEXT("kelp_ash")) return FVector2D(220.f, 200.f);
 	if (Item == TEXT("bronze_scrap")) return FVector2D(160.f, 230.f);
 	if (Item == TEXT("gem_topaz")) return FVector2D(160.f, 220.f);
+	if (Item == TEXT("rock_salt")) return FVector2D(190.f, 260.f);
 	return FVector2D(130.f, 220.f);
 }
 
@@ -163,6 +164,20 @@ void WROcean::NodeLook(AActor* Node, FName Item, uint32 Seed)
 		M.Lathe(FVector(0, 0, -6.f), FVector::UpVector, 40.f, { FVector(0.f, 90.f, 70.f), FVector(0.6f, 50.f, 40.f), FVector(1.f, 10.f, 8.f) }, 12, S(0xF2, 0xEF, 0xE6, 0.78f), 0.7f);
 		for (int32 c = 0; c < 10; ++c) Blob(M, FVector(Rng.FRandRange(-50.f, 50.f), Rng.FRandRange(-40.f, 40.f), 10.f + Rng.FRandRange(0.f, 20.f)), 5.f, S(0xFF, 0xFF, 0xFF, 0.85f), 0.6f, 4);
 	}
+	else if (Item == TEXT("rock_salt"))
+	{
+		// (look round 3: the Saltkin Mine's rock salt drew as the caves' dark ore lump) A boss of grey rock grown over with
+		// halite: white and pinkish cubes crowded in crusts on it, a few big crystals standing out of them.
+		M.Lathe(FVector(0, 0, -10.f), FVector::UpVector, 70.f, { FVector(0.f, 80.f, 70.f), FVector(0.5f, 64.f, 56.f), FVector(1.f, 18.f, 14.f) }, 9, S(0x8A, 0x84, 0x7A, 0.5f), 0.85f, 0.f, float(Seed % 50));
+		for (int32 c = 0; c < 26; ++c)
+		{
+			const float A = Rng.FRandRange(0.f, 2.f * PI), Hh = Rng.FRandRange(0.f, 0.85f);
+			const float Rr = FMath::Lerp(78.f, 22.f, Hh);
+			const FVector At(FMath::Cos(A) * Rr, FMath::Sin(A) * Rr, -6.f + Hh * 70.f);
+			const float Sz = c < 5 ? Rng.FRandRange(9.f, 15.f) : Rng.FRandRange(3.5f, 7.f);
+			Blob(M, At, Sz, c % 6 == 0 ? S(0xC8, 0xB4, 0xB0, 0.5f) : S(0xC0, 0xBA, 0xB4, 0.5f), 1.f, 4);   // (round 4: white read as sugar)
+		}
+	}
 	else if (Item == TEXT("kelp_ash"))
 	{
 		M.Lathe(FVector(0, 0, -6.f), FVector::UpVector, 26.f, { FVector(0.f, 80.f, 70.f), FVector(1.f, 50.f, 40.f) }, 10, S(0x24, 0x22, 0x20, 0.5f), 0.95f);
@@ -183,6 +198,39 @@ void WROcean::NodeLook(AActor* Node, FName Item, uint32 Seed)
 	{
 		// Verdigris crusting a bollard's foot: flaking green plates on the bronze, scrapeable.
 		for (int32 f = 0; f < 10; ++f) M.Lathe(FVector(Rng.FRandRange(-40.f, 40.f), Rng.FRandRange(-40.f, 40.f), Rng.FRandRange(0.f, 120.f)), FVector::UpVector, 8.f, { FVector(0.f, 20.f, 14.f), FVector(1.f, 16.f, 10.f) }, 6, S(0x4E, 0x8A, 0x72, 0.55f), 0.8f);
+	}
+	else if (Item == TEXT("bone"))
+	{
+		// (look round 5: the Graveyard's bone heap drew as dark slabs on the Whale Fall) Bones fallen from the whale: a
+		// vertebra lying on its side with its spine and side processes, two lengths of broken rib, a few finger bones;
+		// grey-brown like the skeleton, white with the mats in patches.
+		const FLinearColor Bn = S(0x8E, 0x82, 0x6C, 0.55f), BnD = S(0x6E, 0x62, 0x4E, 0.55f), Mat = S(0xD8, 0xD6, 0xCC, 0.6f);
+		const FVector Ax = FRotator(0.f, Rng.FRandRange(0.f, 360.f), 0.f).Vector();
+		const FVector Sd(-Ax.Y, Ax.X, 0.f);
+		const FVector V0(Rng.FRandRange(-20.f, 20.f), Rng.FRandRange(-20.f, 20.f), 20.f);
+		M.Lathe(V0 - Ax * 20.f, Ax, 40.f, { FVector(0.f, 21.f, 21.f), FVector(0.15f, 23.f, 23.f), FVector(0.85f, 23.f, 23.f), FVector(1.f, 21.f, 21.f) }, 10, Bn, 0.8f);
+		Branch(M, V0 + Sd * 18.f, V0 + Sd * 62.f + FVector(0, 0, 6.f), 7.f, 3.f, Bn);
+		for (const float Z : { 1.f, -0.4f }) Branch(M, V0 + FVector(0, 0, 16.f * Z), V0 + FVector(0, 0, 46.f * Z) - Sd * 10.f, 6.f, 2.5f, BnD);
+		for (int32 r = 0; r < 2; ++r)
+		{
+			const float A = Rng.FRandRange(0.f, 2.f * PI);
+			FVector P0(FMath::Cos(A) * 60.f, FMath::Sin(A) * 60.f, 6.f);
+			const float Bend = Rng.FRandRange(-0.5f, 0.5f);
+			for (int32 s = 0; s < 4; ++s)
+			{
+				const FVector Dir = FRotator(0.f, FMath::RadiansToDegrees(A) + 70.f + s * Bend * 25.f, 0.f).Vector();
+				const FVector P1 = P0 + Dir * 34.f + FVector(0, 0, s < 2 ? 3.f : -2.f);
+				Branch(M, P0, P1, 6.5f - s * 0.6f, 6.f - s * 0.6f, (s + r) % 3 ? Bn : BnD);
+				P0 = P1;
+			}
+		}
+		for (int32 f = 0; f < 5; ++f)
+		{
+			const FVector Pf(Rng.FRandRange(-70.f, 70.f), Rng.FRandRange(-70.f, 70.f), 4.f);
+			const FVector Df = FRotator(0.f, Rng.FRandRange(0.f, 360.f), 0.f).Vector();
+			Branch(M, Pf, Pf + Df * Rng.FRandRange(14.f, 24.f), 3.5f, 3.f, Bn);
+		}
+		for (int32 m = 0; m < 5; ++m) Blob(M, V0 + FVector(Rng.FRandRange(-18.f, 18.f), Rng.FRandRange(-18.f, 18.f), Rng.FRandRange(8.f, 20.f)), Rng.FRandRange(6.f, 11.f), Mat, 0.35f, 6);
 	}
 	else if (Item == TEXT("gem_topaz"))
 	{

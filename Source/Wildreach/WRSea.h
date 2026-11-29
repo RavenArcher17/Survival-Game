@@ -74,6 +74,8 @@ public:
 	virtual void Tick(float DeltaSeconds) override;
 	/** Set one of the sea material's numbers now (console wr.SeaParam, look checks). */
 	void SetMaterialScalar(FName Name, float Value);
+	/** Set one of the sea material's colours now (console wr.SeaColour, look checks; sRGB 0-255). */
+	void SetMaterialColour(FName Name, const FLinearColor& Value);
 	/** The Ocean's tide (WRTide): lift the vertices over the tide box by Cm x their weight (1 in the box, 0 past its
 	 *  ramp) and push the changed tiles to the GPU. Called every couple of seconds by UWRTideSubsystem. */
 	void SetRegionOffset(float Cm);

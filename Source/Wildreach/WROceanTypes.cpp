@@ -167,6 +167,8 @@ bool FWROceanData::Parse(const TSharedPtr<FJsonObject>& J)
 				C.MouthYaw = float(ONum(*M, TEXT("yaw")));
 				C.MouthW = float(ONum(*M, TEXT("w"), 6.0)) * 100.f;
 				C.MouthH = float(ONum(*M, TEXT("h"), 5.0)) * 100.f;
+				double Mz = 0.0;
+				if ((*M)->TryGetNumberField(TEXT("z"), Mz)) { C.MouthZ = float(Mz) * 100.f; C.bMouthZ = true; }
 			}
 			C.Arena = FName(*OStr(O, TEXT("arena")));
 			C.Legendary = FName(*OStr(O, TEXT("legendary")));
@@ -174,6 +176,7 @@ bool FWROceanData::Parse(const TSharedPtr<FJsonObject>& J)
 			if (O->TryGetArrayField(TEXT("islands"), R)) for (const auto& Rv : *R) C.Islands.Add(OPt(Rv->AsArray()));
 			OGives(O, TEXT("creatures"), C.Creatures);
 			C.Turn = float(ONum(O, TEXT("turn")));
+			C.LandCave = FName(*OStr(O, TEXT("landCave")));
 			Caves.Add(C);
 		}
 	}

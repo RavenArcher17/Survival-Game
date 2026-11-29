@@ -1164,7 +1164,20 @@
     -1723.4
    ],
    "yaw": -88,
-   "land": "island"
+   "land": "island",
+   "marks": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ]
   },
   {
    "id": "amastan",
@@ -1175,7 +1188,27 @@
    ],
    "yaw": -63,
    "land": "island",
-   "floor": 26.12
+   "floor": 26.12,
+   "marks": [
+    [
+     -1048.6,
+     -3459.4,
+     23.16
+    ],
+    [
+     764,
+     -4012.2,
+     32.39
+    ],
+    [
+     -1885.3,
+     -3009.3,
+     76.75
+    ],
+    null,
+    null,
+    null
+   ]
   },
   {
    "id": "maren",
@@ -1206,7 +1239,23 @@
    ],
    "yaw": -1,
    "land": "island",
-   "floor": 3.99
+   "floor": 3.99,
+   "marks": [
+    [
+     1628.7,
+     5107.8,
+     -15.51
+    ],
+    [
+     2997.4,
+     4776.1,
+     1.1
+    ],
+    null,
+    null,
+    null,
+    null
+   ]
   }
  ]
 }
