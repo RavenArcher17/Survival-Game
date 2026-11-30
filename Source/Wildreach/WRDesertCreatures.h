@@ -140,8 +140,15 @@ public:
 private:
 	UFUNCTION() void OnRep_Flags();
 	void BuildLook();
+	/** A body made for it (creatures.json ownBody): the states the code bodies drew, on the mesh (sunk under the sand
+	 *  buried or diving with only the fin up, rolled belly up when beached, couched asleep). */
+	void TickOwnBody(AWRCreature* C, float DeltaTime);
 	UPROPERTY(Transient) TObjectPtr<UWRDesertBeast> Beast;
 	int32 LookTries = 0;
+	float OwnSink = 0.f, OwnRoll = 0.f, OwnCouch = 0.f;
+	FVector OwnBaseLoc = FVector::ZeroVector;
+	FRotator OwnBaseRot = FRotator::ZeroRotator;
+	bool bOwnBase = false;
 };
 
 struct WILDREACH_API FWRDesertAI

@@ -163,7 +163,36 @@ void UWRDesertBody::MulticastMirage_Implementation(FVector At, float Yaw, float 
 	// a heat shimmer rising off it, gone in Seconds; then it bolts.
 	AWRCreature* C = Cast<AWRCreature>(GetOwner());
 	const FWRCreatureDef* Def = C ? C->GetDef() : nullptr;
-	if (!C || !Def || Def->ProcBody.IsNone() || GetNetMode() == NM_DedicatedServer) return;
+	if (!C || !Def || GetNetMode() == NM_DedicatedServer) return;
+	if (Def->bOwnBody)
+	{
+		// Its own body: a still copy of the mesh where it stood, standing in its idle, casting no shadow.
+		USkeletalMeshComponent* Src = C->GetCreatureSkel();
+		if (!Src || !Src->GetSkeletalMeshAsset()) return;
+		FActorSpawnParameters GP;
+		GP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		AActor* Ghost = C->GetWorld()->SpawnActor<AActor>(AActor::StaticClass(), FTransform(FRotator(0.f, Yaw, 0.f), At), GP);
+		if (!Ghost) return;
+		USceneComponent* Root = NewObject<USceneComponent>(Ghost);
+		Ghost->SetRootComponent(Root);
+		Root->RegisterComponent();
+		USkeletalMeshComponent* Copy = NewObject<USkeletalMeshComponent>(Ghost);
+		Copy->SetupAttachment(Root);
+		Copy->SetSkeletalMesh(Src->GetSkeletalMeshAsset());
+		Copy->SetRelativeTransform(Src->GetRelativeTransform());
+		for (int32 M = 0; M < Src->GetNumMaterials(); ++M) Copy->SetMaterial(M, Src->GetMaterial(M));
+		Copy->SetCastShadow(false);
+		Copy->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Copy->RegisterComponent();
+		if (const FString* Idle = Def->Anims.Find(TEXT("idle")))
+		{
+			if (UAnimSequenceBase* A = LoadObject<UAnimSequenceBase>(nullptr, **Idle)) Copy->PlayAnimation(A, true);
+		}
+		Ghost->SetLifeSpan(Seconds + 0.1f);
+		WRFx::SpawnAt(C, TEXT("desert.mirage_shimmer"), At, FRotator::ZeroRotator, 1.f);
+		return;
+	}
+	if (Def->ProcBody.IsNone()) return;
 	FActorSpawnParameters P;
 	P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 	AActor* Ghost = C->GetWorld()->SpawnActor<AActor>(AActor::StaticClass(), FTransform(FRotator(0.f, Yaw, 0.f), At), P);
@@ -206,12 +235,55 @@ void UWRDesertBody::BuildLook()
 	}
 }
 
+void UWRDesertBody::TickOwnBody(AWRCreature* C, float DeltaTime)
+{
+	USkeletalMeshComponent* Skel = C->GetCreatureSkel();
+	if (!Skel || !Skel->GetSkeletalMeshAsset()) return;
+	// The Matriarch's mirages cast no shadow (cook 2.13.2): only the real one does.
+	if (C->CreatureId == TEXT("matriarch_mirage") && Skel->CastShadow) Skel->SetCastShadow(false);
+	const bool bAlive = C->IsAlive();
+	// (creature.burrowHide 0, the art checks: never under the ground)
+	const float SinkWant = !bAlive || WRTune(TEXT("creature.burrowHide"), 1.f) <= 0.f ? 0.f : Has(WRDesertFlag::Buried) ? 0.93f : Has(WRDesertFlag::Diving) ? 0.78f : 0.f;
+	const float RollWant = bAlive && Has(WRDesertFlag::Beached) ? 1.f : 0.f;
+	const float CouchWant = bAlive && Has(WRDesertFlag::Asleep) ? 1.f : 0.f;
+	const bool bWasRest = OwnSink < 0.001f && OwnRoll < 0.001f && OwnCouch < 0.001f;
+	// The fit's own place, taken whenever nothing is applied (a refit, a tame look, puts it back there).
+	if (bWasRest || !bOwnBase)
+	{
+		OwnBaseLoc = Skel->GetRelativeLocation();
+		OwnBaseRot = Skel->GetRelativeRotation();
+		bOwnBase = true;
+	}
+	OwnSink = FMath::FInterpTo(OwnSink, SinkWant, DeltaTime, 3.f);
+	OwnRoll = FMath::FInterpTo(OwnRoll, RollWant, DeltaTime, 5.f);
+	OwnCouch = FMath::FInterpTo(OwnCouch, CouchWant, DeltaTime, 1.5f);
+	if (OwnSink < 0.001f && OwnRoll < 0.001f && OwnCouch < 0.001f)
+	{
+		if (!bWasRest) Skel->SetRelativeLocationAndRotation(OwnBaseLoc, OwnBaseRot);
+		return;
+	}
+	const FBox Box = Skel->GetSkeletalMeshAsset()->GetBounds().GetBox();
+	const float MeshH = FMath::Max(10.f, (Box.Max.Z - Box.Min.Z) * Skel->GetRelativeScale3D().Z);
+	FVector Loc = OwnBaseLoc - FVector(0.f, 0.f, MeshH * (OwnSink + OwnCouch * 0.28f));
+	FQuat Rot = OwnBaseRot.Quaternion();
+	if (OwnRoll > 0.001f)
+	{
+		// Belly up: turned over about its length, round its middle.
+		const FVector Pivot = OwnBaseLoc + FVector(0.f, 0.f, MeshH * 0.5f);
+		const FQuat Q(FVector::ForwardVector, FMath::DegreesToRadians(170.f * OwnRoll));
+		Loc = Pivot + Q.RotateVector(Loc - Pivot);
+		Rot = Q * Rot;
+	}
+	Skel->SetRelativeLocationAndRotation(Loc, Rot);
+}
+
 void UWRDesertBody::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
 	AWRCreature* C = Cast<AWRCreature>(GetOwner());
 	if (!C) return;
 	if (C->HasAuthority()) FWRDesertAI::TickBody(C, this, DeltaTime);
+	if (GetNetMode() != NM_DedicatedServer && C->GetDef() && C->GetDef()->bOwnBody) TickOwnBody(C, DeltaTime);
 	if (GetNetMode() != NM_DedicatedServer && !Beast && LookTries < 60)
 	{
 		++LookTries;

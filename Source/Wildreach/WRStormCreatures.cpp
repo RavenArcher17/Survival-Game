@@ -532,6 +532,12 @@ USceneComponent* UWRStormBody::AddGroup(FName Bone, const FVector& WorldAt, cons
 	{
 		return nullptr;
 	}
+	// A body made for it (creatures.json ownBody) has its own crests, horns, wool, tail and feelers: only what lights up
+	// or rings is drawn on it (the static glows, the wing edges, the Bellwether's bell).
+	if (C->GetDef() && C->GetDef()->bOwnBody && Kind != WRStormLook::GrpGlow && Kind != WRStormLook::GrpBell && Kind != WRStormLook::GrpWingGlow)
+	{
+		return nullptr;
+	}
 	USceneComponent* Frame = NewObject<USceneComponent>(C);
 	Frame->RegisterComponent();
 	Frame->AttachToComponent(Body, FAttachmentTransformRules(EAttachmentRule::SnapToTarget, EAttachmentRule::SnapToTarget, EAttachmentRule::KeepWorld, false), Bone);

@@ -150,8 +150,15 @@ public:
 private:
 	UFUNCTION() void OnRep_Flags();
 	void BuildLook();
+	/** A body made for it (creatures.json ownBody): the states the code bodies drew, on the mesh (a Spinecrab sunk
+	 *  under the sand to its eyestalks, a Tidecoil drawn into its hole, belly up when flipped or stranded). */
+	void TickOwnBody(AWRCreature* C, float DeltaTime);
 	UPROPERTY(Transient) TObjectPtr<UWROceanBeast> Beast;
 	int32 LookTries = 0;
+	float OwnSink = 0.f, OwnRoll = 0.f;
+	FVector OwnBaseLoc = FVector::ZeroVector;
+	FRotator OwnBaseRot = FRotator::ZeroRotator;
+	bool bOwnBase = false;
 };
 
 struct WILDREACH_API FWROceanAI

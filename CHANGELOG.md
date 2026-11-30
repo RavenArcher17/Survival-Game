@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+### Creatures: bodies of their own, the Desert, Ocean, Sky islands and Storm peaks (11-30)
+
+- **Desert**: the Dunejaw (and Ssarrok on it), Duskjackal, Gildback, Shimmerbuck (and the Mirage Matriarch and her
+  mirages), Wellfrog, Dromad, Scarab digger, Glasstail, the Glass Empress, Carrion kite and Sandhen. These were code-
+  built bodies: their moves now play on the meshes (sunk into the sand when buried or diving, belly up when beached,
+  couched asleep), and the Shimmerbuck's mirage is a still, shadowless copy of its own body.
+- **Ocean**: the Reefjaw (and the Reef Tyrant), Thalassor, the Siren eel, Tidecoil, Spinecrab, Old Barnacle,
+  Gullraider, Wavecharger, Driftback, Glowray, Pearldiver, Kelpgrazer and Tidefowl (a Spinecrab sinks into the sand, a
+  Tidecoil draws into its hole, a flipped or stranded one lies belly up).
+- **Sky islands**: the Windmane, Galeharrier (and Kyrra), Mistlark, Puffwing, Gallowshrike, Hushwing, Skyray, Sailbell
+  and the Cloudback (and Old Gulper); the birds have flight wings that open as they take off.
+- **Storm peaks**: the Voltfang, Thunderhorn (and the Bellwether), Raiju, Cragstrider, Galeback, Coilburrow, Rodcrest,
+  Puffram, Coilback, Stormkite, Galvara and Kharvox.
+
 ### Creatures: bodies of their own, the Graveyard, the Fungal caves and the Wasteland (11-30)
 
 - **Graveyard**: the Gravehound (a gaunt grey-green hound, skin thin over its ribs), the Risen hound (a clean skeleton

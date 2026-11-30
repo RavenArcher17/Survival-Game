@@ -92,6 +92,18 @@ def feet_now():
             near_a = np.abs(low[:, 0] - a) < np.abs(low[:, 0] - b)
             a, b = low[near_a, 0].mean(), low[~near_a, 0].mean()
         return np.array([low[near_a].mean(0), low[~near_a].mean(0)]), 0.06, [int(near_a.sum()), int((~near_a).sum())]
+    if len(feet) < legs_n:
+        # Feet that touch (front hooves together, a curled tail on the ground) never come apart in a slice: split the
+        # lowest slice into legs_n feet by k-means, seeded front/rear (and middle) on each side.
+        low = v[v[:, 2] < 0.08][:, :2]
+        xs = np.quantile(low[:, 0], [0.9, 0.5, 0.1] if legs_n == 6 else [0.85, 0.15])
+        ys = np.quantile(low[:, 1], [0.8, 0.2])
+        seeds = np.array([(x, y) for x in xs for y in ys])
+        for _ in range(20):
+            lab = np.argmin(((low[:, None, :] - seeds[None]) ** 2).sum(-1), 1)
+            seeds = np.array([low[lab == k].mean(0) if np.any(lab == k) else seeds[k] for k in range(len(seeds))])
+        print(f"feet: only {len(feet)} islands; split the low slice into {legs_n} by k-means")
+        return seeds, 0.08, [int((lab == k).sum()) for k in range(len(seeds))]
     return np.array(feet), cut, sizes
 
 # Image-to-3D creatures often stand at an angle (three-quarter concept art): turn the body so the line from the
@@ -735,7 +747,8 @@ if "--wings" in args:
     vv = np.array([p.co[:] for p in body.data.vertices])
     sx = rear_x + (front_x - rear_x) * 0.8  # the shoulders: most of the way from the hips to the chest
     band = vv[np.abs(vv[:, 0] - sx) < 0.04]
-    back_z = float(band[np.abs(band[:, 1]) < 0.05][:, 2].max()) if len(band) else hip_z + 0.1
+    mid = band[np.abs(band[:, 1]) < 0.05] if len(band) else band
+    back_z = float((mid if len(mid) else band)[:, 2].max()) if len(band) else hip_z + 0.1  # the back's top over the spine
     half_w = float(np.percentile(np.abs(band[:, 1]), 90)) if len(band) else 0.08
     wx, wz, wy = sx, back_z - 0.04, half_w * 0.5
     bpy.context.view_layer.objects.active = rig

@@ -173,6 +173,8 @@ USceneComponent* UWRSkyBody::AddGroup(FName Bone, const FVector& WorldAt, const 
 	AWRCreature* C = Cast<AWRCreature>(GetOwner());
 	USkeletalMeshComponent* Body = Skel();
 	if (!C || !Body || Blocks.Num() == 0) return nullptr;
+	// A body made for it (creatures.json ownBody) has its own wings, crest, mane and vanes: only a gape that opens is drawn.
+	if (C->GetDef() && C->GetDef()->bOwnBody && Kind != SkGGape) return nullptr;
 	USceneComponent* Frame = NewObject<USceneComponent>(C);
 	Frame->RegisterComponent();
 	Frame->AttachToComponent(Body, FAttachmentTransformRules(EAttachmentRule::SnapToTarget, EAttachmentRule::SnapToTarget, EAttachmentRule::KeepWorld, false), Bone);
