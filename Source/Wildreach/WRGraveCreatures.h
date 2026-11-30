@@ -132,6 +132,10 @@ private:
 	int32 LookTries = 0;
 	bool bBuriedShown = false;
 	bool bMeshHidden = false;
+	/** While the species' own parts are built on a body made for it (ownBody): its static silhouette parts and drawn
+	 *  mane are not added (the mesh has them); eyes, whips, threads and the like still are. */
+	bool bSkipShape = false;
+	bool bSkipEyes = false;
 };
 
 /** The hooks AWRCreatureAI calls for Graveyard creatures (friend of AWRCreatureAI). */

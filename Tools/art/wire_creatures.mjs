@@ -4,7 +4,8 @@
 // Assumes the rig_quadruped.py / rig_special.py naming: mesh <base>, animations <base>Rig_<Action>, base = lower-case
 // Folder. Several ids may share one Folder (a species' young, alpha or elder on its body).
 // Each creature is one line of the file (the line is rewritten, the rest of the file kept as it is). What only made a
-// borrowed body pass for this one goes: procBody (a code-built body), shape (head/neck/tail morphs), meshScale, and the
+// borrowed body pass for this one goes: procBody (a code-built body), shape (head/neck/tail morphs), meshScale, the
+// borrowed mesh's materials, meshWiden, poseLift / legs / animUpper (its pack rig's bones), and the
 // look's tint / flatten / stretch / length (the cook's palette painted over another creature's texture, its squash
 // and stretch). look.kind stays (the rules key on it); any other look keys are listed for a look at the land's code.
 import fs from "fs";
@@ -33,6 +34,8 @@ for (let i = 0; i < lines.length; i++) {
 	if (!fs.existsSync(path.join(root, "Content/Creatures", w.folder, `${base}.uasset`))) { console.log("skip (not imported):", o.id); done.add(o.id); continue; }
 	const anim = (a) => `${dir}${base}Rig_${a}.${base}Rig_${a}`;
 	delete o.procBody; delete o.shape; delete o.ownBody; delete o.meshScale; delete o.mesh; delete o.meshYaw; delete o.anims;
+	// and what fitted the borrowed mesh: its material overrides, its widening, its pack rig's leg and pose bones
+	delete o.materials; delete o.meshWiden; delete o.poseLift; delete o.legs; delete o.animUpper;
 	if (o.look) {
 		for (const k of ["tint", "flatten", "stretch", "length"]) delete o.look[k];
 		const left = Object.keys(o.look).filter((k) => k !== "kind" && !k.startsWith("_"));

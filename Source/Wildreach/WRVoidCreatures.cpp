@@ -314,6 +314,7 @@ USceneComponent* UWRVoidBody::AddGroup(FName Bone, const FVector& WorldAt, const
 	AWRCreature* C = Cast<AWRCreature>(GetOwner());
 	USkeletalMeshComponent* Body = Skel();
 	if (!C || !Body || Blocks.Num() == 0) return nullptr;
+	if (bSkipShape && Kind != VGrpJaw && Kind != VGrpHoles) return nullptr;
 	USceneComponent* Frame = NewObject<USceneComponent>(C);
 	Frame->RegisterComponent();
 	Frame->AttachToComponent(Body, FAttachmentTransformRules(EAttachmentRule::SnapToTarget, EAttachmentRule::SnapToTarget, EAttachmentRule::KeepWorld, false), Bone);
@@ -475,6 +476,7 @@ void UWRVoidBody::BuildLook()
 	bool bHideMesh = false;
 	if (Look.IsValid()) Look->TryGetBoolField(TEXT("hideMesh"), bHideMesh);
 	if (bHideMesh) Body->SetVisibility(false, false);
+	bSkipShape = Def && Def->bOwnBody;
 	if (K == TEXT("brood_rift"))
 	{
 		// A small tear standing on its point in the pen: a lens of black-violet with a lit violet rim, grit drifting in.
@@ -889,6 +891,7 @@ void UWRVoidBody::BuildLook()
 		}), VGrpStatic);
 	}
 
+	bSkipShape = false;
 	// Riftborn: eye sockets solid black-violet and voidglass shards grown out along the spine (biome-void 2.12.5).
 	if (bLookRiftborn)
 	{

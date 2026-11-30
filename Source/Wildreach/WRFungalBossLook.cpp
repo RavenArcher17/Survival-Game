@@ -318,6 +318,9 @@ USceneComponent* UWRFungalBossBody::AddPart(FName Bone, const FVector& Local, FW
 	AWRCreature* C = Cast<AWRCreature>(GetOwner());
 	USkeletalMeshComponent* S = C ? C->GetCreatureSkel() : nullptr;
 	if (!C) return nullptr;
+	// On a body made for it (ownBody: the Sporemother, the Rot King, the Weaver on their species' bodies) the crown,
+	// abdomen, eyes and legs are the mesh's: nothing is drawn.
+	if (C->GetDef() && C->GetDef()->bOwnBody) return nullptr;
 	UProceduralMeshComponent* P = NewObject<UProceduralMeshComponent>(C);
 	if (S && !Bone.IsNone()) P->SetupAttachment(S, Bone);
 	else P->SetupAttachment(C->GetRootComponent());
@@ -435,7 +438,7 @@ void UWRFungalBossBody::BuildLook()
 		for (int32 i = 0; i < 40; ++i) FlBlob(Stars, FVector(-R * Rng.FRandRange(0.3f, 1.1f), Rng.FRandRange(-R * 0.4f, R * 0.4f), H * Rng.FRandRange(0.4f, 1.0f)), Rng.FRandRange(2.5f, 6.f), 4.f, FlCyan, 1.f, 6);
 		AddPart(NAME_None, FVector::ZeroVector, Eyes, false, 0);
 		AddPart(NAME_None, FVector::ZeroVector, Stars, true, 0);
-		for (int32 i = 0; i < 8; ++i)
+		for (int32 i = 0; i < (C->GetDef() && C->GetDef()->bOwnBody ? 0 : 8); ++i)
 		{
 			FLeg Lg;
 			Lg.Angle = i < 4 ? 35.f + i * 33.f : -35.f - (i - 4) * 33.f;

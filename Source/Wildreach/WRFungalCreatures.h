@@ -105,6 +105,9 @@ private:
 	struct FLeg { TWeakObjectPtr<UProceduralMeshComponent> Upper, Lower; float Angle = 0.f; float Phase = 0.f; };
 	TArray<FLeg> Legs;
 	bool bBuilt = false;
+	/** While its look is built on a body made for it (ownBody): the drawn silhouette parts are skipped (Part returns
+	 *  null), only the working ones are let through (the Rotmaw's lure). */
+	bool bSkipShape = false;
 	int32 Tries = 0;
 	float LookTime = 0.f, CrestT = 0.f, RuffT = 0.f, MoundT = 0.f;
 	float Stride = 0.f;

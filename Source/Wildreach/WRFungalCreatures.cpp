@@ -270,7 +270,7 @@ UProceduralMeshComponent* UWRFungalBody::Part(FName Bone, const FVector& Local, 
 {
 	AWRCreature* C = Cast<AWRCreature>(GetOwner());
 	USkeletalMeshComponent* S = C ? C->GetCreatureSkel() : nullptr;
-	if (!C) return nullptr;
+	if (!C || bSkipShape) return nullptr;
 	UProceduralMeshComponent* P = NewObject<UProceduralMeshComponent>(C);
 	if (S && !Bone.IsNone()) P->SetupAttachment(S, Bone);
 	else P->SetupAttachment(C->GetRootComponent());
@@ -327,6 +327,8 @@ void UWRFungalBody::BuildLook()
 	USkeletalMeshComponent* Skel = C ? C->GetCreatureSkel() : nullptr;
 	if (!D || !Skel) return;
 	const FName Id = C->CreatureId;
+	// A body made for it (ownBody) has its own caps, crests, eyes and legs: only working parts are drawn (below).
+	bSkipShape = D && D->bOwnBody;
 	if (Id != TEXT("puffball") && !Skel->GetSkeletalMeshAsset()) return;
 	bBuilt = true;
 	ApplyTint();
@@ -372,6 +374,7 @@ void UWRFungalBody::BuildLook()
 			FkCap(M, At, Size, Size * 0.55f, Rng.FRand() < 0.5f ? Ivory * 0.6f : FkRgb(176, 150, 112) * 0.6f, Ivory * 0.5f, 0.f, Size * Rng.FRandRange(0.3f, 0.8f));
 		}
 		Mound = Part(NAME_None, FVector::ZeroVector, M, false);
+		bSkipShape = false;   // the lure works (it shows while it waits as a mound), on any body
 		FWRToolMesh L;
 		FkStalk(L, FVector::ZeroVector, FVector(0.f, 0.f, 14.f), 2.6f, 2.f, Pink * 0.65f, 0.f);
 		FkCap(L, FVector(0.f, 0.f, 12.f), 9.f, 6.f, Cyan * 0.8f, Cyan * 0.6f, 0.9f, 4.f);
@@ -395,7 +398,7 @@ void UWRFungalBody::BuildLook()
 		for (const float S : { -1.f, 1.f }) E.Lathe(FVector(R * 0.55f, S * 10.f, H * 0.55f), FVector(1.f, 0.f, 0.f), 14.f, { FVector(0.f, 0.f, 0.f), FVector(0.4f, 9.f, 9.f), FVector(1.f, 0.f, 0.f) }, 8, FkRgb(200, 205, 210), 0.35f);
 		for (int32 i = 0; i < 14; ++i) E.Lathe(FVector(-R * Rng.FRandRange(0.4f, 1.0f), Rng.FRandRange(-22.f, 22.f), H * Rng.FRandRange(0.45f, 0.9f)), FVector::UpVector, 4.f, { FVector(0.f, 3.f, 3.f), FVector(1.f, 0.f, 0.f) }, 5, Cyan, 1.f);
 		Part(NAME_None, FVector::ZeroVector, E, true);
-		for (int32 i = 0; i < 8; ++i)
+		for (int32 i = 0; i < (bSkipShape ? 0 : 8); ++i)
 		{
 			FLeg Lg;
 			Lg.Angle = i < 4 ? 35.f + i * 33.f : -35.f - (i - 4) * 33.f;
@@ -520,6 +523,7 @@ void UWRFungalBody::BuildLook()
 		}
 		Sac = Part(NAME_None, FVector(0.f, 0.f, H * 0.45f), M, true);
 	}
+	bSkipShape = false;
 	OnRep_Flags();
 }
 

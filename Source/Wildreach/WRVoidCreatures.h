@@ -136,6 +136,9 @@ private:
 
 	FName LookFor;
 	bool bLookRiftborn = false;
+	/** While the species' own parts are built on a body made for it (ownBody): only its moving jaws and torn-wing holes
+	 *  are added; the drawn skull, teeth, ears, mane, seams and rows are the mesh's. (The Riftborn marks still are.) */
+	bool bSkipShape = false;
 	struct FGroup { TWeakObjectPtr<USceneComponent> Frame; int32 Kind = 0; FRotator BaseRot = FRotator::ZeroRotator; FVector BaseLoc = FVector::ZeroVector; FVector BaseScale = FVector::OneVector; float Glow = -1.f; float Phase = 0.f; };
 	TArray<FGroup> Groups;
 	UPROPERTY(Transient) TArray<TObjectPtr<USceneComponent>> LookComps;

@@ -273,6 +273,7 @@ USceneComponent* UWRGraveBody::AddGroup(FName Bone, const FVector& WorldAt, cons
 	AWRCreature* C = Cast<AWRCreature>(GetOwner());
 	USkeletalMeshComponent* Body = Skel();
 	if (!C || !Body || Blocks.Num() == 0) return nullptr;
+	if (bSkipShape && (Kind == GStatic || Kind == GMane || (Kind == GEyes && bSkipEyes))) return nullptr;
 	USceneComponent* Frame = NewObject<USceneComponent>(C);
 	Frame->RegisterComponent();
 	Frame->AttachToComponent(Body, FAttachmentTransformRules(EAttachmentRule::SnapToTarget, EAttachmentRule::SnapToTarget, EAttachmentRule::KeepWorld, false), Bone);
@@ -480,6 +481,11 @@ void UWRGraveBody::BuildLook()
 		}), GEyes);
 	}
 
+	// The species' own parts. On a body made for it (ownBody) the drawn silhouette is the mesh's already; the Tombback's
+	// grave slab is still added (its body was made without one).
+	bSkipShape = Def->bOwnBody && K != TEXT("tombback");
+	// The hounds' drawn eyes come with a skull of blocks for the old head: on their own heads they only floated, glowing.
+	bSkipEyes = bSkipShape && (K == TEXT("gravehound") || K == TEXT("risen_hound"));
 	if (K == TEXT("gravehound"))
 	{
 		// The bone-pale skull face (the bare face shows the skull like a horse skull), the knuckled spine ridge, the ribs
@@ -595,18 +601,21 @@ void UWRGraveBody::BuildLook()
 	else if (K == TEXT("tombback"))
 	{
 		// A grave slab cemented to its back with its own wax (grey stone, moss, a worn name), the rust-orange bands across
-		// its black wing cases, a short horn.
+		// its black wing cases, a short horn. Its own body has the bands and horn: the slab is set on its back's top.
+		const bool bOwnTb = Def->bOwnBody;
+		const float Zb = bOwnTb ? float(Body->Bounds.Origin.Z + Body->Bounds.BoxExtent.Z * 0.45f - Spine.Z) + Rad * 0.3f : HH * 0.9f;
 		AddGroup(SpineBone, Spine, Yaw, Blocks([&](FKit& Kit)
 		{
 			const FSurf Slab = FSurf::Stone(GcHex(TEXT("#8A8580")) * 0.55f, 0.9f);
-			Kit.Add(Slab, FVector(Rad * 0.18f, Rad * 0.75f, Rad * 0.95f), FVector(-Rad * 0.1f, 0.f, HH * 0.9f), FRotator(-24.f, 0.f, 0.f));
-			Kit.Add(Slab, FVector(Rad * 0.18f, Rad * 0.75f, Rad * 0.75f), FVector(-Rad * 0.1f + Rad * 0.38f * 0.4f, 0.f, HH * 0.9f + Rad * 0.38f), FRotator(-24.f, 0.f, 90.f), EWRLookMesh::Cylinder);
-			Kit.Add(FSurf::Cloth(GcHex(TEXT("#4F5B3A")) * 0.5f), FVector(Rad * 0.19f, Rad * 0.3f, Rad * 0.25f), FVector(-Rad * 0.12f, -Rad * 0.18f, HH * 0.75f), FRotator(-24.f, 0.f, 0.f));
-			Kit.Add(FSurf::Stone(GcHex(TEXT("#3A3835")) * 0.6f, 0.9f), FVector(2.f, Rad * 0.45f, Rad * 0.18f), FVector(-Rad * 0.0f, 0.f, HH * 1.1f), FRotator(-24.f, 0.f, 0.f));
+			Kit.Add(Slab, FVector(Rad * 0.18f, Rad * 0.75f, Rad * 0.95f), FVector(-Rad * 0.1f, 0.f, Zb), FRotator(-24.f, 0.f, 0.f));
+			Kit.Add(Slab, FVector(Rad * 0.18f, Rad * 0.75f, Rad * 0.75f), FVector(-Rad * 0.1f + Rad * 0.38f * 0.4f, 0.f, Zb + Rad * 0.38f), FRotator(-24.f, 0.f, 90.f), EWRLookMesh::Cylinder);
+			Kit.Add(FSurf::Cloth(GcHex(TEXT("#4F5B3A")) * 0.5f), FVector(Rad * 0.19f, Rad * 0.3f, Rad * 0.25f), FVector(-Rad * 0.12f, -Rad * 0.18f, Zb - HH * 0.15f), FRotator(-24.f, 0.f, 0.f));
+			Kit.Add(FSurf::Stone(GcHex(TEXT("#3A3835")) * 0.6f, 0.9f), FVector(2.f, Rad * 0.45f, Rad * 0.18f), FVector(-Rad * 0.0f, 0.f, Zb + HH * 0.2f), FRotator(-24.f, 0.f, 0.f));
+			if (bOwnTb) return;
 			Kit.Add(FSurf::Glaze(GcHex(TEXT("#E8DDB0")) * 0.6f, 0.5f), FVector(Rad * 0.5f, Rad * 0.7f, 8.f), FVector(-Rad * 0.05f, 0.f, HH * 0.42f));
 			for (const float X : { -0.35f, 0.15f }) Kit.Add(FSurf::Glaze(GcHex(TEXT("#B5562A")) * 0.55f, 0.35f), FVector(Rad * 0.16f, Rad * 0.86f, 6.f), FVector(Rad * X, 0.f, HH * 0.36f));
 		}), GStatic);
-		AddGroup(HeadBone, Head, Yaw, Blocks([&](FKit& Kit) { Kit.Spike(FSurf::Glaze(FLinearColor(0.02f, 0.02f, 0.02f), 0.3f), FVector(Rad * 0.1f, 0.f, Rad * 0.05f), FVector(1.f, 0.f, 0.6f), Rad * 0.12f, Rad * 0.3f); }), GStatic);
+		if (!bOwnTb) AddGroup(HeadBone, Head, Yaw, Blocks([&](FKit& Kit) { Kit.Spike(FSurf::Glaze(FLinearColor(0.02f, 0.02f, 0.02f), 0.3f), FVector(Rad * 0.1f, 0.f, Rad * 0.05f), FVector(1.f, 0.f, 0.6f), Rad * 0.12f, Rad * 0.3f); }), GStatic);
 	}
 	else if (K == TEXT("gloamcrow"))
 	{
@@ -634,8 +643,9 @@ void UWRGraveBody::BuildLook()
 	}
 	else if (K == TEXT("wickbeetle"))
 	{
-		// A waxy white dome on its back with drips down its sides, and the candle-yellow light organ at its tail.
-		AddGroup(SpineBone, Spine, Yaw, Blocks([&](FKit& Kit)
+		// A waxy white dome on its back with drips down its sides, and the candle-yellow light organ at its tail (its own
+		// body has both: only the light is added).
+		if (!Def->bOwnBody) AddGroup(SpineBone, Spine, Yaw, Blocks([&](FKit& Kit)
 		{
 			Kit.Add(FSurf::Glaze(GcHex(TEXT("#E8DDB0")) * 0.62f, 0.55f), FVector(Rad * 1.5f, Rad * 1.3f, HH * 1.2f), FVector(0.f, 0.f, HH * 0.5f), FRotator::ZeroRotator, EWRLookMesh::Cylinder);
 			Kit.Add(FSurf::Glaze(GcHex(TEXT("#E8DDB0")) * 0.62f, 0.55f), FVector(Rad * 1.4f, Rad * 1.2f, HH * 0.8f), FVector(0.f, 0.f, HH * 1.3f), FRotator::ZeroRotator, EWRLookMesh::Cone);
@@ -644,7 +654,7 @@ void UWRGraveBody::BuildLook()
 		}), GEyes);
 		Glow = NewObject<UPointLightComponent>(C);
 		Glow->SetupAttachment(Body, SpineBone);
-		Glow->SetRelativeLocation(FVector(-Rad, 0.f, HH * 0.4f));
+		Glow->SetRelativeLocation(FVector(-Rad, 0.f, HH * 0.4f) / Body->GetComponentScale());   // cm in the bone's (scaled) space
 		Glow->SetLightColor(GcHex(TEXT("#FFC870")));
 		Glow->SetIntensity(GcT(TEXT("wickbeetleLight"), 1400.f));
 		Glow->SetAttenuationRadius(FWRTuning::Get().Num(TEXT("lights.creature.radius"), 1200.f));
@@ -778,6 +788,7 @@ void UWRGraveBody::BuildLook()
 			for (int32 r = 0; r < 7; ++r) for (const float Sd : { -1.f, 1.f }) Kit.Add(BoneS, FVector(1.8f, 1.8f, Rad * 0.55f), FVector((r - 3) * Rad * 0.12f, Sd * Rad * 0.22f, -Rad * 0.12f), FRotator(0.f, 0.f, Sd * 35.f), EWRLookMesh::Cylinder);
 		}), GStatic);
 	}
+	bSkipShape = false;
 	ApplyBuriedLook();
 }
 
@@ -819,7 +830,7 @@ void UWRGraveBody::TickLook(float DeltaTime)
 	AWRCreature* C = Cast<AWRCreature>(GetOwner());
 	USkeletalMeshComponent* Body = Skel();
 	if (!C || !Body) return;
-	if (LookFor != C->CreatureId || (Groups.Num() == 0 && !bMeshHidden) || LookFlags != (Flags & (WRGraveFlag::Raised | WRGraveFlag::Riftborn | WRGraveFlag::Ash | WRGraveFlag::Ice)))
+	if (LookFor != C->CreatureId || (Groups.Num() == 0 && !bMeshHidden && !(C->GetDef() && C->GetDef()->bOwnBody)) || LookFlags != (Flags & (WRGraveFlag::Raised | WRGraveFlag::Riftborn | WRGraveFlag::Ash | WRGraveFlag::Ice)))
 	{
 		// The rig and its materials arrive a frame or two after the creature (OnRep): try for a few seconds.
 		if (LookTries < 40 && Body->GetSkeletalMeshAsset()) { ++LookTries; BuildLook(); }

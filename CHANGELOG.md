@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+### Creatures: bodies of their own, the Graveyard, the Fungal caves and the Wasteland (11-30)
+
+- **Graveyard**: the Gravehound (a gaunt grey-green hound, skin thin over its ribs), the Risen hound (a clean skeleton
+  laced with grave-light green), the Palestrider (a white horse with a skull-pale face), the Mournhare, the Marrowgoat,
+  the Cryptstalker (with the Crypt Mother and her pale young on its body), the Tombback (its gravestone set on its own
+  back), the Wickbeetle (its tail glowing candle-yellow), the Wraithmoth and the Gloamcrow (wings that open to fly).
+- **Fungal caves**: the Sporestalker (cyan cordyceps crest, orange gill ruff), the Rotmaw (a snapping turtle under a
+  mound of caps, its lure kept), the Tunnel toad, the Shroomback, the Truffle mole, the Capling, the Mycomite, the
+  Webspinner (with the Weaver on it), the Sporeling, the Sporemother and the Rot King.
+- **Wasteland**: the Hollowfang, the Gnawer, the Voidstrider (violet filament mane), the Riftback (a starfield shell),
+  the Withergoat, the Hush, the Driftmote, and the bosses the Starving One and Vorhollow.
+- Fixes found on the way: a Graveyard creature with nothing drawn on it rebuilt its look every frame; the Wickbeetle's,
+  Lumenhorn's and Alicanto's lights sat metres off their bodies; the hounds' drawn eyes floated off the new heads.
+- Still on their old bodies: the humanoid bosses (Mixamo), the Puffball and Glowgrub, the Riftmaw, Nullwing and
+  Mother of Rifts.
+
 ### Creatures: bodies of their own, the Crystal caves (11-30)
 
 - **Nine Crystal creatures have their own bodies**: the Prismback (a lizard under a violet crystal sail), the Lumenhorn

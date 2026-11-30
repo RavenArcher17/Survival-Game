@@ -382,7 +382,7 @@ void UWRCrystalBody::BuildLook()
 		// The rider light (15 m, steady and silent).
 		Lamp = NewObject<UPointLightComponent>(C);
 		Lamp->SetupAttachment(Skel, BoneLike(TEXT("head")));
-		Lamp->SetRelativeLocation(FVector(0.f, 0.f, 80.f));
+		Lamp->SetRelativeLocation(FVector(0.f, 0.f, 80.f) / Skel->GetComponentScale());   // cm in the bone's (scaled) space
 		Lamp->SetLightColor(Lilac);
 		Lamp->SetAttenuationRadius(CcT(TEXT("lumenhorn.lightRadius"), 1500.f));
 		Lamp->SetIntensity(CcT(TEXT("lampPower"), 1800.f));
@@ -423,7 +423,7 @@ void UWRCrystalBody::BuildLook()
 		Part(BoneLike(TEXT("spine")), FTransform::Identity, M, true);
 		Lamp = NewObject<UPointLightComponent>(C);
 		Lamp->SetupAttachment(Skel);
-		Lamp->SetRelativeLocation(FVector(0.f, 0.f, H * 1.4f));
+		Lamp->SetRelativeLocation(FVector(0.f, 0.f, H * 1.4f) / Skel->GetComponentScale());
 		Lamp->SetLightColor(FLinearColor(FColor(232, 238, 255)));
 		Lamp->SetAttenuationRadius(CcT(TEXT("alicanto.lightRadius"), 1000.f));
 		Lamp->SetIntensity(CcT(TEXT("lampPower"), 1800.f) * 0.7f);
