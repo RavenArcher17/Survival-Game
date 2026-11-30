@@ -491,6 +491,24 @@ namespace WROceanParts
 
 	/** (look round 5) A giant clam (SM_OceanClam_Blue/Green/Purple: 1 m long as made, its lower third in the sand) at Base
 	 *  (local, on the sand), turned Yaw, Scale its size. */
+	/** (the coral optimization) A coral head made (SM_OceanCoral_<Kind>_<Colour>, ocean_meshes.py coral_set: the six kinds
+	 *  of OcCoralHead, three colours each, at Scale 1 a metre) at Base (local, on the floor), Scale its size, turned by its
+	 *  seed; one instanced part per shape on the piece. The decor's 3292 corals were limbs and balls in each cell's code
+	 *  mesh (1.48 M vertices); the kit's coral where the shapes aren't there. */
+	void OcCoral(FOcCtx& C, const FVector& Base, float Scale, int32 Variant, int32 Seed)
+	{
+		static const TCHAR* Kinds[6] = { TEXT("Branch"), TEXT("Brain"), TEXT("Table"), TEXT("Pillar"), TEXT("Fan"), TEXT("Finger") };
+		static const TCHAR* Cols[3] = { TEXT("Orange"), TEXT("Pink"), TEXT("Cream") };
+		const int32 V = ((Variant % 6) + 6) % 6;
+		const FString Name = FString::Printf(TEXT("SM_OceanCoral_%s_%s"), Kinds[V], Cols[(((Seed + Variant) % 3) + 3) % 3]);
+		if (!OcGenMesh(*Name))
+		{
+			OcCoralHead(C.B, Base, Scale, Variant, Seed);
+			return;
+		}
+		OcGenPaint(C, *Name, Base - FVector(0, 0, 2.f * Scale), FRotator(0.f, FMath::Fmod(FMath::Abs(Seed) * 137.5f, 360.f), 0.f), FVector(Scale), false, true, 0, 0.f);
+	}
+
 	void OcClamMade(FOcCtx& C, const FVector& Base, float Yaw, float Scale, int32 Seed)
 	{
 		static const TCHAR* Names[3] = { TEXT("SM_OceanClam_Blue"), TEXT("SM_OceanClam_Green"), TEXT("SM_OceanClam_Purple") };
@@ -1930,7 +1948,7 @@ namespace WROceanParts
 			for (int32 k = 0; !bHeadland && k < 18; ++k)
 			{
 				const float A = B.Rand(k * 3 + 1) * 2.f * PI;
-				OcCoralHead(B, R0 + FVector(FMath::Cos(A), FMath::Sin(A), 0.f) * (Cv->Rooms[0].Z + 650.f) + FVector(0, 0, 100.f + 600.f * B.Rand(k)), 0.6f + B.Rand(k + 2), k % 6, k + C.A->Index);
+				OcCoral(C, R0 + FVector(FMath::Cos(A), FMath::Sin(A), 0.f) * (Cv->Rooms[0].Z + 650.f) + FVector(0, 0, 100.f + 600.f * B.Rand(k)), 0.6f + B.Rand(k + 2), k % 6, k + C.A->Index);
 			}
 			if (Cv->Id == TEXT("sirens_hollow"))
 			{
@@ -2631,7 +2649,7 @@ namespace WROceanParts
 		{
 			const FVector P = In(Dome->At);
 			OcMoundOutward(B, FVector(P.X, P.Y, Dome->AirTop - O.Z - 300.f), Dome->R + 300.f, 600.f, OcSRGB(0xEA, 0xDF, 0xC8) * 0.5f, 77);
-			for (int32 k = 0; k < 24; ++k) OcCoralHead(B, P + FRotator(0.f, k * 15.f, 0.f).RotateVector(FVector((Dome->R + 200.f) * B.Rand(k), 0, Dome->AirTop - O.Z + 250.f)), 0.8f + B.Rand(k + 1), k % 6, k);
+			for (int32 k = 0; k < 24; ++k) OcCoral(C, P + FRotator(0.f, k * 15.f, 0.f).RotateVector(FVector((Dome->R + 200.f) * B.Rand(k), 0, Dome->AirTop - O.Z + 250.f)), 0.8f + B.Rand(k + 1), k % 6, k);
 		}
 	}
 
@@ -2742,7 +2760,7 @@ namespace WROceanParts
 			B.K.Add(FSurf::Cloth(OcSRGB(0x3E, 0x40, 0x1E) * 0.42f), FVector(110.f, 70.f, 10.f) * S, P + FRotator(0.f, D.Yaw + 40.f, 0.f).Vector() * (70.f * S) + FVector(0, 0, 3.f), FRotator(0.f, D.Yaw + 40.f, 0.f), EWRLookMesh::Sphere);
 		}
 		for (const auto& D : C.D.Kelp) if (In(D.At)) OcKelpPlant(C, Lp(D.At), D.Scale * 100.f, D.Yaw, n++, false);
-		for (const auto& D : C.D.Coral) if (In(D.At)) OcCoralHead(B, Lp(D.At), D.Scale, D.Variant, n++);
+		for (const auto& D : C.D.Coral) if (In(D.At)) OcCoral(C, Lp(D.At), D.Scale, D.Variant, n++);
 		for (const auto& D : C.D.Clams) if (In(D.At)) OcClamMade(C, Lp(D.At), D.Yaw, D.Scale, n++);
 		for (const auto& D : C.D.Urchins)
 		{

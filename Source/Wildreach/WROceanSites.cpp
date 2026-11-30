@@ -742,7 +742,7 @@ namespace WROceanParts
 			for (int32 f = 0; f < 9; ++f)
 			{
 				const FVector Fp = Keel + Dn * (-200.f + f * 55.f) + Ac * (180.f + 60.f * B.Rand(f));
-				OcCoralHead(B, FVector(Fp.X, Fp.Y, Gz(B, Fp.X, Fp.Y)), 0.12f + 0.06f * B.Rand(f + 9), 2, f);
+				OcCoral(C, FVector(Fp.X, Fp.Y, Gz(B, Fp.X, Fp.Y)), 0.12f + 0.06f * B.Rand(f + 9), 2, f);
 			}
 			return true;
 		}
@@ -1124,7 +1124,7 @@ namespace WROceanParts
 		if (K == TEXT("coral_head"))
 		{
 			// A coral bommie on the reef or the kelp shelf's deep edge (its tidecoral nodes are the Ocean's nodes).
-			for (int32 c = 0; c < 6 + V * 2; ++c) OcCoralHead(B, FVector((B.Rand(c) - 0.5f) * 700.f, (B.Rand(c + 7) - 0.5f) * 700.f, Gz(B, (B.Rand(c) - 0.5f) * 700.f, (B.Rand(c + 7) - 0.5f) * 700.f)), 0.8f + 0.9f * B.Rand(c + 3), (c + V) % 6, c + V * 11);
+			for (int32 c = 0; c < 6 + V * 2; ++c) OcCoral(C, FVector((B.Rand(c) - 0.5f) * 700.f, (B.Rand(c + 7) - 0.5f) * 700.f, Gz(B, (B.Rand(c) - 0.5f) * 700.f, (B.Rand(c + 7) - 0.5f) * 700.f)), 0.8f + 0.9f * B.Rand(c + 3), (c + V) % 6, c + V * 11);
 			B.Rock(V, FVector(500.f, 420.f, 260.f), FVector(0, 0, G - 60.f), FRotator(0.f, V * 50.f, 0.f), OcLimeRock() * 0.75f, true);
 			return true;
 		}
@@ -1175,8 +1175,8 @@ namespace WROceanParts
 		{
 			// A coral bommie where Reefjaws circle slowly to be cleaned (real cleaner-fish stations): a big brain coral
 			// mound with small cleaner shrimp-red flecks.
-			OcCoralHead(B, FVector(0, 0, G), 3.f + V, 1, 3);
-			for (int32 c = 0; c < 10; ++c) OcCoralHead(B, FVector((B.Rand(c) - 0.5f) * 900.f, (B.Rand(c + 4) - 0.5f) * 900.f, G), 0.6f + 0.6f * B.Rand(c), c % 6, c + 21);
+			OcCoral(C, FVector(0, 0, G), 3.f + V, 1, 3);
+			for (int32 c = 0; c < 10; ++c) OcCoral(C, FVector((B.Rand(c) - 0.5f) * 900.f, (B.Rand(c + 4) - 0.5f) * 900.f, G), 0.6f + 0.6f * B.Rand(c), c % 6, c + 21);
 			for (int32 f = 0; f < 16; ++f) B.K.Add(FSurf::Lit(OcSRGB(0xE8, 0x50, 0x40), 0.3f), FVector(6.f, 3.f, 2.f), FVector((B.Rand(f) - 0.5f) * 300.f, (B.Rand(f + 3) - 0.5f) * 300.f, G + 160.f + 80.f * B.Rand(f + 8)));
 			return true;
 		}

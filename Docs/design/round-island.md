@@ -735,6 +735,11 @@ the Blue Wall (-35 to -70 m) and the abyss (-90 m) 2.55 km out; most of its plac
   keys nothing reads (yMap, sea, zones, sluiceway, routes, portalSlots; the Sluiceway Bridge is seated from the moved
   line in ocean_content.mjs itself). The C++ dropped its stand-ins for generated meshes (all are in Content/Art/Gen:
   the mesh loaders warn if one is missing), its unused builders, parameters and parsed fields.
+- **Corals (11-29):** the six coral heads (branch, brain, table, pillar, fan, finger) are generated meshes
+  (`Tools/art/ocean_meshes.py` coral_head, `WR_OCEAN=coral`: SM_OceanCoral_<Kind>_<Orange|Pink|Cream>, 1 m at scale 1,
+  vertex-coloured) drawn by `OcCoral` (WROceanScenery.cpp) through OcGenPaint (M_OceanPaint) as instanced parts, the
+  colour slot `(Seed + Variant) % 3` as before; OcCoralHead (WROceanLook.h) stays as the fallback if a mesh is missing.
+  Ocean code meshes 276 -> 55 MB at the strand camp, client private 22.3 -> 21.8 GB; reef frame 12.82 ms.
 - **The front end (11-29):** GameDefaultMap is L_Wildreach (the menu's island: no world, nothing saved); its camera
   is tuning flow.menuCameras.L_Wildreach (the lake, over to the volcano and Hearthmoot); leaving a world opens the
   GameDefaultMap; Tools/package.ps1 cooks both maps; Tools/uishots.ps1 -MainMenu starts on the GameDefaultMap. A world's

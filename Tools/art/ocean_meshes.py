@@ -2577,6 +2577,234 @@ def thatch_roof(name, seed, L=700.0, W=560.0, rise=260.0):
     save_coloured(raw, raw.cols, name, True)
 
 
+# ------------------------------------------------------------------------------------------------ coral heads
+# (the coral optimization: the decor's 3292 coral heads were limbs, balls and lathes in each cell's code mesh, 1.48 M
+# vertices; now one made shape per kind and colour (WROceanScenery OcCoral, M_OceanPaint, instanced))
+
+CORAL_COLS = {
+    "Orange": ((0.447, 0.117, 0.047, 0.82), (0.62, 0.3, 0.16, 0.8)),
+    "Pink": ((0.484, 0.211, 0.235, 0.82), (0.66, 0.42, 0.44, 0.8)),
+    "Cream": ((0.51, 0.457, 0.358, 0.84), (0.7, 0.66, 0.56, 0.82)),
+    "FanPink": ((0.43, 0.15, 0.2, 0.8), (0.6, 0.3, 0.36, 0.78)),
+    "FanPurple": ((0.25, 0.08, 0.3, 0.8), (0.42, 0.2, 0.48, 0.78)),
+    "FanRed": ((0.5, 0.1, 0.05, 0.8), (0.66, 0.24, 0.12, 0.78)),
+}
+
+
+class CoralRaw(CRaw):
+    """A coral's points coloured by where they are: its colour darker at the foot, paler toward the tips (Up the height
+    over which it pales), patches of shade and a scatter of polyp dots."""
+
+    def __init__(self, base, tip, seed, up):
+        CRaw.__init__(self)
+        self.base, self.tip, self.seed, self.up = base, tip, seed, up
+        self.tipk = None    # set while a branch is laid: 0..1 along it (its tip paler)
+
+    def pt(self, p):
+        s = self.seed
+        h = max(0.0, min(1.0, p[2] / self.up))
+        k = h if self.tipk is None else max(h * 0.5, self.tipk)
+        c = mix(self.base, self.tip, k ** 1.5)
+        c = mix(c, tuple(v * 0.7 for v in c[:3]) + (c[3],), 0.5 * smooth(0.1, 0.5, fbm(p[0] / 18.0, p[1] / 18.0, p[2] / 18.0, s + 1)))
+        if fbm(p[0] / 3.5, p[1] / 3.5, p[2] / 3.5, s + 2) > 0.38:
+            c = mix(c, tuple(v * 0.55 for v in c[:3]) + (c[3],), 0.7)            # a polyp's cup
+        c = mix(c, (0.16, 0.15, 0.1, 0.9), 0.55 * smooth(6.0, 0.0, p[2]))       # the sand-dark foot
+        self.cur = c
+        return CRaw.pt(self, p)
+
+
+def coral_branch(raw, p0, d, length, r0, r1, rnd, k0=0.0, k1=1.0, n=6, wob=0.15):
+    """A tapered branch from p0 along d (bending a little up), its tip rounded; returns its end and direction."""
+    pts = []
+    dd = vnorm(d)
+    p = p0
+    step = length / n
+    for i in range(n + 1):
+        pts.append(p)
+        dd = vnorm(vadd(dd, (rnd.uniform(-wob, wob), rnd.uniform(-wob, wob), 0.06)))
+        p = vadd(p, vmul(dd, step))
+    raw.tipk = None
+
+    def rad(t):
+        raw.tipk = k0 + (k1 - k0) * t
+        return (r0 + (r1 - r0) * t, r0 + (r1 - r0) * t)
+    mm.tube(raw, pts, rad, na=7)
+    raw.tipk = None
+    return pts[-1], dd
+
+
+def coral_head(name, seed, variant, colour):
+    """A coral head at Scale 1 (S = 1 m; origin on the sand at its foot): 0 a staghorn thicket of forking branches, 1 a
+    brain coral's ridged and grooved dome, 2 a table coral's scalloped plate on its stalk, 3 a clump of knobbly pillars,
+    4 a sea fan (a lattice of branches in one plane on a short stalk), 5 a knot of finger coral."""
+    rnd = random.Random(seed)
+    lo, hi = CORAL_COLS[colour]
+    S = 100.0
+    if variant == 0:
+        raw = CoralRaw(lo, hi, seed, 90.0)
+        raw.tipk = 0.0
+        ellipsoid(raw, (0.0, 0.0, 3.0), (16.0, 16.0, 9.0), nu=5, nv=10)
+        raw.tipk = None
+        nb = 9
+        for b in range(nb):
+            a = 2 * PI * b / nb + rnd.uniform(-0.3, 0.3)
+            el = math.radians(rnd.uniform(28.0, 68.0))
+            d = (math.cos(el) * math.cos(a), math.cos(el) * math.sin(a), math.sin(el))
+            p1, d1 = coral_branch(raw, (math.cos(a) * 6.0, math.sin(a) * 6.0, 4.0), d, S * rnd.uniform(0.45, 0.65), 7.0, 5.0, rnd, 0.0, 0.5)
+            for f in range(rnd.randint(1, 3)):
+                side = vnorm(vcross(d1, (0.0, 0.0, 1.0))) if abs(d1[2]) < 0.95 else (1.0, 0.0, 0.0)
+                d2 = vnorm(vadd(vadd(d1, vmul(side, rnd.uniform(-0.7, 0.7))), (0.0, 0.0, rnd.uniform(0.3, 0.7))))
+                coral_branch(raw, vsub3(p1, vmul(d1, 4.0)), d2, S * rnd.uniform(0.3, 0.5), 5.2, 1.8, rnd, 0.5, 1.0, n=5)
+    elif variant == 1:
+        raw = CoralRaw(lo, hi, seed, 60.0)
+        raw.tipk = None
+        # the dome, its meandering ridges and grooves (the grooves darker)
+        nu, nv = 44, 110
+        R, Hh, zc = 55.0, 36.0, 14.0
+        rows = []
+        for i in range(nu + 1):
+            lat = -0.12 * PI + 0.62 * PI * i / nu
+            row = []
+            for j in range(nv):
+                lon = 2 * PI * j / nv
+                x, y = math.cos(lat) * math.cos(lon) * R, math.cos(lat) * math.sin(lon) * R
+                z = zc + math.sin(lat) * Hh
+                w = fbm(x / 26.0, y / 26.0, z / 26.0, seed + 5) * 5.0
+                g = math.sin(x * 0.42 + y * 0.16 + z * 0.2 + w * 2.6)
+                g = math.tanh(2.5 * g)
+                lump = 3.0 * fbm(x / 40.0, y / 40.0, z / 40.0, seed + 6)
+                n_ = vnorm((x, y, (z - zc) * (R / Hh) ** 2))
+                dr = 3.2 * g * smooth(-0.1, 0.25, math.sin(lat)) + lump
+                p = vadd((x, y, z), vmul(n_, dr))
+                if i == 0:
+                    p = (p[0], p[1], min(p[2], 2.0))
+                raw.pt(p)
+                if g < -0.35:
+                    raw.cols[-1] = mix(raw.cols[-1], tuple(v * 0.5 for v in lo[:3]) + (lo[3],), 0.6)
+                elif g > 0.5:
+                    raw.cols[-1] = mix(raw.cols[-1], hi, 0.35)
+                row.append(len(raw.pts) - 1)
+            rows.append(row)
+        raw.grid(rows, lambda q: (q[0], q[1], q[2] - zc))
+        raw.fan(rows[-1], (0.0, 0.0, zc + Hh + 1.0), (0.0, 0.0, 1.0))
+    elif variant == 2:
+        raw = CoralRaw(lo, hi, seed, 90.0)
+        coral_branch(raw, (0.0, 0.0, -2.0), (0.04, 0.02, 1.0), 72.0, 10.0, 7.0, rnd, 0.0, 0.3, n=5, wob=0.04)
+        # the plate: cupped a little, its rim scalloped, radial ridges over it; the underside darker
+        nr, na = 10, 48
+        Rp, zt = 96.0, 72.0
+        top, bot = [], []
+        for i in range(nr + 1):
+            rr = Rp * i / nr
+            rt, rb = [], []
+            for j in range(na):
+                a = 2 * PI * j / na
+                sc = 1.0 + 0.07 * math.sin(a * 7.0 + seed) + 0.04 * math.sin(a * 17.0 + seed * 2) if i == nr else 1.0
+                r_ = rr * sc
+                x, y = math.cos(a) * r_, math.sin(a) * r_
+                lift = 9.0 * (rr / Rp) ** 2 + 2.0 * fbm(x / 30.0, y / 30.0, 0.0, seed + 3)
+                ridge = 1.2 * math.sin(a * 36.0) * (rr / Rp)
+                raw.tipk = 0.3 + 0.7 * (rr / Rp)
+                rt.append(raw.pt((x, y, zt + 6.0 + lift + ridge)))
+                raw.tipk = 0.0
+                rb.append(raw.pt((x * 0.98, y * 0.98, zt - 2.0 + lift * 0.9)))
+            top.append(rt)
+            bot.append(rb)
+        raw.tipk = None
+        raw.grid(top, lambda q: (0.0, 0.0, 1.0))
+        raw.grid(bot, lambda q: (0.0, 0.0, -1.0))
+        a_ids, b_ids = top[-1] + [top[-1][0]], bot[-1] + [bot[-1][0]]
+        strip(raw, a_ids, b_ids)
+    elif variant == 3:
+        raw = CoralRaw(lo, hi, seed, 120.0)
+        n = rnd.randint(4, 6)
+        for p_ in range(n):
+            a = 2 * PI * p_ / n + rnd.uniform(-0.4, 0.4)
+            rr = rnd.uniform(8.0, 22.0)
+            base = (math.cos(a) * rr, math.sin(a) * rr, -2.0)
+            hgt = S * rnd.uniform(0.7, 1.3)
+            pts = [vadd(base, (math.cos(a) * 3.0 * t, math.sin(a) * 3.0 * t, hgt * t)) for t in (0.0, 0.25, 0.5, 0.75, 1.0)]
+            r0 = rnd.uniform(8.0, 10.0)
+            mm.tube(raw, pts, lambda t, r0=r0: (r0 * (1.0 - 0.3 * t), r0 * (1.0 - 0.3 * t)), na=10,
+                    disp=lambda p, t, th: 1.6 * fbm(p[0] / 6.0, p[1] / 6.0, p[2] / 6.0, seed + 7) + 0.8 * math.sin(p[2] * 0.4 + th * 3.0))
+            ellipsoid(raw, pts[-1], (r0 * 0.72, r0 * 0.72, r0 * 0.6), nu=5, nv=10)
+    elif variant == 4:
+        raw = CoralRaw(lo, hi, seed, 95.0)
+        # the fan's branches in the XZ plane, forking as they rise, the tips joined by fine cross links
+        tips = []
+
+        def fanb(p, ang, length, r, depth):
+            d = (math.cos(ang), rnd.uniform(-0.04, 0.04), math.sin(ang))
+            end, _ = coral_branch(raw, p, d, length, r, r * 0.7, rnd, depth * 0.25, depth * 0.25 + 0.25, n=4, wob=0.05)
+            if depth >= 4 or length < 7.0:
+                tips.append(end)
+                return
+            for s_ in (-1, 1):
+                fanb(end, ang + s_ * rnd.uniform(0.25, 0.45), length * rnd.uniform(0.62, 0.78), r * 0.72, depth + 1)
+        coral_branch(raw, (0.0, 0.0, -2.0), (0.0, 0.0, 1.0), 16.0, 2.2, 1.8, rnd, 0.0, 0.1, n=3, wob=0.02)
+        for k in range(3):
+            fanb((0.0, 0.0, 14.0), math.radians(55.0 + 35.0 * k + rnd.uniform(-8, 8)), 30.0, 1.5, 0)
+        # cross links between neighbouring branch tips and mid-points (the lattice)
+        tips.sort(key=lambda q: math.atan2(q[2] - 14.0, q[0]))
+        raw.tipk = 0.8
+        for i in range(len(tips) - 1):
+            a_, b_ = tips[i], tips[i + 1]
+            if vdot(vsub3(a_, b_), vsub3(a_, b_)) < 30.0 ** 2:
+                mm.tube(raw, [a_, vadd(vmul(vadd(a_, b_), 0.5), (0.0, 0.0, 3.0)), b_], lambda t: (0.45, 0.45), na=4)
+            m1 = vmul(vadd(a_, (0.0, 0.0, 14.0)), 0.5)
+            m2 = vmul(vadd(b_, (0.0, 0.0, 14.0)), 0.5)
+            mm.tube(raw, [vadd(vmul(a_, 0.7), vmul(m1, 0.3)), vadd(vmul(b_, 0.7), vmul(m2, 0.3))], lambda t: (0.4, 0.4), na=4)
+        raw.tipk = None
+    else:
+        raw = CoralRaw(lo, hi, seed, 60.0)
+        raw.tipk = 0.0
+        ellipsoid(raw, (0.0, 0.0, 2.0), (30.0, 30.0, 10.0), nu=5, nv=12, disp=lambda p: 2.0 * fbm(p[0] / 10.0, p[1] / 10.0, p[2] / 10.0, seed + 3))
+        raw.tipk = None
+        n = rnd.randint(13, 18)
+        for f in range(n):
+            a = 2 * PI * f / n + rnd.uniform(-0.25, 0.25)
+            rr = rnd.uniform(4.0, 28.0)
+            base = (math.cos(a) * rr, math.sin(a) * rr, 4.0)
+            hgt = S * rnd.uniform(0.25, 0.6)
+            lean = rr / 28.0 * 0.35
+            d = vnorm((math.cos(a) * lean, math.sin(a) * lean, 1.0))
+            end, _ = coral_branch(raw, base, d, hgt, 4.2, 3.0, rnd, 0.1, 0.9, n=4, wob=0.08)
+            raw.tipk = 1.0
+            ellipsoid(raw, end, (3.1, 3.1, 3.4), nu=4, nv=7)
+            raw.tipk = None
+    save_coloured(raw, raw.cols, name, True)
+
+
+CORAL_KINDS = ("Branch", "Brain", "Table", "Pillar", "Fan", "Finger")
+
+
+def coral_set():
+    for v, kind in enumerate(CORAL_KINDS):
+        cols = ("FanPink", "FanPurple", "FanRed") if v == 4 else ("Orange", "Pink", "Cream")
+        for ci, col in enumerate(cols):
+            nm = "SM_OceanCoral_%s_%s" % (kind, ("Orange", "Pink", "Cream")[ci])
+            try:
+                coral_head(nm, 5400 + v * 10 + ci, v, col)
+            except Exception as e:
+                import traceback
+                unreal.log_error(f"[Wildreach] coral {nm} failed: {e}\n{traceback.format_exc()}")
+
+
+def material_usage_check():
+    """Make sure the made shapes' materials carry 'Used with Instanced Static Meshes' (else instanced parts draw grey)."""
+    mel, eal = unreal.MaterialEditingLibrary, unreal.EditorAssetLibrary
+    for p in ("/Game/Art/Gen/M_OceanPaint", "/Game/Art/Gen/M_OceanRock", "/Game/Art/Gen/M_OceanKelp"):
+        if not eal.does_asset_exist(p):
+            continue
+        m = unreal.load_asset(p)
+        had = m.get_editor_property("used_with_instanced_static_meshes")
+        if not had:
+            m.set_editor_property("used_with_instanced_static_meshes", True)
+            mel.recompile_material(m)
+            eal.save_loaded_asset(m)
+        unreal.log(f"[Wildreach] {p}: used_with_instanced_static_meshes was {had}, now {m.get_editor_property('used_with_instanced_static_meshes')}")
+
+
 run("material", ocean_rock_material)
 run("stack", stack_a, "SM_OceanStack_A", 5101)
 run("stack", stack_b, "SM_OceanStack_B", 5102)
@@ -2617,3 +2845,5 @@ run("mangrove", mangrove, "SM_OceanMangrove_B", 5282, 540.0)
 run("thatch", thatch_roof, "SM_OceanThatchRoof_A", 5291)
 run("terrace", terrace_wall, "SM_OceanTerraceWall_A", 5301)
 run("terrace", terrace_wall, "SM_OceanTerraceWall_B", 5302)
+run("matcheck", material_usage_check)
+run("coral", coral_set)

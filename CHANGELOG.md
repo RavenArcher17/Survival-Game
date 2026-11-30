@@ -25,6 +25,10 @@
   its 1,783 bushes was its own generated mesh: 1.8 million vertices, a third of the Ocean's mesh memory, and they read
   as lollipops). The stand-ins kept for generated meshes that might be missing, builders and helpers nothing calls, and
   data nothing reads are gone (344 lines), with two unused meshes.
+- **The Ocean's corals are made shapes:** staghorn thickets, brain corals with meandering ridges, scalloped table
+  corals on a stalk, knobbly pillars, lattice sea fans and finger coral, darker and sand-stained at the foot, paler at
+  the tips (they were plain tubes and discs). They cost a fifth of the memory they did (the Ocean's code meshes 276 MB
+  -> 55 MB) and draw no slower.
 - **Fixed: the Sun & sand path's numbers in tuning.json were never read** (they sat inside the tide's block since 11-15;
   the game used its built-in values, the same numbers, so nothing changes in play).
 - **The Ocean's shrines** have the tide's wrack, shells and driftwood at their foot (they had the volcano's sulfur crust,

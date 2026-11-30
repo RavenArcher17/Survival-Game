@@ -57,6 +57,7 @@ namespace WROceanParts
 	 *  kelp, a giant clam, a red mangrove thicket; see WROceanScenery.cpp. */
 	void OcGenPaint(FOcCtx& C, const TCHAR* Name, const FVector& At, const FRotator& Rot, const FVector& Scale, bool bCollide, bool bShadow = true, int32 Mat = 0, float Cull = 0.f);
 	void OcKelpPlant(FOcCtx& C, const FVector& Floor, float Height, float Yaw, int32 Seed, bool bTall);
+	void OcCoral(FOcCtx& C, const FVector& Base, float Scale, int32 Variant, int32 Seed);
 	void OcClamMade(FOcCtx& C, const FVector& Base, float Yaw, float Scale, int32 Seed);
 	void OcMangrove(FOcCtx& C, const FVector& Base, float Yaw, float Scale, int32 Seed);
 	void OcSirensHeadland(FOcCtx& C, const FWROceanData::FCave* Cv);

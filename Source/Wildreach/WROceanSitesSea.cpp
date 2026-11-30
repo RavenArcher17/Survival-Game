@@ -35,7 +35,7 @@ namespace WROceanParts
 				}
 			}
 			OcGenPaint(C, TEXT("SM_OceanFountain_A"), FVector(0, 0, G - 2.f), FRotator(0.f, 20.f, 0.f), FVector(1.f), true, true, true, 0.f);
-			for (int32 c = 0; c < 8; ++c) OcCoralHead(B, FVector(-900.f + c * 260.f, 900.f - (c % 3) * 400.f, G), 0.6f + 0.3f * B.Rand(c), c % 6, c);
+			for (int32 c = 0; c < 8; ++c) OcCoral(C, FVector(-900.f + c * 260.f, 900.f - (c % 3) * 400.f, G), 0.6f + 0.3f * B.Rand(c), c % 6, c);
 			return true;
 		}
 		if (K == TEXT("kelp_cathedral"))
@@ -131,7 +131,7 @@ namespace WROceanParts
 			// the sun-disc on her prow's tip, coral grown on it
 			const FVector Tip = FVector(0, 0, Bz) + Rw.RotateVector(FVector(886.f, 0, 552.f));
 			B.K.Disc(OcGold(), Tip + Rw.RotateVector(FVector(14.f, 0, 22.f)), Rw.RotateVector(FVector(1, 0, 0.5f).GetSafeNormal()), 110.f, 8.f);
-			for (int32 c = 0; c < 6; ++c) OcCoralHead(B, Tip + FVector(-20.f, (c - 2.5f) * 24.f, -40.f - c * 30.f), 0.35f, c % 6, c);
+			for (int32 c = 0; c < 6; ++c) OcCoral(C, Tip + FVector(-20.f, (c - 2.5f) * 24.f, -40.f - c * 30.f), 0.35f, c % 6, c);
 			return true;
 		}
 		if (K == TEXT("clam_garden"))
@@ -187,7 +187,7 @@ namespace WROceanParts
 			OcGenPaint(C, TEXT("SM_OceanColossusHand_A"), FVector(0, 0, G), FRotator(0.f, 0.f, 4.f), FVector(1.f), true, true, true, 0.f);
 			// (coral heads grown on its upper faces: the forearm's top, the heel of the palm, the little finger's edge)
 			static const FVector Heads[6] = { FVector(-260.f, 10.f, 122.f), FVector(-150.f, -50.f, 118.f), FVector(-30.f, 140.f, 104.f), FVector(40.f, -160.f, 96.f), FVector(160.f, -168.f, 86.f), FVector(-90.f, 115.f, 112.f) };
-			for (int32 c = 0; c < 6; ++c) OcCoralHead(B, Heads[c] + FVector(0, 0, G), 0.35f + 0.25f * B.Rand(c), c % 6, c + 3);
+			for (int32 c = 0; c < 6; ++c) OcCoral(C, Heads[c] + FVector(0, 0, G), 0.35f + 0.25f * B.Rand(c), c % 6, c + 3);
 			return true;
 		}
 		return false;
