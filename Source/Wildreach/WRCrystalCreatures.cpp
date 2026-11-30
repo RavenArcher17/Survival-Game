@@ -229,6 +229,9 @@ UProceduralMeshComponent* UWRCrystalBody::Part(FName Bone, const FTransform& Loc
 	AWRCreature* C = Cast<AWRCreature>(GetOwner());
 	USkeletalMeshComponent* S = C ? C->GetCreatureSkel() : nullptr;
 	if (!S) return nullptr;
+	// A body made for it (creatures.json ownBody) carries its own plates, antlers, ears, gems and shell: none is drawn
+	// (its lamp, the rider light, is still added by the look).
+	if (C->GetDef() && C->GetDef()->bOwnBody) return nullptr;
 	UProceduralMeshComponent* P = NewObject<UProceduralMeshComponent>(C);
 	P->SetupAttachment(S, Bone);
 	P->SetCollisionEnabled(ECollisionEnabled::NoCollision);

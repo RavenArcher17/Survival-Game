@@ -777,9 +777,12 @@ void UWRCrystalBossBody::BuildLook()
 		Fork.Tube(Bend, 8.f * K, 10, ClBronze, 0.4f);
 		for (const float S : { -1.f, 1.f }) Fork.Tube({ FVector(0.f, S * 34.f, 50.f) * K, FVector(0.f, S * 34.f, 300.f) * K }, 7.f * K, 10, ClBronze, 0.35f);
 		AddPart(BoneLike(TEXT("head")), FTransform::Identity, Fork, false, 2);
+		// Its own body (ownBody: the bronze heron construct) has its own horns and plates; only the fork is added.
+		const bool bOwnEw = C->GetDef() && C->GetDef()->bOwnBody;
 		// Two flared ear-horns on the shoulders that swivel to every sound (Tag 3: turned to Point).
 		for (const float S : { -1.f, 1.f })
 		{
+			if (bOwnEw) break;
 			FWRToolMesh Horn;
 			Horn.Lathe(FVector::ZeroVector, FVector(1.f, 0.f, 0.f), 130.f * K, { FVector(0.f, 10.f, 10.f), FVector(0.5f, 14.f, 14.f), FVector(0.85f, 30.f, 30.f), FVector(1.f, 54.f, 54.f) }, 16, ClBronze, 0.4f);
 			Horn.Tube({ FVector(0.f, 0.f, -10.f) * K, FVector(0.f, 0.f, -40.f) * K }, 6.f * K, 8, ClBronzeDark, 0.5f);
@@ -788,7 +791,7 @@ void UWRCrystalBossBody::BuildLook()
 		// Humming crystal plates on its back (they pulse with its hum), bronze plates over its chest.
 		FWRToolMesh Back;
 		for (int32 k = 0; k < 4; ++k) ClPlate(Back, FVector(-R * 0.6f + k * R * 0.35f, 0.f, H * 0.25f), FVector(0.3f, 0.f, 1.f).GetSafeNormal(), FVector(-1.f, 0.f, 0.3f).GetSafeNormal(), 90.f * K, 60.f * K, 5.f, ClPlateC);
-		AddPart(BoneLike(TEXT("spine")), FTransform::Identity, Back, true, 4);
+		if (!bOwnEw) AddPart(BoneLike(TEXT("spine")), FTransform::Identity, Back, true, 4);
 	}
 	else if (Id == TEXT("geode_tyrant"))
 	{

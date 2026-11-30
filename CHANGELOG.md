@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### Creatures: bodies of their own, the Crystal caves (11-30)
+
+- **Nine Crystal creatures have their own bodies**: the Prismback (a lizard under a violet crystal sail), the Lumenhorn
+  (an elk with palmate crystal antlers, its rider light kept), the Gemsniffer, the Geodemite (an ant with a violet
+  honeypot abdomen), the Druseback (an isopod grown with crystal spines), the Chimecrab (a crab in its geode), the
+  Echobat (a pale long-eared bat with lilac wings) and the Alicanto (a silver bird with fanned wings).
+- **Bosses**: the Geode Tyrant is a Prismback grown huge, its breakable geode rows still on its back; the Echo Warden
+  is a bronze heron construct wearing its tuning fork. The Spindleglass (its breakable glass legs), the Mirrored Twins
+  and Lyrathis keep their old bodies for now.
+
 ### Creatures: bodies of their own, the Swamp (11-30)
 
 - **The Swamp's creatures have their own bodies now**: the Murkjaw (a false gharial, teeth splayed outside its shut
