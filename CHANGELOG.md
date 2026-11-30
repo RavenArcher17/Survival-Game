@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### Creatures: bodies of their own, the Swamp (11-30)
+
+- **The Swamp's creatures have their own bodies now**: the Murkjaw (a false gharial, teeth splayed outside its shut
+  jaws, blood-red moss on its back plates) and its young, the Gorgeleech (a glossy ringed leech), the Hexcrow (a rook
+  with a bone-white face and a ragged white crest, and real wings that open when it takes off), the horned Bogstalker,
+  the Mirestrider (a slate-blue stilt bird with a shoebill's bill), the red-sweating Mudhulk, the tusked Bogsnout, the
+  Lanterntoad, the Reedfowl and the Slimeshell (a banded snail that glides with its shell riding level).
+- **The bosses on them**: Mother Maw is a Murkjaw grown huge (her arrows, bone hook and duckweed mat on her own back),
+  the Bloat a Gorgeleech gorged fat (its veins on its flanks, the stolen blood glowing through), Vharra's brood and the
+  latch leeches small red Gorgeleeches, and the Hex-Warden has her own body (crow-skull mask, feather cloak and wings).
+  Vharra keeps her old body for now.
+
 ### Creatures: bodies of their own, the Ancient forest (11-29)
 
 - **Every Forest creature has its own body now** (they wore other creatures' meshes with painted-on colour and bolted-on

@@ -721,6 +721,53 @@ if unweighted:
     unweighted = sum(1 for p in body.data.vertices if not p.groups)
 print("unweighted verts", unweighted, "of", len(body.data.vertices))
 
+# ---- --wings wing.png (birds): flight wings from a picture of one spread wing. The standing model keeps its own wings
+# folded on its body; these are hinged at the shoulders, shrunk away inside the back in every ground clip and opened in
+# Fly and Hover (the game blends the sets, so they unfurl as it takes off). Added after the skin so the body's own
+# weights never reach the wing bones.
+import os
+wing_bones = []
+if "--wings" in args:
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from wing_card import build_wings
+    span = float(args[args.index("--wing-span") + 1]) if "--wing-span" in args else 1.1  # each wing, in body heights
+    wroot = args[args.index("--wing-root") + 1] if "--wing-root" in args else "left"  # the picture's edge at the body
+    vv = np.array([p.co[:] for p in body.data.vertices])
+    sx = rear_x + (front_x - rear_x) * 0.8  # the shoulders: most of the way from the hips to the chest
+    band = vv[np.abs(vv[:, 0] - sx) < 0.04]
+    back_z = float(band[np.abs(band[:, 1]) < 0.05][:, 2].max()) if len(band) else hip_z + 0.1
+    half_w = float(np.percentile(np.abs(band[:, 1]), 90)) if len(band) else 0.08
+    wx, wz, wy = sx, back_z - 0.04, half_w * 0.5
+    bpy.context.view_layer.objects.active = rig
+    bpy.ops.object.mode_set(mode="EDIT")
+    eb = arm_data.edit_bones
+    for side, sfx in ((1, "L"), (-1, "R")):
+        mid = (wx, side * (wy + span * 0.45), wz)
+        bone(f"wing_{sfx}", (wx, side * wy, wz), mid, "spine3")
+        bone(f"wingtip_{sfx}", mid, (wx, side * (wy + span), wz), f"wing_{sfx}")
+        wing_bones += [f"wing_{sfx}", f"wingtip_{sfx}"]
+    bpy.ops.object.mode_set(mode="OBJECT")
+    wings = build_wings(args[args.index("--wings") + 1], wroot, span, wx, wz, wy, sweep=(-0.12, 1.0, 0.0))
+    for ob in wings:
+        sfx = ob.name[-1]
+        outs = [d.value for d in ob.data.attributes["out"].data]
+        ob.vertex_groups.clear()
+        g_in, g_tip = ob.vertex_groups.new(name=f"wing_{sfx}"), ob.vertex_groups.new(name=f"wingtip_{sfx}")
+        for i, o in enumerate(outs):
+            k = min(1.0, max(0.0, (o - 0.35) / 0.25))  # the inner wing rides the arm bone, the hand the tip
+            k = k * k * (3 - 2 * k)
+            if k < 1.0:
+                g_in.add([i], 1.0 - k, "REPLACE")
+            if k > 0.0:
+                g_tip.add([i], k, "REPLACE")
+    bpy.ops.object.select_all(action="DESELECT")
+    for ob in wings:
+        ob.select_set(True)
+    body.select_set(True)
+    bpy.context.view_layer.objects.active = body
+    bpy.ops.object.join()
+    print(f"wings: hinged at x {wx:.3f} z {wz:.3f} y +-{wy:.3f}, span {span} each")
+
 # ---- animations
 FPS = 30
 bpy.context.scene.render.fps = FPS
@@ -728,7 +775,7 @@ rig.animation_data_create()
 for pb in rig.pose.bones:
     pb.rotation_mode = "XYZ"
 
-def make_action(name, seconds, fn, loop=True):
+def make_action(name, seconds, fn, loop=True, wings_open=False):
     act = bpy.data.actions.new(name)
     rig.animation_data.action = act
     frames = int(seconds * FPS)
@@ -737,12 +784,17 @@ def make_action(name, seconds, fn, loop=True):
         for pb in rig.pose.bones:
             pb.rotation_euler = (0, 0, 0)
             pb.location = (0, 0, 0)
+            pb.scale = (1, 1, 1)
         fn(t)
         for pb in rig.pose.bones:
             pb.keyframe_insert("rotation_euler", frame=f + 1)
             if pb.name == "root":
                 pb.keyframe_insert("location", frame=f + 1)
                 pb.keyframe_insert("rotation_euler", frame=f + 1)
+        for n in wing_bones:  # flight wings: shrunk into the back on the ground, open in the air
+            if n.startswith("wing_") and not wings_open:
+                P[n].scale = (0.02, 0.02, 0.02)
+            P[n].keyframe_insert("scale", frame=f + 1)
     act.use_fake_user = True
     return act
 
@@ -799,7 +851,45 @@ def death(t):
     P["neck"].rotation_euler.x = R(-10) * e
 make_action("Death", 1.0, death, loop=False)
 
-# ---- optional preview: walk at mid-stride
+# Flight (--wings): Fly beats twice a cycle with the body levelled and the legs swept back under the tail; Hover beats
+# harder in a figure of eight with the body raised and the legs hanging. The wing bones swing about the body's long
+# axis (local X, tip up for both sides) and sweep about local Z (back for the left, forward for the right).
+def flap(t, beats, lift, amp, tip, sweep, pitch, leg_up, leg_low, bob):
+    a = 2 * math.pi * beats * t
+    for sfx, s in (("L", 1), ("R", -1)):
+        P[f"wing_{sfx}"].rotation_euler = (R(lift) + R(amp) * math.sin(a), 0, s * sweep(a))
+        P[f"wingtip_{sfx}"].rotation_euler.x = R(tip) * math.sin(a - 0.9)
+    P["pelvis"].rotation_euler.x = R(pitch)
+    for n in phase:
+        P[f"{n}_upper"].rotation_euler.z = R(leg_up)
+        P[f"{n}_lower"].rotation_euler.z = R(leg_low)
+        P[f"{n}_foot"].rotation_euler.z = R(abs(leg_low))
+    P["root"].location.y = -bob * math.sin(a)  # the body lifts on the downstroke
+    P["head"].rotation_euler.x = R(-pitch * 0.6)  # the head stays level
+    P["tail1"].rotation_euler.z = R(4) * math.sin(a)
+
+if wing_bones:
+    make_action("Fly", 1.2, lambda t: flap(t, 2, 8, 38, 22, lambda a: R(10) * (0.5 - 0.5 * math.sin(a)), -12, 75, 30, 0.02),
+                wings_open=True)
+    make_action("Hover", 1.0, lambda t: flap(t, 2, 5, 48, 28, lambda a: R(22) * math.cos(a), 22, -20, 25, 0.03),
+                wings_open=True)
+
+# ---- optional preview: walk at mid-stride (and a wing beat, for a bird with flight wings)
+if preview and wing_bones:
+    rig.animation_data.action = bpy.data.actions["Fly"]
+    bpy.context.scene.frame_set(4)
+    scene = bpy.context.scene
+    scene.render.engine = "BLENDER_WORKBENCH"
+    scene.display.shading.color_type = "TEXTURE"
+    scene.render.resolution_x, scene.render.resolution_y = 800, 600
+    cam = bpy.data.objects.new("camfly", bpy.data.cameras.new("camfly"))
+    scene.collection.objects.link(cam)
+    scene.camera = cam
+    for i, loc in enumerate([(-1.2, -2.6, 1.6), (2.4, 0.0, 0.9)]):  # above three-quarter, front
+        cam.location = loc
+        cam.rotation_euler = (Vector((0, 0, 0.5)) - cam.location).to_track_quat("-Z", "Y").to_euler()
+        scene.render.filepath = preview.replace(".png", f"_fly{i}.png")
+        bpy.ops.render.render(write_still=True)
 if preview:
     rig.animation_data.action = bpy.data.actions["Walk"]
     bpy.context.scene.frame_set(8)
@@ -819,7 +909,6 @@ if preview:
         bpy.ops.render.render(write_still=True)
 
 # Unreal's importer can't read textures embedded in the FBX: write them next to it as PNGs instead.
-import os
 for img in bpy.data.images:
     if img.packed_file or not img.filepath:
         img.filepath_raw = os.path.join(os.path.dirname(os.path.abspath(out)), f"{os.path.splitext(os.path.basename(out))[0]}_{img.name}.png".replace(" ", "_"))

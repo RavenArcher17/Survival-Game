@@ -43,6 +43,10 @@ for (let i = 0; i < lines.length; i++) {
 	o.meshYaw = w.yaw;
 	if (w.scale) o.meshScale = w.scale;
 	o.anims = { idle: anim("Idle"), walk: anim("Walk"), run: anim("Run"), attack: anim("Attack"), hit: anim("Hit"), death: anim("Death") };
+	// A bird rigged with flight wings (rig_quadruped.py --wings) has Fly and Hover too: the game flies it on them.
+	for (const [key, a] of [["fly", "Fly"], ["hover", "Hover"]]) {
+		if (fs.existsSync(path.join(root, "Content/Creatures", w.folder, `${base}Rig_${a}.uasset`))) o.anims[key] = anim(a);
+	}
 	o.ownBody = true;
 	lines[i] = m[1] + JSON.stringify(o) + m[3] + m[4];
 	done.add(o.id);

@@ -536,6 +536,14 @@ USceneComponent* UWRSwampBody::AddGroup(FName Bone, const FVector& WorldAt, cons
 	{
 		return nullptr;
 	}
+	// A body made for it (creatures.json ownBody) has its teeth, crest and horns in the mesh: only the parts that do
+	// something are added (the hex eyes, the eyeshine, the leech's spreading jaws, the sac that pumps or glows, the
+	// tongue, the Slimeshell's shell when it withdraws).
+	const FWRCreatureDef* Def = C->GetDef();
+	if (Def && Def->bOwnBody && (Kind == WRSwampCreatureLook::GrpStatic || Kind == WRSwampCreatureLook::GrpCrest))
+	{
+		return nullptr;
+	}
 	USceneComponent* Frame = NewObject<USceneComponent>(C);
 	Frame->RegisterComponent();
 	Frame->AttachToComponent(Body, FAttachmentTransformRules(EAttachmentRule::SnapToTarget, EAttachmentRule::SnapToTarget, EAttachmentRule::KeepWorld, false), Bone);
@@ -863,7 +871,14 @@ void UWRSwampBody::BuildLook()
 				Kit.Disc(Rim, FVector(-D * 0.4f, 0.f, -D * 0.35f), FVector(-0.4f, 0.f, -1.f), D * 1.25f, D * 0.12f);
 			}), L::GrpStatic);
 		}
-		const FVector Mouth = FrontAt(Head.Z);
+		// On its own body (a worm rig: no head bone) the sucker sits at the front of the mesh, halfway up it, on the
+		// front spine bone, a little smaller than the body is thick (the capsule's middle is well above a lying leech).
+		const bool bOwn = Def->bOwnBody;
+		// (the mesh's own front, through its transform: the component's bounds stand well clear of a lying body)
+		const FBox MB = Body->GetSkeletalMeshAsset()->GetBounds().GetBox();
+		const FVector Mouth = bOwn ? Body->GetComponentTransform().TransformPosition(FVector(MB.Max.X, MB.GetCenter().Y, MB.GetCenter().Z)) : FrontAt(Head.Z);
+		const FName MouthBone = bOwn && FrameBone.IsNone() && Segs.Num() > 0 ? Segs[0].Key : FrameBone;
+		const float JawK = bOwn ? 0.5f : 1.f;
 		if (!bSmall)
 		{
 			AddGroup(FrameBone, Head, Yaw, Blocks([&](FKit& Kit)
@@ -875,15 +890,16 @@ void UWRSwampBody::BuildLook()
 				}
 			}), L::GrpStatic);
 		}
-		AddGroup(FrameBone, Mouth, Yaw, Blocks([&](FKit& Kit)
+		AddGroup(MouthBone, Mouth, Yaw, Blocks([&](FKit& Kit)
 		{
-			Kit.Disc(Rim, FVector(-D * 0.05f, 0.f, 0.f), FVector(1.f, 0.f, 0.f), D * 1.15f, D * 0.1f);
+			const float Dj = D * JawK;
+			Kit.Disc(Rim, FVector(-Dj * 0.05f, 0.f, 0.f), FVector(1.f, 0.f, 0.f), Dj * 1.15f, Dj * 0.1f);
 			for (int32 j = 0; j < 3; ++j)
 			{
 				// The Y: three blades at 120 degrees, each a toothed half-disc edge.
 				const float A = FMath::DegreesToRadians(90.f + 120.f * j);
 				const FVector Out(0.f, FMath::Cos(A), FMath::Sin(A));
-				Kit.Add(Jaw, FVector(D * 0.12f, D * 0.05f, D * 0.36f), Out * D * 0.2f + FVector(D * 0.02f, 0.f, 0.f), FRotator(0.f, 0.f, FMath::RadiansToDegrees(A) - 90.f));
+				Kit.Add(Jaw, FVector(Dj * 0.12f, Dj * 0.05f, Dj * 0.36f), Out * Dj * 0.2f + FVector(Dj * 0.02f, 0.f, 0.f), FRotator(0.f, 0.f, FMath::RadiansToDegrees(A) - 90.f));
 			}
 		}), L::GrpJaw);
 	}
@@ -964,7 +980,8 @@ void UWRSwampBody::BuildLook()
 			}
 		}), L::GrpStatic);
 		HexEyes(FVector(Snout * 0.17f, 0.f, H * 0.34f), HalfW * 0.53f, H * 0.12f);
-		AddGroup(FrameBone, Head + Fwd * Snout * 0.1f - Up * H * 0.38f, Yaw, Blocks([&](FKit& Kit)
+		// Its own body has its pale throat (the drawn sac, made for the borrowed mesh, sat on the ground before it).
+		if (!Def->bOwnBody) AddGroup(FrameBone, Head + Fwd * Snout * 0.1f - Up * H * 0.38f, Yaw, Blocks([&](FKit& Kit)
 		{
 			Kit.Disc(FSurf::Glaze(SwcHex(TEXT("#D8D09A")), 0.35f), FVector::ZeroVector, FVector(0.f, 0.f, 1.f), HalfW * 1.3f, H * 0.3f);
 			Kit.Disc(FSurf::Glaze(SwcHex(TEXT("#D8D09A")) * 0.9f, 0.35f), FVector(0.f, 0.f, -H * 0.1f), FVector(0.f, 0.f, 1.f), HalfW * 1.0f, H * 0.2f);
@@ -1199,6 +1216,12 @@ void UWRSwampBody::TickLook(float DeltaTime)
 		bSkelHidden = bHide;
 		Body->SetVisibility(!bHide, false);
 		if (bHide) WRSound::PlayOn(C, TEXT("mire.shell_clack"));
+		// Its own body carries its shell: the drawn shell only stands in while the body is hidden.
+		if (const FWRCreatureDef* Def = C->GetDef(); Def && Def->bOwnBody) SetGroupVisible(L::GrpShell, bHide);
+	}
+	if (const FWRCreatureDef* Def = C->GetDef(); Def && Def->bOwnBody && K == TEXT("slimeshell") && !bHide)
+	{
+		SetGroupVisible(L::GrpShell, false);
 	}
 
 	// The death roll: the whole body turns over and over about its long axis (belly up: the soft target).

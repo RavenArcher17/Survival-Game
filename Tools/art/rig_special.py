@@ -2,7 +2,8 @@
 #   blender -b -P rig_special.py -- <model.glb> <out.fbx> --body worm|moth|fae [--head +x|-x|+y|-y] [--hover 1.2] [--stretch 1.6]
 #       [--wing wing.png [--wing-root left|right] [--wing-span 0.5]] [--preview out.png]
 #   worm  a 10-bone spine along the body's centreline: slithers like a snake (waves running back down a body lying
-#         flat, the head held steady), rears its front half up and strikes. --head-info <npz> (gl_build.py writes one
+#         flat, the head held steady), rears its front half up and strikes. --gait glide (a snail): no sideways bend (the shell rides
+#         level), ripples forward along the foot, and only the head end lifts and lunges. --head-info <npz> (gl_build.py writes one
 #         for Glacimaw: neck_x, and the lower jaw as head_pos / jaw_w / hinge / chin, in the model's own units) gives
 #         it a rigid head bone from the neck and a jaw bone that opens as it rears and snaps shut on the strike.
 #   moth  the concept is seen from above, so the model stands on its tail: it's laid flat (head forward, back up),
@@ -15,6 +16,8 @@
 #         --crotch 0.47 (height where the legs meet).
 # Actions: Idle, Walk, Run, Attack, Hit, Death (30 fps), same names as rig_quadruped.py so the game wires them alike.
 import bpy, sys, math, os
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from wing_card import build_wings  # noqa: E402 (the fae's wings from a picture)
 import numpy as np
 from mathutils import Vector, Matrix
 
@@ -45,8 +48,9 @@ bpy.ops.object.parent_clear(type="CLEAR_KEEP_TRANSFORM")
 bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
 if kind == "fae":
     body.data.transform(Matrix.Rotation(math.pi / 2, 4, "Z"))  # faced the camera (-Y): now faces +X
-if kind == "moth":
-    # Image top (+Z) becomes forward (+X); the side that faced the camera (-Y) becomes the back (+Z).
+if kind == "moth" or "--top-down" in args:
+    # Image top (+Z) becomes forward (+X); the side that faced the camera (-Y) becomes the back (+Z). --top-down does
+    # the same for a worm concepted from above (a leech lies straight when it is seen from above: Gorgeleech).
     body.data.transform(Matrix(((0, 0, 1, 0), (-1, 0, 0, 0), (0, -1, 0, 0), (0, 0, 0, 1))))
 # --pitch D: a further turn of D degrees about Y after the lay-flat (a thick insect the image model built from a
 # top-down concept can come out with its back to the front and its head up: --pitch -90 --head -x lays it right; Bramblewasp)
@@ -268,90 +272,6 @@ if head_info is not None and "jaw_w" in head_info:
     print("jaw:", on_jaw, "verts on the jaw bone")
 
 
-def build_wings(png, root_side, span, x0, z0, y0=0.03):
-    """Two wings from one wing picture on a plain background: a mesh over the picture's shape (128 cells long), UVs
-    from the picture, faces both ways (seen from behind and in front), hinged at (x0, +-y0, z0) and sweeping out, up
-    and back. Weighted wholly to wing_L / wing_R, so they never pull at the arms."""
-    img = bpy.data.images.load(png)
-    w, h = img.size
-    px = np.array(img.pixels[:], dtype=np.float32).reshape(h, w, 4)  # rows bottom-up
-    rgb = px[..., :3]
-    bg = np.median(np.concatenate([rgb[0], rgb[-1], rgb[:, 0], rgb[:, -1]]), 0)
-    cs = max(2, max(w, h) // 128)  # square cells, 128 along the picture's long side
-    NR, NC = h // cs, w // cs
-    solid = np.linalg.norm(rgb - bg, axis=-1) > 0.15
-    cell = solid[: NR * cs, : NC * cs].reshape(NR, cs, NC, cs).mean((1, 3)) > 0.85
-    # a cell's worth in from the edge: the outline's cells carry the background's grey
-    inner = cell.copy()
-    inner[1:] &= cell[:-1]
-    inner[:-1] &= cell[1:]
-    inner[:, 1:] &= cell[:, :-1]
-    inner[:, :-1] &= cell[:, 1:]
-    cell = inner
-    # the biggest piece only (stray sparks drop out)
-    seen = np.zeros_like(cell)
-    best = []
-    for r0, c0 in zip(*np.nonzero(cell)):
-        if seen[r0, c0]:
-            continue
-        seen[r0, c0] = True
-        stack, piece = [(r0, c0)], []
-        while stack:
-            r, c = stack.pop()
-            piece.append((r, c))
-            for rr, cc in ((r + 1, c), (r - 1, c), (r, c + 1), (r, c - 1)):
-                if 0 <= rr < NR and 0 <= cc < NC and cell[rr, cc] and not seen[rr, cc]:
-                    seen[rr, cc] = True
-                    stack.append((rr, cc))
-        best = piece if len(piece) > len(best) else best
-    cols = np.array([c for _, c in best])
-    rows = np.array([r for r, _ in best])
-    cmin, cmax = int(cols.min()), int(cols.max())
-    scale = span / (cmax - cmin + 1)
-    near = rows[np.abs(cols - (cmin if root_side == "left" else cmax)) <= 3]
-    r_root = float(near.mean())
-    mat = bpy.data.materials.new("Wing")
-    mat.use_nodes = True
-    texn = mat.node_tree.nodes.new("ShaderNodeTexImage")
-    texn.image = img
-    mat.node_tree.links.new(texn.outputs["Color"], mat.node_tree.nodes["Principled BSDF"].inputs["Base Color"])
-    objs = []
-    for side, group in ((1, "wing_L"), (-1, "wing_R")):
-        index, verts, uvs = {}, [], []
-
-        def corner(r, c, back):
-            key = (r, c, back)
-            if key not in index:
-                out = (c - cmin) * scale if root_side == "left" else (cmax + 1 - c) * scale
-                up = (r - r_root) * scale
-                index[key] = len(verts)
-                verts.append((x0 - 0.45 * out - (0.004 if back else 0.0), side * (y0 + 0.85 * out), z0 + up + 0.12 * out))
-                uvs.append((c * cs / w, r * cs / h))
-            return index[key]
-
-        faces = []
-        for r, c in best:
-            q = [corner(r, c, False), corner(r, c + 1, False), corner(r + 1, c + 1, False), corner(r + 1, c, False)]
-            qb = [corner(r, c, True), corner(r + 1, c, True), corner(r + 1, c + 1, True), corner(r, c + 1, True)]
-            if side < 0:
-                q, qb = q[::-1], qb[::-1]
-            faces += [q, qb]
-        me = bpy.data.meshes.new(group)
-        me.from_pydata(verts, [], faces)
-        uv = me.uv_layers.new(name="UVMap")
-        for poly in me.polygons:
-            for li in poly.loop_indices:
-                uv.data[li].uv = uvs[me.loops[li].vertex_index]
-        me.materials.append(mat)
-        ob = bpy.data.objects.new(group, me)
-        bpy.context.scene.collection.objects.link(ob)
-        vg = ob.vertex_groups.new(name=group)
-        vg.add(list(range(len(verts))), 1.0, "REPLACE")
-        objs.append(ob)
-    print(f"built wings from {os.path.basename(png)}: {len(best)} cells each, span {span}")
-    return objs
-
-
 if kind == "fae" and wing_png:
     wings = build_wings(wing_png, wing_root, wing_span, wx, wz, wy)
     bpy.ops.object.select_all(action="DESELECT")
@@ -438,10 +358,23 @@ if kind == "worm":
                * math.sin(4 * math.pi * t) for s in S_MID]
         pose(yaw, [0.0] * SEGS, head_yaw=R(6) * math.sin(2 * math.pi * t + 1.0), head_pitch=R(3) * math.sin(2 * math.pi * t),
              jaw=-R(4) * (0.5 - 0.5 * math.cos(2 * math.pi * t)), neck_at=(0.0, 0.0, 0.0))
+    def glide(t, ripple):
+        """--gait glide (a snail): no sideways bending, so the shell on its back rides level; ripples run forward along
+        the foot (a snail's pedal waves go tail to head) and the head nods with them."""
+        pitch = [R(ripple) * math.sin(2 * math.pi * (3 * s / LS + t)) * (0.4 + 0.6 * ease(s / (0.5 * LS))) for s in S_MID]
+        pose([0.0] * SEGS, pitch, head_yaw=R(4) * math.sin(2 * math.pi * t), head_pitch=R(3) * math.sin(4 * math.pi * t),
+             neck_at=(0.0, 0.0, 0.0))
+
+    GLIDE = "--gait" in args and args[args.index("--gait") + 1] == "glide"
     make_action("Idle", 4.0, idle)
-    make_action("Walk", 2.6, lambda t: slither(t, 0.24))
-    make_action("Run", 1.7, lambda t: slither(t, 0.30))
-    print(f"worm slither: wavelength {LAM:.2f} rig units; walk 2.6 s, run 1.7 s a wave (pace = wavelength x cm per unit / seconds)")
+    if GLIDE:
+        make_action("Walk", 2.6, lambda t: glide(t, 1.2))
+        make_action("Run", 1.7, lambda t: glide(t, 2.0))
+        print(f"worm glide: body {LS:.2f} rig units; walk 2.6 s, run 1.7 s a cycle (set its pace in creatures.json)")
+    else:
+        make_action("Walk", 2.6, lambda t: slither(t, 0.24))
+        make_action("Run", 1.7, lambda t: slither(t, 0.30))
+        print(f"worm slither: wavelength {LAM:.2f} rig units; walk 2.6 s, run 1.7 s a wave (pace = wavelength x cm per unit / seconds)")
 
     # The bite (Raven): it picks its front half up off the ground, the jaw gaping, coils back, then strikes forward and
     # down and chomps shut. Pitches of spine bones 6-10 (the front half), the head's, the jaw's, and the slide forward.
@@ -449,6 +382,10 @@ if kind == "worm":
     COIL = dict(p={5: 20, 6: 44, 7: 62, 8: 58, 9: 18}, head=-32, jaw=-36, slide=-0.18)
     STRIKE = dict(p={5: 10, 6: 18, 7: 10, 8: -8, 9: -16}, head=-6, jaw=7, slide=0.35)
     FLAT = dict(p={}, head=0, jaw=0, slide=0.0)
+    if GLIDE:  # a snail only lifts its head end a little and lunges: the shell stays put
+        REAR = dict(p={8: 10, 9: 14}, head=-12, jaw=-10, slide=-0.02)
+        COIL = dict(p={8: 12, 9: 18}, head=-16, jaw=-14, slide=-0.04)
+        STRIKE = dict(p={8: -4, 9: -10}, head=-2, jaw=4, slide=0.1)
 
     def between(a, b, u, jaw_u=None, head_yaw=0.0):
         mix = lambda x, y, k: x + (y - x) * k

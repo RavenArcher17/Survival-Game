@@ -476,8 +476,12 @@ void UWRSwampBossBody::BuildLook()
 		const FSurf ScarS = FSurf::Glaze(SwbHex(TEXT("#D8D4C8")), 0.6f);
 		const float HalfW0 = FMath::Max(H * 0.42f, Rad * 0.32f), HalfW1 = HalfW0 * 0.45f;
 		const float JawZ = -H * 0.18f;
+		// On the Murkjaw's own body (ownBody) the teeth, nostrils, eye turrets and back plates are the mesh's: she adds
+		// only what is hers (the arrows and hook, the living mat).
+		const bool bOwn = Def->bOwnBody;
 		AddGroup(HeadBone, Head, Yaw, Blocks([&](FKit& Kit)
 		{
+			if (bOwn) return;   // her own snout: the drawn scars stood off it like a ladder (they were laid on the old one)
 			const int32 N = 19;
 			for (int32 i = 0; i < N; ++i)
 			{
@@ -513,7 +517,8 @@ void UWRSwampBossBody::BuildLook()
 		FVector NeckAt = C->GetActorLocation() + Fwd * Rad * 0.6f;
 		FName NeckBone = BoneAt(TEXT("neck"), NeckAt);
 		if (NeckBone.IsNone()) NeckBone = BoneAt(TEXT("spine3"), NeckAt);
-		NeckAt.Z = TopZ - H * 0.1f;
+		// The body's top is its spine tips on her own body: the neck's skin is a fifth of her height over the bone.
+		NeckAt.Z = bOwn ? NeckAt.Z + BodyH * 0.2f : TopZ - H * 0.1f;
 		const FSurf Shaft = FSurf::Wood(SwbHex(TEXT("#5A4128")));
 		const FSurf Fletch = FSurf::Cloth(SwbHex(TEXT("#1E1C1A")));
 		const FSurf HookS = FSurf::Glaze(SwbHex(TEXT("#D8D2C4")), 0.5f);
@@ -573,9 +578,9 @@ void UWRSwampBossBody::BuildLook()
 		{
 			const bool bTail = Back[b].Key.ToString().ToLower().Contains(TEXT("tail"));
 			FVector At = Back[b].Value;
-			At.Z = bTail ? At.Z + H * 0.24f : TopZ - H * 0.04f;
+			At.Z = bOwn ? At.Z + BodyH * (bTail ? 0.12f : 0.17f) : bTail ? At.Z + H * 0.24f : TopZ - H * 0.04f;   // her own back's skin, under its spines
 			const float Seg = Rad * (bTail ? 0.85f : 0.6f);
-			AddGroup(Back[b].Key, At, Yaw, Blocks([&](FKit& Kit)
+			if (!bOwn) AddGroup(Back[b].Key, At, Yaw, Blocks([&](FKit& Kit)
 			{
 				for (int32 i = 0; i < 3; ++i)
 				{
@@ -667,8 +672,12 @@ void UWRSwampBossBody::BuildLook()
 		if (ChestBone.IsNone()) ChestBone = BoneAt(TEXT("spine"), Chest);
 		const float ShoulderZ = Head.Z - Hs * 1.2f - Chest.Z;
 		const float HemZ = FloorZ + 12.f - Chest.Z;
+		// Her own body (ownBody) wears its cloak, wings and corset: the drawn ones are only for a borrowed mesh. The mask
+		// (it breaks in the fight), the vein-rings and the sickles are still added.
+		const bool bOwnW = Def->bOwnBody;
 		for (const float Side : { -1.f, 1.f })
 		{
+			if (bOwnW) break;
 			AddGroup(ChestBone, Chest, Yaw, Blocks([&](FKit& Kit)
 			{
 				const int32 Rows = 9, Cols = 6;
@@ -693,7 +702,7 @@ void UWRSwampBossBody::BuildLook()
 			}), L::GrpCloak);
 		}
 		// The corset: bone stays round the waist between leather bands, laced at the back.
-		AddGroup(ChestBone, Chest, Yaw, Blocks([&](FKit& Kit)
+		if (!bOwnW) AddGroup(ChestBone, Chest, Yaw, Blocks([&](FKit& Kit)
 		{
 			const float Rx = Rad * 0.42f, Ry = Rad * 0.36f;
 			const float Z0 = -H * 0.32f, Z1 = H * 0.02f;
@@ -774,7 +783,10 @@ void UWRSwampBossBody::BuildLook()
 		const float D = FMath::Max(20.f, BodyH * 0.95f);
 		TArray<TPair<FName, FVector>> Segs = BonesWith(TEXT("spine"));
 		Segs.Sort([&](const TPair<FName, FVector>& A, const TPair<FName, FVector>& B) { return FVector::DistSquared(A.Value, Head) < FVector::DistSquared(B.Value, Head); });
-		for (int32 s = 0; s < Segs.Num(); ++s)
+		// Its own body (the Gorgeleech's, swollen) has its rings, stripes and eyes: only the sucker's jaws, the veins
+		// and the light inside are added.
+		const bool bOwn = Def->bOwnBody;
+		for (int32 s = 0; s < (bOwn ? 0 : Segs.Num()); ++s)
 		{
 			FVector At = Segs[s].Value;
 			At.Z = FloorZ + BodyH * 0.5f;
@@ -788,7 +800,7 @@ void UWRSwampBossBody::BuildLook()
 				}
 			}), L::GrpStatic);
 		}
-		AddGroup(HeadBone, Head, Yaw, Blocks([&](FKit& Kit)
+		if (!bOwn) AddGroup(HeadBone, Head, Yaw, Blocks([&](FKit& Kit)
 		{
 			// Ten eyes in a crescent over the head.
 			for (int32 e = 0; e < 10; ++e)
@@ -798,8 +810,9 @@ void UWRSwampBossBody::BuildLook()
 				Kit.Disc(EyeS, P, FVector(0.4f, FMath::Sin(A), 0.8f), D * 0.045f, D * 0.02f);
 			}
 		}), L::GrpStatic);
-		const FVector Mouth = FrontAt(FloorZ + BodyH * 0.45f);
-		AddGroup(HeadBone, Mouth, Yaw, Blocks([&](FKit& Kit)
+		const FBox MB = Body->GetSkeletalMeshAsset()->GetBounds().GetBox();
+		const FVector Mouth = bOwn ? Body->GetComponentTransform().TransformPosition(FVector(MB.Max.X, MB.GetCenter().Y, MB.GetCenter().Z)) : FrontAt(FloorZ + BodyH * 0.45f);
+		AddGroup(bOwn && HeadBone.IsNone() && Segs.Num() > 0 ? Segs[0].Key : HeadBone, Mouth, Yaw, Blocks([&](FKit& Kit)
 		{
 			Kit.Disc(Rim, FVector(-2.f, 0.f, 0.f), FVector(1.f, 0.f, 0.f), D * 0.5f, 8.f);
 			for (int32 j = 0; j < 3; ++j)
@@ -816,7 +829,18 @@ void UWRSwampBossBody::BuildLook()
 		for (int32 k = 0; k < Veins.Num(); ++k)
 		{
 			const FWRCreatureDef::FBodyPoint& P = Def->Parts[Veins[k]];
-			const FVector At = L::SwlPartPoint(C, P);
+			FVector At = L::SwlPartPoint(C, P);
+			if (bOwn)
+			{
+				// Its own body is narrower than the capsule and lies on the floor: the vein goes on the flank's skin, at
+				// the same share of the way along and up the body (the server's part point stays where it was).
+				const FBox Box = Body->GetSkeletalMeshAsset()->GetBounds().GetBox();
+				const FVector MS = Body->GetRelativeScale3D();
+				const float HalfL = (Box.Max.X - Box.Min.X) * 0.5f * MS.X, HalfW = (Box.Max.Y - Box.Min.Y) * 0.5f * MS.Y;
+				const FVector Rt = FRotationMatrix(Yaw).GetUnitAxis(EAxis::Y);
+				At = C->GetActorLocation() * FVector(1.f, 1.f, 0.f) + Fwd * P.At.X * HalfL * 0.8f + Rt * P.At.Y * HalfW * 0.92f
+					+ FVector(0.f, 0.f, FloorZ + BodyH * (0.5f + 0.35f * P.At.Z));
+			}
 			const FName VBone = C->FindBone(P.Bone);
 			const float Side = P.At.Y >= 0.f ? 1.f : -1.f;
 			AddGroup(VBone, At, Yaw, Blocks([&](FKit& Kit)
@@ -939,10 +963,12 @@ void UWRSwampBossBody::TickLook(float DeltaTime)
 		}
 		// The mat rides her back: it sways a little as she swims, still when she lies in wait.
 		const float Speed = C->GetVelocity().Size2D();
+		// The bob is in cm; the frame's relative space is the mesh's (a rig made 1 unit tall is scaled up hundreds of times).
+		const float PerCm = 1.f / FMath::Max(0.001f, float(Body->GetComponentScale().Z));
 		for (FGroup& G : Groups)
 		{
 			if (G.Kind != L::GrpMat || !G.Frame.IsValid()) continue;
-			G.Frame->SetRelativeLocation(G.BaseLoc + FVector(0.f, 0.f, FMath::Sin(Clock * 1.3f + G.BaseLoc.X * 0.01f) * (1.f + Speed * 0.01f)));
+			G.Frame->SetRelativeLocation(G.BaseLoc + FVector(0.f, 0.f, FMath::Sin(Clock * 1.3f + G.BaseLoc.X * 0.01f / PerCm) * (1.f + Speed * 0.01f) * PerCm));
 		}
 		// In the water and moving: her wake; risen on the planks: water runs off her.
 		if (bAlive && FxClock > 0.45f && Has(WRSwampBossFlag::InWater) && Speed > 80.f && !bRoll)

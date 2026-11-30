@@ -3,14 +3,15 @@
 # and texture; behind the neck a new tube lies straight along the ground (the worm rig's clips make the curves), its
 # radius from the neck's own outline swelling to the body's and tapering to the tail tip. The body gets a second
 # material with its own tiling texture painted here: overlapping keeled scales (belly scutes underneath), the back's
-# pattern (saddles, bands or plain), a speckle; its colours match the head's neck unless given. Scales stay square
+# pattern (saddles, bands, blotches, stripes or plain), a speckle; its colours match the head's neck unless given. --skin rings
+# paints a leech's or worm's annuli instead of scales (glossy, no keels or lichen). Scales stay square
 # however thin the body gets (the texture runs along the body by distance over its girth).
 #   blender -b -P serpent_build.py -- <head.glb> <out.glb> [--head +x] [--keep 0.6] [--length 22] [--grow 1.15]
 #       [--taper 0.72] [--back "#4A3A2A"] [--belly "#CFC4A0"] [--mark "#4E6B2A"] [--marks 2] [--pattern saddles]
-#       [--speck "#9A9A8A"] [--scales 30] [--seed 3]
+#       [--speck "#9A9A8A"] [--scales 30] [--skin scales|rings] [--seed 3]
 #   --keep: the share of the head model's length kept, from the snout back (the rest, the neck stub, is cut).
 #   --length: the whole creature's length over its thickness (Rootcoil 12 m by 50 cm: 24).
-#   --pattern saddles|bands|blotches|plain; --marks: how many marks per stretch of the body as long as its girth x 3.
+#   --pattern saddles|bands|blotches|stripes|plain; --marks: how many marks per stretch of the body as long as its girth x 3.
 # Then: rig_special.py <out.glb> <rig.fbx> --body worm --head +x
 import bpy, bmesh, sys, math
 import numpy as np
@@ -30,6 +31,7 @@ LENGTH = float(opt("--length", 22))
 GROW = float(opt("--grow", 1.15))
 TAPER = float(opt("--taper", 0.72))
 PATTERN = opt("--pattern", "saddles")
+SKIN = opt("--skin", "scales")
 MARKS = float(opt("--marks", 2))
 NCOL = int(opt("--scales", 30))
 rng = np.random.default_rng(int(opt("--seed", 3)))
@@ -325,8 +327,22 @@ elif PATTERN == "bands":
 elif PATTERN == "blotches":
     vs_ = (cv * MARKS * 2 + 0.25 * np.floor((cth + np.pi) / (np.pi / 3))) % 1.0
     mark = smooth(0.3, 0.18, np.abs(vs_ - 0.5)) * smooth(0.25, 0.4, np.abs(np.sin(cth * 1.5)))
+elif PATTERN == "stripes":
+    # a leech's paired stripes down its length: a bold pair either side of the spine, a fainter pair low on the flanks,
+    # beaded where they cross each ring (or scale row)
+    a = np.abs(th)
+    bead = 0.75 + 0.25 * np.cos(2 * np.pi * V2 * NROW)
+    mark = (smooth(0.11, 0.06, np.abs(a - 0.42)) + 0.6 * smooth(0.08, 0.04, np.abs(a - 1.2))) * bead
 else:
     mark = np.zeros_like(cv)
+if SKIN == "rings":
+    # annuli, not scales: a soft groove between rings, each ring a little different, no keel, no lichen
+    fr = (V2 * NROW) % 1.0
+    ring_k = np.floor(V2 * NROW)
+    rr_ = np.sin(ring_k * 91.7) * 4375.85
+    rr_ = rr_ - np.floor(rr_)
+    shade = 1.0 - 0.38 * smooth(0.78, 1.0, fr) - 0.3 * smooth(0.18, 0.0, fr) + 0.08 * (rr_ - 0.5) + 0.1 * mott
+    d = np.ones_like(d)  # no scale centres: the lichen fleck below never lands
 base = BELLY + (BACK - BELLY) * smooth(-0.75, -0.35, up)[..., None]
 col_ = base + (MARK - base) * (0.85 * mark)[..., None]
 hr2 = np.sin(cell * 78.233) * 12543.31
@@ -337,6 +353,8 @@ col_[speck] = col_[speck] * 0.6 + SPECK * 0.4
 belly = smooth(-0.62, -0.8, up)
 by = (V2 * NROW * 0.5) % 1.0
 scute = 1.0 - 0.3 * smooth(0.82, 1.0, by) + 0.06 * (by - 0.5)
+if SKIN == "rings":
+    scute = shade  # a leech's sole is ringed like its back
 s = shade * (1 - belly) + scute * belly
 col_ = np.clip(col_ * s[..., None], 0, 1)
 pix = np.ones((TS, TS, 4), np.float32)
@@ -353,7 +371,7 @@ bsdf = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED")
 tn = nt.nodes.new("ShaderNodeTexImage")
 tn.image = body_img
 nt.links.new(tn.outputs["Color"], bsdf.inputs["Base Color"])
-bsdf.inputs["Roughness"].default_value = 0.55
+bsdf.inputs["Roughness"].default_value = 0.3 if SKIN == "rings" else 0.55  # a leech glistens
 
 bm.normal_update()
 bm.to_mesh(body.data)

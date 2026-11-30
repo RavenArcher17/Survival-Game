@@ -115,6 +115,19 @@ fae / humanoid). Lessons from the Forest:
   (`wire_creatures.mjs rootcoil=Rootcoil:0:0.625`) and set its `pace` from the rig's printed wavelength.
 - A boss on its species' body whose code adds a crown it can lose: `cut_above_head.py` (Hornwarden: the Elderelk's
   antlers cut, `--gap -0.06 --behind -1`).
+Swamp lessons (11-30):
+- Flying birds: `rig_quadruped.py ... --legs 2 --wings wing.png [--wing-span 1.0]` adds flight wings from a picture of
+  one spread wing (root at the left; `wing_card.py` builds them), shrunk into the back on the ground and opened in new
+  Fly and Hover clips; `wire_creatures.mjs` wires those clips too. Spread-wing concepts come out as loose feathers:
+  crop one wing out of whatever sheet has one and cut it out with the background remover.
+- Leeches: concept them from above (a leech lies straight seen from above) and `rig_special.py --body worm --top-down`;
+  a smaller or swollen variant is the same model with a `meshScale` (and `--stretch` under 1 for a squat one, the Bloat).
+- Snails: `rig_special.py --body worm --gait glide` (no sideways bend, so the shell rides level).
+- `serpent_build.py --skin rings --pattern stripes`: a leech's ringed, glossy trunk instead of scales.
+- A concept with the right animal and a stray second one on the sheet: crop it onto its own square (Murkjaw from a
+  three-view sheet).
+- Look code that moves a part in its frame's relative space must convert from cm: a rig made 1 unit tall is scaled up
+  hundreds of times (Mother Maw's mat bobbed metres off her back).
 - `wire_creatures.mjs` sets `ownBody`: the lands' look code then adds only the parts that do something (a flock,
   a larder, coils round a held body), none of the horns, plates and wings it grew on a borrowed mesh.
 
