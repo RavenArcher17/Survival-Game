@@ -1,8 +1,9 @@
 // The Ocean & reefs' ground dressed on the round island (slice 10), into Data/wildreach_dressing.json, as
 // grave_waste_dressing.mjs does:
 //   - its old land (O1..O5 and the Spine: the round island's zone letters 1..5 and 7) has its own decor, moved with it
-//     (Data/wildreach_ocean.json decor: dune grass, tamarisk, driftwood, the Spine's granite, kelp, coral...; drawn by
+//     (Data/wildreach_ocean.json decor: dune grass, driftwood, the Spine's granite, kelp, coral...; drawn by
 //     WROceanScenery), so the first pass's and the neighbours' dressing comes off it, but the shore's wrack and pebbles;
+//   - its tamarisk scrub is the dressing's salt scrub (storm_shrub), where ocean_content.mjs moved it;
 //   - O6 the Saltgate Vale is new ground: wind-bent scrub and the Spine's granite tumbled down its inner face, thinning
 //     with height, clumped; nothing on the roads, the stream, the Ocean's places, the meadow, or too steep;
 //   - the map's points of interest gain the Ocean's landmarks and camps.
@@ -70,6 +71,20 @@ const out = Object.fromEntries(KINDS.map((k) => [k, []]));
 			}
 		}
 	}
+}
+
+// ---- the old land's tamarisk scrub (ocean_content.mjs moves it out of the Ocean's decor: as code meshes it held a third of
+// the Ocean's mesh memory): the dressing's grey-green salt scrub where it stood, but off places, roads and the meadow ---
+{
+	let rows = [];
+	try { rows = read("Saved/RoundIsland/ocean_tamarisk.json"); } catch { /* none */ }
+	let n = 0;
+	for (const [x, y, z, yaw, sc] of rows) {
+		if (meadow(x, y) || BARE.has(surfAt(x, y)) || onPlace(x, y) || hAt(x, y) < 0.8 || slopeDeg(x, y) > MAXSLOPE.storm_shrub) continue;
+		out.storm_shrub.push(Math.round(x * 100), Math.round(y * 100), Math.round(hAt(x, y) * 100), Math.round(yaw), +(1.3 * (sc || 1)).toFixed(3));
+		n++;
+	}
+	console.log(`ocean dressing: ${n} of the old land's ${rows.length} tamarisks as salt scrub`);
 }
 
 // ---- into the map's dressing file -----------------------------------------------------------------------------------------

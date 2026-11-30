@@ -21,6 +21,12 @@
 - **Fixed: a crash loading a world** (hosting one or playing one alone, either map): about one load in two crashed the
   graphics driver in its first frames, drawing the world while its assets were still coming in. The world isn't drawn
   for its first 2 seconds and 20 frames, behind the loading cover.
+- **The Ocean shore cleaned up and lighter:** its tamarisk scrub is drawn as the dressing's instanced salt scrub (each of
+  its 1,783 bushes was its own generated mesh: 1.8 million vertices, a third of the Ocean's mesh memory, and they read
+  as lollipops). The stand-ins kept for generated meshes that might be missing, builders and helpers nothing calls, and
+  data nothing reads are gone (344 lines), with two unused meshes.
+- **Fixed: the Sun & sand path's numbers in tuning.json were never read** (they sat inside the tide's block since 11-15;
+  the game used its built-in values, the same numbers, so nothing changes in play).
 - **The Ocean's shrines** have the tide's wrack, shells and driftwood at their foot (they had the volcano's sulfur crust,
   drawn in the Ocean's sea-green as cyan tiles).
 

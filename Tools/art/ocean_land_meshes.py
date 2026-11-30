@@ -30,7 +30,6 @@ Frames (cm; +X forward, Z up, the origin on the ground unless said):
   SM_OceanLandRib_A       a whale's rib, 5.5 m along its curve, rising from the origin and over toward +X to its tip at
                           (330, 0, 465) (WROceanSites.cpp's chapel lays its planks on this line).
   SM_OceanLandVertebra_A  a whale's vertebra 1.2 m across its wings (the chapel's altar), origin under its middle.
-  SM_OceanLandShell_A     a cockle 12 cm across, hinge at the origin, opening toward +X, lying on its back.
   SM_OceanLandMirror_A    (kit) a Sunwatch bronze signal mirror 2.5 m across facing +X, its trunnions along Y.
   SM_OceanLandMirrorFace_A(kit) its polished face (the dish's front only), same frame.
   SM_OceanLandStand_A     the mirror's carved sandstone stand, its trunnion seats at z 360 (y +-140).
@@ -1156,29 +1155,6 @@ def vertebra(seed=149):
     return m
 
 
-def shell(seed=151):
-    """A cockle: ribbed, round, its hinge at the origin, lying on its back (hollow up)."""
-    m = Mesh()
-    rings = []
-    nr, na = 7, 18
-    for i in range(nr + 1):
-        r = 6.0 * i / nr
-        ring = []
-        for j in range(na):
-            a = -PI * 0.42 + PI * 0.84 * j / (na - 1)
-            rib_h = 0.35 * (1.0 if j % 2 == 0 else 0.0) * (i / nr)
-            x, y = r * math.cos(a) + 0.5, r * math.sin(a)
-            z = 2.6 * (1.0 - (r / 6.0) ** 2) * (1.0 - 0.0) - 0.0 + rib_h
-            c = mix((0.72, 0.68, 0.6, 0.5), (0.68, 0.48, 0.4, 0.5), (j % 5) / 5.0 * 0.6)
-            ring.append(m.pt((x, y, -z + 2.8), c))
-        rings.append(ring)
-    m.grid(rings, lambda q: (0.0, 0.0, 1.0), wrap=False)
-    # its back (the outside, underneath)
-    rings2 = [[m.pt((p[0], p[1], p[2] - 0.5), tone(m.cols[k], 0.8)) for k in ring for p in [m.pts[k]]] for ring in rings]
-    m.grid(rings2, lambda q: (0.0, 0.0, -1.0), wrap=False)
-    return m
-
-
 # ================================================================================================ the Sunwatch
 
 def mirror(seed=157, face_only=False):
@@ -1908,7 +1884,7 @@ def turtle(seed=263):
 
 
 for _n, _f in (("SM_OceanLandTerrace_A", terrace), ("SM_OceanLandDryWall_A", dry_wall), ("SM_OceanLandWell_A", well), ("SM_OceanLandJaw_A", jaw),
-               ("SM_OceanLandCairn_A", cairn), ("SM_OceanLandRib_A", rib), ("SM_OceanLandVertebra_A", vertebra), ("SM_OceanLandShell_A", shell),
+               ("SM_OceanLandCairn_A", cairn), ("SM_OceanLandRib_A", rib), ("SM_OceanLandVertebra_A", vertebra),
                ("SM_OceanLandMirror_A", mirror), ("SM_OceanLandMirrorFace_A", lambda: mirror(face_only=True)), ("SM_OceanLandStand_A", stand),
                ("SM_OceanLandStand_B", lambda: stand(broken=True)), ("SM_OceanLandPath_A", path_section), ("SM_OceanLandSunDisc_A", sun_disc),
                ("SM_OceanLandGauge_A", gauge), ("SM_OceanLandBasin_A", basin), ("SM_OceanLandKelpPit_A", kelp_pit), ("SM_OceanLandKelpPit_B", lambda: kelp_pit(heap=True)),

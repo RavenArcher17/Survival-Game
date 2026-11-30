@@ -86,12 +86,7 @@ const GRID = (() => {
 	G.rows = G.rows.map((r, j) => r.split("").map((c, i) => (c === "p" && G.x0 + (i + 0.5) * G.cell < crest[j] ? "~" : c)).join(""));
 	return G;
 })();
-const LANDRX = /[pthskr]/, ONLAND = /[pths]/;
-/** The old zone letter at an old point ("~" outside). */
-export function oceanOldLetter([x, y]) {
-	const i = Math.floor((x - GRID.x0) / GRID.cell), j = Math.floor((y - GRID.y0) / GRID.cell);
-	return i >= 0 && j >= 0 && i < GRID.width && j < GRID.height ? GRID.rows[j][i] : "~";
-}
+const LANDRX = /[pthskr]/;
 
 // ---- the old coast and the crest per line ---------------------------------------------------------------------------
 // Local terms: s across = -y (north larger), t inward = -x (west larger): a mirror. The coast is the old file's own

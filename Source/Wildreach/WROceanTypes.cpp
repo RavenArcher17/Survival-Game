@@ -25,8 +25,6 @@ namespace WROceanImpl
 		FWROceanData::FPlace P;
 		P.Id = FName(*OStr(O, TEXT("id")));
 		P.Kind = FName(*OStr(O, TEXT("kind")));
-		P.Name = OStr(O, TEXT("name"));
-		P.Zone = FName(*OStr(O, TEXT("zone")));
 		P.At = FVector(ONum(O, TEXT("x")), ONum(O, TEXT("y")), ONum(O, TEXT("z"))) * 100.0;
 		P.Yaw = float(ONum(O, TEXT("yaw")));
 		P.Variant = int32(ONum(O, TEXT("variant")));
@@ -34,7 +32,6 @@ namespace WROceanImpl
 		P.Lean = float(ONum(O, TEXT("lean")));
 		P.Stack = float(ONum(O, TEXT("stack"))) * 100.f;
 		bool B = false;
-		if (O->TryGetBoolField(TEXT("sea"), B)) P.bSea = B;
 		if (O->TryGetBoolField(TEXT("camp"), B)) P.bCamp = B;
 		return P;
 	}
@@ -107,15 +104,10 @@ const FWROceanData& FWROceanData::Get()
 bool FWROceanData::Parse(const TSharedPtr<FJsonObject>& J)
 {
 	using namespace WROceanImpl;
-	SeaM = float(ONum(J, TEXT("sea"), 0.6));
 	const TArray<TSharedPtr<FJsonValue>>* A = nullptr;
 	if (J->TryGetArrayField(TEXT("frame"), A) && A->Num() >= 4)
 	{
 		Frame = FBox2D(FVector2D((*A)[0]->AsNumber(), (*A)[1]->AsNumber()) * 100.0, FVector2D((*A)[2]->AsNumber(), (*A)[3]->AsNumber()) * 100.0);
-	}
-	if (const TSharedPtr<FJsonObject>* Z = nullptr; J->TryGetObjectField(TEXT("zones"), Z))
-	{
-		for (const auto& KV : (*Z)->Values) ZoneNames.Add(FName(*KV.Key), KV.Value->AsString());
 	}
 	OPoints(J, TEXT("coast"), Coast);
 	if (const TSharedPtr<FJsonObject>* T = nullptr; J->TryGetObjectField(TEXT("tide"), T)) OPoints(*T, TEXT("outline"), TideOutline);
@@ -153,9 +145,7 @@ bool FWROceanData::Parse(const TSharedPtr<FJsonObject>& J)
 			const TSharedPtr<FJsonObject> O = V->AsObject();
 			FCave C;
 			C.Id = FName(*OStr(O, TEXT("id")));
-			C.Name = OStr(O, TEXT("name"));
-			C.Zone = FName(*OStr(O, TEXT("zone")));
-			C.At = FVector(ONum(O, TEXT("x")), ONum(O, TEXT("y")), ONum(O, TEXT("z"))) * 100.0;
+			C.At =FVector(ONum(O, TEXT("x")), ONum(O, TEXT("y")), ONum(O, TEXT("z"))) * 100.0;
 			C.Roof = float(ONum(O, TEXT("roof"), 6.0)) * 100.f;
 			bool B = false;
 			if (O->TryGetBoolField(TEXT("dry"), B)) C.bDry = B;
@@ -170,12 +160,9 @@ bool FWROceanData::Parse(const TSharedPtr<FJsonObject>& J)
 				double Mz = 0.0;
 				if ((*M)->TryGetNumberField(TEXT("z"), Mz)) { C.MouthZ = float(Mz) * 100.f; C.bMouthZ = true; }
 			}
-			C.Arena = FName(*OStr(O, TEXT("arena")));
-			C.Legendary = FName(*OStr(O, TEXT("legendary")));
 			C.Side = OPtField(O, TEXT("side"));
 			if (O->TryGetArrayField(TEXT("islands"), R)) for (const auto& Rv : *R) C.Islands.Add(OPt(Rv->AsArray()));
-			OGives(O, TEXT("creatures"), C.Creatures);
-			C.Turn = float(ONum(O, TEXT("turn")));
+			C.Turn =float(ONum(O, TEXT("turn")));
 			C.LandCave = FName(*OStr(O, TEXT("landCave")));
 			Caves.Add(C);
 		}
@@ -191,8 +178,7 @@ bool FWROceanData::Parse(const TSharedPtr<FJsonObject>& J)
 				const TSharedPtr<FJsonObject> O = V->AsObject();
 				FHallRoom R;
 				R.Id = FName(*OStr(O, TEXT("id")));
-				R.Name = OStr(O, TEXT("name"));
-				R.At = FVector(HallAt.X + ONum(O, TEXT("dx")) * 100.0, HallAt.Y + ONum(O, TEXT("dy")) * 100.0, ONum(O, TEXT("z")) * 100.0);
+				R.At =FVector(HallAt.X + ONum(O, TEXT("dx")) * 100.0, HallAt.Y + ONum(O, TEXT("dy")) * 100.0, ONum(O, TEXT("z")) * 100.0);
 				R.R = float(ONum(O, TEXT("r"), 8.0)) * 100.f;
 				FString Air;
 				bool bAir = false;
@@ -227,14 +213,12 @@ bool FWROceanData::Parse(const TSharedPtr<FJsonObject>& J)
 			bool B = false;
 			if (O->TryGetBoolField(TEXT("under"), B)) N.bUnder = B;
 			if (O->TryGetBoolField(TEXT("wild"), B)) N.bWild = B;
-			N.Cave = FName(*OStr(O, TEXT("cave")));
-			N.Size = float(ONum(O, TEXT("size"), 1.0));
+			N.Size =float(ONum(O, TEXT("size"), 1.0));
 			Nodes.Add(N);
 		}
 	}
 	if (const TSharedPtr<FJsonObject>* T = nullptr; J->TryGetObjectField(TEXT("tsunami"), T))
 	{
-		TsunamiContour = float(ONum(*T, TEXT("contour"), 6.0)) * 100.f;
 		if ((*T)->TryGetArrayField(TEXT("stones"), A))
 		{
 			for (const auto& V : *A) { const auto& R = V->AsArray(); TsunamiStones.Add(OPt(R)); TsunamiYaw.Add(R.Num() > 3 ? float(R[3]->AsNumber()) : 0.f); }
@@ -245,7 +229,6 @@ bool FWROceanData::Parse(const TSharedPtr<FJsonObject>& J)
 		OPoints(*Dk, TEXT("towers"), DykeTowers);
 		DykeWallTop = float(ONum(*Dk, TEXT("wallTop"), -1.0)) * 100.f;
 	}
-	OPoints(J, TEXT("sluiceway"), Sluiceway);
 	OPoints(J, TEXT("inlet"), Inlet);
 	OPoints(J, TEXT("road"), Road);
 	OPoints(J, TEXT("saltgate"), Saltgate);
@@ -312,20 +295,10 @@ bool FWROceanData::Parse(const TSharedPtr<FJsonObject>& J)
 		for (const auto& V : *A)
 		{
 			const auto O = V->AsObject(); FPocket P;
-			P.Cave = FName(*OStr(O, TEXT("cave")));
-			P.Hall = FName(*OStr(O, TEXT("hall")));
-			P.At = FVector(ONum(O, TEXT("x")), ONum(O, TEXT("y")), ONum(O, TEXT("z"))) * 100.0;
+			P.At =FVector(ONum(O, TEXT("x")), ONum(O, TEXT("y")), ONum(O, TEXT("z"))) * 100.0;
 			P.R = float(ONum(O, TEXT("r"), 10.0)) * 100.f;
 			P.Top = float(ONum(O, TEXT("top"), ONum(O, TEXT("z")) + 4.0)) * 100.f;
 			Pockets.Add(P);
-		}
-	}
-	if (const TSharedPtr<FJsonObject>* R = nullptr; J->TryGetObjectField(TEXT("routes"), R))
-	{
-		for (const auto& KV : (*R)->Values)
-		{
-			TArray<FVector>& Pts = Routes.Add(FName(*KV.Key));
-			for (const auto& V : KV.Value->AsArray()) Pts.Add(OPt(V->AsArray()));
 		}
 	}
 	if (J->TryGetArrayField(TEXT("secrets"), A))
@@ -341,10 +314,6 @@ bool FWROceanData::Parse(const TSharedPtr<FJsonObject>& J)
 			OGives(O, TEXT("pays"), S.Pays);
 			Secrets.Add(S);
 		}
-	}
-	if (J->TryGetArrayField(TEXT("portalSlots"), A))
-	{
-		for (const auto& V : *A) { const auto O = V->AsObject(); FSlot S; S.Rank = FName(*OStr(O, TEXT("rank"))); S.At = FVector(ONum(O, TEXT("x")), ONum(O, TEXT("y")), ONum(O, TEXT("z"))) * 100.0; PortalSlots.Add(S); }
 	}
 	// The hand spots and the caches (the server spawns them: UWROceanWorld::SpawnServerActors).
 	if (J->TryGetArrayField(TEXT("spots"), A))
@@ -390,7 +359,6 @@ bool FWROceanData::Parse(const TSharedPtr<FJsonObject>& J)
 }
 
 const FWROceanData::FPlace* FWROceanData::FindSite(FName Id) const { return Sites.FindByPredicate([Id](const FPlace& P) { return P.Id == Id; }); }
-const FWROceanData::FPlace* FWROceanData::FindLandmark(FName Id) const { return Landmarks.FindByPredicate([Id](const FPlace& P) { return P.Id == Id; }); }
 const FWROceanData::FCave* FWROceanData::FindCave(FName Id) const { return Caves.FindByPredicate([Id](const FCave& C) { return C.Id == Id; }); }
 const FWROceanData::FHallRoom* FWROceanData::FindHallRoom(FName Id) const { return HallRooms.FindByPredicate([Id](const FHallRoom& R) { return R.Id == Id; }); }
 
@@ -621,16 +589,4 @@ bool WROcean::InHall(const FVector& World)
 		if (FVector::Dist2D(World, R.At) < R.R + 300.f && World.Z > R.At.Z - 400.f && World.Z < R.At.Z + 900.f) return true;
 	}
 	return false;
-}
-
-bool WROcean::BelowTsunamiLine(const UObject* WorldContext, const FVector& World)
-{
-	if (!Contains(World)) return false;
-	// Seaward of the stones' line and lower than the contour (the bore runs up to the line and no further).
-	const FWROceanData& D = FWROceanData::Get();
-	const float Ground = WRLand::GroundZAt(World, World.Z);
-	if (Ground >= D.TsunamiContour + 30.f) return false;
-	// (Seaward of the Spine: the Old Island's west sea lay past x 900 m; a map file's Spine and the Vale behind it.)
-	if (D.bMapFile) { const TCHAR L = D.GridLetter(World); return L != TEXT('p') && L != TEXT('v'); }
-	return World.X > 90000.f;
 }

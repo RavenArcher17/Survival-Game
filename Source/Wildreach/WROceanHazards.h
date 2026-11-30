@@ -67,10 +67,8 @@ private:
 	struct FMan { FVector Base = FVector::ZeroVector; FVector Offset = FVector::ZeroVector; float Phase = 0.f; int32 Fleet = 0; };
 	TArray<FMan> Men;
 	TArray<TWeakObjectPtr<AActor>> ManLooks;
-	TArray<TWeakObjectPtr<AActor>> RipLooks;
 	UPROPERTY(Transient) TArray<TObjectPtr<AWRTideWater>> Pockets;
-	struct FRipTrack { int32 Index = -1; float Along = 0.f; float Across = 0.f; };
-	TMap<TWeakObjectPtr<AActor>, FRipTrack> InRips;
+	TMap<TWeakObjectPtr<AActor>, int32> InRips;      // a swimmer caught in a rip: its index
 	TArray<double> BlowNext;       // server: the next column's time per blowhole
 	TArray<bool> BlowTold;
 	TArray<double> SurgeStart;     // server: the running wave's start per channel (< 0 none)

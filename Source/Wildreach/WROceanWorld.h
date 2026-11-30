@@ -15,7 +15,6 @@ class AWRCharacterBase;
 class AWRResourceNode;
 class AWRWorldCache;
 class AWROceanState;
-class UExponentialHeightFogComponent;
 class UPostProcessComponent;
 
 /** One place of the Ocean, modelled in code at real scale: a landmark, a hand site, a kit POI, a cave, a Drowned Hall
@@ -31,7 +30,6 @@ public:
 	virtual void Tick(float DeltaSeconds) override;
 	/** The row it was built from (a cave's, a decor cell's index). */
 	int32 Index = -1;
-	FName Zone;
 	void BuildOcean();
 	/** The Tide Clock's cedar float (rides the live level in its slot). */
 	UPROPERTY(Transient) TObjectPtr<USceneComponent> Float;
@@ -45,7 +43,6 @@ public:
 	TArray<float> LeafSign;
 	/** The Beacon Stack's fire (shows when your clan lit it). */
 	UPROPERTY(Transient) TObjectPtr<USceneComponent> Fire;
-	float MoveClock = 0.f;
 };
 
 /**
@@ -116,20 +113,18 @@ public:
 	virtual bool IsTickable() const override { return bActive; }
 
 	static UWROceanWorld* Get(const UObject* WorldContext);
-	bool IsActive() const { return bActive; }
-	bool IsBuilt() const { return bSceneryDone; }
 
 	// Interact (WRWorldNpc's hooks): the prompt, the client's E, the server's "world ocean ..." command.
 	static bool Prompt(const AWRPlayerController* PC, FString& OutTarget, FString& OutVerb);
 	static bool ClientInteract(AWRPlayerController* PC);
 	static FString Command(AWRPlayerController* PC, const TArray<FString>& Args);
 
-	AWROceanSpot* SpotNear(const FVector& P, float Range = 0.f) const;
+	/** The spot within its reach of P, the nearest. */
+	AWROceanSpot* SpotNear(const FVector& P) const;
 	/** A harpoon line held by Who and a mooring stone's ring within 3 m of them: where to tie it. */
 	bool TieRing(const APawn* Who, FVector& OutRing) const;
-	AWROceanSpot* FindSpot(FName Id) const;
-	const TArray<TWeakObjectPtr<AWROceanScenery>>& GetScenery() const { return Scenery; }
-	AWRResourceNode* SpawnNode(FName Item, const FVector& At, int32 Hits, float PerHit, float RespawnSeconds, float Yaw = -1.f);
+	/** A gathering node at a random yaw. */
+	AWRResourceNode* SpawnNode(FName Item, const FVector& At, int32 Hits, float PerHit, float RespawnSeconds);
 	AWRWorldCache* SpawnCache(const FVector& At, float Yaw, const FString& Title, const TMap<FName, int32>& Items, const FString& Lore, float RefillHours);
 	AWROceanSpot* SpawnSpot(FName Kind, FName Id, const FVector& At, const FString& Title, const FString& Verb, float Seconds);
 	/** Server: a survivor read a tsunami stone (Hae-won's fifth asks for all nine). */
@@ -141,11 +136,11 @@ private:
 	void SpawnServerActors();
 	void StepLights(float Dt);
 	void StepServer(float Dt);
-	/** The local camera under water: the murk by band (40 / 25 / 12 m; x0.5 in Sea fog), the blue tint (every drawing
-	 *  machine; WRUnderwater's "under"). */
+	/** The local camera under water (WRUnderwater::ViewUnder): a blue grade and a vignette blended in, every drawing
+	 *  machine (the murk is the sky's fog, WRUnderwater::ApplyFog). */
 	void TickLocalWater(float Dt);
 
-	struct FPiece { FName Kind; FName Id; FName Zone; FVector At; float Yaw; int32 Index; int32 Variant; float Size; };
+	struct FPiece { FName Kind; FName Id; FVector At; float Yaw; int32 Index; int32 Variant; float Size; };
 	TArray<FPiece> Pieces;
 	int32 PiecesBuilt = 0;
 	bool bActive = false, bQueued = false, bSceneryDone = false, bServerDone = false;
@@ -155,7 +150,6 @@ private:
 	TArray<TWeakObjectPtr<AWRWorldCache>> Caches;
 	TWeakObjectPtr<AWROceanState> State;
 	UPROPERTY(Transient) TObjectPtr<AActor> WaterLook;
-	UPROPERTY(Transient) TObjectPtr<UExponentialHeightFogComponent> UnderFog;
 	UPROPERTY(Transient) TObjectPtr<UPostProcessComponent> UnderPost;
 	float UnderBlend = 0.f;
 };

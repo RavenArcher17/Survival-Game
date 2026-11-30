@@ -59,17 +59,16 @@ namespace WROceanParts
 		}
 	}
 
-	bool OlGen(FOcCtx& C, const TCHAR* Name, const FVector& At, const FRotator& Rot, const FVector& Scale, bool bCollide, bool bShadow)
+	void OlGen(FOcCtx& C, const TCHAR* Name, const FVector& At, const FRotator& Rot, const FVector& Scale, bool bCollide, bool bShadow)
 	{
 		UStaticMesh* Mesh = OlMesh(Name);
-		if (!Mesh) return false;
-		if (C.B.bServer && !bCollide) return true;
+		if (!Mesh || (C.B.bServer && !bCollide)) return;
 		// (a static mesh part each, as OcGenRock: M_OceanRock drew the engine's grey on an instanced part, its colours lost)
 		UStaticMeshComponent* Part = NewObject<UStaticMeshComponent>(C.A);
 		Part->SetStaticMesh(Mesh);
 		Part->SetupAttachment(C.A->GetRootComponent());
 		Part->SetRelativeTransform(FTransform(Rot, At, Scale));
-		static UMaterialInterface* Mat = [] { UMaterialInterface* M = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Art/Gen/M_OceanRock.M_OceanRock")); return M ? M : LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Terrain/M_CaveRock.M_CaveRock")); }();
+		static UMaterialInterface* Mat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Art/Gen/M_OceanRock.M_OceanRock"));
 		if (!C.B.bServer && Mat) for (int32 m = 0; m < FMath::Max(1, Part->GetNumMaterials()); ++m) Part->SetMaterial(m, Mat);
 		Part->SetCollisionProfileName(bCollide ? TEXT("BlockAll") : TEXT("NoCollision"));
 		Part->SetCanEverAffectNavigation(false);
@@ -77,12 +76,11 @@ namespace WROceanParts
 		Part->SetCullDistance(C.B.Cull);
 		Part->SetCachedMaxDrawDistance(C.B.Cull);
 		Part->RegisterComponent();
-		return true;
 	}
 
-	bool OlGenKit(FOcCtx& C, const TCHAR* Name, const FVector& At, const FRotator& Rot, const FVector& Scale, const FSurf& S, bool bCollide)
+	void OlGenKit(FOcCtx& C, const TCHAR* Name, const FVector& At, const FRotator& Rot, const FVector& Scale, const FSurf& S, bool bCollide)
 	{
-		return OcGen(C, Name, At, Rot, Scale, FLinearColor::White, bCollide, &S, true);
+		OcGen(C, Name, At, Rot, Scale, FLinearColor::White, bCollide, &S, true);
 	}
 
 	float OlFloor(FBuild& B, const FVector& Centre, float Yaw, float HalfX, float HalfY, float MaxDrop)
@@ -236,7 +234,7 @@ namespace WROceanParts
 		}
 	}
 
-	void OlBoat(FBuild& B, const FVector& Base, const FRotator& Rot, float Length, float Planked, float Broken, int32 Seed, const FSurf& Plank, bool bCollide)
+	void OlBoat(FBuild& B, const FVector& Base, const FRotator& Rot, float Length, float Planked, float Broken, int32 Seed, const FSurf& Plank)
 	{
 		const float Beam = Length * 0.27f, Depth = Length * 0.11f;
 		const FLinearColor Rib = OcSRGB(0x7E, 0x6A, 0x52) * 0.45f;
@@ -311,7 +309,7 @@ namespace WROceanParts
 				B.K.Rod(OcTimber(0.65f), Hull(S, 0.85f, -1.f), Hull(S, 0.85f, 1.f), 6.f, true);
 			}
 		}
-		if (bCollide) B.Box(Base + Rot.RotateVector(FVector(0, 0, Depth * 0.55f)), FVector(Length * 0.46f, Beam * 0.42f, Depth * 0.55f), Rot);
+		B.Box(Base + Rot.RotateVector(FVector(0, 0, Depth * 0.55f)), FVector(Length * 0.46f, Beam * 0.42f, Depth * 0.55f), Rot);
 	}
 
 	float OlHouse(FOcCtx& C, const FVector& At, float Yaw, EOlHouse Kind, int32 Seed, const FOlHouseOpts& O)
@@ -432,33 +430,30 @@ namespace WROceanParts
 		}
 		return Floor;
 	}
-	void OlColossus(FOcCtx& C, const FTransform& Frame)
+	void OlColossus(FOcCtx& C)
 	{
 		// The Sunwatch's champion face-down in the Gate Inlet (biome-desert's fix): the made statue (ocean_land_meshes.py
 		// colossus: 40 m of sandstone lying along X, its head toward the pass, the right cheek and the gold-leaf eye up
 		// toward -Y, the right arm reaching on toward Saltgate, the back eaten into coral hollows); the Saltkin whaling chain
 		// thrice round its neck and away to a bronze stake; harpoons still in its shoulders; the eye's glint at night.
 		FBuild& B = C.B;
-		const auto P = [&](const FVector& L) { return Frame.TransformPosition(L); };
-		const auto R = [&](const FRotator& L) { return (Frame.GetRotation() * L.Quaternion()).Rotator(); };
-		const auto Gl = [&](float X, float Y, float Fb) { const FVector W = P(FVector(X, Y, 0.f)); return B.G(W.X, W.Y, Fb) - float(Frame.GetLocation().Z); };
-		const float Z0 = Gl(0.f, 0.f, 0.f) - 130.f;   // (round 2: sunk to its shoulders and hips: its back, the turned head and the broken arm out of the water)
+		const float Z0 = B.G(0.f, 0.f, 0.f) - 130.f;   // (round 2: sunk to its shoulders and hips: its back, the turned head and the broken arm out of the water)
 		const FVector O(-1200.f, 0.f, Z0);
-		if (!OlGen(C, TEXT("SM_OceanLandColossus_A"), P(O), R(FRotator::ZeroRotator), FVector(1.f), true)) return;
+		OlGen(C, TEXT("SM_OceanLandColossus_A"), O, FRotator::ZeroRotator, FVector(1.f), true);
 		const FVector Neck = O + FVector(1420.f, 0.f, 180.f);
 		for (int32 w = 0; w < 3; ++w)
 		{
 			for (int32 s = 0; s < 14; ++s)
 			{
 				const float A0 = s / 14.f * 2.f * PI, A1 = (s + 1) / 14.f * 2.f * PI;
-				OlChain(C, P(Neck + FVector(w * 80.f - 80.f, FMath::Cos(A0) * 285.f, FMath::Sin(A0) * 265.f)), P(Neck + FVector(w * 80.f - 75.f, FMath::Cos(A1) * 285.f, FMath::Sin(A1) * 265.f)), 80.f, 0.f, OcRust());
+				OlChain(C, Neck + FVector(w * 80.f - 80.f, FMath::Cos(A0) * 285.f, FMath::Sin(A0) * 265.f), Neck + FVector(w * 80.f - 75.f, FMath::Cos(A1) * 285.f, FMath::Sin(A1) * 265.f), 80.f, 0.f, OcRust());
 			}
 		}
-		const FVector Sg(2400.f, -1700.f, Gl(2400.f, -1700.f, Z0));
-		B.K.Add(OcVerdigris(), FVector(90.f, 90.f, 400.f), P(Sg + FVector(0, 0, 100.f)), R(FRotator(12.f, 30.f, 0.f)), EWRLookMesh::Cylinder);
-		B.K.Add(OcBronze(), FVector(120.f, 120.f, 30.f), P(Sg + FVector(0, 0, 290.f)), R(FRotator(12.f, 30.f, 0.f)), EWRLookMesh::Cylinder);
-		OlChain(C, P(Neck + FVector(0, -250.f, 0.f)), P(Sg + FVector(0, 0, 260.f)), 70.f, 200.f, OcRust());
-		for (int32 h = 0; h < 5; ++h) OcHarpoon(B, P(O + FVector(700.f + h * 160.f, (h % 2 ? 1.f : -1.f) * (180.f + 40.f * h), 330.f)), Frame.TransformVector(FVector(0.15f, (h % 2) ? 0.35f : -0.35f, 1.f)), 240.f, true);
-		B.N.Add(FSurf::Lit(OcSRGB(0xFF, 0xD8, 0x80), 2.f), FVector(40.f, 16.f, 70.f), P(O + FVector(1832.f, -300.f, 373.f)), R(FRotator::ZeroRotator), EWRLookMesh::Sphere);
+		const FVector Sg(2400.f, -1700.f, B.G(2400.f, -1700.f, Z0));
+		B.K.Add(OcVerdigris(), FVector(90.f, 90.f, 400.f), Sg + FVector(0, 0, 100.f), FRotator(12.f, 30.f, 0.f), EWRLookMesh::Cylinder);
+		B.K.Add(OcBronze(), FVector(120.f, 120.f, 30.f), Sg + FVector(0, 0, 290.f), FRotator(12.f, 30.f, 0.f), EWRLookMesh::Cylinder);
+		OlChain(C, Neck + FVector(0, -250.f, 0.f), Sg + FVector(0, 0, 260.f), 70.f, 200.f, OcRust());
+		for (int32 h = 0; h < 5; ++h) OcHarpoon(B, O + FVector(700.f + h * 160.f, (h % 2 ? 1.f : -1.f) * (180.f + 40.f * h), 330.f), FVector(0.15f, (h % 2) ? 0.35f : -0.35f, 1.f), 240.f, true);
+		B.N.Add(FSurf::Lit(OcSRGB(0xFF, 0xD8, 0x80), 2.f), FVector(40.f, 16.f, 70.f), O + FVector(1832.f, -300.f, 373.f), FRotator::ZeroRotator, EWRLookMesh::Sphere);
 	}
 }

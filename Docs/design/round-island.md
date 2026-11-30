@@ -729,6 +729,12 @@ the Blue Wall (-35 to -70 m) and the abyss (-90 m) 2.55 km out; most of its plac
   island only as its own: each master's row in Data/wildreach_world.json carries "marks", moved with its land by the
   land's content script (`WRWorld::QuestMark`). `Tools/terrain/round_pois.mjs` puts every land cave with a surface
   way in on the map (only the Volcanic's and the Tundra's were); the Wasteland's camps are named.
+- **The Ocean's cleanup (11-29):** its tamarisk scrub is the map's dressing (ocean_content.mjs writes the moved rows to
+  Saved/RoundIsland/ocean_tamarisk.json, ocean_dressing.mjs lays them as storm_shrub x1.3 off places, roads and the
+  meadow): as WROceanScenery code meshes its 1783 bushes held 1.8 M vertices. wildreach_ocean.json leaves out the old
+  keys nothing reads (yMap, sea, zones, sluiceway, routes, portalSlots; the Sluiceway Bridge is seated from the moved
+  line in ocean_content.mjs itself). The C++ dropped its stand-ins for generated meshes (all are in Content/Art/Gen:
+  the mesh loaders warn if one is missing), its unused builders, parameters and parsed fields.
 - **The front end (11-29):** GameDefaultMap is L_Wildreach (the menu's island: no world, nothing saved); its camera
   is tuning flow.menuCameras.L_Wildreach (the lake, over to the volcano and Hearthmoot); leaving a world opens the
   GameDefaultMap; Tools/package.ps1 cooks both maps; Tools/uishots.ps1 -MainMenu starts on the GameDefaultMap. A world's

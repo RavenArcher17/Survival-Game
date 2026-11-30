@@ -8,7 +8,6 @@
 #include "WRToolMesh.h"
 #include "WRUnderwater.h"
 #include "ProceduralMeshComponent.h"
-#include "Components/ActorComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
 

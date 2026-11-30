@@ -3,8 +3,6 @@
 #include "WROceanSceneryParts.h"
 #include "WROceanLandParts.h"
 #include "Wildreach.h"
-#include "WRTide.h"
-#include "WRTuning.h"
 
 namespace WROceanParts
 {
@@ -246,9 +244,8 @@ namespace WROceanParts
 				{
 					const int32 Sd = t * 2 + (Side > 0);
 					if (Sd == 11) { Back -= 470.f; continue; }      // (a gap: the heaps stand there)
-					const float Ly0 = 0.36f + 0.16f * B.Rand(Sd + 21);
-					const float Ly = Ly0;
-					const float Yo = Side * (230.f + 1000.f * Ly0 + 120.f * B.Rand(Sd + 22)) + 60.f * FMath::Sin(t * 0.9f + Side);
+					const float Ly = 0.36f + 0.16f * B.Rand(Sd + 21);
+					const float Yo = Side * (230.f + 1000.f * Ly + 120.f * B.Rand(Sd + 22)) + 60.f * FMath::Sin(t * 0.9f + Side);
 					const float Yaw = Ys + 12.f * (B.Rand(Sd + 23) - 0.5f);
 					const FVector P = Rs.RotateVector(FVector(Back + 60.f * (B.Rand(Sd + 25) - 0.5f), Yo, 0.f));
 					Back -= 430.f + 110.f * B.Rand(Sd + 24);
@@ -706,7 +703,7 @@ namespace WROceanParts
 			// the hull on its stocks at the slip's head
 			const FVector Keel = OnSlip(620.f, 0.f, 62.f);
 			for (int32 b = 0; b < 5; ++b) B.K.Add(OcTimber(0.5f), FVector(40.f, 80.f, 50.f), OnSlip(260.f + b * 180.f, 0.f, 30.f), Rp + FRotator(0.f, 90.f, 0.f));
-			OlBoat(B, Keel, Rp + FRotator(0.f, 180.f, 0.f), 1300.f, 0.38f, 0.f, 21, OcTimber(0.75f), true);
+			OlBoat(B, Keel, Rp + FRotator(0.f, 180.f, 0.f), 1300.f, 0.38f, 0.f, 21, OcTimber(0.75f));
 			for (int32 sh = 0; sh < 4; ++sh) for (int32 s = -1; s <= 1; s += 2)
 			{
 				const FVector Hull = Keel + Dn * (-380.f + sh * 260.f) + Ac * (s * 130.f) + FVector(0, 0, 80.f);
@@ -1057,25 +1054,10 @@ namespace WROceanParts
 			for (float X = 0.f; X <= 2500.f; X += 100.f) if (B.G(X, 0.f, Sea - 1000.f) < Sea + 40.f) { Fw = X; break; }
 			const float Gc = Fw > 0.f ? FMath::Max(B.G(Fw + 100.f, 0.f, Sea), Sea - 150.f) : G;
 			const FVector Crag(Fw > 0.f ? Fw + 120.f : 0.f, 0.f, Gc - 10.f);
-			const bool bMade = OcGenRock(C, TEXT("SM_OceanGullCliff_A"), Crag, FRotator::ZeroRotator, FVector(1.f), true, true);
-			if (bMade)
-			{
-				OcGen(C, TEXT("SM_OceanGullCliff_A_Nests"), Crag, FRotator::ZeroRotator, FVector(1.f), FLinearColor::White, false, &Straw, false);
-			}
-			const FSurf Guano = FSurf::Stone(OcSRGB(0xF2, 0xEF, 0xE6) * 0.8f, 0.9f), Burrow = FSurf::Stone(FLinearColor(0.012f, 0.01f, 0.01f), 0.9f);
-			for (int32 l = 0; l < 5; ++l)
-			{
-				const float Z = G + 300.f + l * 400.f;
-				if (!bMade)
-				{
-					B.K.Add(OcLime(0.8f), FVector(220.f, 2400.f, 40.f), FVector(-200.f + l * 30.f, 0, Z));
-					B.K.Add(Guano, FVector(30.f, 2300.f, 260.f), FVector(-90.f + l * 30.f, 0, Z - 140.f));
-					for (int32 b = 0; b < 10; ++b) B.K.Disc(Burrow, FVector(-75.f + l * 30.f, -1100.f + b * 240.f, Z + 60.f), FVector(1, 0, 0), 45.f, 4.f);
-					continue;
-				}
-				// (the whitewash and the nests are the crag's own skins; the burrows' discs stood off its wandering faces)
-			}
-			const FVector Nest = bMade ? Crag + FVector((Faces[3] + Faces[4]) * 0.5f + 25.f, 300.f, 1545.f) : FVector(-140.f, 300.f, G + 1540.f);
+			OcGenRock(C, TEXT("SM_OceanGullCliff_A"), Crag, FRotator::ZeroRotator, FVector(1.f), true, true);
+			// (the whitewash and the nests are the crag's own skins; the burrows' discs stood off its wandering faces)
+			OcGen(C, TEXT("SM_OceanGullCliff_A_Nests"), Crag, FRotator::ZeroRotator, FVector(1.f), FLinearColor::White, false, &Straw, false);
+			const FVector Nest = Crag + FVector((Faces[3] + Faces[4]) * 0.5f + 25.f, 300.f, 1545.f);
 			B.Ball(Nest, 60.f, OcSRGB(0x6E, 0x5E, 0x4A) * 0.5f, 0.95f, 0.35f);
 			B.K.Disc(OcGold(), Nest + FVector(10.f, 0, 22.f), FVector::UpVector, 6.f, 1.5f);
 			B.K.Disc(OcBronze(), Nest + FVector(-14.f, 12.f, 22.f), FVector::UpVector, 12.f, 3.f);
@@ -1175,29 +1157,16 @@ namespace WROceanParts
 			// (in its own colours: OcGenRock)
 			const FRotator Rst(0.f, OcSeaYaw(B, FVector::ZeroVector, 3000.f), 0.f);
 			const FVector Sc(S * Wide, S * Wide, S);
-			const bool bMade = OcGenRock(C, TEXT("SM_OceanStack_B"), FVector(0, 0, Sea), Rst, Sc, true, true);
-			if (bMade)
-			{
-				OcTurfTop(C, FVector(0, 0, Sea + 1275.f * S - 8.f), 190.f * S * Wide, 411 + V * 13);
-				OcApron(C, FVector(0, 0, Sea), StackR(0.f), 8, 401 + V * 17, -50.f, 25.f, FMath::Clamp(S, 0.6f, 1.3f));
-			}
-			if (!bMade)
-			{
-				B.M.Lathe(FVector(0, 0, G - 100.f), FVector::UpVector, Top - G + 100.f, { FVector(0.f, 600.f, 540.f), FVector(0.5f, 460.f, 420.f), FVector(1.f, 330.f, 300.f) }, 14, OcSRGB(0xC9, 0xA4, 0x6A) * 0.48f, 0.9f, 0.f, float(V + 2));
-				for (int32 b = 0; b < 4; ++b) B.Box(FVector(0, 0, (G + Top) * 0.5f), FVector(460.f, 220.f, (Top - G) * 0.5f), FRotator(0.f, b * 45.f, 0.f));
-			}
+			OcGenRock(C, TEXT("SM_OceanStack_B"), FVector(0, 0, Sea), Rst, Sc, true, true);
+			// (the made stack's top is broken: the sea-pinks' turf is tussocks on it, OcTurfTop)
+			OcTurfTop(C, FVector(0, 0, Sea + 1275.f * S - 8.f), 190.f * S * Wide, 411 + V * 13);
+			OcApron(C, FVector(0, 0, Sea), StackR(0.f), 8, 401 + V * 17, -50.f, 25.f, FMath::Clamp(S, 0.6f, 1.3f));
 			for (int32 k = 0; k < int32(H / 150.f) - 1; ++k)
 			{
 				const float Zk = Sea + 80.f + k * 150.f;
-				const FVector Lp = FRotator(0.f, -50.f + k * 18.f, 0.f).RotateVector(FVector(bMade ? StackR(Zk - Sea) + 45.f : 560.f - k * 15.f, 0, Zk));
+				const FVector Lp = FRotator(0.f, -50.f + k * 18.f, 0.f).RotateVector(FVector(StackR(Zk - Sea) + 45.f, 0, Zk));
 				B.K.Add(OcLime(0.9f), FVector(140.f, 120.f, 36.f), Lp, FRotator(0.f, -50.f + k * 18.f, 0.f));
 				B.Box(Lp, FVector(70.f, 60.f, 18.f), FRotator(0.f, -50.f + k * 18.f, 0.f));
-			}
-			// (the made stack's top is broken: the sea-pinks' turf is tussocks on it, OcTurfTop)
-			if (!bMade)
-			{
-				B.K.Add(FSurf::Cloth(OcSRGB(0x8F, 0xA6, 0x5A) * 0.45f), FVector(600.f, 600.f, 30.f), FVector(0, 0, Top), FRotator::ZeroRotator, EWRLookMesh::Cylinder);
-				B.Box(FVector(0, 0, Top), FVector(300.f, 300.f, 15.f));
 			}
 			B.Loop(TEXT("ocean.gull_colony"), FVector(0, 0, Top + 200.f));
 			return true;

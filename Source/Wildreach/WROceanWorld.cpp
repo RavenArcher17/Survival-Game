@@ -391,14 +391,14 @@ void UWROceanWorld::BuildScenery()
 	// Every place, in a fixed order (the same on every machine, so each builds the same collision): the landmarks, the
 	// sites, the kit, the caves, the Hall's rooms, the tsunami stones, the dyke, then the decoration in 250 m cells.
 	const FWROceanData& D = FWROceanData::Get();
-	for (int32 i = 0; i < D.Landmarks.Num(); ++i) { const auto& P = D.Landmarks[i]; Pieces.Add({ P.Kind, P.Id, P.Zone, P.At, P.Yaw, i, P.Variant, P.Size }); }
-	for (int32 i = 0; i < D.Sites.Num(); ++i) { const auto& P = D.Sites[i]; Pieces.Add({ P.Kind, P.Id, P.Zone, P.At, P.Yaw, i, P.Variant, P.Size }); }
-	for (int32 i = 0; i < D.Kit.Num(); ++i) { const auto& P = D.Kit[i]; Pieces.Add({ P.Kind, NAME_None, P.Zone, P.At, P.Yaw, i, P.Variant, P.Lean }); }
+	for (int32 i = 0; i < D.Landmarks.Num(); ++i) { const auto& P = D.Landmarks[i]; Pieces.Add({ P.Kind, P.Id, P.At, P.Yaw, i, P.Variant, P.Size }); }
+	for (int32 i = 0; i < D.Sites.Num(); ++i) { const auto& P = D.Sites[i]; Pieces.Add({ P.Kind, P.Id, P.At, P.Yaw, i, P.Variant, P.Size }); }
+	for (int32 i = 0; i < D.Kit.Num(); ++i) { const auto& P = D.Kit[i]; Pieces.Add({ P.Kind, NAME_None, P.At, P.Yaw, i, P.Variant, P.Lean }); }
 	// (The caves and the Hall stand turned as the map turned them there: their builders lay out their own straight lines in
 	// that frame; on the Old Island the caves' builder turns them back to the world's axes.)
-	for (int32 i = 0; i < D.Caves.Num(); ++i) { const auto& C = D.Caves[i]; Pieces.Add({ TEXT("cave"), C.Id, C.Zone, C.At, D.bMapFile ? C.Turn : C.MouthYaw, i, 0, 0.f }); }
-	Pieces.Add({ TEXT("hall"), TEXT("drowned_hall"), TEXT("O5"), D.HallAt, D.HallTurn, 0, 0, 0.f });
-	for (int32 i = 0; i < D.TsunamiStones.Num(); ++i) Pieces.Add({ TEXT("tsunami_stone"), NAME_None, TEXT("O3"), D.TsunamiStones[i], D.TsunamiYaw.IsValidIndex(i) ? D.TsunamiYaw[i] : 0.f, i, 0, 0.f });
+	for (int32 i = 0; i < D.Caves.Num(); ++i) { const auto& C = D.Caves[i]; Pieces.Add({ TEXT("cave"), C.Id, C.At, D.bMapFile ? C.Turn : C.MouthYaw, i, 0, 0.f }); }
+	Pieces.Add({ TEXT("hall"), TEXT("drowned_hall"), D.HallAt, D.HallTurn, 0, 0, 0.f });
+	for (int32 i = 0; i < D.TsunamiStones.Num(); ++i) Pieces.Add({ TEXT("tsunami_stone"), NAME_None, D.TsunamiStones[i], D.TsunamiYaw.IsValidIndex(i) ? D.TsunamiYaw[i] : 0.f, i, 0, 0.f });
 	// The decoration: one actor a 250 m cell (its instances drawn as a handful of instanced parts).
 	const float Cell = Tn(TEXT("oceanWorld.decorCell"), 25000.f);
 	TSet<FIntPoint> Cells;
@@ -411,7 +411,7 @@ void UWROceanWorld::BuildScenery()
 	for (const FIntPoint& C : Sorted)
 	{
 		const FVector At((C.X + 0.5f) * Cell, (C.Y + 0.5f) * Cell, 0.f);
-		Pieces.Add({ TEXT("decor"), NAME_None, NAME_None, At, 0.f, C.X * 10000 + (C.Y & 0xFFFF), 0, Cell });
+		Pieces.Add({ TEXT("decor"), NAME_None, At, 0.f, C.X * 10000 + (C.Y & 0xFFFF), 0, Cell });
 	}
 	UE_LOG(LogWildreach, Log, TEXT("OCEAN scenery queued: %d places (%d decoration cells)"), Pieces.Num(), Sorted.Num());
 }
@@ -448,7 +448,6 @@ void UWROceanWorld::StepBuild()
 			if (!A) continue;
 			A->Kind = Pc.Kind;
 			A->SiteId = Pc.Id;
-			A->Zone = Pc.Zone;
 			A->Variant = Pc.Variant;
 			A->Index = Pc.Index;
 			A->Size = Pc.Size;
@@ -467,10 +466,10 @@ void UWROceanWorld::StepBuild()
 	}
 }
 
-AWRResourceNode* UWROceanWorld::SpawnNode(FName Item, const FVector& At, int32 Hits, float PerHit, float RespawnSeconds, float Yaw)
+AWRResourceNode* UWROceanWorld::SpawnNode(FName Item, const FVector& At, int32 Hits, float PerHit, float RespawnSeconds)
 {
 	UWorld* World = GetWorld();
-	const FTransform Tr(FRotator(0.f, Yaw < 0.f ? FMath::FRandRange(0.f, 360.f) : Yaw, 0.f), At);
+	const FTransform Tr(FRotator(0.f, FMath::FRandRange(0.f, 360.f), 0.f), At);
 	AWRResourceNode* N = World->SpawnActorDeferred<AWRResourceNode>(AWRResourceNode::StaticClass(), Tr, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
 	if (!N) return nullptr;
 	N->ItemId = Item;
@@ -713,7 +712,7 @@ void UWROceanWorld::Tick(float DeltaTime)
 
 // ================================================================================================ interact
 
-AWROceanSpot* UWROceanWorld::SpotNear(const FVector& P, float Range) const
+AWROceanSpot* UWROceanWorld::SpotNear(const FVector& P) const
 {
 	AWROceanSpot* Best = nullptr;
 	float BestD = TNumericLimits<float>::Max();
@@ -721,27 +720,19 @@ AWROceanSpot* UWROceanWorld::SpotNear(const FVector& P, float Range) const
 	{
 		AWROceanSpot* S = W.Get();
 		if (!S) continue;
-		const float R = Range > 0.f ? Range : S->Reach;
 		const float D = FVector::DistSquared(S->GetActorLocation(), P);
-		if (D < R * R && D < BestD) { BestD = D; Best = S; }
+		if (D < S->Reach * S->Reach && D < BestD) { BestD = D; Best = S; }
 	}
 	// Clients: the spots arrive by replication and aren't in this list (only the server spawned them).
 	if (!Best && GetWorld()->GetNetMode() == NM_Client)
 	{
 		for (TActorIterator<AWROceanSpot> It(GetWorld()); It; ++It)
 		{
-			const float R = Range > 0.f ? Range : It->Reach;
 			const float D = FVector::DistSquared(It->GetActorLocation(), P);
-			if (D < R * R && D < BestD) { BestD = D; Best = *It; }
+			if (D < It->Reach * It->Reach && D < BestD) { BestD = D; Best = *It; }
 		}
 	}
 	return Best;
-}
-
-AWROceanSpot* UWROceanWorld::FindSpot(FName Id) const
-{
-	for (const TWeakObjectPtr<AWROceanSpot>& W : Spots) if (W.IsValid() && W->SpotId == Id) return W.Get();
-	return nullptr;
 }
 
 bool UWROceanWorld::Prompt(const AWRPlayerController* PC, FString& OutTarget, FString& OutVerb)

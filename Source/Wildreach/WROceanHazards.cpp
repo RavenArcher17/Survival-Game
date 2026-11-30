@@ -28,7 +28,6 @@
 #include "WRTuning.h"
 #include "WRUnderwater.h"
 #include "WRWorldSystems.h"
-#include "Components/CapsuleComponent.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -45,12 +44,12 @@ namespace WROceanHzImpl
 		const APawn* P = Cast<APawn>(Who);
 		if (AWRPlayerController* PC = P ? Cast<AWRPlayerController>(P->GetController()) : nullptr) PC->ClientNotify(Text);
 	}
-	void HzQuest(const AActor* Pawn, FName Type, FName What, int32 Count = 1)
+	void HzQuest(const AActor* Pawn, FName Type, FName What)
 	{
 		const APawn* P = Cast<APawn>(Pawn);
 		AWRPlayerState* PS = P ? P->GetPlayerState<AWRPlayerState>() : nullptr;
 		UWRWorldSystems* WS = Pawn ? Pawn->GetWorld()->GetSubsystem<UWRWorldSystems>() : nullptr;
-		if (PS && WS) WS->QuestEvent(PS, Type, What, Count);
+		if (PS && WS) WS->QuestEvent(PS, Type, What, 1);
 	}
 	FString HzName(const AActor* Who)
 	{
@@ -216,7 +215,6 @@ void UWROceanHazards::Setup()
 		Root->RegisterComponent();
 		Look->SetActorLocationAndRotation(FVector(Mid.X, Mid.Y, WRTide::MeanZ()), FRotator(0.f, R.DirYaw, 0.f));
 		if (USceneComponent* Fx = WRFx::Attach(Root, TEXT("ocean.rip_foam"), NAME_None, R.Length / 6000.f)) Fx->SetRelativeLocation(FVector::ZeroVector);
-		RipLooks.Add(Look);
 	}
 	for (int32 i = 0; i < Men.Num(); ++i)
 	{
@@ -309,18 +307,18 @@ void UWROceanHazards::StepRips(float Dt)
 		int32 I = 0;
 		float Along = 0.f, Across = 0.f;
 		const bool bIn = C->GetCharacterMovement()->IsSwimming() && !CurrentAt(C, C->GetActorLocation()).IsNearlyZero() && InRip(C, C->GetActorLocation(), I, Along, Across);
-		FRipTrack* Was = InRips.Find(C);
+		const int32* Was = InRips.Find(C);
 		if (bIn)
 		{
 			if (!Was) HzTell(C, TEXT("The water's pulling you out to sea. Don't fight it: swim along the shore"));
-			InRips.Add(C, { I, Along, Across });
+			InRips.Add(C, I);
 			continue;
 		}
 		if (!Was) continue;
 		const FWROceanData& D = FWROceanData::Get();
-		if (D.Rips.IsValidIndex(Was->Index))
+		if (D.Rips.IsValidIndex(*Was))
 		{
-			const FWROceanData::FRip& R = D.Rips[Was->Index];
+			const FWROceanData::FRip& R = D.Rips[*Was];
 			float NowAlong = 0.f, NowAcross = 0.f;
 			HzRipFrame(R, C->GetActorLocation(), NowAlong, NowAcross);
 			if (NowAlong > 0.f && NowAlong < R.Length && FMath::Abs(NowAcross) >= R.Width * 0.5f)
@@ -540,7 +538,6 @@ void UWROceanHazards::StepKingTide(float Dt)
 		// The warning: the sea draws back, every chime beacon rings with no wind, the drowned bell rings under the reef.
 		S->BellRungAt = T;
 		for (const FWROceanData::FPlace& K : D.Kit) if (K.Kind == TEXT("chime_beacon")) WRFx::Broadcast(World, TEXT("ocean.chime_ring"), K.At + FVector(0, 0, 400.f), FRotator::ZeroRotator, 1.f, TEXT("ocean.chimes_all"));
-		for (const FWROceanData::FPlace& K : D.Sites) if (K.Kind == TEXT("bell_tower") || K.Id == TEXT("bell_tower")) WRFx::Broadcast(World, TEXT("ocean.drowned_bell"), K.At, FRotator::ZeroRotator, 2.f, TEXT("ocean.drowned_bell"));
 		for (const FWROceanData::FPlace& K : D.Landmarks) if (K.Kind == TEXT("bell_tower")) WRFx::Broadcast(World, TEXT("ocean.drowned_bell"), K.At, FRotator::ZeroRotator, 2.f, TEXT("ocean.drowned_bell"));
 		// The flocks lift inland: the Tidefowl and Gullraiders leave the shore.
 		for (const TWeakObjectPtr<UWROceanBody>& W : UWROceanBody::Live)

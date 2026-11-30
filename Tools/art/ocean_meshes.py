@@ -2051,32 +2051,6 @@ def ship_wreck(name, seed, L=2600.0, beam=676.0, depth=260.0, wl0=172.0, wl_k=-0
     save_coloured(raw, raw.cols, name, True)
 
 
-def sail_rags(name, seed):
-    """Torn sail rags (origin the yard's middle, the yard along Y): a few strips hanging from it, ragged at their ends,
-    blowing, faded and stained."""
-    rnd = random.Random(seed)
-    raw = CRaw()
-    y = -260.0
-    while y < 260.0:
-        w = rnd.uniform(25.0, 70.0)
-        L = rnd.uniform(80.0, 360.0)
-        a_ids, b_ids = [], []
-        n = 8
-        for i in range(n + 1):
-            t = i / n
-            blow = 40.0 * t * t + 12.0 * math.sin(t * 5.0 + y)
-            ww = w * (1.0 - 0.5 * t * rnd.random())
-            c = mix((0.3, 0.27, 0.19, 0.95), (0.16, 0.14, 0.1, 0.95), 0.5 + 0.5 * fbm(y / 60.0, t * 3.0, 0.0, seed + 1))
-            raw.cur = c
-            a_ids.append(raw.pt((blow, y, -L * t)))
-            b_ids.append(raw.pt((blow + 4.0 * math.sin(t * 7.0), y + ww, -L * t - rnd.uniform(-15.0, 15.0) * t)))
-        strip(raw, a_ids, b_ids)
-        y += w + rnd.uniform(8.0, 40.0)
-    save_coloured(raw, raw.cols, name, True)
-
-
-# ------------------------------------------------------------------------------------------------ the Sunken Market
-
 def market_floor(name, seed, size=2600.0):
     """The market's paved square (origin its middle on the reef): flags of the pale stone laid in rows, each its own size
     and shade, worn round; here and there one lifted and tipped, one broken in two, one gone (the sand under it); silt
@@ -2631,7 +2605,6 @@ run("mooring", mooring_stone, "SM_OceanMooringStone_A", 5241)
 run("mooring", mooring_stone, "SM_OceanMooringStone_B", 5242)
 run("wreck", ship_wreck, "SM_OceanHull_A", 5251)
 run("wreck", hull_wreck, "SM_OceanBarqueWreck_A", 5252, 2000.0, 520.0, 200.0, False, 9, 0.45, True)
-run("wreck", sail_rags, "SM_OceanSailRags_A", 5253)
 run("market", market_floor, "SM_OceanMarketFloor_A", 5261)
 run("market", stall, "SM_OceanStall_A", 5262)
 run("market", stall, "SM_OceanStall_B", 5263, True)

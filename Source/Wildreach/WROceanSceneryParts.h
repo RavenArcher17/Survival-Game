@@ -44,21 +44,21 @@ namespace WROceanParts
 	TMap<TWeakObjectPtr<AActor>, TArray<FVector>>& OcWays();
 	void OcNoteWay(FBuild& B, const FVector& LocalA, const FVector& LocalB);
 	/** A made shape (/Game/Art/Gen, Tools/art/ocean_meshes.py) on the piece, in M_Rock tinted (or the kit's material as
-	 *  *Kit); false if the shape isn't there (the caller keeps its own). */
-	bool OcGen(FOcCtx& C, const TCHAR* Name, const FVector& At, const FRotator& Rot, const FVector& Scale, const FLinearColor& Tint, bool bCollide, const FSurf* KitSurf = nullptr, bool bShadow = true);
+	 *  *Kit). */
+	void OcGen(FOcCtx& C, const TCHAR* Name, const FVector& At, const FRotator& Rot, const FVector& Scale, const FLinearColor& Tint, bool bCollide, const FSurf* KitSurf = nullptr, bool bShadow = true);
 	/** A boulder of the rock set fitted to Size, its bottom at Base sunk Sink, turned; one instanced part per rock and tint
 	 *  (M_Rock tinted, or the kit's material as *Kit). */
 	void OcRockInst(FOcCtx& C, int32 Which, const FVector& Size, const FVector& Base, const FRotator& Rot, const FLinearColor& Tint, bool bCollide, float Sink = 15.f, const FSurf* KitSurf = nullptr);
 	/** (look round 2) The open sea's bearing from a point (local yaw); fallen blocks round a stack's foot. */
 	float OcSeaYaw(FBuild& B, const FVector& At, float Reach);
-	bool OcGenRock(FOcCtx& C, const TCHAR* Name, const FVector& At, const FRotator& Rot, const FVector& Scale, bool bCollide, bool bShadow = true);
+	void OcGenRock(FOcCtx& C, const TCHAR* Name, const FVector& At, const FRotator& Rot, const FVector& Scale, bool bCollide, bool bShadow = true);
 	void OcTurfTop(FOcCtx& C, const FVector& Centre, float R, int32 Seed);
-	/** (look round 5) A made shape in its own colours, instanced (M_OceanPaint, or M_OceanRock: bRock); giant kelp, a giant
-	 *  clam, a red mangrove (and its thicket); see WROceanScenery.cpp. */
-	bool OcGenPaint(FOcCtx& C, const TCHAR* Name, const FVector& At, const FRotator& Rot, const FVector& Scale, bool bCollide, bool bShadow = true, int32 Mat = 0, float Cull = 0.f);
+	/** (look round 5) A made shape in its own colours, instanced (M_OceanPaint; Mat 1 M_OceanRock, 2 M_OceanKelp); giant
+	 *  kelp, a giant clam, a red mangrove thicket; see WROceanScenery.cpp. */
+	void OcGenPaint(FOcCtx& C, const TCHAR* Name, const FVector& At, const FRotator& Rot, const FVector& Scale, bool bCollide, bool bShadow = true, int32 Mat = 0, float Cull = 0.f);
 	void OcKelpPlant(FOcCtx& C, const FVector& Floor, float Height, float Yaw, int32 Seed, bool bTall);
 	void OcClamMade(FOcCtx& C, const FVector& Base, float Yaw, float Scale, int32 Seed);
-	void OcMangrove(FOcCtx& C, const FVector& Base, float Yaw, float Scale, int32 Seed, bool bThicket = true);
+	void OcMangrove(FOcCtx& C, const FVector& Base, float Yaw, float Scale, int32 Seed);
 	void OcSirensHeadland(FOcCtx& C, const FWROceanData::FCave* Cv);
 	void OcApron(FOcCtx& C, const FVector& Centre, float R, int32 N, int32 Seed, float Skip = 0.f, float SkipHalf = 0.f, float Scale = 1.f);
 
@@ -72,7 +72,6 @@ namespace WROceanParts
 	void BellTower(FOcCtx& C);
 	void Shrine(FOcCtx& C);
 	void Camp(FOcCtx& C);
-	void Runback(FOcCtx& C);
 	void CaveMouth(FOcCtx& C);
 	void Cave(FOcCtx& C);
 	void Hall(FOcCtx& C);

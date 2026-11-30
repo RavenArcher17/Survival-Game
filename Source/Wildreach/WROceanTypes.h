@@ -1,6 +1,6 @@
 // The Ocean & reefs' places contract (Data/ocean.json, written by Tools/terrain/ocean.mjs; cooks/build-biome-ocean.md
 // 2.1-2.20): every landmark, site, kit POI, decoration instance, cave, the Drowned Hall, resource node, hazard, arena,
-// route, secret and portal slot over the coast's ground (Data/lands/ocean.json). Parsed once per file; positions in game
+// secret, spot and cache over the coast's ground (Data/lands/ocean.json). Parsed once per file; positions in game
 // cm. A map that brings the Ocean by its own file (slice 10, the round island: Data/wildreach_ocean.json, written by
 // Tools/terrain/ocean_content.mjs) has the same schema on its own ground, plus its zone grid, the map's turns where
 // things are laid out in world axes (the caves, the Hall, the Pound), the rips' seaward ways and the King Tide's bore.
@@ -18,14 +18,11 @@ struct WILDREACH_API FWROceanData
 	{
 		FName Id;
 		FName Kind;
-		FString Name;
-		FName Zone;
 		FVector At = FVector::ZeroVector;
 		float Yaw = 0.f;
 		int32 Variant = 0;
 		float Size = 0.f;
 		float Lean = 0.f;
-		bool bSea = false;
 		bool bCamp = false;
 		float Stack = 0.f;          // the Kelp Stack shrine: the sea stack's height (m)
 	};
@@ -35,19 +32,14 @@ struct WILDREACH_API FWROceanData
 	struct FCave
 	{
 		FName Id;
-		FString Name;
-		FName Zone;
 		FVector At = FVector::ZeroVector;   // the first room's floor centre
 		float Roof = 6.f;                   // m from floor to ceiling
 		bool bDry = false;
 		TArray<FVector> Rooms;              // (dx, dy, radius) m from At
 		FVector MouthOffset = FVector::ZeroVector;
 		float MouthYaw = 0.f, MouthW = 6.f, MouthH = 5.f;
-		FName Arena;
-		FName Legendary;
 		FVector Side = FVector::ZeroVector;
 		TArray<FVector> Islands;            // Siren's Hollow: (dx, dy, radius) cm
-		TMap<FName, int32> Creatures;
 		/** The map's turn here (degrees; a map file's "turn", 0 on the Old Island): the rooms', mouth's and islands'
 		 *  offsets are already in world axes, the builder's own straight lines (the mine's adit) turn by it. */
 		float Turn = 0.f;
@@ -57,16 +49,15 @@ struct WILDREACH_API FWROceanData
 		float MouthZ = 0.f;
 		bool bMouthZ = false;
 	};
-	struct FHallRoom { FName Id; FString Name; FVector At = FVector::ZeroVector; float R = 8.f; bool bAir = false; bool bDome = false; float AirTop = 0.f, WaterTop = 0.f; };
-	struct FNode { FName Item; FVector At = FVector::ZeroVector; bool bUnder = false; bool bWild = false; FName Cave; float Size = 1.f; };
+	struct FHallRoom { FName Id; FVector At = FVector::ZeroVector; float R = 8.f; bool bAir = false; bool bDome = false; float AirTop = 0.f, WaterTop = 0.f; };
+	struct FNode { FName Item; FVector At = FVector::ZeroVector; bool bUnder = false; bool bWild = false; float Size = 1.f; };
 	/** A rip: its lane runs Length out to sea along Dir (unit, z 0; +X on the Old Island) from its bar gap At. */
 	struct FRip { FVector At = FVector::ZeroVector; float Length = 120.f, Width = 8.f; FVector Dir = FVector(1.f, 0.f, 0.f); float DirYaw = 0.f; };
 	struct FBlowhole { FVector At = FVector::ZeroVector; bool bHorn = false; FVector Ledge = FVector::ZeroVector; };
 	struct FSurge { FVector At = FVector::ZeroVector; float Length = 60.f, Yaw = 180.f; };
 	struct FFleet { FVector At = FVector::ZeroVector; int32 Count = 10; };
-	struct FPocket { FName Cave, Hall; FVector At = FVector::ZeroVector; float R = 10.f; float Top = 0.f; };
+	struct FPocket { FVector At = FVector::ZeroVector; float R = 10.f; float Top = 0.f; };
 	struct FSecret { FName Id; FName Kind; FVector At = FVector::ZeroVector; FName When; FName Needs; TMap<FName, int32> Pays; };
-	struct FSlot { FName Rank; FVector At = FVector::ZeroVector; };
 	/** A hand spot (a take, a tsunami stone, a mirror, the bell, the key, the beacon ...) and a cache, as the file has them. */
 	struct FSpot { FName Kind, Id; FVector At = FVector::ZeroVector; FString Title, Verb, Lore; float Seconds = 0.f, RespawnHours = 0.f; TMap<FName, int32> Gives; };
 	struct FCache { FVector At = FVector::ZeroVector; float Yaw = 0.f; FString Title, Lore; TMap<FName, int32> Items; float RefillHours = 0.f; };
@@ -79,9 +70,7 @@ struct WILDREACH_API FWROceanData
 	/** The map mirrored the old land (the round island's does: ocean_map.mjs MIRROR; a map file's "mirrored", true when
 	 *  it doesn't say): an old world-axis offset the file didn't turn itself (Lazarus Deep's side pocket) mirrors, then turns. */
 	bool bMirrored = false;
-	float SeaM = 0.6f;
 	FBox2D Frame = FBox2D(ForceInit);   // cm
-	TMap<FName, FString> ZoneNames;
 	/** A map file's zone grid: the old land's letters over the wedge and its sea (s the White Strand, h the Blowhole Shelf,
 	 *  t the Salt Terraces, k the Kelp Forest, r the Reef and the Drop, p the Spine, v the Saltgate Vale; '~' not the Ocean). */
 	float ZoneCell = 2000.f;
@@ -111,21 +100,18 @@ struct WILDREACH_API FWROceanData
 	TArray<FHallRoom> HallRooms;
 	FVector LowGateAt = FVector::ZeroVector, SluiceDoorTo = FVector::ZeroVector, BellDiveFrom = FVector::ZeroVector;
 	TArray<FNode> Nodes;
-	float TsunamiContour = 600.f;       // cm
 	TArray<FVector> TsunamiStones;      // cm; W = yaw (in a parallel array)
 	TArray<float> TsunamiYaw;
 	TArray<FVector> DykeTowers;
 	float DykeWallTop = -100.f;         // cm
-	TArray<FVector> Sluiceway, Inlet, Road, Saltgate;
+	TArray<FVector> Inlet, Road, Saltgate;
 	TArray<FRip> Rips;
 	TArray<FBlowhole> Blowholes;
 	TArray<FSurge> Surges;
 	TArray<FFleet> Fleets;
 	TArray<FPocket> Pockets;
 	TArray<FVector> MooringStones;
-	TMap<FName, TArray<FVector>> Routes;
 	TArray<FSecret> Secrets;
-	TArray<FSlot> PortalSlots;
 	TArray<FSpot> Spots;
 	TArray<FCache> Caches;
 	TSharedPtr<FJsonObject> Arenas;
@@ -134,7 +120,6 @@ struct WILDREACH_API FWROceanData
 	 *  per file, kept for the process (callers keep pointers into it). */
 	static const FWROceanData& Get();
 	const FPlace* FindSite(FName Id) const;
-	const FPlace* FindLandmark(FName Id) const;
 	const FCave* FindCave(FName Id) const;
 	const FHallRoom* FindHallRoom(FName Id) const;
 	/** The Pound's centre (cm, the flat's level) and its wall radius (cm). */
@@ -179,8 +164,6 @@ namespace WROcean
 	WILDREACH_API bool InCave(const FVector& World);
 	/** In the Drowned Hall (its music, its rules: no claims). */
 	WILDREACH_API bool InHall(const FVector& World);
-	/** Below the Tsunami Line (the King Tide's bore reaches here). */
-	WILDREACH_API bool BelowTsunamiLine(const UObject* WorldContext, const FVector& World);
 	/** The Ocean's gathering nodes' looks (WROceanNodes.cpp; WRResourceLook asks): is it one, its collider (width,
 	 *  height cm), and the look modelled on the node (every drawing machine). */
 	WILDREACH_API bool IsNodeItem(FName Item);

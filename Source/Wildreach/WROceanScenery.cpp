@@ -226,7 +226,7 @@ namespace WROceanParts
 		W.Add(B.T.TransformPosition(LocalB));
 	}
 
-	/** A rock mound seen from outside (the Pearl Cave's reef outcrop, Siren's Hollow's headland): a lumpy dome. */
+	/** A rock mound seen from outside (the coral mound over the Drowned Hall's Air Dome): a lumpy dome. */
 	void OcMoundOutward(FBuild& B, const FVector& Base, float R, float H, const FLinearColor& Col, int32 Seed)
 	{
 		TArray<FVector> Prof;
@@ -250,7 +250,7 @@ namespace WROceanParts
 		if (const TWeakObjectPtr<UStaticMesh>* Found = Cache.Find(Name)) if (Found->IsValid()) return Found->Get();
 		if (Missing.Contains(Name)) return nullptr;
 		UStaticMesh* M = LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Art/Gen/%s.%s"), Name, Name));
-		if (!M) { Missing.Add(Name); UE_LOG(LogWildreach, Warning, TEXT("OCEAN scenery: /Game/Art/Gen/%s is missing (Tools/art/ocean_meshes.py); the place keeps its plain shape"), Name); return nullptr; }
+		if (!M) { Missing.Add(Name); UE_LOG(LogWildreach, Warning, TEXT("OCEAN scenery: /Game/Art/Gen/%s is missing (Tools/art/ocean_meshes.py); the place is built without it"), Name); return nullptr; }
 		Cache.Add(Name, M);
 		return M;
 	}
@@ -305,12 +305,11 @@ namespace WROceanParts
 
 	/** A made shape on this piece at a local point, turned, at its own size times Scale, in M_Rock tinted (Kit: the
 	 *  look kit's material as S instead); it collides as its own shape when asked (every machine), drawn as far as the
-	 *  piece. Null if the shape isn't there. */
-	bool OcGen(FOcCtx& C, const TCHAR* Name, const FVector& At, const FRotator& Rot, const FVector& Scale, const FLinearColor& Tint, bool bCollide, const FSurf* KitSurf, bool bShadow)
+	 *  piece. */
+	void OcGen(FOcCtx& C, const TCHAR* Name, const FVector& At, const FRotator& Rot, const FVector& Scale, const FLinearColor& Tint, bool bCollide, const FSurf* KitSurf, bool bShadow)
 	{
 		UStaticMesh* Mesh = OcGenMesh(Name);
-		if (!Mesh) return false;
-		if (C.B.bServer && !bCollide) return true;
+		if (!Mesh || (C.B.bServer && !bCollide)) return;
 		// One instanced part per shape, material and collision on the piece (a kit-material shape reads its look from
 		// its instance's data, as a kit block does).
 		const FString Key = FString::Printf(TEXT("%s|%s|%d|%d"), Name, KitSurf ? *FString::Printf(TEXT("kit%.3f%.3f%.3f%.1f"), KitSurf->Color.R, KitSurf->Color.G, KitSurf->Color.B, KitSurf->Pattern) : *Tint.ToString(), bCollide ? 1 : 0, bShadow ? 1 : 0);
@@ -338,31 +337,28 @@ namespace WROceanParts
 			const float Data[10] = { FWRBuildLook::Hash01(C.B.T.TransformPosition(At), 17), 2.f, 1.f, KitSurf->Color.R, KitSurf->Color.G, KitSurf->Color.B, KitSurf->Metal, KitSurf->Rough, KitSurf->Glow, KitSurf->Pattern };
 			Part->SetCustomData(I, Data, true);
 		}
-		return true;
 	}
 
 	/** (look round 3) A made rock carrying its own colours (ocean_meshes.py save_coloured: beds, joints, the tide's wet and
-	 *  weed, whitewash, lichen) drawn in the caves' M_CaveRock, the MW rock's grain and bumps over it (the kit's rock
-	 *  pattern drew the stacks as smooth clay). A static mesh part each (M_CaveRock is made for the caves' meshes, not for
-	 *  instancing: on an instanced part it drew the engine's grey), drawn as far as the piece. */
-	bool OcGenRock(FOcCtx& C, const TCHAR* Name, const FVector& At, const FRotator& Rot, const FVector& Scale, bool bCollide, bool bShadow)
+	 *  weed, whitewash, lichen) drawn in M_OceanRock (ocean_meshes.py ocean_rock_material: the MW rock's grain and bumps
+	 *  over its own colour; the kit's rock pattern drew the stacks as smooth clay, the caves' M_CaveRock a quarter as
+	 *  bright). A static mesh part each (on an instanced part the material drew the engine's grey), drawn as far as the
+	 *  piece. */
+	void OcGenRock(FOcCtx& C, const TCHAR* Name, const FVector& At, const FRotator& Rot, const FVector& Scale, bool bCollide, bool bShadow)
 	{
 		UStaticMesh* Mesh = OcGenMesh(Name);
-		if (!Mesh) return false;
-		if (C.B.bServer && !bCollide) return true;
+		if (!Mesh || (C.B.bServer && !bCollide)) return;
 		UStaticMeshComponent* Part = NewObject<UStaticMeshComponent>(C.A);
 		Part->SetStaticMesh(Mesh);
 		Part->SetupAttachment(C.A->GetRootComponent());
 		Part->SetRelativeTransform(FTransform(Rot, At, Scale));
-		// (M_OceanRock: ocean_meshes.py ocean_rock_material, the colour near 1x; the caves' M_CaveRock if it is missing)
-		static UMaterialInterface* CaveRock = [] { UMaterialInterface* M = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Art/Gen/M_OceanRock.M_OceanRock")); return M ? M : LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Terrain/M_CaveRock.M_CaveRock")); }();
-		if (!C.B.bServer && CaveRock) for (int32 m = 0; m < FMath::Max(1, Part->GetNumMaterials()); ++m) Part->SetMaterial(m, CaveRock);
+		static UMaterialInterface* OceanRock = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Art/Gen/M_OceanRock.M_OceanRock"));
+		if (!C.B.bServer && OceanRock) for (int32 m = 0; m < FMath::Max(1, Part->GetNumMaterials()); ++m) Part->SetMaterial(m, OceanRock);
 		Part->SetCollisionProfileName(bCollide ? TEXT("BlockAll") : TEXT("NoCollision"));
 		Part->SetCanEverAffectNavigation(false);
 		Part->SetCastShadow(bShadow);
 		Part->SetCachedMaxDrawDistance(C.B.Cull);
 		Part->RegisterComponent();
-		return true;
 	}
 
 	/** (look round 2) The bearing (local yaw, degrees) of the open sea from a point: of 16 bearings, the one whose ground
@@ -454,11 +450,10 @@ namespace WROceanParts
 	 *  market, mangroves, boulders...) drawn in M_OceanPaint (two-sided, its glow where the colour's alpha is low) or, Mat 1,
 	 *  M_OceanRock, or, Mat 2, M_OceanKelp (the paint swaying in the swell); one instanced part per shape on the piece (the decor's thousand kelp are one part a cell), drawn as far
 	 *  as Cull (the piece's when 0). */
-	bool OcGenPaint(FOcCtx& C, const TCHAR* Name, const FVector& At, const FRotator& Rot, const FVector& Scale, bool bCollide, bool bShadow, int32 Mat, float Cull)
+	void OcGenPaint(FOcCtx& C, const TCHAR* Name, const FVector& At, const FRotator& Rot, const FVector& Scale, bool bCollide, bool bShadow, int32 Mat, float Cull)
 	{
 		UStaticMesh* Mesh = OcGenMesh(Name);
-		if (!Mesh) return false;
-		if (C.B.bServer && !bCollide) return true;
+		if (!Mesh || (C.B.bServer && !bCollide)) return;
 		const FString Key = FString::Printf(TEXT("%s|paint%d|%d|%d"), Name, Mat, bCollide ? 1 : 0, bShadow ? 1 : 0);
 		UInstancedStaticMeshComponent*& Part = C.GenParts.FindOrAdd(Key);
 		if (!Part)
@@ -469,7 +464,7 @@ namespace WROceanParts
 			static UMaterialInterface* Paint = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Art/Gen/M_OceanPaint.M_OceanPaint"));
 			static UMaterialInterface* RockM = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Art/Gen/M_OceanRock.M_OceanRock"));
 			static UMaterialInterface* KelpM = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Art/Gen/M_OceanKelp.M_OceanKelp"));
-			UMaterialInterface* M = Mat == 1 ? RockM : Mat == 2 && KelpM ? KelpM : Paint;
+			UMaterialInterface* M = Mat == 1 ? RockM : Mat == 2 ? KelpM : Paint;
 			if (!C.B.bServer && M) for (int32 m = 0; m < FMath::Max(1, Part->GetNumMaterials()); ++m) Part->SetMaterial(m, M);
 			Part->SetCollisionProfileName(bCollide ? TEXT("BlockAll") : TEXT("NoCollision"));
 			Part->SetCanEverAffectNavigation(false);
@@ -481,41 +476,35 @@ namespace WROceanParts
 			Part->RegisterComponent();
 		}
 		Part->AddInstance(FTransform(Rot, At, Scale), false);
-		return true;
 	}
 
 	/** (look round 5) A giant kelp plant (SM_OceanKelp_A/B, 10 m as made; _Tall 26 m, the Cathedral's): its holdfast on the
-	 *  floor at Floor (local), stretched to stand Height or to 30 cm under the sea, its canopy along the drift (Yaw); the old
-	 *  stipe of tubes where the shapes aren't there. */
+	 *  floor at Floor (local), stretched to stand Height or to 30 cm under the sea, its canopy along the drift (Yaw). */
 	void OcKelpPlant(FOcCtx& C, const FVector& Floor, float Height, float Yaw, int32 Seed, bool bTall)
 	{
-		FBuild& B = C.B;
 		const float Sea = C.SeaZ();
 		const float H = FMath::Max(150.f, FMath::Min(Height, Sea - 30.f - float(Floor.Z)));
 		const TCHAR* Name = bTall ? TEXT("SM_OceanKelp_Tall") : (Seed % 2 ? TEXT("SM_OceanKelp_A") : TEXT("SM_OceanKelp_B"));
-		const float Made = bTall ? 2600.f : 1000.f, Wd = 0.8f + 0.45f * B.Rand(Seed * 7 + 1);
-		if (!OcGenPaint(C, Name, Floor - FVector(0, 0, 8.f), FRotator(0.f, Yaw, 0.f), FVector(Wd, Wd, H / Made), false, false, 2, WRTune(TEXT("oceanWorld.kelpCull"), 9000.f)))
-			OcKelpStipe(B, Floor, Height, Yaw, Seed, Sea);
+		const float Made = bTall ? 2600.f : 1000.f, Wd = 0.8f + 0.45f * C.B.Rand(Seed * 7 + 1);
+		OcGenPaint(C, Name, Floor - FVector(0, 0, 8.f), FRotator(0.f, Yaw, 0.f), FVector(Wd, Wd, H / Made), false, false, 2, WRTune(TEXT("oceanWorld.kelpCull"), 9000.f));
 	}
 
 	/** (look round 5) A giant clam (SM_OceanClam_Blue/Green/Purple: 1 m long as made, its lower third in the sand) at Base
-	 *  (local, on the sand), turned Yaw, Scale its size; the kit's clam where the shapes aren't there. */
+	 *  (local, on the sand), turned Yaw, Scale its size. */
 	void OcClamMade(FOcCtx& C, const FVector& Base, float Yaw, float Scale, int32 Seed)
 	{
 		static const TCHAR* Names[3] = { TEXT("SM_OceanClam_Blue"), TEXT("SM_OceanClam_Green"), TEXT("SM_OceanClam_Purple") };
 		const float S = Scale * (0.6f + 0.3f * C.B.Rand(Seed * 3 + 2));
-		if (!OcGenPaint(C, Names[FMath::Abs(Seed) % 3], Base - FVector(0, 0, 4.f * S), FRotator(4.f * (C.B.Rand(Seed) - 0.5f), Yaw, 6.f * (C.B.Rand(Seed + 1) - 0.5f)), FVector(S), false, false, false, 0.f))
-			OcClam(C.B, Base, Yaw, Scale);
+		OcGenPaint(C, Names[FMath::Abs(Seed) % 3], Base - FVector(0, 0, 4.f * S), FRotator(4.f * (C.B.Rand(Seed) - 0.5f), Yaw, 6.f * (C.B.Rand(Seed + 1) - 0.5f)), FVector(S), false, false, false, 0.f);
 	}
 
 	/** (look round 5) A red mangrove thicket: the tree (SM_OceanMangrove_A/B, 6 m as made) at Base (local, its trunk's
 	 *  mud), Scale its size, and two smaller ones beside it where the ground's still low; collision on the trunks. The
-	 *  Swamp border's decor and the Mangrove Mouth both stand theirs so. */
-	void OcMangrove(FOcCtx& C, const FVector& Base, float Yaw, float Scale, int32 Seed, bool bThicket)
+	 *  Swamp border's decoration stands its mangroves so. */
+	void OcMangrove(FOcCtx& C, const FVector& Base, float Yaw, float Scale, int32 Seed)
 	{
 		FBuild& B = C.B;
-		const int32 N = bThicket ? 3 : 1;
-		for (int32 t = 0; t < N; ++t)
+		for (int32 t = 0; t < 3; ++t)
 		{
 			FVector P = Base;
 			float S = Scale;
@@ -528,20 +517,18 @@ namespace WROceanParts
 				S = Scale * (0.55f + 0.3f * B.Rand(Seed * 17 + t));
 			}
 			const TCHAR* Name = (Seed + t) % 2 ? TEXT("SM_OceanMangrove_A") : TEXT("SM_OceanMangrove_B");
-			if (!OcGenPaint(C, Name, P - FVector(0, 0, 15.f * S), FRotator(0.f, Yaw + 137.f * t, 0.f), FVector(S), false, true, false, 0.f)) return;
+			OcGenPaint(C, Name, P - FVector(0, 0, 15.f * S), FRotator(0.f, Yaw + 137.f * t, 0.f), FVector(S), false, true, false, 0.f);
 			B.Box(P + FVector(0, 0, 200.f * S), FVector(22.f, 22.f, 200.f) * S);
 		}
 	}
 
-	/** (look round 2) Fallen blocks round a stack's foot (Centre local at the sea's level, R its radius there): N blocks of
-	 *  the rock set in the stack's stone, standing out of the water or just under it, none within SkipHalf degrees of the
+	/** (look round 2) Fallen blocks round a stack's foot (Centre local at the sea's level, R its radius there): N made
+	 *  boulders of the stack's stone, standing out of the water or just under it, none within SkipHalf degrees of the
 	 *  bearing Skip (a causeway, a stair's foot). Big ones collide (you climb out onto them). */
 	void OcApron(FOcCtx& C, const FVector& Centre, float R, int32 N, int32 Seed, float Skip, float SkipHalf, float Scale)
 	{
 		FBuild& B = C.B;
 		const float Sea = C.SeaZ();
-		// (look round 3: their sunk parts read as pale cyan slabs through the water: dark wet weeded rock, close in)
-		const FSurf Rk = FSurf::Rock(OcSRGB(0x4E, 0x52, 0x40) * 0.5f, 0.45f);
 		for (int32 k = 0; k < N; ++k)
 		{
 			const float A = 360.f * (k + 0.7f * B.Rand(Seed + k * 3)) / N;
@@ -560,19 +547,16 @@ namespace WROceanParts
 			static const TCHAR* Bn[3] = { TEXT("SM_OceanBoulder_A"), TEXT("SM_OceanBoulder_B"), TEXT("SM_OceanBoulder_C") };
 			const FRotator Rb(10.f * (B.Rand(k) - 0.5f), A + 50.f * B.Rand(Seed + k * 13), 12.f * (B.Rand(k + 2) - 0.5f));
 			const FVector Sb(Sz * (1.f + 0.6f * B.Rand(Seed + k)) / 200.f, Sz / 160.f, Hz / 130.f);
-			if (!OcGenPaint(C, Bn[(Seed + k) % 3], FVector(P.X, P.Y, Base - 15.f), Rb, Sb, Sz > 240.f * Scale, true, true, 0.f))
-				OcRockInst(C, Seed + k, FVector(Sz * (1.f + 0.6f * B.Rand(Seed + k)), Sz, Hz), FVector(P.X, P.Y, Base), Rb, OcLimeRock(), Sz > 240.f * Scale, 10.f, &Rk);
+			OcGenPaint(C, Bn[(Seed + k) % 3], FVector(P.X, P.Y, Base - 15.f), Rb, Sb, Sz > 240.f * Scale, true, true, 0.f);
 		}
 	}
 
-	/** A low mound of rock (the reef's rubble over a buried room, a stack's foot): the made reef mound fitted to R across
-	 *  and H tall over Base, or a lumpy dome if it isn't there. */
+	/** A low mound of rock (the reef's rubble over a buried room): the made reef mound fitted to R across and H tall over
+	 *  Base. */
 	void OcRockMound(FOcCtx& C, const FVector& Base, float R, float H, const FLinearColor& Tint, int32 Seed)
 	{
 		// SM_OceanReefMound_B: 20 m across, 6 m over its foot (its skirt runs 2 m under).
-		if (OcGen(C, TEXT("SM_OceanReefMound_B"), Base, FRotator(0.f, float(Seed % 360) * 37.f, 0.f), FVector(R / 1000.f, R / 1000.f, H / 600.f), Tint, false)) return;
-		if (C.B.bServer) return;
-		OcMoundOutward(C.B, Base, R, H, OcSRGB(0xD8, 0xCD, 0xB0) * 0.45f, Seed);
+		OcGen(C, TEXT("SM_OceanReefMound_B"), Base, FRotator(0.f, float(Seed % 360) * 37.f, 0.f), FVector(R / 1000.f, R / 1000.f, H / 600.f), Tint, false);
 	}
 
 	/** A room of the Drowned Hall (or a cave) whose crown stands over the sea floor here: reef rock heaped over it, so
@@ -608,10 +592,7 @@ namespace WROceanParts
 			const float T0 = float(Run0) / N, T1 = float(i - 1) / N;
 			const FVector Mid = FMath::Lerp(A, Bp, (T0 + T1) * 0.5f);
 			const float Len = (T1 - T0) * L + 600.f;
-			if (!OcGen(C, TEXT("SM_OceanReefMound_B"), FVector(Mid.X, Mid.Y, Low - 150.f), FRotator(0.f, Yaw, 0.f), FVector(Len * 0.5f / 1000.f, (HalfW + 300.f) / 1000.f, (Up + 150.f) / 600.f), OcReefRock(), false))
-			{
-				OcRockInst(C, i * 7 + 3, FVector(Len, HalfW * 2.f + 300.f, Up * 2.f + 180.f), FVector(Mid.X, Mid.Y, Low - Up - 90.f), FRotator(0.f, Yaw, 0.f), OcReefRock(), false, 0.f);
-			}
+			OcGen(C, TEXT("SM_OceanReefMound_B"), FVector(Mid.X, Mid.Y, Low - 150.f), FRotator(0.f, Yaw, 0.f), FVector(Len * 0.5f / 1000.f, (HalfW + 300.f) / 1000.f, (Up + 150.f) / 600.f), OcReefRock(), false);
 			Run0 = -1;
 			Up = 0.f;
 			Low = 1.0e9f;
@@ -1138,11 +1119,10 @@ namespace WROceanParts
 	void BeaconStack(FOcCtx& C)
 	{
 		// A 70 m sea stack of eroded limestone drums 120 m off the shelf (its foot on the sea floor), a half-fallen Saltkin
-		// causeway of block piers back to the shelf, a keeper's stair round the stack on corbels, the driftwood beacon (a
-		// 6 m cone of lashed driftwood) under a cage of shell chimes on an iron hoop. Lit by a clan, its fire burns.
+		// causeway of block piers back to the shelf, a keeper's stair cut round the stack, the driftwood beacon (a 6 m cone
+		// of lashed driftwood) under a cage of shell chimes on an iron hoop. Lit by a clan, its fire burns.
 		FBuild& B = C.B;
 		const float Foot = 0.f, Top = 7000.f - float(C.A->GetActorLocation().Z);   // the summit at 70 m over the sea
-		const FLinearColor Lime = OcSRGB(0xC9, 0xA4, 0x6A) * 0.5f;
 		const float Sea = C.SeaZ();
 		// The stack: the made one (SM_OceanStack_A, origin at the sea on its axis, its summit 69.4 m over it: bedded
 		// limestone, its soft beds weathered back, the wave-cut notch at the tide's reach, clefts down its joints). Its
@@ -1152,49 +1132,28 @@ namespace WROceanParts
 		// (look round 2: in the kit's rock, its seaward +X away from the causeway; its skins; fallen blocks round its foot,
 		// and a broken stump of a second stack off its seaward side)
 		// (in its own colours: OcGenRock)
-		const bool bMade = OcGenRock(C, TEXT("SM_OceanStack_A"), FVector(0, 0, Sea), FRotator::ZeroRotator, FVector(1.f, 1.f, Zscale), true, true);
-		if (bMade)
+		OcGenRock(C, TEXT("SM_OceanStack_A"), FVector(0, 0, Sea), FRotator::ZeroRotator, FVector(1.f, 1.f, Zscale), true, true);
+		OcApron(C, FVector(0, 0, Sea), BeaconR(0.f), 18, 301, 180.f, 28.f, 1.4f);
 		{
-			OcApron(C, FVector(0, 0, Sea), BeaconR(0.f), 18, 301, 180.f, 28.f, 1.4f);
 			const FVector Stump(2600.f, -2100.f, Sea);
 			const FRotator Rs(0.f, 140.f, 0.f);
 			OcGenRock(C, TEXT("SM_OceanStack_C"), Stump, Rs, FVector(0.85f, 0.85f, 0.42f), true, true);
 			OcTurfTop(C, Stump + FVector(0, 0, 1275.f * 0.42f - 8.f), 150.f, 341);
 			OcApron(C, Stump, 470.f, 7, 331, 0.f, 0.f, 0.8f);
 		}
-		else
-		{
-			TArray<FVector> Prof;
-			for (int32 d = 0; d <= 14; ++d)
-			{
-				const float T = d / 14.f;
-				const float R = FMath::Lerp(1500.f, 900.f, T) * (0.9f + 0.18f * B.Rand(d)) - ((d % 3 == 1) ? 120.f : 0.f);   // drums with notches
-				Prof.Add(FVector(T, R, R * 0.92f));
-			}
-			B.M.Lathe(FVector(0, 0, Foot - 400.f), FVector::UpVector, Top + 400.f, Prof, 20, Lime, 0.9f, 0.f, 7.f);
-			for (int32 b = 0; b < 8; ++b) B.Box(FVector(0, 0, Foot + Top * 0.5f), FVector(1150.f, 400.f, Top * 0.5f + 300.f), FRotator(0.f, b * 22.5f, 0.f));
-		}
-		// The keeper's stair: two and a half turns up the stack. (look round 2: on the made stack its treads are cut into
-		// the rock, a ledge 1.5 m deep with 2.7 m of headroom carved out of it along the same helix (stack_a's groove);
-		// corbelled steps round the stand-in.)
+		// The keeper's stair: two and a half turns up the stack. (look round 2: its treads cut into the rock, a ledge 1.5 m
+		// deep with 2.7 m of headroom carved out of it along the same helix (stack_a's groove).)
 		const int32 Steps = 240;
 		for (int32 k = 0; k < Steps; ++k)
 		{
 			const float T = float(k) / Steps;
 			const float A = T * 2.5f * 2.f * PI + PI;
 			const float Z = Sea + 200.f + T * (Foot + Top - Sea - 200.f);
-			const float R = BeaconR((Z - Sea) / Zscale) + (bMade ? -110.f : 120.f);
+			const float R = BeaconR((Z - Sea) / Zscale) - 110.f;
 			const FVector P(FMath::Cos(A) * R, FMath::Sin(A) * R, Z);
 			const FRotator Rt(0.f, FMath::RadiansToDegrees(A), 0.f);
-			if (bMade)
-			{
-				B.K.Add(OcLime(0.86f + 0.12f * B.Rand(k)), FVector(300.f, 74.f, 24.f), P, Rt + FRotator(0.f, 0.f, 1.5f * (B.Rand(k + 9) - 0.5f)));
-				B.Box(P, FVector(150.f, 37.f, 12.f), Rt);
-				continue;
-			}
-			B.K.Add(OcLime(0.95f + 0.1f * B.Rand(k)), FVector(170.f, 70.f, 24.f), P, Rt);
-			if (k % 3 == 0) B.K.Add(OcLime(0.82f), FVector(60.f, 50.f, 60.f), P - FVector(0, 0, 40.f) - Rt.RotateVector(FVector(60.f, 0, 0)), Rt);
-			B.Box(P, FVector(85.f, 35.f, 12.f), Rt);
+			B.K.Add(OcLime(0.86f + 0.12f * B.Rand(k)), FVector(300.f, 74.f, 24.f), P, Rt + FRotator(0.f, 0.f, 1.5f * (B.Rand(k + 9) - 0.5f)));
+			B.Box(P, FVector(150.f, 37.f, 12.f), Rt);
 		}
 		// The causeway: piers of blocks every 12 m west to the shelf, the middle two fallen (stubs in the surf).
 		for (int32 p = 1; p <= 9; ++p)
@@ -1301,16 +1260,9 @@ namespace WROceanParts
 		// (in its own colours: OcGenRock)
 		const FRotator Rh(0.f, OcSeaYaw(B, FVector(St.X, St.Y, 0.f), 3000.f), 0.f);
 		const FVector Sh(1.15f, 1.15f, FMath::Max(0.5f, (G + 2200.f - StSea) / 1400.f));
-		if (OcGenRock(C, TEXT("SM_OceanStack_C"), FVector(St.X, St.Y, StSea), Rh, Sh, true, true))
-		{
-			OcTurfTop(C, FVector(St.X, St.Y, StSea + 1275.f * Sh.Z - 8.f), 170.f, 361);
-			OcApron(C, FVector(St.X, St.Y, StSea), 600.f, 10, 351, FMath::RadiansToDegrees(FMath::Atan2(-St.Y, -St.X)), 35.f, 1.f);
-		}
-		else
-		{
-			B.M.Lathe(St - FVector(0, 0, 300.f), FVector::UpVector, 2500.f, { FVector(0.f, 600.f, 560.f), FVector(0.5f, 480.f, 440.f), FVector(0.8f, 420.f, 400.f), FVector(1.f, 300.f, 280.f) }, 14, OcSRGB(0xC9, 0xA4, 0x6A) * 0.5f, 0.9f, 0.f, 3.f);
-			for (int32 b = 0; b < 4; ++b) B.Box(St + FVector(0, 0, 1100.f), FVector(500.f, 260.f, 1400.f), FRotator(0.f, b * 45.f, 0.f));
-		}
+		OcGenRock(C, TEXT("SM_OceanStack_C"), FVector(St.X, St.Y, StSea), Rh, Sh, true, true);
+		OcTurfTop(C, FVector(St.X, St.Y, StSea + 1275.f * Sh.Z - 8.f), 170.f, 361);
+		OcApron(C, FVector(St.X, St.Y, StSea), 600.f, 10, 351, FMath::RadiansToDegrees(FMath::Atan2(-St.Y, -St.X)), 35.f, 1.f);
 		const FVector Ledge = St + FVector(450.f, -150.f, 1800.f);
 		B.K.Add(OcLime(0.95f), FVector(500.f, 360.f, 60.f), Ledge);
 		B.Box(Ledge, FVector(250.f, 180.f, 30.f));
@@ -1332,42 +1284,24 @@ namespace WROceanParts
 		FBuild& B = C.B;
 		const float G = B.G(0, 0, 0.f);
 		const float S = 800.f, H = 2500.f;
-		// (the made tower: SM_OceanDykeTower_A, its top here, 7 m of it in the ground)
+		// (the made head: SM_OceanDykeHead_A, the dyke towers' shape run 25 m down, its top here)
 		// (look round 2: in the kit's rock as the Pound's dressed stone, near black in M_Rock; the tide's band round its foot)
 		// (in its own colours: OcGenRock)
 		// (look round 3: a plain dark box with crenellations; now the stumps' weathered stone, its top courses broken)
 		// (look round 5: the stumps' mesh is weeded dark from 5 m under its top (its sea line): on the strand the head stood
 		// black. Its own: dark only at its wet foot.)
-		const bool bMadeHead = OcGenRock(C, OcGenMesh(TEXT("SM_OceanDykeHead_A")) ? TEXT("SM_OceanDykeHead_A") : TEXT("SM_OceanDykeTower_B"), FVector(0, 0, G + H + 120.f), FRotator(0.f, 90.f, 0.f), FVector(1.f), true, true);
-		if (bMadeHead)
-		{
-			const float MeanL = WRTide::MeanZ() - float(C.A->GetActorLocation().Z);
-			if (MeanL + 160.f > G)
-			{
-				for (int32 sd = 0; sd < 4; ++sd)
-				{
-					const FRotator Rb(0.f, sd * 90.f, 0.f);
-					const float Zw0 = G - 20.f, Zw1 = MeanL + 70.f;
-					if (Zw1 > Zw0) B.K.Add(OcWeedBand(), FVector(5.f, S + 6.f, Zw1 - Zw0), Rb.RotateVector(FVector(S * 0.5f + 3.5f, 0, (Zw0 + Zw1) * 0.5f)), Rb);
-					if (Zw1 > Zw0) B.K.Add(OcWeedBand(), FVector(52.f, 98.f, Zw1 - Zw0), Rb.RotateVector(FVector(S * 0.5f + 24.f, S * 0.5f, (Zw0 + Zw1) * 0.5f)), Rb);   // (its corners' bonded stones)
-					B.K.Add(FSurf::Stone(OcSRGB(0x9A, 0x96, 0x86) * 0.45f, 0.95f), FVector(4.f, S + 4.f, 50.f), Rb.RotateVector(FVector(S * 0.5f + 3.f, 0, MeanL + 95.f)), Rb);
-				}
-			}
-		}
-		else
+		OcGenRock(C, TEXT("SM_OceanDykeHead_A"), FVector(0, 0, G + H + 120.f), FRotator(0.f, 90.f, 0.f), FVector(1.f), true, true);
+		const float MeanL = WRTide::MeanZ() - float(C.A->GetActorLocation().Z);
+		if (MeanL + 160.f > G)
 		{
 			for (int32 sd = 0; sd < 4; ++sd)
 			{
-				const FRotator R(0.f, sd * 90.f, 0.f);
-				const FVector A = R.RotateVector(FVector(S * 0.5f, -S * 0.5f, G)), Bt = R.RotateVector(FVector(S * 0.5f, S * 0.5f, G));
-				OcCoursedWall(B, A, Bt, H, 90.f, 160.f, 80.f, 1.f, true);
+				const FRotator Rb(0.f, sd * 90.f, 0.f);
+				const float Zw0 = G - 20.f, Zw1 = MeanL + 70.f;
+				if (Zw1 > Zw0) B.K.Add(OcWeedBand(), FVector(5.f, S + 6.f, Zw1 - Zw0), Rb.RotateVector(FVector(S * 0.5f + 3.5f, 0, (Zw0 + Zw1) * 0.5f)), Rb);
+				if (Zw1 > Zw0) B.K.Add(OcWeedBand(), FVector(52.f, 98.f, Zw1 - Zw0), Rb.RotateVector(FVector(S * 0.5f + 24.f, S * 0.5f, (Zw0 + Zw1) * 0.5f)), Rb);   // (its corners' bonded stones)
+				B.K.Add(FSurf::Stone(OcSRGB(0x9A, 0x96, 0x86) * 0.45f, 0.95f), FVector(4.f, S + 4.f, 50.f), Rb.RotateVector(FVector(S * 0.5f + 3.f, 0, MeanL + 95.f)), Rb);
 			}
-		}
-		if (!bMadeHead)
-		{
-			B.K.Add(OcLime(1.05f), FVector(S + 60.f, S + 60.f, 50.f), FVector(0, 0, G + H + 25.f));
-			for (int32 m = 0; m < 12; ++m) B.K.Add(OcLime(0.95f), FVector(90.f, 90.f, 70.f), FRotator(0.f, m * 30.f, 0.f).RotateVector(FVector(S * 0.5f, 0, 0)) * FVector(1, 1, 0) + FVector(0, 0, G + H + 85.f));
-			B.Box(FVector(0, 0, G + H + 25.f), FVector(S * 0.5f + 30.f, S * 0.5f + 30.f, 25.f));
 		}
 		// The gate stair (land side, -X): 10 steps up to the door's sill at 3 m.
 		for (int32 k = 0; k < 10; ++k)
@@ -1417,46 +1351,33 @@ namespace WROceanParts
 				const bool bBrokenTop = i % 3 == 2;
 				const float MadeTop = Top + (bBrokenTop ? 300.f : 0.f);   // (its broken courses stood over its neighbours' tops)
 				// (in its own colours: OcGenRock)
-				const bool bMadeStump = OcGenRock(C, bBrokenTop ? TEXT("SM_OceanDykeTower_B") : TEXT("SM_OceanDykeTower_A"), Lp + FVector(0, 0, MadeTop), FRotator(0.f, SYaw, 0.f), FVector(1.f), true, true);
-				if (bMadeStump)
+				OcGenRock(C, bBrokenTop ? TEXT("SM_OceanDykeTower_B") : TEXT("SM_OceanDykeTower_A"), Lp + FVector(0, 0, MadeTop), FRotator(0.f, SYaw, 0.f), FVector(1.f), true, true);
+				const FRotator Rsy(0.f, SYaw, 0.f);
+				const float MeanL = Mean - float(C.A->GetActorLocation().Z);
+				for (int32 sd = 0; sd < 4; ++sd)
 				{
-					const FRotator Rsy(0.f, SYaw, 0.f);
-					const float MeanL = Mean - float(C.A->GetActorLocation().Z);
-					for (int32 sd = 0; sd < 4; ++sd)
+					const FRotator Rb = Rsy + FRotator(0.f, sd * 90.f, 0.f);
+					const float Zw0 = G - 20.f, Zw1 = MeanL + 60.f + 30.f * B.Rand(i * 9 + sd);   // (to the floor: its pale stones under the water read as a pale slab round it)
+					if (Zw1 > Zw0) B.K.Add(OcWeedBand(), FVector(5.f, 806.f, Zw1 - Zw0), Lp + Rb.RotateVector(FVector(403.5f, 0, 0)) + FVector(0, 0, (Zw0 + Zw1) * 0.5f), Rb);
+					B.K.Add(FSurf::Stone(OcSRGB(0x9A, 0x96, 0x86) * 0.45f, 0.95f), FVector(4.f, 804.f, 40.f + 30.f * B.Rand(i + sd)), Lp + Rb.RotateVector(FVector(403.f, 0, 0)) + FVector(0, 0, Zw1 + 20.f), Rb);
+					// (look round 4: each corner's bonded stones stand 45 cm past the next face, course by course, and under the
+					// water they drew a stair-stepped pale column down every corner: the weed over them too)
+					if (MeanL - 15.f > Zw0)
 					{
-						const FRotator Rb = Rsy + FRotator(0.f, sd * 90.f, 0.f);
-						const float Zw0 = G - 20.f, Zw1 = MeanL + 60.f + 30.f * B.Rand(i * 9 + sd);   // (to the floor: its pale stones under the water read as a pale slab round it)
-						if (Zw1 > Zw0) B.K.Add(OcWeedBand(), FVector(5.f, 806.f, Zw1 - Zw0), Lp + Rb.RotateVector(FVector(403.5f, 0, 0)) + FVector(0, 0, (Zw0 + Zw1) * 0.5f), Rb);
-						B.K.Add(FSurf::Stone(OcSRGB(0x9A, 0x96, 0x86) * 0.45f, 0.95f), FVector(4.f, 804.f, 40.f + 30.f * B.Rand(i + sd)), Lp + Rb.RotateVector(FVector(403.f, 0, 0)) + FVector(0, 0, Zw1 + 20.f), Rb);
-						// (look round 4: each corner's bonded stones stand 45 cm past the next face, course by course, and under the
-						// water they drew a stair-stepped pale column down every corner: the weed over them too)
-						if (MeanL - 15.f > Zw0)
-						{
-							const float WTop = MeanL - 15.f, Zc = (Zw0 + WTop) * 0.5f, Hc = WTop - Zw0;
-							B.K.Add(OcWeedBand(), FVector(52.f, 98.f, Hc), Lp + Rb.RotateVector(FVector(424.f, 400.f, 0)) + FVector(0, 0, Zc), Rb);
-							B.K.Add(OcWeedBand(), FVector(98.f, 52.f, Hc), Lp + Rb.RotateVector(FVector(400.f, 424.f, 0)) + FVector(0, 0, Zc), Rb);
-						}
-					}
-					if (bBrokenTop)
-					{
-						for (int32 f = 0; f < 6; ++f)
-						{
-							const float Af = 360.f * B.Rand(i * 31 + f * 7), Df = 520.f + 700.f * B.Rand(i * 17 + f);
-							const FVector Fp = Lp + FRotator(0.f, Af, 0.f).Vector() * Df;
-							const float Gf = B.G(Fp.X, Fp.Y, WallTop - 300.f);
-							B.K.Add(OcLime(0.82f + 0.15f * B.Rand(f + i)), FVector(150.f + 60.f * B.Rand(f * 3 + i), 45.f, 78.f), FVector(Fp.X, Fp.Y, Gf + 22.f), FRotator(30.f * (B.Rand(f * 5 + i) - 0.5f), Af + 90.f * B.Rand(f * 9 + i), 40.f * (B.Rand(f * 13 + i) - 0.5f)));
-						}
+						const float WTop = MeanL - 15.f, Zc = (Zw0 + WTop) * 0.5f, Hc = WTop - Zw0;
+						B.K.Add(OcWeedBand(), FVector(52.f, 98.f, Hc), Lp + Rb.RotateVector(FVector(424.f, 400.f, 0)) + FVector(0, 0, Zc), Rb);
+						B.K.Add(OcWeedBand(), FVector(98.f, 52.f, Hc), Lp + Rb.RotateVector(FVector(400.f, 424.f, 0)) + FVector(0, 0, Zc), Rb);
 					}
 				}
-				else
+				if (bBrokenTop)
 				{
-					for (int32 sd = 0; sd < 4; ++sd)
+					for (int32 f = 0; f < 6; ++f)
 					{
-						const FRotator R(0.f, sd * 90.f + 8.f * B.Rand(i), 0.f);
-						OcCoursedWall(B, Lp + R.RotateVector(FVector(400.f, -400.f, 0.f)) + FVector(0, 0, G), Lp + R.RotateVector(FVector(400.f, 400.f, 0.f)) + FVector(0, 0, G), Top - G, 80.f, 160.f, 80.f, 0.9f, true);
+						const float Af = 360.f * B.Rand(i * 31 + f * 7), Df = 520.f + 700.f * B.Rand(i * 17 + f);
+						const FVector Fp = Lp + FRotator(0.f, Af, 0.f).Vector() * Df;
+						const float Gf = B.G(Fp.X, Fp.Y, WallTop - 300.f);
+						B.K.Add(OcLime(0.82f + 0.15f * B.Rand(f + i)), FVector(150.f + 60.f * B.Rand(f * 3 + i), 45.f, 78.f), FVector(Fp.X, Fp.Y, Gf + 22.f), FRotator(30.f * (B.Rand(f * 5 + i) - 0.5f), Af + 90.f * B.Rand(f * 9 + i), 40.f * (B.Rand(f * 13 + i) - 0.5f)));
 					}
-					B.K.Add(OcLime(0.85f), FVector(780.f, 780.f, 40.f), Lp + FVector(0, 0, Top + 10.f));
-					B.Box(Lp + FVector(0, 0, Top + 10.f), FVector(390.f, 390.f, 20.f));
 				}
 				B.N.Add(OcPhosphor(), FVector(10.f, 50.f, 50.f), Lp + FVector(405.f, 0, Top - 120.f));
 				B.Lamp(Lp + FVector(470.f, 0, Top - 120.f), OcSRGB(0x5A, 0xE0, 0xC8), 900.f, 1000.f);
@@ -1712,27 +1633,18 @@ namespace WROceanParts
 			const auto StackR = [Zs](float Z) { const float M = Z / Zs; return M >= 0.f ? 520.f - 160.f * M / 1400.f : 520.f + 180.f * FMath::Min(1.f, -M / 1380.f); };
 			// (in its own colours: OcGenRock)
 			const FRotator Rst(0.f, OcSeaYaw(B, FVector::ZeroVector, 3000.f), 0.f);
-			const bool bMade = OcGenRock(C, TEXT("SM_OceanStack_B"), FVector(0, 0, Sea), Rst, FVector(1.f, 1.f, Zs), true, true);
-			if (bMade)
-			{
-				OcApron(C, FVector(0, 0, Sea), 540.f, 9, 371, -40.f, 30.f, 0.9f);
-			}
-			if (!bMade)
-			{
-				B.M.Lathe(FVector(0, 0, G - 100.f), FVector::UpVector, Top - G + 100.f, { FVector(0.f, 700.f, 640.f), FVector(0.6f, 520.f, 480.f), FVector(1.f, 380.f, 360.f) }, 14, OcSRGB(0xC9, 0xA4, 0x6A) * 0.5f, 0.9f, 0.f, 5.f);
-				for (int32 b = 0; b < 4; ++b) B.Box(FVector(0, 0, (G + Top) * 0.5f), FVector(520.f, 260.f, (Top - G) * 0.5f), FRotator(0.f, b * 45.f, 0.f));
-			}
+			OcGenRock(C, TEXT("SM_OceanStack_B"), FVector(0, 0, Sea), Rst, FVector(1.f, 1.f, Zs), true, true);
+			OcApron(C, FVector(0, 0, Sea), 540.f, 9, 371, -40.f, 30.f, 0.9f);
 			for (int32 k = 0; k < 9; ++k)
 			{
 				const float Zk = Sea + 60.f + k * (H - 100.f) / 9.f;
-				const FVector Lp = FRotator(0.f, -40.f + k * 22.f, 0.f).RotateVector(FVector(bMade ? StackR(Zk - Sea) + 45.f : 620.f - k * 25.f, 0, Zk));
+				const FVector Lp = FRotator(0.f, -40.f + k * 22.f, 0.f).RotateVector(FVector(StackR(Zk - Sea) + 45.f, 0, Zk));
 				B.K.Add(OcLime(0.9f), FVector(150.f, 130.f, 40.f), Lp, FRotator(0.f, -40.f + k * 22.f, 0.f));
 				B.Box(Lp, FVector(75.f, 65.f, 20.f), FRotator(0.f, -40.f + k * 22.f, 0.f));
 			}
 			// The brazier stands on a drum of dressed stone set into the broken top.
 			B.K.Add(OcLime(0.95f), FVector(560.f, 560.f, 110.f), FVector(0, 0, Top - 35.f), FRotator::ZeroRotator, EWRLookMesh::Cylinder);
 			B.Box(FVector(0, 0, Top - 35.f), FVector(280.f, 280.f, 55.f));
-			if (!bMade) for (int32 g = 0; g < 6; ++g) B.K.Add(FSurf::Stone(OcSRGB(0xF2, 0xEF, 0xE6) * 0.75f, 0.9f), FVector(26.f, 40.f, 300.f), FRotator(0.f, g * 60.f, 0.f).RotateVector(FVector(StackR(H - 300.f) + 8.f, 0, Top - 300.f)), FRotator(0.f, g * 60.f, 0.f));
 			B.Loop(TEXT("ocean.gull_colony"), FVector(0, 0, Top + 200.f));
 			return;
 		}
@@ -1764,8 +1676,6 @@ namespace WROceanParts
 		B.Lamp(FVector(0, 0, G + 120.f), OcSRGB(0xFF, 0xA8, 0x60), 2000.f, 1500.f);
 		OcHull(B, FVector(-400.f, 500.f, B.G(-400.f, 500.f, G)), 30.f, 620.f, 175.f, 0.3f, OcTimber(0.7f));
 	}
-
-	void Runback(FOcCtx& C) {}
 
 	void CaveMouth(FOcCtx& C)
 	{
@@ -1870,8 +1780,7 @@ namespace WROceanParts
 					const float Ox = I.Z / 520.f;
 					const FRotator Ri(0.f, 360.f * B.Rand(int32(I.X + I.Y)), 0.f);
 					OcGenRock(C, TEXT("SM_OceanIsle_A"), FVector(P.X, P.Y, C.SeaZ() - 900.f), Ri + FRotator(0.f, 70.f, 0.f), FVector(Ox * 1.2f, Ox * 1.2f, 0.6f), false, false);
-					if (!OcGenRock(C, TEXT("SM_OceanIsle_A"), FVector(P.X, P.Y, C.SeaZ()), Ri, FVector(Ox, Ox, 0.25f), false, true))
-						B.M.Lathe(P - FVector(0, 0, 200.f), FVector::UpVector, C.SeaZ() + 350.f + 200.f, { FVector(0.f, I.Z * 1.2f, I.Z * 1.1f), FVector(0.85f, I.Z * 1.f, I.Z * 0.9f), FVector(1.f, I.Z * 0.6f, I.Z * 0.55f) }, 12, OcSRGB(0x5A, 0x50, 0x40) * 0.45f, 0.5f);
+					OcGenRock(C, TEXT("SM_OceanIsle_A"), FVector(P.X, P.Y, C.SeaZ()), Ri, FVector(Ox, Ox, 0.25f), false, true);
 					B.Box(P + FVector(0, 0, (C.SeaZ() + 150.f) * 0.5f), FVector(I.Z * 0.8f, I.Z * 0.8f, (C.SeaZ() + 150.f) * 0.5f));
 				}
 				// (the ring ledge at +4 m is the land cave's own bench now, in its rock)
@@ -2008,19 +1917,13 @@ namespace WROceanParts
 			// (made: Siren's Hollow's headland is SM_OceanHeadland_A at its real size, its long side toward the mouth, bedded,
 			// notched at the sea; the Pearl Cave's rooms each under a coral reef mound, SM_OceanReefMound_A fitted to them)
 			const bool bHeadland = Cv->Id == TEXT("sirens_hollow");
-			bool bMade = false;
-			if (bHeadland) bMade = OcGen(C, TEXT("SM_OceanHeadland_A"), R0, FRotator(0.f, ToMouth.Rotation().Yaw, 0.f), FVector(1.f), OcLimeRock(), true);
+			if (bHeadland) OcGen(C, TEXT("SM_OceanHeadland_A"), R0, FRotator(0.f, ToMouth.Rotation().Yaw, 0.f), FVector(1.f), OcLimeRock(), true);
 			else
 			{
 				// (no collision of their own: each mound's shell crossed the passage to the next room; the rooms and passages
 				// inside have theirs)
-				bMade = OcGen(C, TEXT("SM_OceanReefMound_A"), R0 - FVector(0, 0, 300.f), FRotator(0.f, 33.f, 0.f), FVector((Rad0 + 600.f) / 1000.f, (Rad0 + 600.f) / 1000.f, (Cv->Roof + 900.f) / 1000.f), OcReefRock(), false);
-				for (int32 k = 1; bMade && k < NR; ++k) OcGen(C, TEXT("SM_OceanReefMound_A"), RoomAt(k) - FVector(0, 0, 300.f), FRotator(0.f, 70.f * k, 0.f), FVector((Cv->Rooms[k].Z + 500.f) / 1000.f, (Cv->Rooms[k].Z + 500.f) / 1000.f, (Cv->Roof + 600.f) / 1000.f), OcReefRock(), false);
-			}
-			if (!bMade && !B.bServer)
-			{
-				OcMoundOutward(B, R0 - FVector(0, 0, 300.f), Cv->Rooms[0].Z + 600.f, Cv->Roof + 900.f, OcSRGB(0xC9, 0xA4, 0x6A) * 0.45f, C.A->Index * 17);
-				for (int32 k = 1; k < Cv->Rooms.Num(); ++k) OcMoundOutward(B, RoomAt(k) - FVector(0, 0, 300.f), Cv->Rooms[k].Z + 500.f, Cv->Roof + 600.f, OcSRGB(0xC9, 0xA4, 0x6A) * 0.45f, C.A->Index * 17 + k);
+				OcGen(C, TEXT("SM_OceanReefMound_A"), R0 - FVector(0, 0, 300.f), FRotator(0.f, 33.f, 0.f), FVector((Rad0 + 600.f) / 1000.f, (Rad0 + 600.f) / 1000.f, (Cv->Roof + 900.f) / 1000.f), OcReefRock(), false);
+				for (int32 k = 1; k < NR; ++k) OcGen(C, TEXT("SM_OceanReefMound_A"), RoomAt(k) - FVector(0, 0, 300.f), FRotator(0.f, 70.f * k, 0.f), FVector((Cv->Rooms[k].Z + 500.f) / 1000.f, (Cv->Rooms[k].Z + 500.f) / 1000.f, (Cv->Roof + 600.f) / 1000.f), OcReefRock(), false);
 			}
 			B.K.Ring(OcLime(0.8f), Mouth + FVector(0, 0, 0), Cv->MouthW * 0.5f, 160.f, 300.f, 9, 0.f, 180.f, 6.f);
 			// Coral and weed on the reef mound's flanks (it's in the sea).
@@ -2465,8 +2368,8 @@ namespace WROceanParts
 					B.Lamp(Gp - FVector(0, 0, 300.f), OcSRGB(0x5A, 0xC8, 0xE0), 900.f, 1600.f);
 				}
 				// The waist-deep water's surface inside the dome is the pocket's own (look round 2: a glazed disc here z-fought it,
-				// the striped band in the dome's pictures; oceanWorld.domeDisc 1 puts it back). Its line on
-				// the walls, a dark wet band with a pale scum line at the water, the weed over it)
+				// the striped band in the dome's pictures). Its line on the walls, a dark wet band with a pale scum line at the
+				// water, the weed over it)
 				// (the round island's still lake water, calm, as the Graveyard's ponds: a disc to the walls; the glazed disc where
 				// there is none)
 				UMaterialInterface* Still = B.bServer ? nullptr : WRGraveLook::MapStillWater(C.A);
@@ -2610,7 +2513,7 @@ namespace WROceanParts
 			else if (R.Id == TEXT("tidecoil_warren"))
 			{
 				// Collapsed houses full of eel holes: wall stubs, fallen roof slabs, dark holes in every course.
-				for (int32 h = 0; h < 4; ++h) OcSaltkinHouse(B, P + FRotator(0.f, h * 90.f, 0.f).RotateVector(FVector(600.f, 0, 0)), h * 90.f, false, h);
+				for (int32 h = 0; h < 4; ++h) OcSaltkinHouse(B, P + FRotator(0.f, h * 90.f, 0.f).RotateVector(FVector(600.f, 0, 0)), h * 90.f, h);
 				for (int32 hole = 0; hole < 14; ++hole) B.K.Disc(FSurf::Stone(FLinearColor(0.01f, 0.01f, 0.012f), 0.9f), P + FRotator(0.f, hole * 25.7f, 0.f).RotateVector(FVector(R.R - 40.f, 0, 60.f + 90.f * (hole % 3))), FRotator(0.f, hole * 25.7f, 0.f).Vector(), 60.f, 6.f);
 			}
 			else if (R.Id == TEXT("archive"))
@@ -2793,8 +2696,7 @@ namespace WROceanParts
 			if (Wl < 50.f) continue;
 			const FVector Wu = Wd / Wl, Wn(-Wu.Y, Wu.X, 0.f);
 			const int32 Segs = FMath::Max(1, FMath::RoundToInt(Wl / 400.f));
-			bool bMade = true;
-			for (int32 s = 0; s < Segs && bMade; ++s)
+			for (int32 s = 0; s < Segs; ++s)
 			{
 				const FVector Pm = Wa + Wd * ((s + 0.5f) / Segs);
 				const float Gm = B.G(Pm.X, Pm.Y, Wa.Z);
@@ -2808,12 +2710,11 @@ namespace WROceanParts
 				if (FVector::DotProduct(FVector::CrossProduct(Al, FVector::UpVector), DownDir) < 0.f) Al = -Al;
 				const FRotator Rw = FRotationMatrix::MakeFromYZ(Al, FVector::UpVector).Rotator();
 				const float Base = 0.5f * (Ga + Gb) - 4.f;
-				bMade = OcGenPaint(C, (n + s) % 2 ? TEXT("SM_OceanTerraceWall_B") : TEXT("SM_OceanTerraceWall_A"), FVector(Pm.X, Pm.Y, FMath::Min(Base, Gm - 4.f)), Rw,
+				OcGenPaint(C, (n + s) % 2 ? TEXT("SM_OceanTerraceWall_B") : TEXT("SM_OceanTerraceWall_A"), FVector(Pm.X, Pm.Y, FMath::Min(Base, Gm - 4.f)), Rw,
 					FVector(1.f, Half.Size2D() * 2.f / 400.f * 1.03f, 0.9f + 0.2f * B.Rand(n * 7 + s)), false, true, 1, 0.f);
-				if (bMade) B.SegBox(FVector(Pm.X - Half.X, Pm.Y - Half.Y, Ga + 41.f), FVector(Pm.X + Half.X, Pm.Y + Half.Y, Gb + 41.f), 30.f, 45.f);
+				B.SegBox(FVector(Pm.X - Half.X, Pm.Y - Half.Y, Ga + 41.f), FVector(Pm.X + Half.X, Pm.Y + Half.Y, Gb + 41.f), 30.f, 45.f);
 			}
 			++n;
-			if (!bMade) OcCoursedWall(B, Wa, Wb, 70.f, 60.f, 50.f, 22.f, 0.85f, true);
 		}
 		int32 r = 0;
 		for (const auto& D : C.D.Rocks)
@@ -2861,18 +2762,7 @@ namespace WROceanParts
 			if (!In(D.At)) continue;
 			// A red mangrove where the Swamp's estuary creeps in: arching prop roots into the mud, a dense crown. (look round
 			// 5: black lollipops; the made trees in thickets)
-			const FVector P = Lp(D.At);
-			const float S = D.Scale;
-			if (OcGenMesh(TEXT("SM_OceanMangrove_A"))) { OcMangrove(C, P, D.Yaw, S, n++, true); continue; }
-			for (int32 pr = 0; pr < 7; ++pr)
-			{
-				const float A = pr / 7.f * 2.f * PI + D.Yaw;
-				const FVector Foot = P + FVector(FMath::Cos(A) * 220.f * S, FMath::Sin(A) * 220.f * S, -20.f);
-				B.Root({ Foot, Foot + FVector(-FMath::Cos(A) * 80.f, -FMath::Sin(A) * 80.f, 160.f) * S, P + FVector(0, 0, 240.f * S) }, 7.f * S, 9.f * S, OcSRGB(0x5E, 0x4A, 0x3A) * 0.5f, 6);
-			}
-			B.Limb(P + FVector(0, 0, 230.f * S), P + FVector(0, 0, 420.f * S), 14.f * S, 9.f * S, OcSRGB(0x5E, 0x4A, 0x3A) * 0.5f, 7);
-			B.Ball(P + FVector(0, 0, 520.f * S), 220.f * S, OcSRGB(0x3E, 0x5E, 0x2E) * 0.45f, 0.9f, 0.6f);
-			B.Box(P + FVector(0, 0, 250.f * S), FVector(25.f, 25.f, 250.f) * S);
+			OcMangrove(C, Lp(D.At), D.Yaw, D.Scale, n++);
 		}
 	}
 
@@ -2924,8 +2814,7 @@ namespace WROceanParts
 		B.K.Add(FSurf::Stone(OcSRGB(0x1A, 0x18, 0x14) * 0.5f, 0.9f), FVector(4.f, 70.f, 60.f), FVector(-60.f, -235.f, Floor + 140.f), FRotator(0.f, 90.f, 0.f));
 		B.K.Add(OcDrift(0.75f), FVector(80.f, 6.f, 70.f), FVector(-60.f, -268.f, Floor + 186.f), FRotator(0.f, 0.f, -40.f));
 		B.K.Rod(OcDrift(0.6f), FVector(-60.f, -238.f, Floor + 110.f), FVector(-60.f, -290.f, Floor + 160.f), 2.f);
-		if (!OcGenPaint(C, TEXT("SM_OceanThatchRoof_A"), FVector(-65.f, 0.f, Floor + 236.f), FRotator::ZeroRotator, FVector(0.68f, 0.95f, 0.9f), false, true, false, 0.f))
-			for (int32 s = -1; s <= 1; s += 2) B.K.Add(OcShellTile(), FVector(560.f, 280.f, 10.f), FVector(-90.f, s * 120.f, Floor + 280.f), FRotator(0.f, 0.f, s * 16.f));
+		OcGenPaint(C, TEXT("SM_OceanThatchRoof_A"), FVector(-65.f, 0.f, Floor + 236.f), FRotator::ZeroRotator, FVector(0.68f, 0.95f, 0.9f), false, true, false, 0.f);
 		B.Box(FVector(-65.f, 0.f, Floor + 330.f), FVector(240.f, 270.f, 60.f));
 		// the gables: boards set upright under the roof's ends, each cut to the pitch (the thatch's underside falls 234 cm
 		// over 304 from the ridge)
@@ -2995,7 +2884,7 @@ namespace WROceanParts
 		else if (K == TEXT("bell_tower")) BellTower(C);
 		else if (K.ToString().StartsWith(TEXT("shrine_"))) Shrine(C);
 		else if (K == TEXT("camp")) Camp(C);
-		else if (K == TEXT("runback")) Runback(C);
+		else if (K == TEXT("runback")) {}   // (the Pound's runback: a place on the map with nothing of its own to build)
 		else if (K == TEXT("cave_mouth")) CaveMouth(C);
 		else if (K == TEXT("cave")) Cave(C);
 		else if (K == TEXT("hall")) Hall(C);
@@ -3010,23 +2899,20 @@ namespace WROceanParts
 		if (A->GetNetMode() == NM_DedicatedServer) return;
 		// (11-28 the reef's frame: the look kit's instanced blocks had no reach, so every place's and every decoration
 		// cell's blocks were drawn from anywhere on the island, each a draw in every pass: they get the piece's reach;
-		// the decoration's small things cast no shadow. oceanWorld.lean 0 puts it back as it was, to measure.)
-		if (WRTune(TEXT("oceanWorld.lean"), 1.f) > 0.5f)
+		// the decoration's small things cast no shadow.)
+		// (a decoration cell under the sea casts no shadow at all: its coral, kelp and clams are seen through the water and
+		// its murk, where the sun's shadow of a coral head is lost; on land the scrub and walls keep theirs)
+		const bool bSeaCell = bDecor && C.B.G(0.f, 0.f, 0.f) < C.SeaZ() - 250.f;
+		for (UActorComponent* Cmp : A->GetComponents())
 		{
-			// (a decoration cell under the sea casts no shadow at all: its coral, kelp and clams are seen through the water
-			// and its murk, where the sun's shadow of a coral head is lost; on land the scrub and walls keep theirs)
-			const bool bSeaCell = bDecor && C.B.G(0.f, 0.f, 0.f) < C.SeaZ() - 250.f;
-			for (UActorComponent* Cmp : A->GetComponents())
+			if (UInstancedStaticMeshComponent* I = Cast<UInstancedStaticMeshComponent>(Cmp))
 			{
-				if (UInstancedStaticMeshComponent* I = Cast<UInstancedStaticMeshComponent>(Cmp))
-				{
-					int32 S0 = 0, S1 = 0; I->GetCullDistances(S0, S1); if (S1 <= 0) { I->SetCullDistances(0, int32(Cull)); I->SetCachedMaxDrawDistance(Cull); }
-					if (bDecor && (bSeaCell || I->GetStaticMesh() == nullptr || !I->GetStaticMesh()->GetName().StartsWith(TEXT("SM_SimpleRock")))) I->SetCastShadow(false);
-				}
-				else if (bDecor)
-				{
-					if (UProceduralMeshComponent* P = Cast<UProceduralMeshComponent>(Cmp)) P->SetCastShadow(!bSeaCell && WRTune(TEXT("oceanWorld.decorShadow"), 1.f) > 0.5f);
-				}
+				int32 S0 = 0, S1 = 0; I->GetCullDistances(S0, S1); if (S1 <= 0) { I->SetCullDistances(0, int32(Cull)); I->SetCachedMaxDrawDistance(Cull); }
+				if (bDecor && (bSeaCell || I->GetStaticMesh() == nullptr || !I->GetStaticMesh()->GetName().StartsWith(TEXT("SM_SimpleRock")))) I->SetCastShadow(false);
+			}
+			else if (bDecor)
+			{
+				if (UProceduralMeshComponent* P = Cast<UProceduralMeshComponent>(Cmp)) P->SetCastShadow(!bSeaCell);
 			}
 		}
 	}

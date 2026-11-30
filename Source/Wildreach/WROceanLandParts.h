@@ -9,10 +9,10 @@
 namespace WROceanParts
 {
 	/** A made shape of ocean_land_meshes.py on the piece in its own colours (M_OceanRock), a static mesh part each (Nanite
-	 *  draws them together), drawn as far as the piece. False if the shape isn't there. */
-	bool OlGen(FOcCtx& C, const TCHAR* Name, const FVector& At, const FRotator& Rot, const FVector& Scale = FVector(1.f), bool bCollide = true, bool bShadow = true);
+	 *  draws them together), drawn as far as the piece. */
+	void OlGen(FOcCtx& C, const TCHAR* Name, const FVector& At, const FRotator& Rot, const FVector& Scale = FVector(1.f), bool bCollide = true, bool bShadow = true);
 	/** A made shape in the look kit's tinted material as S (bronze, gold, carved wood: no colours of its own). */
-	bool OlGenKit(FOcCtx& C, const TCHAR* Name, const FVector& At, const FRotator& Rot, const FVector& Scale, const FSurf& S, bool bCollide = false);
+	void OlGenKit(FOcCtx& C, const TCHAR* Name, const FVector& At, const FRotator& Rot, const FVector& Scale, const FSurf& S, bool bCollide = false);
 	/** A floor height (local Z) for a footprint HalfX x HalfY round Centre turned Yaw: the highest ground under it, but no
 	 *  more than MaxDrop over the lowest (the house cut into the slope then). */
 	float OlFloor(FBuild& B, const FVector& Centre, float Yaw, float HalfX, float HalfY, float MaxDrop = 140.f);
@@ -43,7 +43,7 @@ namespace WROceanParts
 	void OlDryRack(FBuild& B, const FVector& Base, float Yaw, float Len, int32 Kind, int32 Seed, float Tall = 1.f);
 	/** A boat on ribs: Length cm, its keel along X through Base, turned Rot; Planked 0..1 how far its strakes go up from
 	 *  the keel; Broken 0..1 strakes missing; Seed; the planks' look. */
-	void OlBoat(FBuild& B, const FVector& Base, const FRotator& Rot, float Length, float Planked, float Broken, int32 Seed, const FSurf& Plank, bool bCollide = true);
+	void OlBoat(FBuild& B, const FVector& Base, const FRotator& Rot, float Length, float Planked, float Broken, int32 Seed, const FSurf& Plank);
 	/** A creel (a wicker lobster pot) on the ground. */
 	void OlCreel(FBuild& B, const FVector& Base, float Yaw);
 	/** A great stud-link chain from P0 to P1 sagging SagCm, its links Link cm long (SM_OceanLandLink_A in S, alternate
@@ -52,9 +52,8 @@ namespace WROceanParts
 	/** A candle (its flame lit at night). */
 	void OlCandle(FBuild& B, const FVector& Base, float H);
 	/** The Drowned Colossus made (SM_OceanLandColossus_A) with its whaling chain, harpoons, stake and the eye's glint, on
-	 *  a piece whose origin is the landmark's (the "colossus" kind; +X toward the pass): WROceanScenery.cpp's dispatch
-	 *  builds it. Frame: the landmark's space in the piece's (identity on its own piece). */
-	void OlColossus(FOcCtx& C, const FTransform& Frame = FTransform::Identity);
+	 *  its own piece (the "colossus" kind; +X toward the pass): WROceanScenery.cpp's dispatch builds it. */
+	void OlColossus(FOcCtx& C);
 	/** A small faded paint for a door or shutter by seed (teal, ochre red, sea blue, sage, plain grey wood). */
 	FSurf OlPaint(int32 Seed, float Fade = 1.f);
 }
