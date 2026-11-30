@@ -97,6 +97,27 @@ its instance keeps `GlowStrength` 0, so it is dark by day).
 pack skeleton the generated rigs' feet on slopes: the body tilts to the ground and each foot reaches its own (Skaldrith:
 `UpperArm / Forearm / Hand` in front, `Calf / HorseLink / Foot` behind, so the hock does the reaching).
 
+Own bodies for every creature (11-29 on): `WildreachArtland_plan.md` lists each land's creatures with their batch,
+body plan, rig flags and what shares a body; prompts in `batch_l_<land>_<type>.json` (quad / hex / bird / flat / worm /
+fae / humanoid). Lessons from the Forest:
+- Four-legged concepts must **stand square** (the quad batches' template asks for it): a striding concept's spread legs
+  rig into stretched skin between the hooves. A model whose feet the rig puts in its snout: `--front-hip-x`.
+- `anim_creature.py ... --with-mesh` writes the mesh with the clips (one FBX for `Tools/import_creature.py`; only
+  the creature, not the preview floor). Hooves (`--swing-foot level`) flick back a third as far as paws. It does
+  four-legged bodies only: a bird keeps `rig_quadruped --legs 2`'s own clips.
+- Insects from top-down concepts (`rig_special --body moth`) can come out turned: `--pitch D` / `--roll D` (degrees)
+  and `--head` set them level, back up, head forward (Bramblewasp `--pitch -45`, Hiveback `--roll 180`). Check the
+  in-game portrait: the moth rig's own preview hides a backwards body.
+- Long bodies (serpents, eels, worms): SDXL coils them, so concept the head (`batch_l_heads.json`) and grow the body:
+  `blender -b -P serpent_build.py -- head.glb body.glb --keep 0.45 --length 24 --pattern saddles --marks 1.5 --back
+  "#5E4A34" --mark "#4E6B2A"` (a second material with a tiling scale texture), then `rig_special --body worm`. The
+  game fits the model's height to 2 x halfHeight: a lying worm wants its thickness, so wire it with a meshScale
+  (`wire_creatures.mjs rootcoil=Rootcoil:0:0.625`) and set its `pace` from the rig's printed wavelength.
+- A boss on its species' body whose code adds a crown it can lose: `cut_above_head.py` (Hornwarden: the Elderelk's
+  antlers cut, `--gap -0.06 --behind -1`).
+- `wire_creatures.mjs` sets `ownBody`: the lands' look code then adds only the parts that do something (a flock,
+  a larder, coils round a held body), none of the horns, plates and wings it grew on a borrowed mesh.
+
 Props (static, no rig), e.g. the island trees:
 
 1. `python concept_batch.py batch_trees.json --count 8` (the batch's `template` replaces the creature prompt), pick,

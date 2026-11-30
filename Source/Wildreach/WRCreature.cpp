@@ -242,6 +242,7 @@ void FWRCreatureRegistry::Reload()
 		D.Resists = ParseNames(O, TEXT("resists"));
 		O->TryGetStringField(TEXT("mesh"), D.Mesh);
 		if (O->TryGetNumberField(TEXT("meshYaw"), Num)) D.MeshYaw = Num;
+		O->TryGetBoolField(TEXT("ownBody"), D.bOwnBody);
 		if (O->TryGetNumberField(TEXT("meshScale"), Num)) D.MeshScale = Num;
 		if (O->TryGetNumberField(TEXT("meshWiden"), Num)) D.MeshWiden = Num;
 		if (O->TryGetNumberField(TEXT("glow"), Num)) D.Glow = Num;

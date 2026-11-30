@@ -24,13 +24,14 @@ negative = batch.get("negative", "cropped, cut off, multiple creatures, text, wa
                                  "busy background, scenery, ground clutter, photo of real animal")
 for c in items:
     prompt = template.format(p=c["prompt"], stance=stance)
-    sheet = Image.new("RGB", (1024, 1024), "white")
+    cols = 2 if a.count <= 4 else 4   # 8 concepts: a 4 x 2 sheet
+    sheet = Image.new("RGB", (cols * 512, ((a.count + cols - 1) // cols) * 512), "white")
     for i in range(a.count):
         img = pipe(prompt=prompt, negative_prompt=negative, num_inference_steps=30, guidance_scale=7.0,
                    width=1024, height=1024, generator=torch.manual_seed(a.seed + i)).images[0]
         img.save(f"out/{c['id']}_{i}.png")
         tile = img.resize((512, 512))
-        ImageDraw.Draw(tile).text((10, 10), str(i), fill="red")
-        sheet.paste(tile, ((i % 2) * 512, (i // 2) * 512))
+        ImageDraw.Draw(tile).text((10, 10), str(i), fill="red", font_size=36)
+        sheet.paste(tile, ((i % cols) * 512, (i // cols) * 512))
     sheet.save(f"out/{c['id']}_sheet.png")
     print("concepts", c["id"], flush=True)

@@ -821,6 +821,13 @@ USceneComponent* UWRForestBody::AddPart(FName Bone, const FVector& WorldAt, cons
 	{
 		return nullptr;
 	}
+	// A body made for it carries its own horns, plates, wings and coat: only the parts that do something are added.
+	namespace P = WRForestCrPart;
+	const FWRCreatureDef* Def = C->GetDef();
+	if (Def && Def->bOwnBody && (Kind == P::Static || Kind == P::Wing || Kind == P::Breath || Kind == P::Claw || Kind == P::Tail))
+	{
+		return nullptr;
+	}
 	// A frame riding the bone (keeping its world place and a world scale of 1 under the fitted mesh), the mesh in it.
 	USceneComponent* Frame = NewObject<USceneComponent>(C);
 	Frame->RegisterComponent();

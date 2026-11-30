@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### Creatures: bodies of their own, the Ancient forest (11-29)
+
+- **Every Forest creature has its own body now** (they wore other creatures' meshes with painted-on colour and bolted-on
+  horns and plates): the Mossmaul with its mossy hump and hooked claws, the sabre-toothed Thornlynx, the Rootcoil (a
+  12 m bark-scaled python with moss saddles), the Bramblewasp and Hiveback, the Elderelk under its ivy-hung antler
+  crown, the bark-humped Burlbeast, the Truffler, the curly-fleeced Fernsheep, the spotted Dappledoe and the
+  Glimmerfinch. Made the same way as the Volcanic and Tundra creatures (concept pictures, a 3D model, a rig, walking,
+  running and attack clips).
+- **The Forest's bosses** stand on those bodies: the Bramblequeen is a giant Bramblewasp, the Grey Matron an old
+  Thornlynx (her torn ear still added), and the Hornwarden an Elderelk bull with his own breakable crown.
+
 ### Round island: the journal map and loose ends (11-28)
 
 - **The map shows the round island:** the journal's map and the death screen's wake map drew the Old Island's

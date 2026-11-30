@@ -83,6 +83,9 @@ struct FWRCreatureDef
 	TMap<FName, FString> Anims;   // idle, walk, run, attack, hit, death; flyers also fly (moving) / hover (still) in the air
 	TArray<FString> Materials;    // per-slot overrides ("" keeps the mesh's own), e.g. a tinted pack creature
 	float MeshYaw = 0.f;
+	/** creatures.json ownBody: a body made for it (Tools/art, wire_creatures.mjs), so the lands' look code adds none of the
+	 *  silhouette parts it grew on a borrowed mesh (horns, plates, wings, spots...): only parts that do something. */
+	bool bOwnBody = false;
 	float MeshScale = 1.f;        // multiplier on the auto fit
 	float MeshWiden = 1.f;        // extra scale side to side only
 	float Glow = 0.f;             // > 0, no mesh: a glowing orb (emissive sphere in its colour + a light this bright)

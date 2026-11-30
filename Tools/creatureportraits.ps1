@@ -26,7 +26,7 @@ if (-not $Ids -or $Ids.Count -eq 0) {
 	$Ids = @($data.creatures | Where-Object { $_.mesh } | ForEach-Object { $_.id })
 }
 # The upright Mixamo bosses hunch, and the default frame cuts off their heads.
-$Wide = @{ vulkarn = 2.2; grimjaw = 2.2; obsidian_warden = 2.2 }
+$Wide = @{ vulkarn = 2.2; grimjaw = 2.2; obsidian_warden = 2.2; hornwarden = 3.2 }
 $bosses = @($data.creatures | Where-Object { $_.archetype -eq 'boss' } | ForEach-Object { $_.id })
 $prefix = "pt$($stamp -replace '-', '')_"
 $cmds = @('WRBotPause 1', 'wait 1', 'WRHideMe 1', "WRHour $Hour", 'wait 3')

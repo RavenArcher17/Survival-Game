@@ -48,6 +48,14 @@ if kind == "fae":
 if kind == "moth":
     # Image top (+Z) becomes forward (+X); the side that faced the camera (-Y) becomes the back (+Z).
     body.data.transform(Matrix(((0, 0, 1, 0), (-1, 0, 0, 0), (0, -1, 0, 0), (0, 0, 0, 1))))
+# --pitch D: a further turn of D degrees about Y after the lay-flat (a thick insect the image model built from a
+# top-down concept can come out with its back to the front and its head up: --pitch -90 --head -x lays it right; Bramblewasp)
+if "--pitch" in args:
+    body.data.transform(Matrix.Rotation(math.radians(float(args[args.index("--pitch") + 1])), 4, "Y"))
+# --roll D: a turn of D degrees about X (its length): --roll 180 turns over one the image model built belly to the camera
+# (Hiveback: the bee's banded back faced away from the top-down concept's viewer)
+if "--roll" in args:
+    body.data.transform(Matrix.Rotation(math.radians(float(args[args.index("--roll") + 1])), 4, "X"))
 yaw = {"+x": 0, "-x": math.pi, "+y": -math.pi / 2, "-y": math.pi / 2}[head_dir]
 body.data.transform(Matrix.Rotation(yaw, 4, "Z"))
 v = np.array([p.co[:] for p in body.data.vertices])

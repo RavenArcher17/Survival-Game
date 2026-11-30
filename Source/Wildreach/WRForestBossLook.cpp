@@ -573,6 +573,9 @@ void UWRForestBossBody::BuildLook()
 	if (Id == TEXT("bramblequeen"))
 	{
 		// ---- The Bramblequeen: a 4 m giant hornet ----
+		// On the Bramblewasp's own body (creatures.json ownBody) the head, mandibles, banded abdomen and wings are the
+		// mesh's: none of them is built.
+		if (Def->bOwnBody) return;
 		FVector Head, Thorax, Abd;
 		const FName HeadB = BoneAny({ TEXT("head") }, Head);
 		const FName ThoraxB = BoneAny({ TEXT("spine3"), TEXT("spine2"), TEXT("spine") }, Thorax);
@@ -644,7 +647,8 @@ void UWRForestBossBody::BuildLook()
 		// ---- The Grey Matron: yellowed sabres, a torn ear, old scars ----
 		FVector Head;
 		const FName HeadB = BoneAny({ TEXT("head") }, Head);
-		AddGroup(HeadB, Head + Fwd * H * 0.32f - Up * H * 0.1f, Yaw, Blocks([&](FblKit& K)
+		// On the Thornlynx's own body (ownBody) its own sabres show: only the torn ear is added.
+		if (!Def->bOwnBody) AddGroup(HeadB, Head + Fwd * H * 0.32f - Up * H * 0.1f, Yaw, Blocks([&](FblKit& K)
 		{
 			for (const float S : { -1.f, 1.f })
 			{

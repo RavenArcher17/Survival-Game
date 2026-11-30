@@ -1,31 +1,54 @@
-// Point creatures in Data/creatures.json at their imported meshes + animations.
-//   node Tools/art/wire_creatures.mjs id=Folder[:meshYaw] [id=Folder ...]
-// Assumes the rig_quadruped.py naming: mesh <base>, animations <base>Rig_<Action>, base = lower-case Folder.
+// Point creatures in Data/creatures.json at their imported meshes + animations (a body of their own).
+//   node Tools/art/wire_creatures.mjs id=Folder[:meshYaw[:meshScale]] [id=Folder ...]
+// meshScale: a multiplier on the fit (the fit makes the model 2 x halfHeight tall; a lying worm wants its thickness).
+// Assumes the rig_quadruped.py / rig_special.py naming: mesh <base>, animations <base>Rig_<Action>, base = lower-case
+// Folder. Several ids may share one Folder (a species' young, alpha or elder on its body).
+// Each creature is one line of the file (the line is rewritten, the rest of the file kept as it is). What only made a
+// borrowed body pass for this one goes: procBody (a code-built body), shape (head/neck/tail morphs), meshScale, and the
+// look's tint / flatten / stretch / length (the cook's palette painted over another creature's texture, its squash
+// and stretch). look.kind stays (the rules key on it); any other look keys are listed for a look at the land's code.
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const file = path.join(root, "Data/creatures.json");
-let text = fs.readFileSync(file, "utf8");
+const lines = fs.readFileSync(file, "utf8").split("\n");
+const want = new Map();
 for (const arg of process.argv.slice(2)) {
 	const [id, rest] = arg.split("=");
-	const [folder, yaw = "0"] = rest.split(":");
-	const base = folder.toLowerCase();
-	const dir = `/Game/Creatures/${folder}/`;
-	if (!fs.existsSync(path.join(root, "Content/Creatures", folder, `${base}.uasset`))) { console.log("skip (not imported):", id); continue; }
-	const anim = a => `${dir}${base}Rig_${a}.${base}Rig_${a}`;
-	const art = `"mesh": "${dir}${base}.${base}", "meshYaw": ${Number(yaw)},\n      "anims": { "idle": "${anim("Idle")}", "walk": "${anim("Walk")}", "run": "${anim("Run")}", "attack": "${anim("Attack")}", "hit": "${anim("Hit")}", "death": "${anim("Death")}" }`;
-	// Find this creature's object (one entry per id) and replace any old art fields, then append the new ones.
-	const start = text.indexOf(`{ "id": "${id}"`);
-	if (start < 0) { console.log("no such creature:", id); continue; }
-	let depth = 0, end = start;
-	for (; end < text.length; end++) { if (text[end] === "{") depth++; else if (text[end] === "}" && --depth === 0) break; }
-	let entry = text.slice(start, end);
-	entry = entry.replace(/,\s*"mesh":[\s\S]*$/, "");
-	entry = entry.replace(/\s*$/, "") + `,\n      ${art} `;
-	text = text.slice(0, start) + entry + text.slice(end);
-	console.log("wired", id, "->", dir);
+	const [folder, yaw = "0", scale = ""] = rest.split(":");
+	want.set(id, { folder, yaw: Number(yaw), scale: scale ? Number(scale) : null });
 }
+const done = new Set();
+for (let i = 0; i < lines.length; i++) {
+	const m = lines[i].match(/^(\s*)(\{.*\})(,?)(\r?)$/);
+	if (!m) continue;
+	let o;
+	try { o = JSON.parse(m[2]); } catch { continue; }
+	const w = want.get(o.id);
+	if (!w) continue;
+	const base = w.folder.toLowerCase();
+	const dir = `/Game/Creatures/${w.folder}/`;
+	if (!fs.existsSync(path.join(root, "Content/Creatures", w.folder, `${base}.uasset`))) { console.log("skip (not imported):", o.id); done.add(o.id); continue; }
+	const anim = (a) => `${dir}${base}Rig_${a}.${base}Rig_${a}`;
+	delete o.procBody; delete o.shape; delete o.ownBody; delete o.meshScale; delete o.mesh; delete o.meshYaw; delete o.anims;
+	if (o.look) {
+		for (const k of ["tint", "flatten", "stretch", "length"]) delete o.look[k];
+		const left = Object.keys(o.look).filter((k) => k !== "kind" && !k.startsWith("_"));
+		if (left.length) console.log(`  ${o.id}: look keeps ${left.join(", ")}`);
+		if (!Object.keys(o.look).length) delete o.look;
+	}
+	o.mesh = `${dir}${base}.${base}`;
+	o.meshYaw = w.yaw;
+	if (w.scale) o.meshScale = w.scale;
+	o.anims = { idle: anim("Idle"), walk: anim("Walk"), run: anim("Run"), attack: anim("Attack"), hit: anim("Hit"), death: anim("Death") };
+	o.ownBody = true;
+	lines[i] = m[1] + JSON.stringify(o) + m[3] + m[4];
+	done.add(o.id);
+	console.log("wired", o.id, "->", dir);
+}
+for (const id of want.keys()) if (!done.has(id)) console.log("no such creature:", id);
+const text = lines.join("\n");
 JSON.parse(text);
 fs.writeFileSync(file, text);

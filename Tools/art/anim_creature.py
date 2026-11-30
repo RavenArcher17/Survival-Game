@@ -6,7 +6,8 @@
 #   blender -b -P anim_creature.py -- <rigged.fbx> <out_clips.fbx> --id <creature id> [--build heavy|light]
 #       [--attack bite|ram] [--hind-bend back|forward] [--motion procedural|barghest:<dir of exported FBXs>]
 #       [--swing-foot follow|level] [--gait auto|hop] [--lift 1.0]
-#       [--preview <dir>]
+#       [--preview <dir>] [--with-mesh]
+# --with-mesh writes the mesh too (a new creature: Tools/import_creature.py brings in the mesh with these clips).
 # Gaits come from the creature's size and speeds in Data/creatures.json (Froude number: walk, trot or amble, gallop),
 # strides from the legs' reach, so the clips play near rate 1 in game and the feet don't slide. --gait hop: a hopper
 # (Pumicehog) bounds at every speed, front paws landing together, then the hind feet. --lift 0.6: lower paw clearance
@@ -591,7 +592,9 @@ def locomotion(name, v_cms):
         xs = {}
         for leg in LEGS:
             p = (t / T - phase[leg.name]) % 1.0
-            flick_l = 0.0 if leg.elbow else flick * (1.0 if leg.pair != "R" else 0.65)
+            # a hoof (--swing-foot level) flexes back far less than a paw flicks: at a paw's 75 degrees a deer's long
+            # pastern and hoof lay flat behind it like a paddle (Dappledoe)
+            flick_l = 0.0 if leg.elbow else flick * (1.0 if leg.pair != "R" else 0.65) * (0.35 if swing_foot == "level" else 1.0)
             if p < D:
                 s = p / D
                 dx = S / 2 - S * s
@@ -1048,7 +1051,18 @@ if debug and preview:
     img.save()
     print("DEBUG", img.filepath_raw)
 
-bpy.ops.export_scene.fbx(filepath=out, use_selection=False, object_types={"ARMATURE"}, add_leaf_bones=False,
-                         bake_anim=True, bake_anim_use_all_actions=True, bake_anim_use_nla_strips=False,
-                         bake_anim_force_startend_keying=True, bake_anim_simplify_factor=0.0, axis_forward="X", axis_up="Z")
+if "--with-mesh" in argv:
+    # only the creature: the preview floor and the debug markers are meshes too (a second mesh also makes Interchange
+    # name the skin after its node, not the file)
+    for o in list(bpy.data.objects):
+        if o.type == "MESH" and o.parent != arm and not any(m.type == "ARMATURE" for m in o.modifiers):
+            bpy.data.objects.remove(o, do_unlink=True)
+    bpy.ops.export_scene.fbx(filepath=out, use_selection=False, object_types={"ARMATURE", "MESH"}, add_leaf_bones=False,
+                             bake_anim=True, bake_anim_use_all_actions=True, bake_anim_use_nla_strips=False,
+                             bake_anim_force_startend_keying=True, bake_anim_simplify_factor=0.0, mesh_smooth_type="FACE",
+                             path_mode="ABSOLUTE", embed_textures=False, axis_forward="X", axis_up="Z")
+else:
+    bpy.ops.export_scene.fbx(filepath=out, use_selection=False, object_types={"ARMATURE"}, add_leaf_bones=False,
+                             bake_anim=True, bake_anim_use_all_actions=True, bake_anim_use_nla_strips=False,
+                             bake_anim_force_startend_keying=True, bake_anim_simplify_factor=0.0, axis_forward="X", axis_up="Z")
 print("exported", out, "actions", [a.name for a in bpy.data.actions])
