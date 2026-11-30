@@ -128,6 +128,17 @@ Swamp lessons (11-30):
   three-view sheet).
 - Look code that moves a part in its frame's relative space must convert from cm: a rig made 1 unit tall is scaled up
   hundreds of times (Mother Maw's mat bobbed metres off her back).
+Later lands (11-30):
+- Facing: `render_preview.py`'s second view looks from +Y; a head on the right there is `--head -x` for both rigs.
+- Curled serpents, multi-view sheets: crop one straight animal onto a square concept (Reefjaw, Thalassor, Riftmaw,
+  Cloudback, Dunejaw); a concept with two animals fuses into one model and can hang the two-legged foot finder.
+- `drop_strays.py --min-share 0.05`: drop a stray second tail or floor chip before rigging (it welds seams first).
+- `rig_quadruped.py`: feet that never separate in a slice are split by k-means into the expected count.
+- Winged serpents: `rig_special.py --body worm --wing wing.png --wing-span 4` sets a wing hood on the front spine bone.
+- Code-built bodies (Desert, Ocean): with `ownBody` the land's body component plays the states on the mesh
+  (`TickOwnBody`: sunk, belly up, couched).
+- A creature the stage can't hold still (the Raiju arrives by lightning, the Sailbell drifts off): render its front
+  and side from the model instead.
 - `wire_creatures.mjs` sets `ownBody`: the lands' look code then adds only the parts that do something (a flock,
   a larder, coils round a held body), none of the horns, plates and wings it grew on a borrowed mesh.
 

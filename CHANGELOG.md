@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Creatures: the last bodies (11-30)
+
+- **Aeolith, the Sky Serpent**: a 60 m jade serpent with red saddles and a hood of feathered wings behind its head.
+- **The Riftmaw** (and the Mother of Rifts on it), a black-glass lamprey eel whose bone jaw-plates now sit on its
+  own snout, the **Glowgrub** and the **Nullwing** (a starry violet vulture).
+- Every non-humanoid creature now has a body of its own. Still on their old bodies: the humanoid bosses (to be
+  rigged on Mixamo), and by choice Vharra (her code hood is her opening mouth), the Spindleglass (its code legs break
+  in a fight) and the Puffball (a code-drawn sac by design).
+
 ### Creatures: bodies of their own, the Desert, Ocean, Sky islands and Storm peaks (11-30)
 
 - **Desert**: the Dunejaw (and Ssarrok on it), Duskjackal, Gildback, Shimmerbuck (and the Mirage Matriarch and her

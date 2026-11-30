@@ -281,6 +281,26 @@ if kind == "fae" and wing_png:
     bpy.context.view_layer.objects.active = body
     bpy.ops.object.join()  # one mesh, the wings a second material; the body keeps its armature modifier
 
+if kind == "worm" and wing_png:
+    # A winged serpent (Aeolith): a pair of wings from a picture set behind the head like a cobra's hood, riding the
+    # front spine bone (they spread up and out from the neck; the slither carries them).
+    front = arm_data.bones[f"spine{SEGS}"]
+    nx, ny, nz = front.head_local
+    near = np.abs(v[:, 0] - nx) < 0.05 * L
+    top = float(v[near][:, 2].max()) if np.any(near) else nz + 0.3
+    wings = build_wings(wing_png, wing_root, wing_span, nx, top - 0.05, 0.12, sweep=(-0.35, 0.75, 0.45))
+    for ob in wings:
+        ob.vertex_groups.clear()
+        g = ob.vertex_groups.new(name=f"spine{SEGS}")
+        g.add(list(range(len(ob.data.vertices))), 1.0, "REPLACE")
+    bpy.ops.object.select_all(action="DESELECT")
+    for ob in wings:
+        ob.select_set(True)
+    body.select_set(True)
+    bpy.context.view_layer.objects.active = body
+    bpy.ops.object.join()
+    print(f"worm wings: hood at x {nx:.2f}, span {wing_span} each")
+
 # ---- animations
 FPS = 30
 bpy.context.scene.render.fps = FPS

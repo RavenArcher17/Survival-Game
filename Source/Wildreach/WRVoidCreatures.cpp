@@ -681,9 +681,20 @@ void UWRVoidBody::BuildLook()
 	{
 		// The lamprey mouth: a ring of hooked black-glass teeth round the snout's end, inside four bone jaw-plates that
 		// fold shut over it like petals and flare open for the grab (VGrpJaw turns them).
-		const FVector Mouth = Tip - Fwd * Snout * 0.1f;
-		const float R0 = H * 0.42f;
-		AddGroup(HeadBone, Mouth, Yaw, Blocks([&](FKit& Kit)
+		// On its own body (a worm rig: no head bone) the mouth is the mesh's own front, at the snout's height, and the
+		// plates fit its narrower head; they ride the front spine bone.
+		const bool bOwnRm = Def->bOwnBody;
+		const FBox MB = Body->GetSkeletalMeshAsset()->GetBounds().GetBox();
+		const FVector Mouth = bOwnRm ? Body->GetComponentTransform().TransformPosition(FVector(MB.Max.X, MB.GetCenter().Y, FMath::Lerp(MB.Min.Z, MB.Max.Z, 0.55f))) - Fwd * H * 0.15f : Tip - Fwd * Snout * 0.1f;
+		const float R0 = H * (bOwnRm ? 0.28f : 0.42f);
+		FName MouthB = HeadBone;
+		if (bOwnRm && MouthB.IsNone())
+		{
+			TArray<TPair<FName, FVector>> Sp = BonesWith(TEXT("spine"));
+			Sp.Sort([&](const TPair<FName, FVector>& A, const TPair<FName, FVector>& B) { return FVector::DistSquared(A.Value, Mouth) < FVector::DistSquared(B.Value, Mouth); });
+			if (Sp.Num()) MouthB = Sp[0].Key;
+		}
+		AddGroup(MouthB, Mouth, Yaw, Blocks([&](FKit& Kit)
 		{
 			for (int32 t = 0; t < 14; ++t)
 			{
@@ -697,7 +708,7 @@ void UWRVoidBody::BuildLook()
 		{
 			const float A = 90.f * p + 45.f;
 			const FRotator PetalRot = Yaw + FRotator(0.f, 0.f, A);
-			AddGroup(HeadBone, Mouth, PetalRot, Blocks([&](FKit& Kit)
+			AddGroup(MouthB, Mouth, PetalRot, Blocks([&](FKit& Kit)
 			{
 				const FSurf BoneS = FSurf::Stone(VcHex(TEXT("#D9CFB8")), 0.6f);
 				Kit.Add(BoneS, FVector(R0 * 1.25f, R0 * 0.85f, R0 * 0.12f), FVector(R0 * 0.35f, 0.f, R0 * 0.62f), FRotator(-25.f, 0.f, 0.f));
