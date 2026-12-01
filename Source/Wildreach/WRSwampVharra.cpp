@@ -3518,7 +3518,8 @@ void FWRSwampBoss::VharraBuildLook(UWRSwampBossBody* Body)
 		TArray<FWRLookBlock> B;
 		FKit K(W, B);
 		const float Len = L.SegLen;
-		K.Rod(i % 2 ? Skin : SkinDark, FVector(0.f, 0.f, 0.f), FVector(Len * 1.1f, 0.f, 0.f), D);
+		// A swollen ring of the leech (rounded and overlapping the next: flat-ended rods read as a row of barrels).
+		K.Add(i % 2 ? Skin : SkinDark, FVector(Len * 1.4f, D, D * 0.94f), FVector(Len * 0.55f, 0.f, 0.f), FRotator::ZeroRotator, EWRLookMesh::Sphere);
 		// The annuli: rings round each segment.
 		K.Disc(SkinDark, FVector(Len * 0.08f, 0.f, 0.f), FVector::XAxisVector, D * 1.06f, Len * 0.1f);
 		K.Disc(Skin, FVector(Len * 0.55f, 0.f, 0.f), FVector::XAxisVector, D * 1.07f, Len * 0.16f);

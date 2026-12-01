@@ -21,6 +21,7 @@
 #include "WRCharacter.h"
 #include "WRCombatLibrary.h"
 #include "WRFx.h"
+#include "Components/StaticMeshComponent.h"
 #include "WRGameState.h"
 #include "WRGameplayTags.h"
 #include "WRInventory.h"
@@ -835,7 +836,8 @@ void UWRStormBody::BuildLook()
 					Kit.Add(Black, FVector(L * 0.5f, H * 0.05f, 2.5f), D * L * 0.82f + FRotationMatrix(Rot).GetUnitAxis(EAxis::Y) * Side * H * 0.06f, Rot);
 				}
 			}), WRStormLook::GrpTail);
-			AddGroup(TailBone, TailTip, Yaw, Blocks([&](FKit& Kit)
+			// (not on its own body: its own tail ends elsewhere, and the strips lay on the ground behind it)
+			if (!Def->bOwnBody) AddGroup(TailBone, TailTip, Yaw, Blocks([&](FKit& Kit)
 			{
 				for (const float Side : { -1.f, 1.f })
 				{
@@ -1193,10 +1195,69 @@ void UWRStormBody::BuildLook()
 	UE_LOG(LogWildreach, Verbose, TEXT("STORM look %s: %d parts, %d tints"), *C->CreatureId.ToString(), Groups.Num(), TintMats.Num());
 }
 
+void UWRStormBody::TickCoreLook(AWRCreature* C)
+{
+	using namespace WRLookKit;
+	const bool bAlive = C->IsAlive();
+	if (LookFor != C->CreatureId)
+	{
+		// Its glow sphere shrinks to a heart inside the cloud (alone it read as a flat lilac disc); puffs of slate cloud
+		// round it, darker and flatter underneath, with gaps the light shows through; the storm cloud's wisps and sparks.
+		ClearLook();
+		LookFor = C->CreatureId;
+		const float R = C->GetSimpleCollisionRadius();
+		TArray<UStaticMeshComponent*> Meshes;
+		C->GetComponents(Meshes);
+		for (UStaticMeshComponent* M : Meshes) if (M && M->GetFName() == TEXT("BodyMesh")) M->SetRelativeScale3D(M->GetRelativeScale3D() * 0.55f);
+		USceneComponent* Frame = NewObject<USceneComponent>(C);
+		Frame->SetupAttachment(C->GetRootComponent());
+		Frame->RegisterComponent();
+		LookComps.Add(Frame);
+		TArray<FWRLookBlock> Out;
+		FKit Kit(FTransform::Identity, Out);
+		const FSurf Base = FSurf::Cloth(ScHex(TEXT("#3C404A")));
+		const FSurf Puff = FSurf::Cloth(ScHex(TEXT("#5E6270")));
+		const FSurf Lit = FSurf::Lit(ScHex(TEXT("#B9A7FF")) * 0.5f, 1.2f);
+		for (int32 i = 0; i < 11; ++i)
+		{
+			// a Fibonacci spread of puffs over the ball; the top left open, where the core shows
+			const float Zs = 0.55f - 1.5f * (i + 0.5f) / 11.f, Rr = FMath::Sqrt(FMath::Max(0.f, 1.f - Zs * Zs)), A = i * 2.39996f;
+			const FVector Dir(FMath::Cos(A) * Rr, FMath::Sin(A) * Rr, Zs);
+			const float S = R * (0.9f + 0.35f * FMath::Frac(i * 0.618f));
+			Kit.Add(Zs < -0.35f ? Base : Puff, FVector(S, S, S * (Zs < -0.35f ? 0.65f : 0.9f)), Dir * R * 0.78f, FRotator(0.f, i * 37.f, 0.f), EWRLookMesh::Sphere);
+			// the cloud's inner edges lit by the core
+			if (i % 3 == 0) Kit.Add(Lit, FVector(S * 0.35f), Dir * R * 0.45f, FRotator::ZeroRotator, EWRLookMesh::Sphere);
+		}
+		FWRBuildLook::Spawn(C, Frame, Out, FLinearColor::White, false);
+		TArray<USceneComponent*> Children;
+		Frame->GetChildrenComponents(false, Children);
+		for (USceneComponent* Ch : Children) LookComps.Add(Ch);
+		FGroup G;
+		G.Frame = Frame;
+		G.Kind = WRStormLook::GrpStatic;
+		Groups.Add(G);
+		LoopFxName = NAME_None;
+	}
+	// It turns slowly; the wisps and sparks while it lives.
+	if (Groups.Num() > 0 && Groups[0].Frame.IsValid()) Groups[0].Frame->SetRelativeRotation(FRotator(0.f, Clock * 25.f, 0.f));
+	const FName Loop = bAlive ? FName(TEXT("storm.cloud")) : NAME_None;
+	if (Loop != LoopFxName)
+	{
+		if (LoopFx) WRFx::Stop(LoopFx);
+		LoopFx = Loop.IsNone() ? nullptr : WRFx::Attach(C->GetRootComponent(), Loop, NAME_None, C->GetSimpleCollisionRadius() / 600.f);
+		LoopFxName = Loop;
+	}
+}
+
 void UWRStormBody::TickLook(float DeltaTime)
 {
 	AWRCreature* C = Cast<AWRCreature>(GetOwner());
 	USkeletalMeshComponent* Body = Skel();
+	if (C && C->CreatureId == TEXT("galvara_core"))
+	{
+		TickCoreLook(C);
+		return;
+	}
 	if (!C || !Body)
 	{
 		return;

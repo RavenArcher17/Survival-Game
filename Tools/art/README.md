@@ -72,7 +72,9 @@ Batch flow (what the four-legged set used):
    grain holds at a quarter of the size in git; a bake takes seconds). Then `node Tools/art/wire_skins.mjs
    Folder[:nightGlow] ...` sets `materials` on every creature on that body (not one with a `look.tint`), and
    `:nightGlow` its strength by full dark for a glow that only shows at night. A glow preset is tuned by the share of
-   the texture it lights (TEAL, STARS, VIOLET, JELLY, SPARK, GLASS in creature_glow.py: aim for the spots, not the hide).
+   the texture it lights (TEAL, STARS, VIOLET, JELLY, SPARK, GLASS, LANTERN in creature_glow.py: aim for the spots, not the hide).
+   A full creature_glow run re-saves every listed creature's textures and the master unchanged (git sees ~200 modified
+   files): `WR_GLOW_ONLY="Dromad,Thunderhorn"` rebuilds just those.
    Hair the image models make as a lump of the body (a mane, a ruff): `blender -b -P hair_locks.py -- out\<id>.fbx
    <mask.png> out\<id>_hair.fbx --face x,y,z [--count 1800] [--length 0.13] [--width 0.02] [--droop 0.7]
    [--glb <preview.glb>]` grows locks over the rig where a mask on the model's UVs is white (a fix script writes it:
@@ -87,6 +89,14 @@ Batch flow (what the four-legged set used):
    --length 0.1 --lift 0.05 --droop 1.2` (85k triangles). Fernsheep: its green texels, 2600 locks `--width 0.045
    --length 0.07 --lift 0.3 --droop 0.35` (leafy on purpose: a fleece of fern leaves). The hair FBX's mesh texture is
    the rig's own (it is read from its absolute path), so paint the texture before rigging, not beside the copy.
+   Thunderhorn's neck ruff: box `-0.1,0.33,-1,1,0.25,0.92 --not 0.45,0,0.72,0.17`, its horns' orange left out, 2600
+   locks `--face 0.45,0,0.68 --width 0.02 --length 0.08 --lift 0.06 --droop 1.0`.
+   Tack, cords and tassels the image model hung on an animal: `blender -b -P trim_strands.py -- out\<id>_textured.glb
+   out\<id>fix_textured.glb --thin 0.022 --zone 0.12,0.8 --keep-rear 0.15 [--magenta | --repaint r,g,b]` cuts what is
+   thinner than --thin (measured straight through the mesh) between the knees and the back, keeps the tail, drops the
+   loose ends and paints the strap colours back to hide; then rig it as before (Dromad). A first try that cut "pieces
+   hanging free under a height" took the legs: a glTF mesh is split at its UV seams, so count vertices at one place as
+   one.
 4. Import: `WR_IMPORTS="C:\...\out\a.fbx=A;C:\...\out\b.fbx=B"` then
    `UnrealEditor-Cmd Wildreach.uproject -run=pythonscript -script=Tools/import_creature.py`.
    The folder name lower-cased must equal the FBX name (`aurora_fox.fbx=Aurora_fox`). To replace a creature, move its

@@ -811,16 +811,18 @@ void UWRCrystalBossBody::BuildLook()
 			{
 				const FVector C0(X - g * 70.f, S * (40.f + g * 15.f), H * 0.55f);
 				const FVector Out = FVector(0.f, S, 0.9f).GetSafeNormal();
-				Rind.Lathe(C0 - Out * 30.f, Out, Big * 0.5f, { FVector(0.f, 4.f, 4.f), FVector(0.3f, Big * 0.45f, Big * 0.36f), FVector(0.9f, Big * 0.62f, Big * 0.5f), FVector(1.f, Big * 0.6f, Big * 0.48f) }, 12, FLinearColor(FColor(118, 104, 92)) * 0.75f, 0.9f);   // a geode's tan-grey rind (basalt black read as black armour plates on the violet body)
+				Rind.Lathe(C0 - Out * 42.f, Out, Big * 0.62f, { FVector(0.f, 5.f, 5.f), FVector(0.2f, Big * 0.3f, Big * 0.26f), FVector(0.5f, Big * 0.44f, Big * 0.37f), FVector(0.85f, Big * 0.5f, Big * 0.42f), FVector(1.f, Big * 0.47f, Big * 0.4f) }, 14, FLinearColor(FColor(118, 104, 92)) * 0.75f, 0.9f);   // a geode's tan-grey rind, a deep round half-shell (basalt black read as armour plates; a shallow cup as a plate)
 				for (int32 p = 0; p < 9; ++p)
 				{
 					FVector U, V;
 					Out.FindBestAxisVectors(U, V);
 					const float A = p * 0.7f, Dd = 10.f + (p % 3) * Big * 0.12f;
-					ClPoint(Druse, C0 + Out * Big * 0.18f + (U * FMath::Cos(A) + V * FMath::Sin(A)) * Dd, (Out + (U * FMath::Cos(A) + V * FMath::Sin(A)) * 0.4f).GetSafeNormal(), Big * 0.3f, Big * 0.12f, ClViolet, ClLilac);
+					const bool bOwnGt = C->GetDef() && C->GetDef()->bOwnBody;   // its own body: bigger points set into the back, no rind round them
+					ClPoint(Druse, C0 + Out * Big * (bOwnGt ? -0.12f : 0.18f) + (U * FMath::Cos(A) + V * FMath::Sin(A)) * Dd, (Out + (U * FMath::Cos(A) + V * FMath::Sin(A)) * 0.4f).GetSafeNormal(), Big * (bOwnGt ? 0.46f : 0.3f), Big * (bOwnGt ? 0.15f : 0.12f), ClViolet, ClLilac);
 				}
 			}
-			AddPart(BoneLike(TEXT("spine2")), FTransform::Identity, Rind, false, 10 + Row);
+			// (its own body: the druse alone, crystal clusters grown from its back; the rinds read as stone cookies laid on it)
+			if (!(C->GetDef() && C->GetDef()->bOwnBody)) AddPart(BoneLike(TEXT("spine2")), FTransform::Identity, Rind, false, 10 + Row);
 			AddPart(BoneLike(TEXT("spine2")), FTransform::Identity, Druse, true, 10 + Row);
 		}
 		FWRToolMesh Eye;

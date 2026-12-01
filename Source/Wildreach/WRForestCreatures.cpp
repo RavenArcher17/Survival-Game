@@ -1196,10 +1196,13 @@ void UWRForestBody::BuildLook()
 		const FLinearColor SpikeCol = Hex(TEXT("#141210")), Ivory = Hex(TEXT("#E8E0C8")), Blotch = Hex(TEXT("#2A2620")), Blotch2 = Hex(TEXT("#6A6048"));
 		const FVector HeadTop = TopOf(HeadPos);
 		// The lynx tufts grown into two long black spikes, swept back off the ears (its own body was made without them:
-		// there they rise from the ear tips, the mesh's highest point: its physics skin and bounds stand well off it).
+		// there they rise from the ear tips, measured on its model from the head bone: a third of its height over it, a
+		// twelfth either side; the mesh asset's bounds and its physics skin both stand well off it).
+		const FBox ImpBox = Body->GetSkeletalMeshAsset()->GetImportedBounds().GetBox();
+		const float ModelH = FMath::Max(10.f, float(ImpBox.Max.Z - ImpBox.Min.Z) * float(BS.Z));
 		for (const float Side : { -1.f, 1.f })
 		{
-			const FVector EarAt = Def->bOwnBody ? FVector(HeadPos.X, HeadPos.Y, TopZ - H * 0.05f) + Right * Side * H * 0.1f : HeadTop + Right * Side * H * 0.2f - Fwd * H * 0.1f;
+			const FVector EarAt = Def->bOwnBody ? HeadPos + Up * ModelH * 0.31f + Right * Side * ModelH * 0.085f - Fwd * ModelH * 0.04f : HeadTop + Right * Side * H * 0.2f - Fwd * H * 0.1f;
 			Put(HeadBone, EarAt, Def->bOwnBody ? P::OwnToo : P::Static, [&](FWRToolMesh& M)
 			{
 				WRForestCrMesh::Horn(M, WRForestCrMesh::Arc(FVector::ZeroVector, FVector(-0.3f, Side * 0.3f, 1.f), FVector(-1.f, 0.f, 0.f), H * 0.42f, 25.f, 6), H * 0.06f, H * 0.004f, 0.7f, FVector::RightVector, SpikeCol, 0.5f, 6);

@@ -500,8 +500,10 @@ void UWRFungalBossBody::BuildLook()
 		}
 		TArray<FVector> CP;
 		CP.Add(FVector(0.f, StemR * 0.8f, StemR * 0.8f));
-		for (int32 k = 1; k <= 10; ++k) { const float T = k / 10.f; const float Rr = CapR * FMath::Sin(T * PI * 0.5f) * (1.f - 0.92f * FMath::Pow(T, 6.f)); CP.Add(FVector(T, FMath::Max(Rr, 1.f), FMath::Max(Rr, 1.f))); }
-		Cap.Lathe(Foot + FVector(0.f, 0.f, StemH - 150.f), FVector::UpVector, 900.f, CP, 32, FlUmber * 0.6f, 0.75f, 0.f, 2.f);
+		// A dome over the rim (a flat-topped lens read as a black lid): out to the rim at once, then rounding up to a low crown.
+		CP.Add(FVector(0.03f, CapR * 0.97f, CapR * 0.97f));
+		for (int32 k = 1; k <= 12; ++k) { const float T = k / 12.f; const float Rr = CapR * 0.97f * FMath::Sqrt(FMath::Max(0.f, 1.f - T * T)); CP.Add(FVector(0.03f + 0.97f * T, FMath::Max(Rr, 1.f), FMath::Max(Rr, 1.f))); }
+		Cap.Lathe(Foot + FVector(0.f, 0.f, StemH - 150.f), FVector::UpVector, 1100.f, CP, 40, FlUmber * 1.05f, 0.75f, 0.f, 2.f);
 		const auto GillDisc = [&](FWRToolMesh& M, const FLinearColor& Col, float Glow)
 		{
 			TArray<TArray<FVector>> Rings;

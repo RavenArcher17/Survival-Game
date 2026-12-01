@@ -1105,13 +1105,17 @@ void UWRGraveBossBody::BuildLook()
 				for (int32 sp = 0; sp < 7; ++sp) Kt.Spike(GlBone(), FVector(Rad * (0.05f + 0.06f * sp), 0.f, 14.f), FVector(0.f, -S * 0.4f, 1.f), 8.f, 34.f);
 			}), BStatic);
 		}
-		// Not on her own body: placed on its round abdomen they would not stay on it through her clips (her mesh is moved
-		// under her after her look is built), and scattered round her they read as stools on the floor.
-		for (int32 y = 0; y < (bOwn ? 0 : 20); ++y)
+		// On her own body they ride her round abdomen: the tick sets them on it every frame (RiderAim), as her look is built
+		// before her mesh has its final size and place (fixed on it here, they ended up scattered round her).
+		bRidersOnMesh = bOwn && !C->FindBone(TEXT("head")).IsNone() && !C->FindBone(TEXT("tail1")).IsNone();
+		RiderAim.Reset();
+		for (int32 y = 0; y < ((bOwn && !bRidersOnMesh) ? 0 : 20); ++y)
 		{
 			const float A = y * 2.399f, D = Rad * 0.55f * FMath::Sqrt((y + 0.5f) / 20.f);
 			const FVector P = Spine + Fwd * FMath::Cos(A) * D + Right * FMath::Sin(A) * D + FVector(0.f, 0.f, HH * 0.75f);
-			AddGroup(SpineBone, P, Yaw + FRotator(0.f, 360.f * GlHash(y, 4), 0.f), Blocks([&](FKit& Kt)
+			// over the abdomen's cap, from its crown down to 40 degrees above its equator
+			if (bRidersOnMesh) RiderAim.Add(FVector2D(A, FMath::Lerp(1.f, FMath::Sin(FMath::DegreesToRadians(40.f)), FMath::Sqrt((y + 0.5f) / 20.f))));
+			AddGroup(bRidersOnMesh ? NAME_None : SpineBone, P, Yaw + FRotator(0.f, 360.f * GlHash(y, 4), 0.f), Blocks([&](FKit& Kt)
 			{
 				Kt.Add(GlSurf::Stone(GlRgb(200, 194, 182) * 0.62f, 0.7f), FVector(40.f, 26.f, 10.f), FVector::ZeroVector, FRotator::ZeroRotator, EWRLookMesh::Cylinder);
 				for (int32 l = 0; l < 6; ++l) Kt.Rod(GlSurf::Stone(GlRgb(200, 194, 182) * 0.55f, 0.7f), FVector((l / 2 - 1) * 12.f, (l % 2 ? 1.f : -1.f) * 10.f, 0.f), FVector((l / 2 - 1) * 16.f, (l % 2 ? 1.f : -1.f) * 30.f, -8.f), 3.f);
@@ -1128,16 +1132,28 @@ void UWRGraveBossBody::BuildLook()
 		{
 			for (int32 s = 0; s < 9; ++s) GlSkull(Kt, FRotator(0.f, 40.f * s, 0.f).Vector() * 34.f * Sc + FVector(0.f, 0.f, 40.f * Sc), 1.4f * Sc, 40.f * s);
 		}), BBody);
-		AddGroup(HeadBone, Head + Fwd * 30.f * Sc, Yaw, Blocks([&](FKit& Kt) { GlSkull(Kt, FVector::ZeroVector, 2.2f * Sc, 0.f, 2.f, &Crust); }), BKeystone + 0);
+		// On its own body (a skull of its own, ribs of its own) the keystones are clusters of soulstone grown out of the bone
+		// at brow, breastbone and spine: block skulls sat over its face like a box.
+		const auto Cluster = [&](FKit& Kt, float Big)
+		{
+			Kt.Add(Crust, FVector(10.f, 10.f, 10.f) * Big * Sc, FVector::ZeroVector, FRotator::ZeroRotator, EWRLookMesh::Sphere);
+			for (int32 c = 0; c < 7; ++c)
+			{
+				const float A = c * 2.39996f, Up = 0.35f + 0.6f * FMath::Frac(c * 0.618f);
+				const FVector Dir = FVector(0.55f + 0.4f * Up, FMath::Cos(A) * (1.f - Up), FMath::Sin(A) * (1.f - Up) + Up * 0.3f).GetSafeNormal();
+				Kt.Spike(Crust, FVector::ZeroVector, Dir, (4.f + 2.f * FMath::Frac(c * 0.37f)) * Big * Sc, (12.f + 8.f * FMath::Frac(c * 0.71f)) * Big * Sc);
+			}
+		};
+		AddGroup(HeadBone, Head + Fwd * (bOwn ? 12.f : 30.f) * Sc + FVector(0.f, 0.f, bOwn ? 8.f * Sc : 0.f), Yaw, Blocks([&](FKit& Kt) { if (bOwn) Cluster(Kt, 1.3f); else GlSkull(Kt, FVector::ZeroVector, 2.2f * Sc, 0.f, 2.f, &Crust); }), BKeystone + 0);
 		AddGroup(SpineBone, Spine + Fwd * Rad * (bOwn ? 0.3f : 0.55f), Yaw, Blocks([&](FKit& Kt)
 		{
 			if (!bOwn) for (int32 r = 0; r < 4; ++r) for (int32 rib = 0; rib < 5; ++rib) for (const float S : { -1.f, 1.f })
 			{
 				Kt.Rod(GlBone(0.9f), FVector(-10.f, S * 6.f, (-60.f + r * 40.f + rib * 7.f) * Sc), FVector(10.f * Sc, S * 50.f * Sc, (-70.f + r * 40.f + rib * 7.f) * Sc), 4.f * Sc);
 			}
-			GlSkull(Kt, FVector(14.f * Sc, 0.f, 10.f * Sc), 2.f * Sc, 0.f, 2.f, &Crust);
+			if (bOwn) Cluster(Kt, 1.2f); else GlSkull(Kt, FVector(14.f * Sc, 0.f, 10.f * Sc), 2.f * Sc, 0.f, 2.f, &Crust);
 		}), BKeystone + 1);
-		AddGroup(SpineBone, Spine - Fwd * Rad * (bOwn ? 0.3f : 0.5f), Yaw + FRotator(0.f, 180.f, 0.f), Blocks([&](FKit& Kt) { GlSkull(Kt, FVector::ZeroVector, 2.f * Sc, 0.f, 2.f, &Crust); }), BKeystone + 2);
+		AddGroup(SpineBone, Spine - Fwd * Rad * (bOwn ? 0.3f : 0.5f), Yaw + FRotator(0.f, 180.f, 0.f), Blocks([&](FKit& Kt) { if (bOwn) Cluster(Kt, 1.2f); else GlSkull(Kt, FVector::ZeroVector, 2.f * Sc, 0.f, 2.f, &Crust); }), BKeystone + 2);
 		static const TCHAR* const Limbs[4][2] = { { TEXT("leftarm"), TEXT("leftforearm") }, { TEXT("rightarm"), TEXT("rightforearm") }, { TEXT("leftupleg"), TEXT("leftleg") }, { TEXT("rightupleg"), TEXT("rightleg") } };
 		for (int32 l = 0; l < (bOwn ? 0 : 4); ++l)
 		{
@@ -1207,9 +1223,14 @@ void UWRGraveBossBody::BuildLook()
 		AddGroup(HandRBone, HandR, Yaw + FRotator(-70.f, 0.f, 0.f), Blocks([&](FKit& Kt)
 		{
 			Kt.Rod(GlOak(0.8f), FVector(0.f, 0.f, -60.f * Sc), FVector(0.f, 0.f, 180.f * Sc), 8.f * Sc);
-			Kt.Add(GlIron(), FVector(40.f, 6.f, 14.f) * Sc, FVector(0.f, 0.f, 190.f * Sc));
-			Kt.Add(GlIron(1.2f), FVector(54.f, 4.f, 70.f) * Sc, FVector(0.f, 0.f, 230.f * Sc));
-			Kt.Add(GlRust(), FVector(52.f, 4.5f, 18.f) * Sc, FVector(0.f, 0.f, 258.f * Sc));
+			// The blade: a spade's, flat (straight sides to a point, the tread turned over at its top, a rusty edge), in pale
+			// worn steel; a dark slab read as a sign on a pole, a rounded one as a plunger.
+			const GlSurf Blade = GlSurf::Stone(FLinearColor(0.32f, 0.31f, 0.3f), 0.5f);
+			Kt.Add(GlIron(), FVector(26.f, 6.f, 12.f) * Sc, FVector(0.f, 0.f, 188.f * Sc));
+			Kt.Add(Blade, FVector(40.f, 2.5f, 42.f) * Sc, FVector(0.f, 0.f, 215.f * Sc));
+			Kt.Add(Blade, FVector(40.f, 2.5f, 24.f) * Sc, FVector(0.f, 0.f, 248.f * Sc), FRotator::ZeroRotator, EWRLookMesh::Cone);
+			Kt.Add(GlRust(), FVector(41.f, 2.8f, 4.f) * Sc, FVector(0.f, 0.f, 236.f * Sc));
+			Kt.Add(GlIron(0.9f), FVector(42.f, 8.f, 3.f) * Sc, FVector(0.f, 0.f, 195.f * Sc));
 			Kt.Add(GlOak(0.7f), FVector(30.f, 8.f, 8.f) * Sc, FVector(0.f, 0.f, -66.f * Sc));
 		}), BStatic);
 		const FVector Back = Spine - Fwd * Rad * 1.05f;
@@ -1366,6 +1387,38 @@ void UWRGraveBossBody::TickComponent(float DeltaTime, ELevelTick TickType, FActo
 		if (LookFor != C->CreatureId) return;
 	}
 	const bool bAlive = C->IsAlive();
+	if (bRidersOnMesh)
+	{
+		// The Crypt Mother's young on her own abdomen, measured on her mesh as it is now (Cryptstalker's model: its middle
+		// past the box's middle toward the tail by 0.57 of its half length and two thirds up, its radius a third of the
+		// height), the way back from her head bone to her tail bone.
+		const FTransform MeshTM = Body->GetComponentTransform();
+		const FBox MeshBox = Body->GetSkeletalMeshAsset()->GetImportedBounds().GetBox();
+		FVector Back = ((Body->GetBoneLocation(C->FindBone(TEXT("tail1"))) - Body->GetBoneLocation(C->FindBone(TEXT("head")))) * FVector(1.f, 1.f, 0.f)).GetSafeNormal();
+		if (Back.IsNearlyZero()) Back = -C->GetActorForwardVector();
+		const FVector Side = FVector::CrossProduct(FVector::UpVector, Back);
+		const FVector Mid = MeshTM.TransformPosition(MeshBox.GetCenter());
+		float HalfLen = 0.f, Lo = BIG_NUMBER, Hi = -BIG_NUMBER;
+		for (int32 k = 0; k < 8; ++k)
+		{
+			const FVector Corner = MeshTM.TransformPosition(FVector(k & 1 ? MeshBox.Max.X : MeshBox.Min.X, k & 2 ? MeshBox.Max.Y : MeshBox.Min.Y, k & 4 ? MeshBox.Max.Z : MeshBox.Min.Z));
+			HalfLen = FMath::Max(HalfLen, float(FVector::DotProduct(Corner - Mid, Back)));
+			Lo = FMath::Min(Lo, float(Corner.Z));
+			Hi = FMath::Max(Hi, float(Corner.Z));
+		}
+		const FVector Abd = FVector(Mid.X, Mid.Y, Lo + 0.65f * (Hi - Lo)) + Back * 0.57f * HalfLen;
+		const float R = 0.34f * (Hi - Lo) * 0.97f;
+		for (const FGroup& G : Groups)
+		{
+			USceneComponent* F = G.Frame.Get();
+			if (!F || G.Kind < BRider || G.Kind >= BRider + 30 || !RiderAim.IsValidIndex(G.Kind - BRider)) continue;
+			const FVector2D Aim = RiderAim[G.Kind - BRider];
+			const float Out = FMath::Sqrt(FMath::Max(0.f, 1.f - Aim.Y * Aim.Y));
+			const FVector N = Back * FMath::Cos(Aim.X) * Out + Side * FMath::Sin(Aim.X) * Out + FVector(0.f, 0.f, Aim.Y);
+			const float Bob = 2.f * FMath::Sin(Clock * 6.f + G.Phase);
+			F->SetWorldLocationAndRotation(Abd + N * (R + Bob), FRotationMatrix::MakeFromZX(N, FRotator(0.f, 360.f * GlHash(G.Kind - BRider, 4), 0.f).Vector()).Rotator());
+		}
+	}
 	// Show and hide parts by state.
 	if (ShownCount != Count || ShownVeil != Veil || ShownPose != Pose || bShownBroken != bBroken)
 	{
@@ -1419,7 +1472,7 @@ void UWRGraveBossBody::TickComponent(float DeltaTime, ELevelTick TickType, FActo
 			F->SetRelativeRotation(G.BaseRot + FRotator(0.f, DoorAngle, 0.f));
 		}
 		else if (G.Kind == BWave) F->SetRelativeRotation(G.BaseRot + FRotator(0.f, 0.f, Clock * 220.f));
-		else if (G.Kind >= BRider && G.Kind < BRider + 30) F->SetRelativeLocation(G.BaseLoc + FVector(0.f, 0.f, 2.f * FMath::Sin(Clock * 6.f + G.Phase)));
+		else if (!bRidersOnMesh && G.Kind >= BRider && G.Kind < BRider + 30) F->SetRelativeLocation(G.BaseLoc + FVector(0.f, 0.f, 2.f * FMath::Sin(Clock * 6.f + G.Phase)));
 		else if (G.Kind == BLantern) F->SetRelativeRotation(G.BaseRot + FRotator(6.f * FMath::Sin(Clock * 2.1f + G.Phase), 0.f, 4.f * FMath::Sin(Clock * 1.6f)));
 	}
 	// Kneeling (Nhal's Procession): the body sinks to its knees over a second and rises again after.

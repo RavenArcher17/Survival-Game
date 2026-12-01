@@ -163,6 +163,10 @@ private:
 	bool bMeshHidden = false;
 	/** Nhal kneeling (cm the body has sunk); the Gravedigger's cage door (degrees open). */
 	float Kneel = 0.f, KneelShown = 0.f, DoorAngle = 0.f;
+	/** The Crypt Mother's young on her own body: set on her abdomen every frame from where her mesh is then (each one's
+	 *  way round it and share of the way up), as her look is built before her mesh has its final size and place. */
+	TArray<FVector2D> RiderAim;
+	bool bRidersOnMesh = false;
 };
 
 /** The hooks AWRBoss calls for the Graveyard's bosses (friend of AWRBoss), beside the forest's. */

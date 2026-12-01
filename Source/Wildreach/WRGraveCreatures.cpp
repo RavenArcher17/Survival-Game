@@ -780,8 +780,20 @@ void UWRGraveBody::BuildLook()
 			bSkipShape = false;
 			AddGroup(HandB, Hand, Yaw, Blocks([&](FKit& Kit)
 			{
-				Kit.Add(FSurf::Wood(GcHex(TEXT("#5A4E40")) * 0.45f), FVector(210.f, 62.f, 46.f), FVector(60.f, -30.f, 0.f), FRotator(0.f, -90.f, 0.f));
-				Kit.Add(FSurf::Steel(FLinearColor(0.04f, 0.035f, 0.03f), 0.7f), FVector(214.f, 64.f, 4.f), FVector(60.f, -30.f, 18.f), FRotator(0.f, -90.f, 0.f));
+				// A coffin's shape (a plain box read as a crate): widest at the shoulders, tapering to the feet and a little to
+				// the head, in ten slices across the body; its lid a shade lighter and a step proud; three iron bands; handles.
+				const FSurf Plank = FSurf::Wood(GcHex(TEXT("#5A4E40")) * 0.45f), Lid = FSurf::Wood(GcHex(TEXT("#6E604E")) * 0.45f);
+				const FSurf Iron = FSurf::Steel(FLinearColor(0.04f, 0.035f, 0.03f), 0.7f);
+				const float L = 210.f, W = 62.f, H = 46.f;
+				const auto Wide = [](float T) { return T < 0.28f ? FMath::Lerp(0.66f, 1.f, T / 0.28f) : FMath::Lerp(1.f, 0.52f, (T - 0.28f) / 0.72f); };
+				for (int32 i = 0; i < 10; ++i)
+				{
+					const float T = (i + 0.5f) / 10.f, Y = -30.f + (T - 0.5f) * L;
+					Kit.Add(Plank, FVector(W * Wide(T), L / 10.f * 1.04f, H), FVector(60.f, Y, 0.f));
+					Kit.Add(Lid, FVector(W * Wide(T) * 0.9f, L / 10.f * 1.04f, 5.f), FVector(60.f, Y, H * 0.5f + 2.5f));
+				}
+				for (const float T : { 0.18f, 0.5f, 0.82f }) Kit.Add(Iron, FVector(W * Wide(T) + 3.f, 5.f, H + 3.f), FVector(60.f, -30.f + (T - 0.5f) * L, 0.f));
+				for (const float T : { 0.3f, 0.7f }) for (const float Sd : { -1.f, 1.f }) Kit.Add(Iron, FVector(3.f, 14.f, 3.f), FVector(60.f + Sd * (W * Wide(T) * 0.5f + 2.f), -30.f + (T - 0.5f) * L, 4.f));
 			}), GStatic);
 			AddGroup(ChB, Ch, Yaw, Blocks([&](FKit& Kit)
 			{

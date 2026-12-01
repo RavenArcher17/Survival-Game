@@ -1,6 +1,6 @@
 """Glow for creatures whose texture has fire or ice in it (lava cracks, ember horns, magma spikes, ice antlers), so it
 really shines instead of being painted on. Safe to re-run.
-Run: UnrealEditor-Cmd Wildreach.uproject -run=pythonscript -script="Tools/art/creature_glow.py"
+Run: UnrealEditor-Cmd Wildreach.uproject -run=pythonscript -script="Tools/art/creature_glow.py" (WR_GLOW_ONLY="Name,Name": just those)
 
   /Game/Creatures/M_CreatureGlow  master: the creature's own texture, matte (fur and hide); wherever that texture leans
                                   far enough toward the glow's hue (fire: red over blue; frost: blue over red) and is
@@ -90,6 +90,9 @@ CREATURES = {
     "Aeolith": (FIRE, 0.0),       # scales
     "Tidecoil": (FIRE, 0.0),      # scales
     "Siren_eel": (FIRE, 0.0),     # scales
+    "Reefjaw": (FIRE, 0.0),       # scales (--size 0.012 --depth 0.6: a shark's fine denticles)
+    "Driftback": (FIRE, 0.0),     # scales (--size 0.03)
+    "Wavecharger": (FIRE, 0.0),   # scales (--size 0.02 --depth 0.8)
     "Reedfowl": (FIRE, 0.0),      # feathers
     "Mirestrider": (FIRE, 0.0),   # feathers
     "Hexcrow": (FIRE, 0.0),       # feathers
@@ -251,8 +254,16 @@ def import_detail(name):
     return paths[0], paths[1]
 
 
-master = build_master(texture_of("Cinderfang") or "/Engine/EngineResources/DefaultTexture")
+# WR_GLOW_ONLY="Name,Name": rebuild only those creatures' materials and leave the master as it is (a full run re-saves
+# every creature's textures and the master, unchanged, and git sees them all as modified).
+ONLY = {n.strip() for n in os.environ.get("WR_GLOW_ONLY", "").split(",") if n.strip()}
+if ONLY and eal.does_asset_exist(MASTER):
+    master = unreal.load_asset(MASTER)
+else:
+    master = build_master(texture_of("Cinderfang") or "/Engine/EngineResources/DefaultTexture")
 for name, (kind, strength, *more) in CREATURES.items():
+    if ONLY and name not in ONLY:
+        continue
     tex = texture_of(name)
     if not tex:
         print(f"[Wildreach] no texture for {name}")

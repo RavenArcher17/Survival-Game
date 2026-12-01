@@ -2,6 +2,29 @@
 
 ## Unreleased
 
+### Creatures: the polish pass, round 2 (12-01)
+
+- Every creature shot again, front and side, and what still read rough fixed:
+  - **Dromad**: its harness tassels, cords and the pink tack painted on its hide are gone (it was a wild camel in
+    bridle). **Thunderhorn** (and the Bellwether on its body): its smooth vest of a neck ruff is shaggy wool now.
+  - **The Crypt Mother's young** ride her abdomen again, set on it as her body moves.
+  - **Vharra**: her three blood sacs sit on her flanks and back (they floated metres off her); her trunk is a chain of
+    swollen rings, not barrels.
+  - **The Bloat**: its sucker has a fleshy lip round a dark throat with the jaws set in it, its veins rise on swellings.
+  - **Galvara's thunderhead cores** are knots of storm cloud round a glowing heart, sparking (they were flat lilac
+    discs). The **Stormkite**'s stray tail strips are gone.
+  - **The rift hearts**: the Void heart is a lobed glossy mass with violet light in its folds, a storm rift's heart a
+    cluster of voidglass shards, a brood rift a smooth lit lens (all were stacks of black boxes). The **Riftmaw**'s jaw
+    petals are rounded bone, not a white box on its snout.
+  - **The Risen Bearer's coffin** is coffin-shaped (wide at the shoulders, a lid, iron bands, handles); **the
+    Gravedigger's spade** has a spade's blade; **the Ossuary Lord**'s keystones are clusters of soulstone grown from its
+    bones (block skulls sat over its face).
+  - **The Geode Tyrant**'s geodes are deep half-shells; **Lyrathis's copies** in her fight take her shape (they were
+    the Ignessa fairy's); **the Puffball** is round (it was a faceted lemon); **the Thornlynx**'s ear spikes stay on
+    its ears in every pose.
+  - Baked scales on the **Reefjaw** (and the Reef Tyrant), the **Driftback** and the **Wavecharger**; a fur bake on the
+    cleaned Dromad.
+
 ### Creatures: the polish pass (12-01)
 
 - **Fur, scales and feathers** baked into 55 of the new bodies, as the first creatures have them (Magmaw's scales,

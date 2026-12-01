@@ -778,7 +778,7 @@ void UWRSwampBossBody::BuildLook()
 		const FSurf Stripe = FSurf::Glaze(SwbHex(TEXT("#8A3B1E")), 0.25f);
 		const FSurf EyeS = FSurf::Glaze(SwbHex(TEXT("#050505")), 0.05f);
 		const FSurf Jaw = FSurf::Glaze(SwbHex(TEXT("#C9B49A")), 0.3f);
-		const FSurf Rim = FSurf::Glaze(SwbHex(TEXT("#3A2A22")), 0.2f);
+		const FSurf Rim = FSurf::Glaze(SwbHex(TEXT("#4A2224")), 0.25f);
 		const FSurf SwellS = FSurf::Glaze(SwbHex(TEXT("#2B1A18")), 0.15f);
 		const float D = FMath::Max(20.f, BodyH * 0.95f);
 		TArray<TPair<FName, FVector>> Segs = BonesWith(TEXT("spine"));
@@ -814,13 +814,20 @@ void UWRSwampBossBody::BuildLook()
 		const FVector Mouth = bOwn ? Body->GetComponentTransform().TransformPosition(FVector(MB.Max.X, MB.GetCenter().Y, MB.GetCenter().Z)) : FrontAt(FloorZ + BodyH * 0.45f);
 		AddGroup(bOwn && HeadBone.IsNone() && Segs.Num() > 0 ? Segs[0].Key : HeadBone, Mouth, Yaw, Blocks([&](FKit& Kit)
 		{
-			Kit.Disc(Rim, FVector(-2.f, 0.f, 0.f), FVector(1.f, 0.f, 0.f), D * 0.5f, 8.f);
+			// The lip: a swollen fleshy ring (stacked rounds), the throat dark inside it, the Y of jaws set back in the throat.
+			for (int32 r = 0; r < 18; ++r)
+			{
+				const float A = 20.f * r;
+				const FVector Out(0.f, FMath::Cos(FMath::DegreesToRadians(A)), FMath::Sin(FMath::DegreesToRadians(A)));
+				Kit.Add(Rim, FVector(D * 0.12f, D * 0.13f, D * 0.13f), Out * D * 0.21f - FVector(D * 0.02f, 0.f, 0.f), FRotator::ZeroRotator, EWRLookMesh::Sphere);   // overlapping: one fleshy ring
+			}
+			Kit.Add(FSurf::Glaze(SwbHex(TEXT("#160606")), 0.3f), FVector(D * 0.04f, D * 0.34f, D * 0.34f), FVector(-D * 0.03f, 0.f, 0.f), FRotator::ZeroRotator, EWRLookMesh::Sphere);
 			for (int32 j = 0; j < 3; ++j)
 			{
 				const float A = 90.f + 120.f * j;
 				const FVector Out(0.f, FMath::Cos(FMath::DegreesToRadians(A)), FMath::Sin(FMath::DegreesToRadians(A)));
-				Kit.Add(Jaw, FVector(D * 0.05f, D * 0.04f, D * 0.17f), Out * D * 0.1f + FVector(3.f, 0.f, 0.f), FRotationMatrix::MakeFromZ(Out).Rotator());
-				for (int32 t = 0; t < 5; ++t) Kit.Spike(Jaw.Dim(0.95f), Out * D * (0.03f + 0.035f * t) + FVector(5.f, 0.f, 0.f), FVector(1.f, 0.f, 0.f), D * 0.015f, D * 0.03f);
+				Kit.Add(Jaw.Dim(0.7f), FVector(D * 0.04f, D * 0.03f, D * 0.12f), Out * D * 0.07f - FVector(D * 0.01f, 0.f, 0.f), FRotationMatrix::MakeFromZ(Out).Rotator());
+				for (int32 t = 0; t < 4; ++t) Kit.Spike(Jaw.Dim(0.75f), Out * D * (0.03f + 0.03f * t), FVector(1.f, 0.f, 0.f), D * 0.012f, D * 0.025f);
 			}
 		}), L::GrpDisc);
 		// The veins (its part points, as the server finds them): a raised swelling with the vein winding over it; and
@@ -845,7 +852,7 @@ void UWRSwampBossBody::BuildLook()
 			const float Side = P.At.Y >= 0.f ? 1.f : -1.f;
 			AddGroup(VBone, At, Yaw, Blocks([&](FKit& Kit)
 			{
-				Kit.Disc(SwellS, FVector::ZeroVector, FVector(0.f, Side, 0.25f), D * 0.32f, D * 0.06f);
+				Kit.Add(SwellS, FVector(D * 0.36f, D * 0.12f, D * 0.3f), FVector::ZeroVector, FRotator(0.f, 0.f, -Side * 14.f), EWRLookMesh::Sphere);
 				FVector Prev(-D * 0.2f, Side * D * 0.04f, -D * 0.05f);
 				for (int32 s = 1; s <= 10; ++s)
 				{

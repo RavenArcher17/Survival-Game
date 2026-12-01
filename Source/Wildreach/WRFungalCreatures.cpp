@@ -511,8 +511,10 @@ void UWRFungalBody::BuildLook()
 		Skel->SetVisibility(false, true);
 		FWRToolMesh M;
 		TArray<FVector> Prof;
-		for (int32 k = 0; k <= 10; ++k) { const float T = k / 10.f; const float S = FMath::Sin(T * PI) * 60.f * (1.f + 0.06f * FMath::Sin(T * 17.f)); Prof.Add(FVector(T, S, S * 0.94f)); }
-		M.Lathe(FVector(0.f, 0.f, -55.f), FVector::UpVector, 115.f, Prof, 14, FkRgb(237, 230, 214) * 0.7f, 0.06f, 0.f, 3.f);
+		// A round sac a little wider above (a puffball's), pinched to a short base, gently lumpy; a sine profile came out a
+		// pointed lemon, faceted at 11 x 14.
+		for (int32 k = 0; k <= 22; ++k) { const float T = k / 22.f; const float S = 62.f * FMath::Sqrt(FMath::Max(0.f, 1.f - FMath::Square(1.f - 2.f * T))) * (0.84f + 0.16f * T) * (1.f + 0.025f * FMath::Sin(T * 23.f)); Prof.Add(FVector(T, S, S * 0.95f)); }
+		M.Lathe(FVector(0.f, 0.f, -55.f), FVector::UpVector, 112.f, Prof, 28, FkRgb(237, 230, 214) * 0.7f, 0.06f, 0.f, 3.f);
 		for (int32 i = 0; i < 9; ++i)
 		{
 			const float A = i * 2.f * PI / 9.f + Rng.FRandRange(-0.2f, 0.2f);

@@ -115,6 +115,8 @@ private:
 	void BuildLook();
 	void ClearLook();
 	void TickLook(float DeltaTime);
+	/** Galvara's thunderhead core (no rig: the creature's glow sphere): a knot of storm cloud round it, sparking. */
+	void TickCoreLook(class AWRCreature* C);
 	void TickServer(float DeltaTime);
 	/** A frame attached to a bone (keeping its world place), blocks spawned under it. Rot: the frame's world rotation. */
 	USceneComponent* AddGroup(FName Bone, const FVector& WorldAt, const FRotator& WorldRot, const TArray<struct FWRLookBlock>& Blocks, int32 Kind);

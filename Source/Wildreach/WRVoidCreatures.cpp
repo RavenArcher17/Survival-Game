@@ -479,26 +479,31 @@ void UWRVoidBody::BuildLook()
 	bSkipShape = Def && Def->bOwnBody;
 	if (K == TEXT("brood_rift"))
 	{
-		// A small tear standing on its point in the pen: a lens of black-violet with a lit violet rim, grit drifting in.
+		// A small tear standing on its point in the pen: a smooth lens of black-violet, a lit violet rim just proud of it
+		// all round, a fainter glow deeper in (stacked boxes read as a stepped black spindle).
 		AddGroup(NAME_None, C->GetActorLocation(), Yaw, Blocks([&](FKit& Kit)
 		{
-			for (int32 i = -6; i <= 6; ++i)
-			{
-				const float T = i / 6.f;
-				const float W = 70.f * FMath::Sqrt(FMath::Max(0.f, 1.f - T * T)) + 2.f;
-				Kit.Add(FSurf::Lit(VcHex(TEXT("#1A0E26")), 0.6f), FVector(6.f, W, 26.f), FVector(0.f, 0.f, T * 150.f));
-				Kit.Add(EdgeLit, FVector(4.f, 3.f, 26.f), FVector(0.f, W * 0.5f + 1.f, T * 150.f));
-				Kit.Add(EdgeLit, FVector(4.f, 3.f, 26.f), FVector(0.f, -W * 0.5f - 1.f, T * 150.f));
-			}
+			Kit.Add(EdgeLit, FVector(5.f, 150.f, 320.f), FVector::ZeroVector, FRotator::ZeroRotator, EWRLookMesh::Sphere);
+			Kit.Add(FSurf::Lit(VcHex(TEXT("#140A20")), 0.4f), FVector(9.f, 138.f, 304.f), FVector::ZeroVector, FRotator::ZeroRotator, EWRLookMesh::Sphere);
+			Kit.Add(VoidLit, FVector(10.f, 60.f, 150.f), FVector::ZeroVector, FRotator::ZeroRotator, EWRLookMesh::Sphere);
 		}), VGrpRows);
 	}
 	else if (K == TEXT("rift_heart"))
 	{
-		// A storm rift's heart: a 1.5 m faceted voidglass core hanging in the tear, violet light in its seams.
+		// A storm rift's heart: a 1.5 m voidglass core hanging in the tear, a cluster of glass shards round a glossy middle
+		// with violet light in the seams between them (rotated cubes read as a pile of black boxes).
 		AddGroup(NAME_None, C->GetActorLocation(), Yaw, Blocks([&](FKit& Kit)
 		{
-			for (int32 i = 0; i < 6; ++i) Kit.Add(Glass, FVector(110.f - 10.f * i, 90.f - 6.f * i, 120.f - 8.f * i), FVector::ZeroVector, FRotator(30.f * i, 47.f * i, 13.f * i));
-			for (int32 i = 0; i < 6; ++i) Kit.Add(EdgeLit, FVector(4.f, 4.f, 110.f), FVector(FMath::Cos(i * 1.05f) * 40.f, FMath::Sin(i * 1.05f) * 40.f, 0.f), FRotator(20.f * i, 60.f * i, 0.f));
+			Kit.Add(VoidLit, FVector(70.f), FVector::ZeroVector, FRotator::ZeroRotator, EWRLookMesh::Sphere);
+			Kit.Add(Glass, FVector(96.f, 90.f, 104.f), FVector::ZeroVector, FRotator(20.f, 30.f, 0.f), EWRLookMesh::Sphere);
+			for (int32 i = 0; i < 14; ++i)
+			{
+				const float Z = 1.f - 2.f * (i + 0.5f) / 14.f, Rr = FMath::Sqrt(FMath::Max(0.f, 1.f - Z * Z)), A = i * 2.39996f;
+				const FVector Dir(FMath::Cos(A) * Rr, FMath::Sin(A) * Rr, Z);
+				const float L = 70.f + 45.f * FMath::Frac(i * 0.618f);
+				Kit.Spike(Glass, Dir * 20.f, Dir, 34.f + 10.f * FMath::Frac(i * 0.37f), L);
+				if (i % 2 == 0) Kit.Spike(EdgeLit, Dir * 26.f, (Dir + FVector(0.f, 0.f, 0.2f)).GetSafeNormal(), 6.f, L * 0.75f);
+			}
 		}), VGrpStrand);
 		Glow = NewObject<UPointLightComponent>(C);
 		Glow->SetupAttachment(Body);
@@ -509,16 +514,20 @@ void UWRVoidBody::BuildLook()
 	}
 	else if (K == TEXT("void_heart"))
 	{
-		// The Void heart on its cords: a black glossy mass the size of a cart, violet in its folds, cords up into the dark.
+		// The Void heart on its cords: a black glossy mass the size of a cart, lobed like a heart, violet light deep in its
+		// folds, cords up into the dark (stacked cylinders read as a black drum).
 		AddGroup(NAME_None, C->GetActorLocation(), Yaw, Blocks([&](FKit& Kit)
 		{
+			Kit.Add(VoidLit, FVector(170.f, 150.f, 190.f), FVector(0.f, 0.f, 20.f), FRotator::ZeroRotator, EWRLookMesh::Sphere);
 			for (int32 i = 0; i < 9; ++i)
 			{
-				const float A = i * 0.7f;
-				Kit.Add(Glass, FVector(140.f - 8.f * i, 120.f - 6.f * i, 150.f - 9.f * i), FVector(FMath::Cos(A) * 30.f, FMath::Sin(A) * 30.f, 10.f * (i % 3)), FRotator(10.f * i, 40.f * i, 0.f), EWRLookMesh::Cylinder);
+				const float A = i * 2.39996f, Z = 0.8f - 1.6f * (i + 0.5f) / 9.f;
+				const FVector At(FMath::Cos(A) * 55.f * (1.f - FMath::Abs(Z) * 0.4f), FMath::Sin(A) * 50.f * (1.f - FMath::Abs(Z) * 0.4f), Z * 70.f + 20.f);
+				const float Sz = 120.f - 6.f * i;
+				Kit.Add(Glass, FVector(Sz, Sz * 0.85f, Sz * 1.1f), At, FRotator(12.f * i, 40.f * i, 0.f), EWRLookMesh::Sphere);
 			}
-			for (int32 f = 0; f < 6; ++f) Kit.Add(EdgeLit, FVector(4.f, 4.f, 120.f), FVector(FMath::Cos(f * 1.05f) * 70.f, FMath::Sin(f * 1.05f) * 70.f, 0.f), FRotator(0.f, 0.f, 15.f));
-			for (int32 c = 0; c < 4; ++c) Kit.Rod(FSurf::Stone(VcHex(TEXT("#3A3438")), 0.8f), FVector(FMath::Cos(c * 1.57f) * 60.f, FMath::Sin(c * 1.57f) * 60.f, 90.f), FVector(FMath::Cos(c * 1.57f) * 300.f, FMath::Sin(c * 1.57f) * 300.f, 1300.f), 8.f);
+			for (int32 f = 0; f < 6; ++f) Kit.Spike(EdgeLit, FVector(FMath::Cos(f * 1.05f) * 60.f, FMath::Sin(f * 1.05f) * 60.f, -40.f), FVector(FMath::Cos(f * 1.05f) * 0.3f, FMath::Sin(f * 1.05f) * 0.3f, 1.f), 6.f, 130.f);
+			for (int32 c = 0; c < 4; ++c) Kit.Rod(FSurf::Stone(VcHex(TEXT("#3A3438")), 0.8f), FVector(FMath::Cos(c * 1.57f) * 50.f, FMath::Sin(c * 1.57f) * 50.f, 110.f), FVector(FMath::Cos(c * 1.57f) * 300.f, FMath::Sin(c * 1.57f) * 300.f, 1300.f), 8.f);
 		}), VGrpRows);
 		Glow = NewObject<UPointLightComponent>(C);
 		Glow->SetupAttachment(Body);
@@ -721,8 +730,8 @@ void UWRVoidBody::BuildLook()
 			const FRotator PetalRot = Yaw + FRotator(0.f, 0.f, A);
 			AddGroup(MouthB, Mouth, PetalRot, Blocks([&](FKit& Kit)
 			{
-				const FSurf BoneS = FSurf::Stone(VcHex(TEXT("#D9CFB8")), 0.6f);
-				Kit.Add(BoneS, FVector(R0 * 1.25f, R0 * 0.85f, R0 * 0.12f), FVector(R0 * 0.35f, 0.f, R0 * 0.62f), FRotator(-25.f, 0.f, 0.f));
+				const FSurf BoneS = FSurf::Stone(VcHex(TEXT("#A89C84")) * 0.75f, 0.65f);
+				Kit.Add(BoneS, FVector(R0 * 1.3f, R0 * 0.8f, R0 * 0.16f), FVector(R0 * 0.35f, 0.f, R0 * 0.62f), FRotator(-25.f, 0.f, 0.f), EWRLookMesh::Sphere);
 				for (int32 t = 0; t < 4; ++t)
 				{
 					Kit.Spike(Glass, FVector(R0 * (0.7f + 0.1f * t), -R0 * 0.3f + R0 * 0.2f * t, R0 * 0.52f), FVector(0.4f, 0.f, -1.f).GetSafeNormal(), R0 * 0.07f, R0 * 0.26f);
