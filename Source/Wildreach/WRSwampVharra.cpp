@@ -50,6 +50,8 @@
 #include "PhysicsEngine/BodySetup.h"
 #include "TimerManager.h"
 #include "WRStrikeFront.h"
+#include "WRToolMesh.h"
+#include "ProceduralMeshComponent.h"
 
 // Unity builds can put WRSwampScenery.cpp (its palette names at file scope through `using namespace WRSwampLook`) ahead of
 // this file; its own same-named surfaces are local on purpose, so the shadowing warning is off for this file only.
@@ -3135,7 +3137,175 @@ namespace WRSwampVharraLocal
 		double NextGroundAt = 0.0, NextFxAt = 0.0, NextWakeAt = 0.0;
 		float Jaw = 0.f, Rise = 0.f, Swim = 0.f, Conv = 0.f, LashDeg = 0.f, LashLift = 0.f;
 		float SacGlow[3] = { -1.f, -1.f, -1.f };
+		/** The trunk: one smooth skin from inside her hips to the disc (rebuilt every frame along the curve). Where it
+		 *  leaves the drake: the pelvis and the bone ahead of it, its section there (world cm), how far in it starts. */
+		TWeakObjectPtr<UProceduralMeshComponent> Tube;
+		FName PelvisBone, ForeBone;
+		float JoinW = 160.f, JoinH = 190.f, JoinIn = 50.f, JoinLift = 6.f, DropLen = 500.f;
+		int32 TubeRings = 0, TubeSides = 0, TubeAnnuli = 0;
+		TArray<FVector> TubeCentres, TubeV, TubeN;
 	};
+
+	/** A smooth mesh for M_HeldTool (vertex colour = linear colour + roughness in alpha): shared vertices, normals given. */
+	struct FVhMesh
+	{
+		TArray<FVector> V, N;
+		TArray<FVector2D> UV;
+		TArray<FColor> Col;
+		TArray<int32> T;
+		int32 Add(const FVector& P, const FVector& Nrm, const FVector2D& Uv, const FColor& C) { V.Add(P); N.Add(Nrm); UV.Add(Uv); Col.Add(C); return V.Num() - 1; }
+		/** A triangle wound so its front faces along its vertices' normals (Unreal draws the side (B-A)x(C-A) faces away from). */
+		void Tri(int32 A, int32 B, int32 C)
+		{
+			const FVector F = FVector::CrossProduct(V[B] - V[A], V[C] - V[A]);
+			if (FVector::DotProduct(F, N[A] + N[B] + N[C]) > 0.f) { T.Add(A); T.Add(C); T.Add(B); }
+			else { T.Add(A); T.Add(B); T.Add(C); }
+		}
+		/** Rows x Cols vertices from First (row-major) as quads; bWrap closes each row round. */
+		void Grid(int32 First, int32 Rows, int32 Cols, bool bWrap)
+		{
+			for (int32 r = 0; r + 1 < Rows; ++r)
+			{
+				for (int32 c = 0; c < (bWrap ? Cols : Cols - 1); ++c)
+				{
+					const int32 c1 = (c + 1) % Cols;
+					const int32 A = First + r * Cols + c, B = First + (r + 1) * Cols + c, Cc = First + r * Cols + c1, D = First + (r + 1) * Cols + c1;
+					Tri(A, B, Cc);
+					Tri(Cc, B, D);
+				}
+			}
+		}
+		/** Normals from the grid itself (central differences), turned to agree with each vertex's hint. */
+		void GridNormals(int32 First, int32 Rows, int32 Cols, bool bWrap)
+		{
+			TArray<FVector> Out;
+			Out.SetNum(Rows * Cols);
+			for (int32 r = 0; r < Rows; ++r)
+			{
+				for (int32 c = 0; c < Cols; ++c)
+				{
+					const int32 r0 = FMath::Max(0, r - 1), r1 = FMath::Min(Rows - 1, r + 1);
+					const int32 c0 = bWrap ? (c + Cols - 1) % Cols : FMath::Max(0, c - 1), c1 = bWrap ? (c + 1) % Cols : FMath::Min(Cols - 1, c + 1);
+					const FVector Du = V[First + r1 * Cols + c] - V[First + r0 * Cols + c];
+					const FVector Dv = V[First + r * Cols + c1] - V[First + r * Cols + c0];
+					FVector Nn = FVector::CrossProduct(Du, Dv).GetSafeNormal();
+					const FVector& Hint = N[First + r * Cols + c];
+					if (Nn.IsNearlyZero()) Nn = Hint.GetSafeNormal();
+					else if (FVector::DotProduct(Nn, Hint) < 0.f) Nn = -Nn;
+					Out[r * Cols + c] = Nn;
+				}
+			}
+			for (int32 i = 0; i < Out.Num(); ++i) N[First + i] = Out[i];
+		}
+		void Make(UProceduralMeshComponent* P) const
+		{
+			if (!P) return;
+			P->ClearAllMeshSections();
+			P->CreateMeshSection(0, V, T, N, UV, Col, TArray<FProcMeshTangent>(), false);
+			P->SetMaterial(0, FWRToolMesh::Material());
+		}
+	};
+
+	/** A colour as the vertex colour wants it: linear, with its roughness. */
+	FColor VhVc(const TCHAR* Hex, float Rough, float Mul = 1.f)
+	{
+		const FLinearColor L = FLinearColor::FromSRGBColor(FColor::FromHex(Hex)) * Mul;
+		return FWRToolMesh::Pack(L, Rough);
+	}
+	FColor VhVcLerp(const FColor& A, const FColor& B, float T)
+	{
+		T = FMath::Clamp(T, 0.f, 1.f);
+		return FColor(uint8(FMath::Lerp(float(A.R), float(B.R), T)), uint8(FMath::Lerp(float(A.G), float(B.G), T)), uint8(FMath::Lerp(float(A.B), float(B.B), T)), uint8(FMath::Lerp(float(A.A), float(B.A), T)));
+	}
+
+	/** The hood skull's radius U of the way from its base to its tip: swelling a little behind the eyes, tapering, the tip
+	 *  rounded off where the three plates meet. */
+	float VhHoodRadius(float U, float Rb, float Rf)
+	{
+		float R = Rb * (1.f + 0.16f * FMath::Sin(PI * FMath::Min(U * 1.1f, 1.f))) * (1.f - (1.f - Rf / Rb) * FMath::Pow(U, 1.35f));
+		if (U > 0.8f) R *= FMath::Sqrt(FMath::Max(0.f, 1.f - FMath::Square((U - 0.8f) / 0.2f)));
+		return R;
+	}
+
+	/** One hood plate as a smooth shell (in the plate's hinge frame): the outer face a plate of dark horn-bone keeled down
+	 *  its middle, with growth ridges across it and the rust stripe pair, the oxblood lining inside, the seams' wet lips
+	 *  between; its tip rounds off where the three meet. (Glossy olive plates read as a torpedo's nose.) */
+	void VhHoodPlate(FVhMesh& M, float Ak, float Lh, float Rb, float Rf, const FVector& HingeLocal)
+	{
+		const int32 NU = 46, NV = 15;
+		const float Half = 57.f;
+		const auto Radius = [&](float U) { return VhHoodRadius(U, Rb, Rf); };
+		const auto Thick = [&](float U) { return FMath::Max(Rb * 0.1f * (1.f - 0.6f * U), 2.f); };
+		const FColor Skin = VhVc(TEXT("#2C2822"), 0.55f), SkinDk = VhVc(TEXT("#181512"), 0.6f), Rust = VhVc(TEXT("#7A341A"), 0.5f);
+		const FColor Growth = VhVc(TEXT("#110F0C"), 0.7f);
+		// Growth ridges across the plate (ten, crowding toward the tip like a horn's).
+		const auto Ridge = [](float U) { return FMath::Pow(FMath::Abs(FMath::Sin(PI * FMath::Pow(U, 0.8f) * 10.f)), 10.f) * (U < 0.92f ? 1.f : 0.f); };
+		const FColor Lining = VhVc(TEXT("#4A0A0F"), 0.22f), Lip = VhVc(TEXT("#2A0608"), 0.25f);
+		const auto At = [&](float U, float Vv, float Inset)
+		{
+			const float A = FMath::DegreesToRadians(Ak + Vv * Half);
+			const FVector Radial(0.f, FMath::Cos(A), FMath::Sin(A));
+			const float Keel = 1.f + 0.06f * (1.f - Vv * Vv);
+			const float R = FMath::Max(Radius(U) * Keel * (Inset > 0.f ? 1.f : 1.f + 0.018f * Ridge(U)) - Inset, 0.f);
+			return FVector(Lh * U, 0.f, 0.f) + Radial * R - HingeLocal;
+		};
+		const auto RadialOf = [&](float Vv) { const float A = FMath::DegreesToRadians(Ak + Vv * Half); return FVector(0.f, FMath::Cos(A), FMath::Sin(A)); };
+		// Outer skin.
+		const int32 Outer = M.V.Num();
+		for (int32 u = 0; u < NU; ++u)
+		{
+			const float U = float(u) / (NU - 1);
+			for (int32 v = 0; v < NV; ++v)
+			{
+				const float Vv = -1.f + 2.f * v / (NV - 1);
+				const float Av = FMath::Abs(Vv);
+				FColor C = VhVcLerp(Skin, SkinDk, FMath::SmoothStep(0.55f, 0.95f, Av));
+				if (FMath::Abs(Av - 0.2f) < 0.09f && U > 0.06f && U < 0.9f) C = Rust;
+				C = VhVcLerp(C, Growth, Ridge(U) * 0.7f);
+				if (U < 0.06f) C = SkinDk;
+				// (the hint leans forward over the rounded tip)
+				M.Add(At(U, Vv, 0.f), RadialOf(Vv) + FVector(FMath::Max(0.f, U - 0.8f) * 5.f, 0.f, 0.f), FVector2D(U * 1.5f, Vv), C);
+			}
+		}
+		M.GridNormals(Outer, NU, NV, false);
+		M.Grid(Outer, NU, NV, false);
+		// Lining.
+		const int32 Inner = M.V.Num();
+		for (int32 u = 0; u < NU; ++u)
+		{
+			const float U = float(u) / (NU - 1);
+			for (int32 v = 0; v < NV; ++v)
+			{
+				const float Vv = -1.f + 2.f * v / (NV - 1);
+				M.Add(At(U, Vv, Thick(U)), -RadialOf(Vv), FVector2D(U * 1.5f, Vv), Lining);
+			}
+		}
+		M.GridNormals(Inner, NU, NV, false);
+		M.Grid(Inner, NU, NV, false);
+		// The rims: the two seams (lips) and the back edge, outer to inner.
+		for (const float Vv : { -1.f, 1.f })
+		{
+			const int32 First = M.V.Num();
+			const FVector Side = FVector::CrossProduct(FVector::XAxisVector, RadialOf(Vv)).GetSafeNormal() * Vv;
+			for (int32 u = 0; u < NU; ++u)
+			{
+				const float U = float(u) / (NU - 1);
+				M.Add(At(U, Vv, 0.f), Side, FVector2D(U, 0.f), Lip);
+				M.Add(At(U, Vv, Thick(U)), Side, FVector2D(U, 1.f), Lip);
+			}
+			M.Grid(First, NU, 2, false);
+		}
+		{
+			const int32 First = M.V.Num();
+			for (int32 v = 0; v < NV; ++v)
+			{
+				const float Vv = -1.f + 2.f * v / (NV - 1);
+				M.Add(At(0.f, Vv, 0.f), -FVector::XAxisVector, FVector2D(0.f, Vv), SkinDk);
+				M.Add(At(0.f, Vv, Thick(0.f)), -FVector::XAxisVector, FVector2D(0.1f, Vv), SkinDk);
+			}
+			M.Grid(First, NV, 2, false);
+		}
+	}
 
 	TMap<TWeakObjectPtr<const UWRSwampBossBody>, FWRVharraLook>& VhLooks()
 	{
@@ -3289,6 +3459,16 @@ void FWRSwampBoss::VharraBuildLook(UWRSwampBossBody* Body)
 		for (const FName B : VhChainTops(Skel, Hint)) SkelMut->HideBoneByName(B, EPhysBodyOp::PBO_None);
 	}
 	if (!HeadBone.IsNone() && !NeckEnd.IsNone()) SkelMut->HideBoneByName(HeadBone, EPhysBodyOp::PBO_None);
+	// Where the trunk leaves her: the bone the hind legs hung from (the pelvis), and the spine bone ahead of it.
+	{
+		const TArray<FName> Thighs = VhChainTops(Skel, TEXT("thigh"));
+		const int32 Ti = Thighs.Num() > 0 ? Ref.FindBoneIndex(Thighs[0]) : INDEX_NONE;
+		L.PelvisBone = Ti != INDEX_NONE && Ref.GetParentIndex(Ti) != INDEX_NONE ? Ref.GetBoneName(Ref.GetParentIndex(Ti)) : C->FindBone(TEXT("Pelvis"));
+		L.ForeBone = C->FindBone(TEXT("Spine1"));
+		if (L.ForeBone.IsNone()) L.ForeBone = C->FindBone(TEXT("Spine"));
+		UE_LOG(LogWildreach, Log, TEXT("LOOK Vharra joins at %s (ahead %s), rig scale %.3f, pelvis %s from her centre"), *L.PelvisBone.ToString(), *L.ForeBone.ToString(),
+			Skel->GetComponentScale().X, L.PelvisBone.IsNone() ? TEXT("?") : *(Skel->GetBoneLocation(L.PelvisBone) - C->GetActorLocation()).ToCompactString());
+	}
 
 	L.MeshBaseLoc = Skel->GetRelativeLocation();
 	L.MeshBaseRot = Skel->GetRelativeRotation();
@@ -3321,7 +3501,7 @@ void FWRSwampBoss::VharraBuildLook(UWRSwampBossBody* Body)
 	if (Axis.IsNearlyZero() || FVector::DotProduct(Axis, Fwd) < 0.2f) Axis = Fwd;
 	Axis = (Axis + Up * -0.15f).GetSafeNormal();   // the skull hangs a little nose-down from the neck
 	const FRotator HoodRot = FRotationMatrix::MakeFromXZ(Axis, Up).Rotator();
-	const float Lh = 330.f * S, Rb = 78.f * S, Rf = 24.f * S;
+	const float Lh = 300.f * S, Rb = 78.f * S, Rf = 32.f * S;
 	const FVector Hinge = HeadPos - Axis * Lh * 0.12f;
 	const FName HoodBone = NeckEnd.IsNone() ? HeadBone : NeckEnd;
 	const float OpenAngles[3] = { 90.f, 210.f, 330.f };
@@ -3330,71 +3510,52 @@ void FWRSwampBoss::VharraBuildLook(UWRSwampBossBody* Body)
 		const float Ak = OpenAngles[k];
 		const FVector Rk(0.f, FMath::Cos(FMath::DegreesToRadians(Ak)), FMath::Sin(FMath::DegreesToRadians(Ak)));
 		const FVector HingeLocal = Rk * Rb * 0.9f;
+		// Where the plate's skin is (the shell VhHoodPlate draws): U along it, Vv across (-1..1 seam to seam).
+		const auto Surface = [&](float U, float Vv, float Inset)
+		{
+			const float A = FMath::DegreesToRadians(Ak + Vv * 57.f);
+			const FVector Radial(0.f, FMath::Cos(A), FMath::Sin(A));
+			return FVector(Lh * U, 0.f, 0.f) + Radial * FMath::Max(VhHoodRadius(U, Rb, Rf) * (1.f + 0.06f * (1.f - Vv * Vv)) - Inset, 0.f) - HingeLocal;
+		};
 		TArray<FWRLookBlock> B;
 		FKit K(W, B);
-		const int32 Stations = 6;
-		for (int32 s = 0; s < Stations; ++s)
+		// Leech teeth along both seams on the lining's edge, hooked in at the axis (three jaws' worth when it opens).
+		for (const float Seam : { -0.93f, 0.93f })
 		{
-			const float X0 = Lh * s / Stations, X1 = Lh * (s + 1) / Stations;
-			const float Xm = (X0 + X1) * 0.5f;
-			const float Rad = FMath::Lerp(Rb, Rf, Xm / Lh) * (s == 0 ? 1.08f : 1.f);
-			for (const float Da : { -40.f, 0.f, 40.f })
+			const float As = FMath::DegreesToRadians(Ak + Seam * 57.f);
+			const FVector Radial(0.f, FMath::Cos(As), FMath::Sin(As));
+			for (int32 t = 0; t < 9; ++t)
 			{
-				const float A = FMath::DegreesToRadians(Ak + Da);
-				const FVector Radial(0.f, FMath::Cos(A), FMath::Sin(A));
-				const FVector At = FVector(Xm, 0.f, 0.f) + Radial * Rad - HingeLocal;
-				const float Chord = 2.f * Rad * FMath::Sin(FMath::DegreesToRadians(20.f)) * 1.18f;
-				const FRotator Rot = FRotationMatrix::MakeFromXZ(FVector::XAxisVector, Radial).Rotator();
-				K.Add(s % 2 ? Skin : SkinDark, FVector((X1 - X0) * 1.12f, Chord, Rb * 0.14f), At, Rot);
-				// The lining inside: wet oxblood flesh (you see it when she opens).
-				K.Add(Oxblood, FVector((X1 - X0) * 1.1f, Chord * 0.95f, Rb * 0.05f), At - Radial * Rb * 0.1f, Rot);
-			}
-			// A rust stripe pair down the middle of each plate (the leech's pattern carries onto the hood).
-			const float A0 = FMath::DegreesToRadians(Ak);
-			const FVector Mid = FVector(Xm, 0.f, 0.f) + FVector(0.f, FMath::Cos(A0), FMath::Sin(A0)) * (Rad + Rb * 0.07f) - HingeLocal;
-			for (const float Sd : { -1.f, 1.f })
-			{
-				const FVector Side = FVector(0.f, -FMath::Sin(A0), FMath::Cos(A0)) * Sd * Rad * 0.22f;
-				K.Add(Stripe, FVector((X1 - X0) * 1.05f, Rb * 0.07f, Rb * 0.03f), Mid + Side, FRotationMatrix::MakeFromXZ(FVector::XAxisVector, FVector(0.f, FMath::Cos(A0), FMath::Sin(A0))).Rotator());
-			}
-			// Leech teeth along both seams, pointing in at the axis (rows of them: three jaws' worth when it opens).
-			if (s >= 1)
-			{
-				for (const float Seam : { -55.f, 55.f })
-				{
-					const float As = FMath::DegreesToRadians(Ak + Seam);
-					const FVector Radial(0.f, FMath::Cos(As), FMath::Sin(As));
-					for (int32 t = 0; t < 2; ++t)
-					{
-						const float Xt = FMath::Lerp(X0, X1, 0.25f + 0.5f * t);
-						const float Rt = FMath::Lerp(Rb, Rf, Xt / Lh) * 0.9f;
-						K.Spike(Tooth, FVector(Xt, 0.f, 0.f) + Radial * Rt - HingeLocal, (-Radial + FVector(0.25f, 0.f, 0.f)).GetSafeNormal(), Rb * 0.12f, Rt * 0.42f);
-					}
-				}
+				const float U = 0.14f + 0.075f * t;
+				const float Rt = VhHoodRadius(U, Rb, Rf);
+				K.Spike(Tooth, Surface(U, Seam, Rb * 0.09f * (1.f - 0.6f * U)), (-Radial + FVector(0.3f, 0.f, 0.f)).GetSafeNormal(), Rt * 0.13f, Rt * 0.34f);
 			}
 		}
 		if (k == 0)
 		{
-			// The top plate: the ridge, ten small dull-red eyes in five pairs along it, two horns swept back.
+			// The top plate: ten small dull-red eyes in five pairs either side of its keel, a row of low spines down the keel,
+			// two horns swept back off its brow.
 			for (int32 e = 0; e < 5; ++e)
 			{
-				const float Xe = Lh * (0.22f + 0.09f * e);
-				const float Re = FMath::Lerp(Rb, Rf, Xe / Lh);
+				const float U = 0.2f + 0.085f * e;
 				for (const float Sd : { -1.f, 1.f })
 				{
-					const FVector Dir = FVector(0.f, Sd * 0.42f, 1.f).GetSafeNormal();
-					K.Disc(Eye, FVector(Xe, 0.f, 0.f) + Dir * (Re * 1.04f + Rb * 0.04f) - HingeLocal, Dir, Rb * 0.13f, Rb * 0.05f);
+					const float Vv = Sd * 0.42f;
+					const FVector P = Surface(U, Vv, Rb * 0.03f);
+					const float A = FMath::DegreesToRadians(Ak + Vv * 57.f);
+					const FVector Out(0.f, FMath::Cos(A), FMath::Sin(A));
+					const float Re = Rb * (0.17f - 0.015f * e);
+					K.Add(Eye, FVector(Re, Re, Re * 0.6f), P, FRotationMatrix::MakeFromZX(Out, FVector::XAxisVector).Rotator(), EWRLookMesh::Sphere);
 				}
 			}
-			for (int32 r = 0; r < Stations; ++r)
+			for (int32 r = 0; r < 6; ++r)
 			{
-				const float Xr = Lh * (r + 0.5f) / Stations;
-				K.Spike(Horn, FVector(Xr, 0.f, FMath::Lerp(Rb, Rf, Xr / Lh) * 1.06f) - HingeLocal, FVector(-0.4f, 0.f, 1.f).GetSafeNormal(), Rb * 0.16f, Rb * (0.3f - 0.03f * r));
+				const float U = 0.1f + 0.12f * r;
+				K.Spike(Horn, Surface(U, 0.f, Rb * 0.04f), FVector(-0.5f, 0.f, 1.f).GetSafeNormal(), Rb * 0.13f, Rb * (0.26f - 0.03f * r));
 			}
 			for (const float Sd : { -1.f, 1.f })
 			{
-				const FVector Base = FVector(Lh * 0.05f, Sd * Rb * 0.55f, Rb * 0.8f) - HingeLocal;
-				K.Spike(Horn, Base, FVector(-1.f, Sd * 0.35f, 0.45f).GetSafeNormal(), Rb * 0.3f, Lh * 0.42f);
+				K.Spike(Horn, Surface(0.06f, Sd * 0.55f, Rb * 0.05f), FVector(-1.f, Sd * 0.35f, 0.45f).GetSafeNormal(), Rb * 0.28f, Lh * 0.4f);
 			}
 		}
 		const FVector WorldHinge = Hinge + HoodRot.RotateVector(HingeLocal);
@@ -3404,44 +3565,110 @@ void FWRSwampBoss::VharraBuildLook(UWRSwampBossBody* Body)
 			L.PlateBase[k] = Plate->GetRelativeRotation().Quaternion();
 			// Opening rotates the plate's tip out along its own radial (the axis X x radial).
 			L.PlateAxis[k] = FVector(0.f, -Rk.Z, Rk.Y).GetSafeNormal();
+			// The plate itself: one smooth shell (skin, lining, wet lips at the seams).
+			UProceduralMeshComponent* Shell = NewObject<UProceduralMeshComponent>(C);
+			Shell->SetupAttachment(Plate);
+			Shell->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			Shell->SetCanEverAffectNavigation(false);
+			Shell->RegisterComponent();
+			FVhMesh M;
+			VhHoodPlate(M, Ak, Lh, Rb, Rf, HingeLocal);
+			M.Make(Shell);
+			Body->LookComps.Add(Shell);
 		}
 	}
 	{
-		// The gullet: a dark oxblood throat behind the jaws with a ring of hooked teeth at its mouth.
+		// The gullet: a fleshy oxblood funnel inside the plates (flaring to its lip, dark down its throat) ringed with
+		// hooked teeth, two rows staggered. (A straight rod capped flat read as a red pipe when the hood opened.)
+		const float GulA = Lh * 0.05f, GulB = Lh * 0.36f;
+		const float GulIn = Rb * 0.32f, GulLip = Rb * 0.72f;
 		TArray<FWRLookBlock> B;
 		FKit K(W, B);
-		K.Rod(Oxblood.Dim(0.6f), FVector(-Lh * 0.15f, 0.f, 0.f), FVector(Lh * 0.5f, 0.f, 0.f), Rb * 1.3f);
-		K.Disc(FSurf::Glaze(VhHex(TEXT("#160204")), 0.4f), FVector(Lh * 0.5f, 0.f, 0.f), FVector::XAxisVector, Rb * 1.1f, Rb * 0.05f);
-		for (int32 t = 0; t < 12; ++t)
+		for (int32 TRow = 0; TRow < 2; ++TRow)
 		{
-			const float A = 2.f * PI * t / 12.f;
-			const FVector Radial(0.f, FMath::Cos(A), FMath::Sin(A));
-			K.Spike(Tooth, FVector(Lh * 0.48f, 0.f, 0.f) + Radial * Rb * 0.62f, (-Radial + FVector(0.6f, 0.f, 0.f)).GetSafeNormal(), Rb * 0.1f, Rb * 0.3f);
-		}
-		VhFrame(Body, C, Skel, HoodBone, Hinge, HoodRot, B);
-	}
-
-	// ---- Rust stripes down the neck (paired, the medicinal leech's), riding the neck bones.
-	{
-		for (int32 i = 0; i < Ref.GetNum(); ++i)
-		{
-			const FName N = Ref.GetBoneName(i);
-			if (!N.ToString().ToLower().Contains(TEXT("neck")) || N == HeadBone) continue;
-			const FVector P = Skel->GetBoneLocation(N);
-			FVector Next = HeadPos;
-			for (int32 j = 0; j < Ref.GetNum(); ++j) if (Ref.GetParentIndex(j) == i) { Next = Skel->GetBoneLocation(Ref.GetBoneName(j)); break; }
-			const FVector D = Next - P;
-			const float Len = FMath::Max(30.f, float(D.Size()));
-			const FRotator Rot = FRotationMatrix::MakeFromXZ(D.GetSafeNormal(), Up).Rotator();
-			TArray<FWRLookBlock> B;
-			FKit K(W, B);
-			for (const float Sd : { -1.f, 1.f })
+			for (int32 t = 0; t < 12; ++t)
 			{
-				K.Add(Stripe, FVector(Len * 1.05f, R * 0.05f, R * 0.025f), FVector(Len * 0.5f, Sd * R * 0.11f, R * 0.3f));
+				const float A = 2.f * PI * (t + 0.5f * TRow) / 12.f;
+				const FVector Radial(0.f, FMath::Cos(A), FMath::Sin(A));
+				const float Xt = GulB - Rb * (0.04f + 0.14f * TRow), Rt = GulLip * (0.92f - 0.16f * TRow);
+				K.Spike(Tooth, FVector(Xt, 0.f, 0.f) + Radial * Rt, (-Radial + FVector(0.45f, 0.f, 0.f)).GetSafeNormal(), Rb * (0.1f - 0.02f * TRow), Rb * (0.3f - 0.06f * TRow));
 			}
-			// A ridge of low spines down the nape.
-			K.Spike(Horn, FVector(Len * 0.5f, 0.f, R * 0.31f), FVector(-0.5f, 0.f, 1.f).GetSafeNormal(), R * 0.06f, R * 0.12f);
-			VhFrame(Body, C, Skel, N, P, Rot, B);
+		}
+		if (USceneComponent* Gullet = VhFrame(Body, C, Skel, HoodBone, Hinge, HoodRot, B))
+		{
+			{
+				FVhMesh G;
+				const int32 NX = 9, NA = 20;
+				const FColor Flesh = VhVc(TEXT("#4A0A0F"), 0.22f), Deep = VhVc(TEXT("#120204"), 0.3f);
+				// Outside (oxblood flesh), then the lining down the throat (darkening to black).
+				for (int32 Side = 0; Side < 2; ++Side)
+				{
+					const int32 First = G.V.Num();
+					for (int32 x = 0; x < NX; ++x)
+					{
+						const float T = float(x) / (NX - 1);
+						const float Xc = FMath::Lerp(GulA, GulB, T);
+						const float Rr = FMath::Lerp(GulIn, GulLip, FMath::Pow(T, 1.8f)) - (Side ? Rb * 0.05f : 0.f);
+						for (int32 a = 0; a <= NA; ++a)
+						{
+							const float A = 2.f * PI * a / NA;
+							const FVector Radial(0.f, FMath::Cos(A), FMath::Sin(A));
+							G.Add(FVector(Xc, 0.f, 0.f) + Radial * Rr, Side ? -Radial : Radial, FVector2D(T, float(a) / NA), Side ? VhVcLerp(Deep, Flesh, T * T) : Flesh);
+						}
+					}
+					G.GridNormals(First, NX, NA + 1, false);
+					G.Grid(First, NX, NA + 1, false);
+				}
+				// The lip rolled over between them, and the throat's dark bottom.
+				{
+					const int32 First = G.V.Num();
+					for (int32 a = 0; a <= NA; ++a)
+					{
+						const float A = 2.f * PI * a / NA;
+						const FVector Radial(0.f, FMath::Cos(A), FMath::Sin(A));
+						G.Add(FVector(GulB, 0.f, 0.f) + Radial * GulLip, FVector::XAxisVector, FVector2D(0.f, float(a) / NA), Flesh);
+						G.Add(FVector(GulB, 0.f, 0.f) + Radial * (GulLip - Rb * 0.05f), FVector::XAxisVector, FVector2D(1.f, float(a) / NA), Flesh);
+					}
+					G.Grid(First, NA + 1, 2, false);
+					const int32 Mid = G.Add(FVector(GulA, 0.f, 0.f), FVector::XAxisVector, FVector2D::ZeroVector, Deep);
+					const int32 Ring = NX * (NA + 1);   // the lining's first ring
+					for (int32 a = 0; a < NA; ++a) G.Tri(Mid, Ring + a, Ring + a + 1);
+				}
+				UProceduralMeshComponent* GulMesh = NewObject<UProceduralMeshComponent>(C);
+				GulMesh->SetupAttachment(Gullet);
+				GulMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+				GulMesh->SetCanEverAffectNavigation(false);
+				GulMesh->RegisterComponent();
+				G.Make(GulMesh);
+				Body->LookComps.Add(GulMesh);
+			}
+			// The nape: her neck's skin swelling into the hood's base (the plates hinge on it), so the skull grows from the
+			// neck instead of sitting on it like a cap.
+			FVhMesh M;
+			const int32 NX = 10, NA = 20;
+			const float NeckR = 34.f * S;
+			const FColor Nape = VhVc(TEXT("#16190F"), 0.4f);
+			for (int32 x = 0; x < NX; ++x)
+			{
+				const float T = float(x) / (NX - 1);
+				const float Xc = FMath::Lerp(-Lh * 0.26f, Lh * 0.03f, T);
+				const float Rr = FMath::Lerp(NeckR, Rb * 0.97f, FMath::SmoothStep(0.f, 1.f, T));
+				for (int32 a = 0; a <= NA; ++a)
+				{
+					const float A = 2.f * PI * a / NA;
+					const FVector Radial(0.f, FMath::Cos(A), FMath::Sin(A));
+					M.Add(FVector(Xc, 0.f, 0.f) + Radial * Rr, Radial, FVector2D(T, float(a) / NA), Nape);
+				}
+			}
+			M.GridNormals(0, NX, NA + 1, false);
+			M.Grid(0, NX, NA + 1, false);
+			UProceduralMeshComponent* NapeMesh = NewObject<UProceduralMeshComponent>(C);
+			NapeMesh->SetupAttachment(Gullet);
+			NapeMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			NapeMesh->SetCanEverAffectNavigation(false);
+			NapeMesh->RegisterComponent();
+			M.Make(NapeMesh);
+			Body->LookComps.Add(NapeMesh);
 		}
 	}
 
@@ -3464,90 +3691,101 @@ void FWRSwampBoss::VharraBuildLook(UWRSwampBossBody* Body)
 		VhFrame(Body, C, Skel, HB, P, Yaw, B);
 	}
 
-	// ---- The three blood sacs (crop chambers showing through the skin of her flanks), where her lock points are; a torn
+	// ---- The three blood sacs (crop chambers swelling through the skin), seated on her: one on each flank behind the
+	// shoulders, one on the rump where the trunk begins (from the rig's own bones and its measured girth, asset cm: the
+	// flanks 88 out from the spine bone 45 ahead of Spine1, the rump's back 80 over the pelvis 30 ahead of it); a torn
 	// version of each for after it bursts.
+	const float Ks = Skel->GetComponentScale().X;
 	const FName SpineBone = C->FindBone(TEXT("Spine"));
+	const FName MidBone = C->FindBone(TEXT("Spine1")).IsNone() ? SpineBone : C->FindBone(TEXT("Spine1"));
+	const FName RumpBone = L.PelvisBone.IsNone() ? SpineBone : L.PelvisBone;
+	FVector BodyFwd = Fwd;
+	if (!L.PelvisBone.IsNone() && !L.ForeBone.IsNone())
+	{
+		const FVector Along = Skel->GetBoneLocation(L.ForeBone) - Skel->GetBoneLocation(L.PelvisBone);
+		if (Along.SizeSquared() > 1.f) BodyFwd = Along.GetSafeNormal();
+	}
+	const FVector BodyUp = (Up - BodyFwd * FVector::DotProduct(Up, BodyFwd)).GetSafeNormal();
 	for (int32 i = 0; i < 3; ++i)
 	{
-		FVector At = i == 0 ? FVector(0.15f, -0.9f, 0.05f) : i == 1 ? FVector(0.15f, 0.9f, 0.05f) : FVector(-0.55f, 0.f, 0.6f);
-		const FName Want(*FString::Printf(TEXT("sac_%d"), i));
-		for (const FWRCreatureDef::FBodyPoint& P : Def->LockPoints) if (P.Id == Want) At = P.At;
-		const FVector World = C->GetActorLocation() + Fwd * At.X * R + Right * At.Y * R + Up * At.Z * HH;
-		const FVector Out = (At.Z > 0.4f ? Up : (Right * FMath::Sign(At.Y))).GetSafeNormal();
-		const FRotator Rot = FRotationMatrix::MakeFromXZ(Fwd, Out).Rotator();
-		const float Len = 150.f * S, Wide = 105.f * S;
+		const bool bRump = i == 2;
+		const float Sd = i == 0 ? -1.f : 1.f;
+		const FName On = bRump ? RumpBone : MidBone;
+		const FVector Base = MidBone.IsNone() && !bRump ? C->GetActorLocation() : Skel->GetBoneLocation(On);
+		const FVector Out = bRump ? BodyUp : Right * Sd;
+		const float Len = (bRump ? 160.f : 140.f) * S, Tall = (bRump ? 110.f : 95.f) * S, Deep = 95.f * S;
+		const float Proud = 0.55f * Deep;   // how far it stands off her skin
+		const FVector Skin0 = bRump ? Base + BodyFwd * 30.f * Ks + BodyUp * 80.f * Ks : Base + BodyFwd * 45.f * Ks + Right * Sd * 88.f * Ks + BodyUp * 5.f * Ks;
+		const FVector World = Skin0 + Out * (Proud - Deep * 0.5f);
+		const FRotator Rot = FRotationMatrix::MakeFromXZ(BodyFwd, Out).Rotator();
 		TArray<FWRLookBlock> B;
 		FKit K(W, B);
-		// An egg of stacked rounds, the skin over it thin and garnet with the blood in it.
-		for (int32 d = 0; d < 7; ++d)
+		// The swelling: a dark wet blood-filled egg pushing out through a collar of her own skin, raised black veins
+		// branching over its crown (a bright smooth red ball read as a button stuck on her).
+		const FSurf SacSkin = FSurf::Glaze(VhHex(TEXT("#5A0912")), 0.2f);
+		const FSurf Vein = FSurf::Glaze(VhHex(TEXT("#1A0306")), 0.35f);
+		K.Add(SacSkin, FVector(Len, Tall, Deep), FVector::ZeroVector, FRotator::ZeroRotator, EWRLookMesh::Sphere);
+		// (the collar in the drake's own near-black: an olive one read as a ring round a button)
+		K.Add(FSurf::Glaze(VhHex(TEXT("#15180E")), 0.45f), FVector(Len * 1.16f, Tall * 1.16f, Deep * 0.5f), FVector(0.f, 0.f, -Deep * 0.2f), FRotator::ZeroRotator, EWRLookMesh::Sphere);
+		// Veins hugging the egg: each a run of short pieces laid along its curve (straight ones stood off its ends).
+		const auto OnEgg = [&](float X, float Y) { return Deep * 0.5f * FMath::Sqrt(FMath::Max(0.f, 1.f - FMath::Square(X / (Len * 0.5f)) - FMath::Square(Y / (Tall * 0.5f)))); };
+		for (int32 v = 0; v < 5; ++v)
 		{
-			const float T = (d + 0.5f) / 7.f;
-			const float Dm = Wide * FMath::Sin(T * PI) * (0.65f + 0.35f * FMath::Sin(T * PI));
-			K.Disc(Garnet, FVector((T - 0.5f) * Len, 0.f, Wide * 0.12f), FVector::XAxisVector, FMath::Max(Wide * 0.2f, Dm), Len / 7.f * 1.25f);
+			const float Y0 = (v - 2.f) * Tall * 0.15f;
+			for (int32 k = 0; k < 7; ++k)
+			{
+				const float X = (k - 3.f) * Len * 0.11f;
+				const float Y = Y0 * (1.f - 0.25f * FMath::Abs(k - 3.f) / 3.f) + (v % 2 ? 1.f : -1.f) * Tall * 0.02f * FMath::Sin(k * 1.3f);
+				const float Z = OnEgg(X, Y);
+				if (Z < Deep * 0.12f) continue;
+				const float Slope = (OnEgg(X + 2.f, Y) - OnEgg(X - 2.f, Y)) / 4.f;
+				K.Add(Vein, FVector(Len * 0.14f, Tall * 0.045f, Deep * 0.07f), FVector(X, Y, Z * 0.985f), FRotator(FMath::RadiansToDegrees(FMath::Atan(Slope)), 0.f, 0.f), EWRLookMesh::Sphere);
+			}
 		}
-		// Veins over it, and the oxblood membrane where it meets the flank.
-		for (int32 v = 0; v < 4; ++v)
-		{
-			const float A = PI * (0.2f + 0.2f * v);
-			K.Rod(Stripe.Dim(0.7f), FVector(-Len * 0.42f, FMath::Cos(A) * Wide * 0.35f, Wide * 0.12f + FMath::Sin(A) * Wide * 0.35f), FVector(Len * 0.4f, FMath::Cos(A + 0.3f) * Wide * 0.3f, Wide * 0.12f + FMath::Sin(A + 0.3f) * Wide * 0.32f), Wide * 0.03f);
-		}
-		K.Disc(Oxblood, FVector(0.f, 0.f, -Wide * 0.02f), FVector::UpVector, Len * 1.05f, Wide * 0.06f);
-		L.Sacs[i] = VhFrame(Body, C, Skel, SpineBone, World, Rot, B);
+		L.Sacs[i] = VhFrame(Body, C, Skel, On.IsNone() ? SpineBone : On, World, Rot, B);
 		// Torn: the skin split in flaps round a dark wound.
 		TArray<FWRLookBlock> TB;
 		FKit TK(W, TB);
-		TK.Disc(FSurf::Glaze(VhHex(TEXT("#160204")), 0.35f), FVector(0.f, 0.f, Wide * 0.02f), FVector::UpVector, Len * 0.7f, Wide * 0.05f);
+		TK.Add(FSurf::Glaze(VhHex(TEXT("#160204")), 0.35f), FVector(Len * 0.75f, Tall * 0.75f, Deep * 0.2f), FVector(0.f, 0.f, -Deep * 0.15f), FRotator::ZeroRotator, EWRLookMesh::Sphere);
 		for (int32 f = 0; f < 6; ++f)
 		{
 			const float A = 2.f * PI * f / 6.f;
 			const FVector Dir(FMath::Cos(A), FMath::Sin(A), 0.f);
-			TK.Add(f % 2 ? Oxblood : Garnet.Dim(0.6f), FVector(Len * 0.28f, Wide * 0.22f, Wide * 0.04f), Dir * Len * 0.36f + FVector(0.f, 0.f, Wide * 0.12f), FRotator(35.f, FMath::RadiansToDegrees(A), 0.f));
+			TK.Add(f % 2 ? Oxblood : Garnet.Dim(0.6f), FVector(Len * 0.28f, Tall * 0.22f, Deep * 0.06f), Dir * FVector(Len, Tall, 0.f) * 0.36f - FVector(0.f, 0.f, Deep * 0.1f), FRotator(25.f, FMath::RadiansToDegrees(A), 0.f), EWRLookMesh::Sphere);
 		}
-		L.Torn[i] = VhFrame(Body, C, Skel, SpineBone, World, Rot, TB);
+		L.Torn[i] = VhFrame(Body, C, Skel, On.IsNone() ? SpineBone : On, World, Rot, TB);
 		if (L.Torn[i].IsValid()) L.Torn[i]->SetVisibility(false, true);
 	}
 
-	// ---- The trunk: 14 ringed segments tapering 18 m from her hips to the 3 m sucker disc (placed every frame along the
-	// curve to the wall, or trailing her when free: UWRSwampBossBody::PlaceTrunk).
+	// ---- The trunk: one smooth ringed leech body tapering 18 m from inside her hips to the 3 m sucker disc, rebuilt every
+	// frame along the curve to the wall, or trailing her when free (UWRSwampBossBody::PlaceTrunk). It leaves the drake
+	// where her hind legs and tail would: from inside the pelvis, its section there her body's own (measured on the rig,
+	// asset cm: 125 wide, 155 deep, centred a little over the pelvis bone), drooping to the water over DropLen.
 	const int32 Segs = FMath::Clamp(FMath::RoundToInt(VhT(TEXT("trunkSegments"), 14.f)), 4, 24);
 	L.SegLen = VhT(TEXT("trunkLength"), 1800.f) * S / Segs;
 	L.SegDiam.Reset();
 	for (int32 i = 0; i < Segs; ++i)
 	{
-		const float D = FMath::Lerp(VhT(TEXT("trunkHipDiam"), 300.f), VhT(TEXT("trunkTipDiam"), 110.f), float(i) / FMath::Max(1, Segs - 1)) * S;
-		L.SegDiam.Add(D);
-		TArray<FWRLookBlock> B;
-		FKit K(W, B);
-		const float Len = L.SegLen;
-		// A swollen ring of the leech (rounded and overlapping the next: flat-ended rods read as a row of barrels).
-		K.Add(i % 2 ? Skin : SkinDark, FVector(Len * 1.6f, D, D * 0.92f), FVector(Len * 0.55f, 0.f, 0.f), FRotator::ZeroRotator, EWRLookMesh::Sphere);
-		// The annuli: rings round each segment.
-		K.Disc(SkinDark, FVector(Len * 0.08f, 0.f, 0.f), FVector::XAxisVector, D * 1.06f, Len * 0.1f);
-		K.Disc(Skin, FVector(Len * 0.55f, 0.f, 0.f), FVector::XAxisVector, D * 1.07f, Len * 0.16f);
-		// The paired rust stripes on the back, the paler belly.
-		for (const float Sd : { -1.f, 1.f })
-		{
-			// (lenses lying on the ring's skin: straight boxes stood off its rounded ends, orange rods)
-			K.Add(Stripe, FVector(Len * 1.45f, D * 0.1f, D * 0.06f), FVector(Len * 0.55f, Sd * D * 0.17f, D * 0.415f), FRotator(0.f, 0.f, -Sd * 20.f), EWRLookMesh::Sphere);
-		}
-		K.Add(Belly, FVector(Len * 1.45f, D * 0.55f, D * 0.08f), FVector(Len * 0.55f, 0.f, -D * 0.42f), FRotator::ZeroRotator, EWRLookMesh::Sphere);
-		if (i == 0)
-		{
-			// The join at her hips: a thick collar where the drake's body becomes the leech.
-			K.Add(SkinDark, FVector(Len * 0.6f, D * 1.08f, D * 1.02f), FVector(-Len * 0.05f, 0.f, 0.f), FRotator::ZeroRotator, EWRLookMesh::Sphere);
-		}
-		USceneComponent* Frame = NewObject<USceneComponent>(C);
-		Frame->SetupAttachment(C->GetRootComponent());
-		Frame->SetUsingAbsoluteLocation(true);
-		Frame->SetUsingAbsoluteRotation(true);
-		Frame->SetUsingAbsoluteScale(true);
-		Frame->RegisterComponent();
-		Frame->SetWorldLocationAndRotation(C->GetActorLocation() - Fwd * (R * 0.6f + Len * i), Yaw + FRotator(0.f, 180.f, 0.f));
-		Body->Trunk.Add(Frame);
-		FWRBuildLook::Spawn(C, Frame, B, FLinearColor::White, false);
-		TArray<USceneComponent*> Kids;
-		Frame->GetChildrenComponents(false, Kids);
-		for (USceneComponent* Kd : Kids) Body->LookComps.Add(Kd);
+		L.SegDiam.Add(FMath::Lerp(VhT(TEXT("trunkHipDiam"), 300.f), VhT(TEXT("trunkTipDiam"), 110.f), float(i) / FMath::Max(1, Segs - 1)) * S);
+	}
+	L.JoinW = VhT(TEXT("trunkJoinWide"), 125.f) * Ks;
+	L.JoinH = VhT(TEXT("trunkJoinDeep"), 155.f) * Ks;
+	L.JoinIn = VhT(TEXT("trunkJoinIn"), 45.f) * Ks;
+	L.JoinLift = VhT(TEXT("trunkJoinLift"), 6.f) * Ks;
+	L.DropLen = VhT(TEXT("trunkDrop"), 520.f) * S;
+	{
+		UProceduralMeshComponent* Tube = NewObject<UProceduralMeshComponent>(C);
+		Tube->SetupAttachment(C->GetRootComponent());
+		Tube->SetUsingAbsoluteLocation(true);
+		Tube->SetUsingAbsoluteRotation(true);
+		Tube->SetUsingAbsoluteScale(true);
+		Tube->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Tube->SetCanEverAffectNavigation(false);
+		Tube->RegisterComponent();
+		Tube->SetWorldTransform(FTransform::Identity);
+		L.Tube = Tube;
+		L.TubeRings = 0;   // made on the first placing
+		Body->LookComps.Add(Tube);
 	}
 	{
 		// The posterior sucker disc, 3 m across: its face (local +X) pressed to the wall, a ring of hooked teeth round its
@@ -3612,8 +3850,9 @@ void FWRSwampBoss::VharraTickLook(UWRSwampBossBody* Body, float DeltaSeconds)
 	Body->Clock += DeltaSeconds;
 	const float Clk = Body->Clock;
 	const double Now = C->GetWorld()->GetTimeSeconds();
-	L->Jaw = FMath::FInterpTo(L->Jaw, Body->Has(WRSwampBossFlag::JawOpen) ? 1.f : 0.f, DeltaSeconds, 9.f);
-	L->Rise = FMath::FInterpTo(L->Rise, Body->Has(WRSwampBossFlag::Rising) ? 1.f : 0.f, DeltaSeconds, 3.5f);
+	// (art checks: -wrtune=swampVharra.lookOpen:1 holds the hood open, swampVharra.lookRise:1 holds her reared)
+	L->Jaw = FMath::FInterpTo(L->Jaw, Body->Has(WRSwampBossFlag::JawOpen) || VhT(TEXT("lookOpen"), 0.f) > 0.f ? 1.f : 0.f, DeltaSeconds, 9.f);
+	L->Rise = FMath::FInterpTo(L->Rise, Body->Has(WRSwampBossFlag::Rising) || VhT(TEXT("lookRise"), 0.f) > 0.f ? 1.f : 0.f, DeltaSeconds, 3.5f);
 	L->Swim = FMath::FInterpTo(L->Swim, Body->Has(WRSwampBossFlag::Swimming) ? 1.f : 0.f, DeltaSeconds, 2.5f);
 	L->Conv = FMath::FInterpTo(L->Conv, Body->Has(WRSwampBossFlag::Convulsing) ? 1.f : 0.f, DeltaSeconds, 8.f);
 	Body->JawAlpha = L->Jaw;
@@ -3703,11 +3942,12 @@ void UWRSwampBossBody::PlaceTrunk(float DeltaTime)
 {
 	AWRCreature* C = Cast<AWRCreature>(GetOwner());
 	FWRVharraLook* L = VhLooks().Find(this);
-	if (!C || !L || Trunk.Num() < 3 || L->SegDiam.Num() < 2)
+	UProceduralMeshComponent* Tube = L ? L->Tube.Get() : nullptr;
+	if (!C || !L || !Tube || L->SegDiam.Num() < 2)
 	{
 		return;
 	}
-	const int32 Segs = Trunk.Num() - 1;
+	const int32 Segs = L->SegDiam.Num();
 	const FRotator Yaw(0.f, C->GetActorRotation().Yaw, 0.f);
 	const FVector Fwd = Yaw.Vector(), Right = FRotationMatrix(Yaw).GetUnitAxis(EAxis::Y);
 	const float R = C->GetSimpleCollisionRadius(), HalfH = C->GetSimpleCollisionHalfHeight();
@@ -3715,8 +3955,14 @@ void UWRSwampBossBody::PlaceTrunk(float DeltaTime)
 	const double Now = C->GetWorld()->GetTimeSeconds();
 	const float Clk = Clock;
 	const bool bFree = Has(WRSwampBossFlag::Free);
-	const FVector AnchorAt = FVector(Anchor);
-	// Her hips, behind the forebody at the waterline (under it when she swims).
+	FVector AnchorAt = FVector(Anchor);
+	// Her wall (or the mound she coils round) only when she's at it: a Vharra away from her Throat (a test stage) has
+	// nothing there to hold and trails free.
+	if (!AnchorAt.IsZero() && FVector::Dist2D(C->GetActorLocation(), AnchorAt) > FMath::Max(6000.f, VhT(TEXT("trunkLength"), 1800.f) * L->Scale * 3.f))
+	{
+		AnchorAt = FVector::ZeroVector;
+	}
+	// Her hips, behind the forebody at the waterline (under it when she swims): where the trunk's own line starts.
 	FVector Hip = C->GetActorLocation() - Fwd * R * 0.62f;
 	Hip.Z = C->GetActorLocation().Z - HalfH * 0.45f - HalfH * L->Swim;
 	TArray<FVector> P;
@@ -3755,10 +4001,24 @@ void UWRSwampBossBody::PlaceTrunk(float DeltaTime)
 	}
 	else
 	{
-		// Free: the trunk trails her through the water along the way her hips came.
-		if (L->Trail.Num() == 0 || FVector::Dist(Hip, L->Trail.Last()) > L->SegLen * 0.5f) L->Trail.Add(Hip);
+		// Free: the trunk trails her through the water along the way her hips came; while she holds still (or turns where
+		// she lies) it draws in straight behind her over a few seconds.
+		if (L->Trail.Num() == 0 || FVector::Dist2D(Hip, L->Trail.Last()) > L->SegLen * 0.5f) L->Trail.Add(Hip);
 		const int32 Keep = (Segs + 6) * 2;
 		if (L->Trail.Num() > Keep) L->Trail.RemoveAt(0, L->Trail.Num() - Keep);
+		if (C->GetVelocity().Size2D() < 60.f && L->Trail.Num() > 1)
+		{
+			const float Pull = FMath::Clamp(DeltaTime * 0.8f, 0.f, 1.f);
+			float Along = 0.f;
+			FVector Prev = Hip;
+			for (int32 k = L->Trail.Num() - 1; k >= 0; --k)
+			{
+				Along += float(FVector::Dist2D(Prev, L->Trail[k]));
+				Prev = L->Trail[k];
+				const FVector Want = Hip - Fwd * Along;
+				L->Trail[k] = FMath::Lerp(L->Trail[k], FVector(Want.X, Want.Y, L->Trail[k].Z), Pull);
+			}
+		}
 		P[0] = Hip;
 		FVector Cur = Hip;
 		int32 Idx = L->Trail.Num() - 2;
@@ -3796,7 +4056,7 @@ void UWRSwampBossBody::PlaceTrunk(float DeltaTime)
 	L->LashDeg = FMath::FInterpTo(L->LashDeg, float(Lash), DeltaTime, 10.f);
 	L->LashLift = FMath::FInterpTo(L->LashLift, Lash != 0 ? 1.f : 0.f, DeltaTime, 6.f);
 	const float Lift = 500.f * L->Scale * (FMath::Abs(L->LashDeg) < 5.f ? 1.8f : 1.f);
-	// Float at the waterline, never through the terraces (the ground under each ring, looked up a few times a second).
+	// Float at the waterline, never through the terraces (the ground under each point, looked up a few times a second).
 	if (Now >= L->NextGroundAt || L->GroundZ.Num() != P.Num())
 	{
 		L->NextGroundAt = Now + 0.2;
@@ -3823,24 +4083,167 @@ void UWRSwampBossBody::PlaceTrunk(float DeltaTime)
 		Z += Lift * W * L->LashLift;
 		Z += FMath::Sin(Clk * 40.f + i) * D * 0.12f * L->Conv;
 		P[i] += Right * FMath::Sin(Clk * 33.f + i * 1.7f) * D * 0.15f * L->Conv;
-		if (L->GroundZ.IsValidIndex(i)) Z = FMath::Max(Z, L->GroundZ[i] + D * 0.45f);
+		// (the leech lies flattened, 0.8 of its width deep: its belly just pressed into the ground)
+		if (L->GroundZ.IsValidIndex(i)) Z = FMath::Max(Z, L->GroundZ[i] + D * 0.37f);
 		P[i].Z = Z;
 	}
-	if (bWall) P[Segs] = AnchorAt;
-	for (int32 i = 0; i < Segs; ++i)
+	const float Dd = VhT(TEXT("discDiam"), 300.f) * L->Scale;
+	FVector DiscFace = FVector::ZeroVector;
+	if (bWall)
 	{
-		USceneComponent* Frame = Trunk[i];
-		if (!Frame) continue;
-		const FVector Dir = P[i + 1] - P[i];
-		const float Len = float(Dir.Size());
-		Frame->SetWorldLocationAndRotation(P[i], FRotationMatrix::MakeFromX(Len > 1.f ? Dir / Len : -Fwd).Rotator());
-		Frame->SetWorldScale3D(FVector(FMath::Clamp(Len / FMath::Max(1.f, L->SegLen), 0.4f, 3.f), 1.f, 1.f));
+		// The trunk ends in the back of the disc pressed to the wall.
+		DiscFace = (AnchorAt - P[Segs - 1]).GetSafeNormal();
+		P[Segs] = AnchorAt - DiscFace * Dd * 0.15f;
 	}
-	if (USceneComponent* Disc = Trunk[Segs])
+
+	// ---- The skin: rings along a smooth curve through the points. It starts inside her pelvis along her body's own line
+	// (the drake's section there) and droops to the water within DropLen, taking the leech's flattened ringed section.
+	FVector Join = P[0], JoinDir = -Fwd;
+	if (USkeletalMeshComponent* Skel = C->GetCreatureSkel(); Skel && !L->PelvisBone.IsNone() && !L->ForeBone.IsNone())
 	{
-		// Pressed to the wall (its face toward it), or trailing at the end when she's let go.
-		const FVector Face = bWall ? (AnchorAt - P[Segs - 1]).GetSafeNormal() : (P[Segs] - P[Segs - 1]).GetSafeNormal();
-		Disc->SetWorldLocationAndRotation(P[Segs], FRotationMatrix::MakeFromX(Face.IsNearlyZero() ? -Fwd : Face).Rotator());
+		const FVector Pel = Skel->GetBoneLocation(L->PelvisBone), Fore = Skel->GetBoneLocation(L->ForeBone);
+		if ((Pel - Fore).SizeSquared() > 1.f) JoinDir = (Pel - Fore).GetSafeNormal();
+		const FVector BodyUp = (FVector::UpVector - JoinDir * JoinDir.Z).GetSafeNormal();
+		Join = Pel - JoinDir * L->JoinIn + BodyUp * L->JoinLift;
+	}
+	TArray<float> Cum;
+	Cum.SetNum(Segs + 1);
+	Cum[0] = 0.f;
+	for (int32 i = 1; i <= Segs; ++i) Cum[i] = Cum[i - 1] + FMath::Max(1.f, float(FVector::Dist(P[i - 1], P[i])));
+	const float Total = Cum[Segs];
+	const float AnnLen = 42.f * L->Scale;
+	const bool bMake = L->TubeRings == 0;
+	if (bMake)
+	{
+		L->TubeAnnuli = FMath::Max(8, FMath::RoundToInt((VhT(TEXT("trunkLength"), 1800.f) * L->Scale + L->JoinIn) / AnnLen));
+		L->TubeRings = L->TubeAnnuli * 6 + 1;
+		L->TubeSides = 22;
+	}
+	const int32 NR = L->TubeRings, NS = L->TubeSides, NA = L->TubeAnnuli;
+	TArray<FVector>& Cn = L->TubeCentres;
+	Cn.SetNum(NR);
+	{
+		int32 Seg = 0;
+		for (int32 r = 0; r < NR; ++r)
+		{
+			const float Sx = Total * r / (NR - 1);
+			while (Seg < Segs - 1 && Cum[Seg + 1] < Sx) ++Seg;
+			const float T = FMath::Clamp((Sx - Cum[Seg]) / FMath::Max(1.f, Cum[Seg + 1] - Cum[Seg]), 0.f, 1.f);
+			const FVector& P0 = P[FMath::Max(Seg - 1, 0)];
+			const FVector& P1 = P[Seg];
+			const FVector& P2 = P[Seg + 1];
+			const FVector& P3 = P[FMath::Min(Seg + 2, Segs)];
+			const FVector G = 0.5f * (2.f * P1 + (P2 - P0) * T + (2.f * P0 - 5.f * P1 + 4.f * P2 - P3) * (T * T) + (3.f * P1 - P0 - 3.f * P2 + P3) * (T * T * T));
+			// Along her body's line at first, the curve's own by DropLen (the blend eases both ends: no kink at either).
+			const float B = 1.f - FMath::SmoothStep(0.f, L->DropLen, Sx);
+			Cn[r] = FMath::Lerp(G, Join + JoinDir * Sx, B);
+		}
+	}
+	TArray<FVector>& V = L->TubeV;
+	TArray<FVector>& N = L->TubeN;
+	V.SetNum(NR * (NS + 1) + 2);
+	N.SetNum(V.Num());
+	const float D0 = L->SegDiam[0], D1 = L->SegDiam.Last();
+	const auto Half = [&](int32 r, float& Ah, float& Bh)
+	{
+		const float T = float(r) / (NR - 1), Sx = Total * T;
+		const float D = FMath::Lerp(D0, D1, FMath::Pow(T, 0.85f));
+		const float J = FMath::SmoothStep(0.f, L->DropLen * 0.85f, Sx);
+		const float Ph = NA * T;
+		const float Groove = FMath::Pow(1.f - FMath::Abs(FMath::Sin(PI * Ph)), 6.f);
+		const float M = FMath::Lerp(1.f, 1.02f - 0.08f * Groove, J);
+		// (the very end rounds in to the disc's neck)
+		const float Tip = T > 0.985f ? FMath::Lerp(1.f, 0.75f, (T - 0.985f) / 0.015f) : 1.f;
+		Ah = FMath::Lerp(L->JoinW * 0.5f, D * 0.5f, J) * M * Tip;
+		Bh = FMath::Lerp(L->JoinH * 0.5f, D * 0.42f, J) * M * Tip;
+	};
+	FVector UpPrev = FVector::UpVector;
+	for (int32 r = 0; r < NR; ++r)
+	{
+		const FVector Tn = (Cn[FMath::Min(r + 1, NR - 1)] - Cn[FMath::Max(r - 1, 0)]).GetSafeNormal();
+		FVector UpR = FVector::UpVector - Tn * Tn.Z;
+		UpR = UpR.SizeSquared() > 0.01f ? UpR.GetSafeNormal() : UpPrev;
+		UpPrev = UpR;
+		const FVector Side = FVector::CrossProduct(Tn, UpR).GetSafeNormal();
+		float Ah, Bh, Ah0, Bh0, Ah1, Bh1;
+		Half(r, Ah, Bh);
+		Half(FMath::Max(r - 1, 0), Ah0, Bh0);
+		Half(FMath::Min(r + 1, NR - 1), Ah1, Bh1);
+		const float Ds = FMath::Max(1.f, float(FVector::Dist(Cn[FMath::Min(r + 1, NR - 1)], Cn[FMath::Max(r - 1, 0)])));
+		const float Slope = ((Ah1 + Bh1) - (Ah0 + Bh0)) * 0.5f / Ds;
+		for (int32 j = 0; j <= NS; ++j)
+		{
+			const float Th = PI + 2.f * PI * j / NS;
+			const float Cs = FMath::Cos(Th), Sn = FMath::Sin(Th);
+			V[r * (NS + 1) + j] = Cn[r] + UpR * (Bh * Cs) + Side * (Ah * Sn);
+			N[r * (NS + 1) + j] = (UpR * (Cs / FMath::Max(Bh, 1.f)) + Side * (Sn / FMath::Max(Ah, 1.f))).GetSafeNormal() * 1.f - Tn * Slope;
+			N[r * (NS + 1) + j].Normalize();
+		}
+	}
+	const int32 CapA = NR * (NS + 1), CapB = CapA + 1;
+	V[CapA] = Cn[0];
+	N[CapA] = (Cn[0] - Cn[1]).GetSafeNormal();
+	V[CapB] = Cn[NR - 1];
+	N[CapB] = (Cn[NR - 1] - Cn[NR - 2]).GetSafeNormal();
+	if (bMake)
+	{
+		// Made once: the pattern rides the rings (each vertex keeps its place on her), only the shape moves after.
+		// Glossy black-olive on the back, the medicinal leech's paired rust stripes spotted black on alternate annuli, the
+		// flanks darker to the belly's black margin, a paler olive belly; the grooves between annuli darker and duller;
+		// near the drake the drake's own near-black, no stripes yet.
+		FVhMesh M;
+		const FLinearColor Back = FLinearColor::FromSRGBColor(FColor::FromHex(TEXT("#262A1C")));
+		const FLinearColor Flank = FLinearColor::FromSRGBColor(FColor::FromHex(TEXT("#171A10")));
+		const FLinearColor Margin = FLinearColor::FromSRGBColor(FColor::FromHex(TEXT("#0E0F09")));
+		const FLinearColor BellyC = FLinearColor::FromSRGBColor(FColor::FromHex(TEXT("#3C3A26")));
+		const FLinearColor Rust = FLinearColor::FromSRGBColor(FColor::FromHex(TEXT("#8A3B1E")));
+		const FLinearColor Spot = FLinearColor::FromSRGBColor(FColor::FromHex(TEXT("#140E08")));
+		const FLinearColor Drake = FLinearColor::FromSRGBColor(FColor::FromHex(TEXT("#16190F")));
+		for (int32 r = 0; r < NR; ++r)
+		{
+			const float T = float(r) / (NR - 1), Sx = Total * T;
+			const float Ph = NA * T;
+			const int32 Ann = FMath::FloorToInt(Ph);
+			const float Fr = Ph - Ann;
+			const float Groove = FMath::Pow(1.f - FMath::Abs(FMath::Sin(PI * Ph)), 6.f);
+			const float Own = FMath::SmoothStep(L->DropLen * 0.15f, L->DropLen * 0.7f, Sx);
+			for (int32 j = 0; j <= NS; ++j)
+			{
+				const float Th = FMath::Fmod(PI + 2.f * PI * j / NS, 2.f * PI);
+				const float Deg = FMath::RadiansToDegrees(FMath::Min(Th, 2.f * PI - Th));   // 0 on the spine, 180 under the belly
+				FLinearColor Cl = Deg < 95.f ? Back : Deg < 112.f ? FMath::Lerp(Back, Flank, (Deg - 95.f) / 17.f) : Deg < 124.f ? Margin : BellyC;
+				float Rough = Deg < 118.f ? 0.3f : 0.42f;
+				const float Off = FMath::Abs(Deg - 32.f);
+				if (Off < 6.5f) Cl = (Ann % 2 == 0 && Fr > 0.28f && Fr < 0.72f && Off < 4.5f) ? Spot : Rust;
+				Cl = FMath::Lerp(Drake, Cl, Own);
+				Cl *= 1.f - 0.5f * Groove * Own;
+				Rough = FMath::Lerp(0.38f, Rough + 0.15f * Groove, Own);
+				M.Add(V[r * (NS + 1) + j], N[r * (NS + 1) + j], FVector2D(T * 6.f, float(j) / NS * 2.f), FWRToolMesh::Pack(Cl, Rough));
+			}
+		}
+		M.Add(V[CapA], N[CapA], FVector2D::ZeroVector, FWRToolMesh::Pack(Drake, 0.4f));
+		M.Add(V[CapB], N[CapB], FVector2D::ZeroVector, FWRToolMesh::Pack(Flank, 0.4f));
+		M.Grid(0, NR, NS + 1, false);
+		for (int32 j = 0; j < NS; ++j)
+		{
+			M.Tri(CapA, j, j + 1);
+			M.Tri(CapB, (NR - 1) * (NS + 1) + j, (NR - 1) * (NS + 1) + j + 1);
+		}
+		M.Make(Tube);
+		Tube->SetCastShadow(true);
+	}
+	else
+	{
+		Tube->UpdateMeshSection(0, V, N, TArray<FVector2D>(), TArray<FColor>(), TArray<FProcMeshTangent>());
+	}
+
+	if (USceneComponent* Disc = Trunk.Num() > 0 ? Trunk.Last().Get() : nullptr)
+	{
+		// Pressed to the wall (its face toward it), or when she's let go lying face down at the trunk's end.
+		const FVector EndDir = (Cn[NR - 1] - Cn[NR - 2]).GetSafeNormal();
+		const FVector Face = bWall ? DiscFace : (EndDir * 0.35f - FVector::UpVector).GetSafeNormal();
+		const FVector At = bWall ? AnchorAt : Cn[NR - 1] - FVector::UpVector * D1 * 0.25f;
+		Disc->SetWorldLocationAndRotation(At, FRotationMatrix::MakeFromX(Face.IsNearlyZero() ? -Fwd : Face).Rotator());
 	}
 	TrunkPts = P;
 	LashNow = L->LashDeg;

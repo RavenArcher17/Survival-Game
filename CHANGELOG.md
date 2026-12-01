@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+### Vharra made whole (12-01, Raven: "looks wrong and disconnected")
+
+- **Her trunk is one smooth ringed leech body** grown out of the drake: it leaves her from inside the pelvis along her
+  body's own line with her own section there (125 x 155 cm on the rig, measured), droops to the water over 5 m and
+  lies there 18 m to the sucker disc, flattened like a leech, ringed with fine annuli, glossy black-olive with the
+  paired rust stripes spotted black and a paler belly. It was 14 separate rounded segments laid at the waterline,
+  starting at water level under hips that stood 3 m up, so the drake and the trunk never met. It is rebuilt every
+  frame (`UWRSwampBossBody::PlaceTrunk`), follows her when she rears or lashes, and draws in straight behind her when
+  she holds still or turns where she lies. Thicker too (250 cm at the hips, 110 at the tip).
+- **Away from her Throat she trails free**: the wall anchor counted from anywhere, so on the portrait stage her trunk
+  aimed at the Throat's wall 400 km off and only one stretched ring showed, lying apart from her.
+- **The hood is three smooth plates** of dark horn-bone (keeled, growth ridges across them, the rust stripes, ten
+  red eyes along the top plate, teeth along every seam, an oxblood lining), growing out of a nape that swells from
+  her neck. It was stacked boxes and discs that read as a stepped drill. Open, a fleshy funnel ringed with two rows of
+  hooked teeth fills the middle (a capped rod read as a red pipe).
+- **The blood sacs sit on her**: one on each flank behind the shoulders and one on the rump where the trunk begins,
+  placed from the rig's bones and its measured girth (they were placed from her capsule and stood off her). Each is a
+  dark blood-filled blister pushing through her skin with veins following its curve (they were bright stacked discs).
+- The rust bars and spines that floated a metre over her neck are gone, and the drake's skin is less glittery
+  (roughness 0.45, was 0.25).
+- Art checks: `-wrtune=swampVharra.lookOpen:1` holds the hood open, `swampVharra.lookRise:1` holds her reared.
+
 ### Creatures: the polish pass, round 3 (12-01, Raven's circled spots)
 
 - **Wavecharger**: a new body. The old one came out of the 3D build with two crossed legs that tangled at the hips
