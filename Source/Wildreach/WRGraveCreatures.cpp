@@ -776,30 +776,81 @@ void UWRGraveBody::BuildLook()
 		}
 		else
 		{
-			// The coffin carried as a ram (in both hands across the body), the second skeleton fused at the back.
+			// The coffin. On a skeleton made for it (ownBody) it rides on its back, stood along the spine and strapped over the
+			// shoulders: carried in the hand it was placed off the hand's bind pose (arms out), so it hung a metre in front of
+			// the walking skeleton. On the bone rig it is carried as a ram (in both hands across the body), the second skeleton
+			// fused at the back.
 			bSkipShape = false;
-			AddGroup(HandB, Hand, Yaw, Blocks([&](FKit& Kit)
+			const FSurf Plank = FSurf::Wood(GcHex(TEXT("#5A4E40")) * 0.45f), Lid = FSurf::Wood(GcHex(TEXT("#6E604E")) * 0.45f);
+			const FSurf Iron = FSurf::Steel(FLinearColor(0.04f, 0.035f, 0.03f), 0.7f);
+			// A coffin's outline in its own frame (length along X, the head end +X; width Y; the lid on +Z): widest at the
+			// shoulders, narrower to the head and narrowest at the feet; each side a plank laid along its edge over a core, so
+			// the outline runs straight (ten stepped slices read as a stack of crates); the lid a step proud; iron bands.
+			const auto Coffin = [&](FKit& Kit, float CL, float CW, float CH)
 			{
-				// A coffin's shape (a plain box read as a crate): widest at the shoulders, tapering to the feet and a little to
-				// the head, in ten slices across the body; its lid a shade lighter and a step proud; three iron bands; handles.
-				const FSurf Plank = FSurf::Wood(GcHex(TEXT("#5A4E40")) * 0.45f), Lid = FSurf::Wood(GcHex(TEXT("#6E604E")) * 0.45f);
-				const FSurf Iron = FSurf::Steel(FLinearColor(0.04f, 0.035f, 0.03f), 0.7f);
-				const float L = 210.f, W = 62.f, H = 46.f;
-				const auto Wide = [](float T) { return T < 0.28f ? FMath::Lerp(0.66f, 1.f, T / 0.28f) : FMath::Lerp(1.f, 0.52f, (T - 0.28f) / 0.72f); };
-				for (int32 i = 0; i < 10; ++i)
+				const float Xh = CL * 0.5f, Xs = CL * 0.5f - CL * 0.28f, Xf = -CL * 0.5f, Wh = CW * 0.66f, Wf = CW * 0.52f;
+				const auto Outline = [&](const FSurf& Su, float OSc, float Hgt, float Zc)
 				{
-					const float T = (i + 0.5f) / 10.f, Y = -30.f + (T - 0.5f) * L;
-					Kit.Add(Plank, FVector(W * Wide(T), L / 10.f * 1.04f, H), FVector(60.f, Y, 0.f));
-					Kit.Add(Lid, FVector(W * Wide(T) * 0.9f, L / 10.f * 1.04f, 5.f), FVector(60.f, Y, H * 0.5f + 2.5f));
+					Kit.Add(Su, FVector(CL * OSc, Wf * OSc, Hgt), FVector(0.f, 0.f, Zc));
+					const float Th = CW * 0.3f * OSc;
+					for (const float Sd : { -1.f, 1.f })
+					{
+						const FVector2D Seg[2][2] = { { FVector2D(Xf, Wf * 0.5f), FVector2D(Xs, CW * 0.5f) }, { FVector2D(Xs, CW * 0.5f), FVector2D(Xh, Wh * 0.5f) } };
+						for (const auto& E : Seg)
+						{
+							const FVector2D P0(E[0].X * OSc, Sd * E[0].Y * OSc), P1(E[1].X * OSc, Sd * E[1].Y * OSc);
+							const FVector2D U = (P1 - P0).GetSafeNormal();
+							const FVector2D In = FVector2D::DotProduct(FVector2D(0.f, -Sd), FVector2D(-U.Y, U.X)) >= 0.f ? FVector2D(-U.Y, U.X) : FVector2D(U.Y, -U.X);
+							const FVector2D Mid = (P0 + P1) * 0.5f + In * Th * 0.5f;
+							Kit.Add(Su, FVector((P1 - P0).Size(), Th, Hgt), FVector(Mid.X, Mid.Y, Zc), FRotator(0.f, FMath::RadiansToDegrees(FMath::Atan2(U.Y, U.X)), 0.f));
+						}
+					}
+					Kit.Add(Su, FVector(3.f, Wh * OSc * 0.98f, Hgt), FVector(Xh * OSc - 1.5f, 0.f, Zc));
+					Kit.Add(Su, FVector(3.f, Wf * OSc * 0.98f, Hgt), FVector(Xf * OSc + 1.5f, 0.f, Zc));
+				};
+				Outline(Plank, 1.f, CH, 0.f);
+				Outline(Lid, 0.94f, CH * 0.12f, CH * 0.5f + CH * 0.06f);
+				const auto Wide = [&](float X) { return X < Xs ? FMath::GetMappedRangeValueClamped(FVector2D(Xf, Xs), FVector2D(Wf, CW), X) : FMath::GetMappedRangeValueClamped(FVector2D(Xs, Xh), FVector2D(CW, Wh), X); };
+				for (const float Bt : { 0.16f, 0.5f, 0.84f })
+				{
+					const float X = FMath::Lerp(Xf, Xh, Bt);
+					Kit.Add(Iron, FVector(4.f, Wide(X) + 2.f, CH + 2.5f), FVector(X, 0.f, 0.5f));
 				}
-				for (const float T : { 0.18f, 0.5f, 0.82f }) Kit.Add(Iron, FVector(W * Wide(T) + 3.f, 5.f, H + 3.f), FVector(60.f, -30.f + (T - 0.5f) * L, 0.f));
-				for (const float T : { 0.3f, 0.7f }) for (const float Sd : { -1.f, 1.f }) Kit.Add(Iron, FVector(3.f, 14.f, 3.f), FVector(60.f + Sd * (W * Wide(T) * 0.5f + 2.f), -30.f + (T - 0.5f) * L, 4.f));
-			}), GStatic);
-			AddGroup(ChB, Ch, Yaw, Blocks([&](FKit& Kit)
+			};
+			if (bOwnRisen)
 			{
-				Kit.Add(BoneS, FVector(16.f, 13.f, 15.f) * S, FVector(-18.f, 10.f, 34.f) * S, FRotator(0.f, 160.f, 0.f), EWRLookMesh::Cylinder);
-				for (int32 r = 0; r < 4; ++r) Kit.Add(BoneS, FVector(1.5f, 1.5f, 13.f * S), FVector(-16.f * S, 10.f * S, (10.f - r * 5.f) * S), FRotator(0.f, 0.f, 70.f), EWRLookMesh::Cylinder);
-			}), GStatic);
+				// Stood on its back along the spine (its head end up past the skull, its foot at the backs of the knees), the
+				// lid outward; two leather straps over the shoulders. Hung on the upper spine, it leans with the stoop.
+				FVector Sp2 = Ch;
+				const FName Sp2B = BoneAt(TEXT("Spine2"), Sp2);
+				const float Gs = HH / 115.f;
+				const float CfL = 170.f * Gs, CfW = 54.f * Gs, CfH = 38.f * Gs, Behind = 15.f * Gs;
+				AddGroup(Sp2B.IsNone() ? ChB : Sp2B, Sp2, Yaw, Blocks([&](FKit& Kit)
+				{
+					Kit.Frame = FTransform(FRotator(80.f, 0.f, 0.f), FVector(-Behind - CfH * 0.5f, 0.f, 4.f * Gs));   // leaning 10 degrees with its stoop
+					Coffin(Kit, CfL, CfW, CfH);
+					Kit.Frame = FTransform::Identity;
+					const FSurf Strap = FSurf::Cloth(GcHex(TEXT("#3C2C1E")) * 0.5f);
+					for (const float Sd : { -1.f, 1.f })
+					{
+						Kit.Add(Strap, FVector(Behind + 6.f * Gs, 5.f * Gs, 1.6f * Gs), FVector(-Behind * 0.5f + 2.f * Gs, Sd * 11.f * Gs, 27.f * Gs), FRotator(-8.f, 0.f, 0.f));
+						Kit.Add(Strap, FVector(1.6f * Gs, 5.f * Gs, 24.f * Gs), FVector(9.f * Gs, Sd * 11.f * Gs, 16.f * Gs), FRotator(-14.f, 0.f, 0.f));
+					}
+				}), GStatic);
+			}
+			else
+			{
+				AddGroup(HandB, Hand, Yaw, Blocks([&](FKit& Kit)
+				{
+					Kit.Frame = FTransform(FRotator(0.f, 90.f, 0.f), FVector(60.f, -30.f, 0.f));
+					Coffin(Kit, 210.f, 62.f, 46.f);
+				}), GStatic);
+				AddGroup(ChB, Ch, Yaw, Blocks([&](FKit& Kit)
+				{
+					Kit.Add(BoneS, FVector(16.f, 13.f, 15.f) * S, FVector(-18.f, 10.f, 34.f) * S, FRotator(0.f, 160.f, 0.f), EWRLookMesh::Cylinder);
+					for (int32 r = 0; r < 4; ++r) Kit.Add(BoneS, FVector(1.5f, 1.5f, 13.f * S), FVector(-16.f * S, 10.f * S, (10.f - r * 5.f) * S), FRotator(0.f, 0.f, 70.f), EWRLookMesh::Cylinder);
+				}), GStatic);
+			}
 			bSkipShape = bOwnRisen;
 		}
 	}

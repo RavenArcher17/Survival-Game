@@ -1233,7 +1233,9 @@ void UWRGraveBossBody::BuildLook()
 			Kt.Add(GlIron(0.9f), FVector(42.f, 8.f, 3.f) * Sc, FVector(0.f, 0.f, 195.f * Sc));
 			Kt.Add(GlOak(0.7f), FVector(30.f, 8.f, 8.f) * Sc, FVector(0.f, 0.f, -66.f * Sc));
 		}), BStatic);
-		const FVector Back = Spine - Fwd * Rad * 1.05f;
+		// The cage's face against his back: on his own body that is about 0.6 m behind the spine bone (his coat and hunch;
+		// measured off the mesh), where a full collision radius stood it a body's width off his back, floating.
+		const FVector Back = Spine - Fwd * (bOwn ? 50.f * Sc : Rad * 1.05f);
 		AddGroup(SpineBone, Back, Yaw, Blocks([&](FKit& Kt)
 		{
 			// The cage: a coffin of iron bars 2.1 m tall (hexagonal plan), straps over his shoulders.
@@ -1264,7 +1266,10 @@ void UWRGraveBossBody::BuildLook()
 				Kt.Add(GlIron(1.3f), FVector(6.f, 4.f, 10.f) * Sc, FVector(-3.f * Sc, W * 0.38f, 0.f));   // the hasp
 			}), BCageDoor);
 		}
-		const FVector LanternAt = C->GetActorLocation() + Yaw.RotateVector(FVector(-Rad * 1.2f, -Rad * 0.6f, HH * 1.25f));
+		// The lantern hangs from the pole's tip (the pole above: from the cage's head up over his left shoulder).
+		const float CgH = 210.f * Sc, CgW = 70.f * Sc, CgD = 50.f * Sc;
+		const FVector LanternAt = bOwn ? Back + Yaw.RotateVector(FVector(-CgD * 0.1f, -CgW * 0.6f, CgH * 0.95f - 24.f * Sc))
+			: C->GetActorLocation() + Yaw.RotateVector(FVector(-Rad * 1.2f, -Rad * 0.6f, HH * 1.25f));
 		if (USceneComponent* Lantern = AddGroup(SpineBone, LanternAt, Yaw, Blocks([&](FKit& Kt)
 		{
 			Kt.Add(GlIron(), FVector(24.f, 24.f, 4.f) * Sc, FVector(0.f, 0.f, 18.f * Sc));

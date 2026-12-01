@@ -96,7 +96,15 @@ Batch flow (what the four-legged set used):
    thinner than --thin (measured straight through the mesh) between the knees and the back, keeps the tail, drops the
    loose ends and paints the strap colours back to hide; then rig it as before (Dromad). A first try that cut "pieces
    hanging free under a height" took the legs: a glTF mesh is split at its UV seams, so count vertices at one place as
-   one.
+   one. A strap cut out leaves a slit and the hide under it painted: weld the glb, fill the holes and smooth that
+   stretch of body, then point any face there that still samples a non-hide colour at the nearest hide face's UV (the
+   Dromad, round 3). Repaint before `bake_detail.py`: its `_color.png` is a shaded copy of the colour texture, and the
+   material shows that copy. Changing a glb's packed image's path in Blender keeps the old pixels; the rigged FBX reads
+   `out\<id>_Image_0.png` by absolute path, so replace that file (and keep the image named `Image_0`: the material
+   script finds the texture by that suffix).
+   A part to cut off a Mixamo boss (Lyrathis's crystal staffs): cut it from the own-pose mesh (`mixamo\<id>.fbx`) and
+   run only `survivor_build.py` again with the same `rigged.fbx`, donor clips and `--rest-from`: the weights carry
+   over by nearness, and the clips keep their names.
 4. Import: `WR_IMPORTS="C:\...\out\a.fbx=A;C:\...\out\b.fbx=B"` then
    `UnrealEditor-Cmd Wildreach.uproject -run=pythonscript -script=Tools/import_creature.py`.
    The folder name lower-cased must equal the FBX name (`aurora_fox.fbx=Aurora_fox`). To replace a creature, move its

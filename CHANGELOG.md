@@ -2,6 +2,27 @@
 
 ## Unreleased
 
+### Creatures: the polish pass, round 3 (12-01, Raven's circled spots)
+
+- **Wavecharger**: a new body. The old one came out of the 3D build with two crossed legs that tangled at the hips
+  and a curled tail dragged on the ground; it is a four-legged sea-horse now (ring-plated neck, a mane of seadragon
+  fronds), rigged and animated like the other four-legged mounts. Its rider sits on its back (`seat` 0.1, 0.15).
+- **Lyrathis** (and her copies): the two crystal staffs her model held out at her hands are cut from the mesh (on her
+  rig they hung off her shoulders and floated beside her in every pose).
+- **Dromad**: the slit the girth strap's cut left down its side is closed, its throat smoothed where the tassels hung,
+  and the last of the tack's paint (pink and red on the throat and chest, the strap's line) is hide colour.
+- **The Gravedigger's cage** sits against his back (it stood a body's width behind him), the lantern on its pole's
+  tip; the server's lantern and cage points moved with them.
+- **The Risen Bearer** carries its coffin on its back, strapped over its shoulders and leaning with its stoop (held
+  in a hand placed off the arms-out pose, it hung a metre in front of it), and its outline runs straight now.
+- **The Riftmaw**: its own toothed jaws are its mouth (the code's bone petals hung off its snout like a pale flower)
+  and the two violet eye-socket discs that floated over its head are gone.
+- **The Bloat**'s veins lie on its flanks (they floated beside it) and its lip sits on its snout.
+- **Vharra**'s trunk is a leech's olive-brown with a wet sheen, slimmer at her hips (190 cm, was 300), its stripes
+  and belly lying on the rings (they were black glossy capsules with orange rods on them).
+- **The Geode Tyrant**'s crystal rows keep to its back between shoulders and hips (the hind rows hung in the air past
+  its tail), and the white disc of its clouded eye no longer floats before its face.
+
 ### Creatures: the polish pass, round 2 (12-01)
 
 - Every creature shot again, front and side, and what still read rough fixed:

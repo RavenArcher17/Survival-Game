@@ -703,7 +703,11 @@ void UWRVoidBody::BuildLook()
 		// fold shut over it like petals and flare open for the grab (VGrpJaw turns them).
 		// On its own body (a worm rig: no head bone) the mouth is the mesh's own front, at the snout's height, and the
 		// plates fit its narrower head; they ride the front spine bone.
+		// Its own body (an eel's head with its own toothed jaws) is its mouth: the plates and the tooth ring were placed off
+		// padded bounds and hung out in front of and under its snout like a pale flower. Only the bone rig gets them.
 		const bool bOwnRm = Def->bOwnBody;
+		if (!bOwnRm)
+		{
 		const FBox MB = Body->GetSkeletalMeshAsset()->GetBounds().GetBox();
 		const FVector Mouth = bOwnRm ? Body->GetComponentTransform().TransformPosition(FVector(MB.Max.X, MB.GetCenter().Y, FMath::Lerp(MB.Min.Z, MB.Max.Z, 0.55f))) - Fwd * H * 0.15f : Tip - Fwd * Snout * 0.1f;
 		const float R0 = H * (bOwnRm ? 0.28f : 0.42f);
@@ -737,6 +741,7 @@ void UWRVoidBody::BuildLook()
 					Kit.Spike(Glass, FVector(R0 * (0.7f + 0.1f * t), -R0 * 0.3f + R0 * 0.2f * t, R0 * 0.52f), FVector(0.4f, 0.f, -1.f).GetSafeNormal(), R0 * 0.07f, R0 * 0.26f);
 				}
 			}), VGrpJaw);
+		}
 		}
 	}
 	else if (K == TEXT("nullwing"))
@@ -926,7 +931,9 @@ void UWRVoidBody::BuildLook()
 	// Riftborn: eye sockets solid black-violet and voidglass shards grown out along the spine (biome-void 2.12.5).
 	if (bLookRiftborn)
 	{
-		AddGroup(HeadBone, Head, Yaw, Blocks([&](FKit& Kit)
+		// (A body of its own with no head bone, the Riftmaw's eel rig, has its own eyes: the sockets, placed off a guessed
+		// head, floated as two violet discs over it.)
+		if (!(Def->bOwnBody && HeadBone.IsNone())) AddGroup(HeadBone, Head, Yaw, Blocks([&](FKit& Kit)
 		{
 			for (const float Side : { -1.f, 1.f }) Kit.Disc(FSurf::Lit(VcHex(TEXT("#2B1840")), 5.f), FVector(Snout * 0.4f, Side * H * 0.12f, H * 0.1f), FVector(0.3f, Side, 0.2f), H * 0.08f, 1.5f);
 		}), VGrpEyes);

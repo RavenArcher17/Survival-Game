@@ -805,11 +805,16 @@ void UWRCrystalBossBody::BuildLook()
 		{
 			const float S = Row < 3 ? -1.f : 1.f;
 			const int32 Sec = Row % 3;
-			const float X = R * (0.55f - Sec * 0.6f), Big = (Sec == 0 ? 150.f : 120.f - Sec * 15.f);
+			// On its own body the rows keep to its back between the shoulders and the hips, each down on the back's line
+			// there (measured on the mesh: the back is 0.69 of its height over the shoulders, 0.77 mid-back): spread to the
+			// tail at one height, the hind rows hung a metre and more over its falling croup.
+			const bool bOwnRows = C->GetDef() && C->GetDef()->bOwnBody;
+			const float X = bOwnRows ? R * (0.5f - Sec * 0.38f) : R * (0.55f - Sec * 0.6f), Big = (Sec == 0 ? 150.f : 120.f - Sec * 15.f);
+			const float RowZ = bOwnRows ? H * (Sec == 0 ? 0.44f : 0.56f) : H * 0.55f;
 			FWRToolMesh Rind, Druse;
 			for (int32 g = 0; g < 2; ++g)
 			{
-				const FVector C0(X - g * 70.f, S * (40.f + g * 15.f), H * 0.55f);
+				const FVector C0(X - g * (bOwnRows ? 45.f : 70.f), S * (40.f + g * 15.f), RowZ);
 				const FVector Out = FVector(0.f, S, 0.9f).GetSafeNormal();
 				Rind.Lathe(C0 - Out * 42.f, Out, Big * 0.62f, { FVector(0.f, 5.f, 5.f), FVector(0.2f, Big * 0.3f, Big * 0.26f), FVector(0.5f, Big * 0.44f, Big * 0.37f), FVector(0.85f, Big * 0.5f, Big * 0.42f), FVector(1.f, Big * 0.47f, Big * 0.4f) }, 14, FLinearColor(FColor(118, 104, 92)) * 0.75f, 0.9f);   // a geode's tan-grey rind, a deep round half-shell (basalt black read as armour plates; a shallow cup as a plate)
 				for (int32 p = 0; p < 9; ++p)
@@ -825,9 +830,13 @@ void UWRCrystalBossBody::BuildLook()
 			if (!(C->GetDef() && C->GetDef()->bOwnBody)) AddPart(BoneLike(TEXT("spine2")), FTransform::Identity, Rind, false, 10 + Row);
 			AddPart(BoneLike(TEXT("spine2")), FTransform::Identity, Druse, true, 10 + Row);
 		}
-		FWRToolMesh Eye;
-		ClDisc(Eye, FVector(R * 0.2f, -R * 0.12f, 6.f), FVector(0.f, -1.f, 0.f), 9.f, 2.f, FLinearColor(0.78f, 0.78f, 0.8f), 0.3f, 14);
-		AddPart(BoneLike(TEXT("head")), FTransform::Identity, Eye, false, 0);
+		// The clouded left eye (on the box rig; its own body's head has its own eyes, and the disc floated before its face).
+		if (!(C->GetDef() && C->GetDef()->bOwnBody))
+		{
+			FWRToolMesh Eye;
+			ClDisc(Eye, FVector(R * 0.2f, -R * 0.12f, 6.f), FVector(0.f, -1.f, 0.f), 9.f, 2.f, FLinearColor(0.78f, 0.78f, 0.8f), 0.3f, 14);
+			AddPart(BoneLike(TEXT("head")), FTransform::Identity, Eye, false, 0);
+		}
 	}
 	else
 	{

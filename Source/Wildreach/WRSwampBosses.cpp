@@ -810,8 +810,10 @@ void UWRSwampBossBody::BuildLook()
 				Kit.Disc(EyeS, P, FVector(0.4f, FMath::Sin(A), 0.8f), D * 0.045f, D * 0.02f);
 			}
 		}), L::GrpStatic);
-		const FBox MB = Body->GetSkeletalMeshAsset()->GetBounds().GetBox();
-		const FVector Mouth = bOwn ? Body->GetComponentTransform().TransformPosition(FVector(MB.Max.X, MB.GetCenter().Y, MB.GetCenter().Z)) : FrontAt(FloorZ + BodyH * 0.45f);
+		// (Its own body: placed off the mesh's own bounds, not the padded ones, which stood the lip out past the snout and the
+		// veins off the flank in the air; the snout's tip is a little left of and above the middle.)
+		const FBox MB = Body->GetSkeletalMeshAsset()->GetImportedBounds().GetBox();
+		const FVector Mouth = bOwn ? Body->GetComponentTransform().TransformPosition(FVector(MB.Max.X - MB.GetExtent().X * 0.03f, MB.GetCenter().Y + MB.GetExtent().Y * 0.08f, MB.GetCenter().Z + MB.GetExtent().Z * 0.09f)) : FrontAt(FloorZ + BodyH * 0.45f);
 		AddGroup(bOwn && HeadBone.IsNone() && Segs.Num() > 0 ? Segs[0].Key : HeadBone, Mouth, Yaw, Blocks([&](FKit& Kit)
 		{
 			// The lip: a swollen fleshy ring (stacked rounds), the throat dark inside it, the Y of jaws set back in the throat.
@@ -841,12 +843,18 @@ void UWRSwampBossBody::BuildLook()
 			{
 				// Its own body is narrower than the capsule and lies on the floor: the vein goes on the flank's skin, at
 				// the same share of the way along and up the body (the server's part point stays where it was).
-				const FBox Box = Body->GetSkeletalMeshAsset()->GetBounds().GetBox();
+				// The skin's depth there (a share of the half width), measured on the mesh at each vein's place along and up
+				// the body: the swollen body is lopsided, deeper on its left and narrower toward the tail.
+				const FBox Box = Body->GetSkeletalMeshAsset()->GetImportedBounds().GetBox();
 				const FVector MS = Body->GetRelativeScale3D();
 				const float HalfL = (Box.Max.X - Box.Min.X) * 0.5f * MS.X, HalfW = (Box.Max.Y - Box.Min.Y) * 0.5f * MS.Y;
+				const float HalfH = (Box.Max.Z - Box.Min.Z) * 0.5f * MS.Z;
+				static const float Skin[] = { 0.74f, 0.83f, 0.68f };
+				const float Depth = Skin[FMath::Min(k, 2)];
 				const FVector Rt = FRotationMatrix(Yaw).GetUnitAxis(EAxis::Y);
-				At = C->GetActorLocation() * FVector(1.f, 1.f, 0.f) + Fwd * P.At.X * HalfL * 0.8f + Rt * P.At.Y * HalfW * 0.92f
-					+ FVector(0.f, 0.f, FloorZ + BodyH * (0.5f + 0.35f * P.At.Z));
+				const FVector Mid = Body->GetComponentTransform().TransformPosition(Box.GetCenter());
+				At = FVector(Mid.X, Mid.Y, 0.f) + Fwd * P.At.X * HalfL * 0.8f + Rt * (P.At.Y >= 0.f ? 1.f : -1.f) * HalfW * Depth
+					+ FVector(0.f, 0.f, Mid.Z + HalfH * 0.7f * P.At.Z);
 			}
 			const FName VBone = C->FindBone(P.Bone);
 			const float Side = P.At.Y >= 0.f ? 1.f : -1.f;

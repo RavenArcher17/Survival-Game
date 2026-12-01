@@ -273,8 +273,11 @@ namespace WRGraveBossImpl
 		return Boss->GetActorLocation() + Y.Vector() * (R * Fwd) + FRotationMatrix(Y).GetUnitAxis(EAxis::Y) * (R * Right) + FVector(0.f, 0.f, H * Up);
 	}
 	/** The Gravedigger's lantern (on its pole off the cage, up behind his left shoulder) and his back's cage. */
-	FVector GbLanternAt(const AWRBoss* Boss) { return GbBodyPoint(Boss, -1.2f, -0.6f, 1.25f); }
-	FVector GbCageAt(const AWRBoss* Boss) { return GbBodyPoint(Boss, -1.1f, 0.f, 0.45f); }
+	// (On his own body the cage sits against his back, 0.6 m behind the spine, the lantern on its pole's tip: the look's
+	// places, WRGraveBossLook.cpp.)
+	bool GbOwnBody(const AWRBoss* Boss) { return Boss->GetDef() && Boss->GetDef()->bOwnBody; }
+	FVector GbLanternAt(const AWRBoss* Boss) { return GbOwnBody(Boss) ? GbBodyPoint(Boss, -0.57f, -0.45f, 1.2f) : GbBodyPoint(Boss, -1.2f, -0.6f, 1.25f); }
+	FVector GbCageAt(const AWRBoss* Boss) { return GbOwnBody(Boss) ? GbBodyPoint(Boss, -0.78f, 0.f, 0.36f) : GbBodyPoint(Boss, -1.1f, 0.f, 0.45f); }
 	/** The Ossuary Lord's three keystones in its pile (brow, chest, spine), spread across the bones. */
 	FVector GbKeystoneAt(const FWRGraveBossState& St, int32 i)
 	{

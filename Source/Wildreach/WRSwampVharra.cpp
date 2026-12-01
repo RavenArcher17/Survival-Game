@@ -3301,8 +3301,9 @@ void FWRSwampBoss::VharraBuildLook(UWRSwampBossBody* Body)
 	const FVector Fwd = Yaw.Vector(), Right = FRotationMatrix(Yaw).GetUnitAxis(EAxis::Y), Up = FVector::UpVector;
 	const FTransform W = FTransform::Identity;
 
-	const FSurf Skin = FSurf::Glaze(VhHex(TEXT("#1C2014")), 0.22f);
-	const FSurf SkinDark = FSurf::Glaze(VhHex(TEXT("#12150D")), 0.25f);
+	// (A leech's olive-brown with a wet sheen: near-black at roughness 0.22 read as a row of glossy black bombs.)
+	const FSurf Skin = FSurf::Glaze(VhHex(TEXT("#2E3222")), 0.42f);
+	const FSurf SkinDark = FSurf::Glaze(VhHex(TEXT("#202416")), 0.45f);
 	const FSurf Belly = FSurf::Glaze(VhHex(TEXT("#2C2C1E")), 0.3f);
 	const FSurf Stripe = FSurf::Glaze(VhHex(TEXT("#8A3B1E")), 0.3f);
 	const FSurf Oxblood = FSurf::Glaze(VhHex(TEXT("#4A0A0F")), 0.25f);
@@ -3519,20 +3520,21 @@ void FWRSwampBoss::VharraBuildLook(UWRSwampBossBody* Body)
 		FKit K(W, B);
 		const float Len = L.SegLen;
 		// A swollen ring of the leech (rounded and overlapping the next: flat-ended rods read as a row of barrels).
-		K.Add(i % 2 ? Skin : SkinDark, FVector(Len * 1.4f, D, D * 0.94f), FVector(Len * 0.55f, 0.f, 0.f), FRotator::ZeroRotator, EWRLookMesh::Sphere);
+		K.Add(i % 2 ? Skin : SkinDark, FVector(Len * 1.6f, D, D * 0.92f), FVector(Len * 0.55f, 0.f, 0.f), FRotator::ZeroRotator, EWRLookMesh::Sphere);
 		// The annuli: rings round each segment.
 		K.Disc(SkinDark, FVector(Len * 0.08f, 0.f, 0.f), FVector::XAxisVector, D * 1.06f, Len * 0.1f);
 		K.Disc(Skin, FVector(Len * 0.55f, 0.f, 0.f), FVector::XAxisVector, D * 1.07f, Len * 0.16f);
 		// The paired rust stripes on the back, the paler belly.
 		for (const float Sd : { -1.f, 1.f })
 		{
-			K.Add(Stripe, FVector(Len * 1.02f, D * 0.08f, D * 0.05f), FVector(Len * 0.55f, Sd * D * 0.17f, D * 0.48f));
+			// (lenses lying on the ring's skin: straight boxes stood off its rounded ends, orange rods)
+			K.Add(Stripe, FVector(Len * 1.45f, D * 0.1f, D * 0.06f), FVector(Len * 0.55f, Sd * D * 0.17f, D * 0.415f), FRotator(0.f, 0.f, -Sd * 20.f), EWRLookMesh::Sphere);
 		}
-		K.Add(Belly, FVector(Len * 1.02f, D * 0.5f, D * 0.06f), FVector(Len * 0.55f, 0.f, -D * 0.47f));
+		K.Add(Belly, FVector(Len * 1.45f, D * 0.55f, D * 0.08f), FVector(Len * 0.55f, 0.f, -D * 0.42f), FRotator::ZeroRotator, EWRLookMesh::Sphere);
 		if (i == 0)
 		{
 			// The join at her hips: a thick collar where the drake's body becomes the leech.
-			K.Disc(SkinDark, FVector(-Len * 0.1f, 0.f, 0.f), FVector::XAxisVector, D * 1.25f, Len * 0.35f);
+			K.Add(SkinDark, FVector(Len * 0.6f, D * 1.08f, D * 1.02f), FVector(-Len * 0.05f, 0.f, 0.f), FRotator::ZeroRotator, EWRLookMesh::Sphere);
 		}
 		USceneComponent* Frame = NewObject<USceneComponent>(C);
 		Frame->SetupAttachment(C->GetRootComponent());
