@@ -1043,7 +1043,8 @@ void UWRGraveBossBody::BuildLook()
 		// Half a cracked bronze bell for a helm (verdigris in the crack, a slot cut to see through), a barrel-sized
 		// hand-bell at his belt (in his right hand once the rope is cut), the bell rope wrapped round his left forearm for
 		// the Toll, a sexton's cassock in rags.
-		AddGroup(HeadBone, Head, Yaw, Blocks([&](FKit& Kt)
+		// (On her own body the pointed hood is her headgear: no bell helm over it.)
+		if (!bOwn) AddGroup(HeadBone, Head, Yaw, Blocks([&](FKit& Kt)
 		{
 			const float R = 46.f * Sc;
 			for (int32 s = 0; s < 10; ++s)
@@ -1261,7 +1262,9 @@ void UWRGraveBossBody::BuildLook()
 	{
 		// The moth-veil (thousands of roosting Wraithmoths: a layered cone of moth cards from her crown to the floor, that
 		// flutters), a crown of tōrō lantern-horns, the 8 m scythe (black yew snath, a bell-bronze blade).
-		AddGroup(HeadBone, Head, Yaw, Blocks([&](FKit& Kt)
+		// On her own body the crown and the veil are the mesh's (a crowned skull in black veils); the lifted swarm, the
+		// unhinged jaw and the scythe are still added.
+		if (!bOwn) AddGroup(HeadBone, Head, Yaw, Blocks([&](FKit& Kt)
 		{
 			for (int32 h = 0; h < 7; ++h)
 			{
@@ -1275,7 +1278,7 @@ void UWRGraveBossBody::BuildLook()
 			}
 		}), BCrown);
 		const float VeilH = HH * 2.f;
-		for (int32 ring = 0; ring < 9; ++ring)
+		for (int32 ring = 0; ring < (bOwn ? 0 : 9); ++ring)
 		{
 			// Each ring of the veil a frame on the head (it hangs from the crown); the moths are cards round it.
 			const float Z = -ring * VeilH / 9.f;

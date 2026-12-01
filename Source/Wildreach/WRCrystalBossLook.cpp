@@ -703,15 +703,19 @@ void UWRCrystalBossBody::BuildLook()
 	if (Id == TEXT("mirrored_twins") || Id == TEXT("mirrored_twin_double"))
 	{
 		const float K = H / 130.f;
+		// On its own body (ownBody: a crystal-and-bronze knight with its own faceless helm and pauldrons) the helm and
+		// pauldrons are the mesh's; the sword, the shield and its ward, and the reflection are still added.
+		const bool bOwnTw = D->bOwnBody;
 		// The faceless helm: a hexafoil visor plate over the face (Tag 1 glows in the Ward guard).
 		FWRToolMesh Helm;
 		ClPlate(Helm, FVector(14.f, 0.f, 6.f) * K, FVector::UpVector, FVector(1.f, 0.f, 0.f), 34.f * K, 30.f * K, 3.f, ClPlateC);
 		ClHexafoil(Helm, FVector(16.5f, 0.f, 6.f) * K, FVector(0.f, 1.f, 0.f), FVector::UpVector, 9.f * K, 0.9f, ClLilac);
 		for (int32 k = 0; k < 5; ++k) ClPoint(Helm, FVector(-2.f, (k - 2) * 7.f, 18.f) * K, FVector(-0.2f, (k - 2) * 0.15f, 1.f), (24.f - FMath::Abs(k - 2) * 5.f) * K, 7.f * K, ClViolet, ClLilac);
-		AddPart(BoneLike(TEXT("head")), FTransform::Identity, Helm, true, 0);
+		if (!bOwnTw) AddPart(BoneLike(TEXT("head")), FTransform::Identity, Helm, true, 0);
 		// Pauldrons: crystal grown over the bronze, three overlapping plates a shoulder.
 		for (const TCHAR* B : { TEXT("leftarm"), TEXT("rightarm") })
 		{
+			if (bOwnTw) break;
 			FWRToolMesh P;
 			const float S = FString(B).StartsWith(TEXT("left")) ? -1.f : 1.f;
 			for (int32 k = 0; k < 3; ++k) ClPlate(P, FVector(-4.f + k * 6.f, S * (4.f + k * 4.f), 10.f - k * 7.f) * K, FVector(1.f, 0.f, 0.f), FVector(0.f, S * 0.6f, 1.f).GetSafeNormal(), 34.f * K, 24.f * K, 3.f, ClPlateC);
@@ -757,7 +761,7 @@ void UWRCrystalBossBody::BuildLook()
 				for (int32 Slot = 0; Slot < Reflection->GetNumMaterials(); ++Slot)
 				{
 					UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(Mirror, Reflection);
-					if (UTexture* T = LoadObject<UTexture>(nullptr, TEXT("/Game/Creatures/Obsidian_warden/obsidian_warden_Image_0.obsidian_warden_Image_0"))) M->SetTextureParameterValue(TEXT("Tex"), T);
+					if (UTexture* T = LoadObject<UTexture>(nullptr, bOwnTw ? TEXT("/Game/Creatures/Mirrored_twins/mirrored_twins_Image_0.mirrored_twins_Image_0") : TEXT("/Game/Creatures/Obsidian_warden/obsidian_warden_Image_0.obsidian_warden_Image_0"))) M->SetTextureParameterValue(TEXT("Tex"), T);
 					M->SetVectorParameterValue(TEXT("Tint"), FLinearColor(0.42f, 0.36f, 0.6f));
 					M->SetScalarParameterValue(TEXT("Strength"), WRTune(TEXT("bosses.mirrored_twins.reflection"), 0.55f));
 					Reflection->SetMaterial(Slot, M);

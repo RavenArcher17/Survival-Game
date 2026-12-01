@@ -14,8 +14,14 @@
   keystones, its bone pile and bone wave kept) and the **Echo** (its own tail feathers; the drawn lyre of plumes gone).
 - Portal bosses on their own bodies drop the paint that dressed a shared one.
 - `Tools/creatureportraits.ps1` refuses more than six bosses in one run (the 7th stood past the stage's floor).
-- Still on their old bodies: the Gravedigger, the Bell-Ringer, the Risen Mourner and Bearer and Lyrathis (Mixamo's
-  rigger fails on arms held tight to a coat or robe), Hrimgerdr, the Mirrored Twins and Nhal (next).
+- Rigged here where Mixamo's rigger failed (arms held tight to a coat, a robe or a ribcage), with the same Creature
+  Pack moves (`Tools/art/local_rig.py`): the **Gravedigger** (spade, mortsafe cage and lantern kept), the
+  **Bell-Ringer** (hand-bell and rope kept; her pointed hood is her headgear), the **Risen Mourner** (a clean
+  skeleton, its lantern-pole kept) and the **Risen Bearer** on the same skeleton (its coffin and fused second skull
+  kept), **Lyrathis** (crystal arcs at her hands, her turning heart and Prism ward kept), **Hrimgerdr**, the
+  **Mirrored Twins** and its double (a crystal-and-bronze knight; sword, shield ward and floor reflection kept) and
+  **Nhal** (a crowned skull queen in black veils; the lifted swarm, the jaw and the 8 m scythe kept).
+- Every humanoid boss now has a body of its own.
 
 ### Creatures: the last bodies (11-30)
 

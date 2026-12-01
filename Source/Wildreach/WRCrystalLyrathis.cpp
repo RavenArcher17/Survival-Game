@@ -565,6 +565,11 @@ void WRCrystalBuildLyrathisBody(UWRCrystalBossBody* Body, AWRCreature* C, TFunct
 {
 	if (!C) return;
 	const float K = C->GetSimpleCollisionHalfHeight() / 450.f;
+	// On her own body (ownBody: a crystal figure with its own spiked crown and crystal arcs at the hands, on a Mixamo
+	// skeleton whose axes these parts weren't placed for) only the turning heart and the Prism ward are added.
+	const bool bOwnLy = C->GetDef() && C->GetDef()->bOwnBody;
+	if (!bOwnLy)
+	{
 	// The brow gem (Tag 40: it brightens through a beam's windup).
 	FWRToolMesh Gem;
 	LyPoint(Gem, FVector(14.f, 0.f, 10.f) * K, FVector(1.f, 0.f, 0.15f), 22.f * K, 18.f * K, LyViolet, LyLilac);
@@ -591,11 +596,14 @@ void WRCrystalBuildLyrathisBody(UWRCrystalBossBody* Body, AWRCreature* C, TFunct
 		LyPoint(Hair, Root, Dir, Rng.FRandRange(60.f, 110.f) * K, Rng.FRandRange(2.5f, 4.f) * K, LySelenite, LyClearC);
 	}
 	Add(Bone(TEXT("head")), FTransform::Identity, Hair, true, 41);
+	}
 	// The heart crystal turning inside her chest (Tag 42: it turns; it flares in the Pulse and the Flare).
 	FWRToolMesh Heart;
 	LyPoint(Heart, FVector(0.f, 0.f, 0.f), FVector(0.f, 0.f, 1.f), 26.f * K, 22.f * K, LyViolet, LyLilac);
 	LyPoint(Heart, FVector(0.f, 0.f, 0.f), FVector(0.f, 0.f, -1.f), 26.f * K, 22.f * K, LyViolet, LyLilac);
 	Add(Bone(TEXT("spine2")), FTransform(FVector(10.f, 0.f, 0.f) * K), Heart, true, 42);
+	if (!bOwnLy)
+	{
 	// The mantle: overlapping selenite plates over her shoulders (where the rig's wings were folded away).
 	for (const float S : { -1.f, 1.f })
 	{
@@ -614,6 +622,7 @@ void WRCrystalBuildLyrathisBody(UWRCrystalBossBody* Body, AWRCreature* C, TFunct
 		LyPoint(Blade, FVector(10.f, 0.f, 0.f) * K, FVector(1.f, 0.f, -0.05f), 120.f * K, 12.f * K, LyViolet, LyLilac);
 		LyPoint(Blade, FVector(6.f, S * 3.f, 4.f) * K, FVector(1.f, S * 0.2f, 0.25f), 50.f * K, 7.f * K, LyViolet, LyLilac);
 		Add(Bone(S < 0.f ? TEXT("lefthand") : TEXT("righthand")), FTransform::Identity, Blade, true, S < 0.f ? 43 : 44);
+	}
 	}
 	// The Prism ward (Tag 45: a faceted dome over her, the eight-armed stave on its face; shown while it stands).
 	FWRToolMesh Dome;

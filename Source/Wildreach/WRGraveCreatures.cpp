@@ -697,9 +697,12 @@ void UWRGraveBody::BuildLook()
 		Pair(TEXT("LeftUpLeg"), TEXT("LeftLeg"), 3.2f); Pair(TEXT("LeftLeg"), TEXT("LeftFoot"), 2.8f); Pair(TEXT("RightUpLeg"), TEXT("RightLeg"), 3.2f); Pair(TEXT("RightLeg"), TEXT("RightFoot"), 2.8f);
 		Pair(TEXT("LeftFoot"), TEXT("LeftToeBase"), 2.f); Pair(TEXT("RightFoot"), TEXT("RightToeBase"), 2.f);
 		Pair(TEXT("LeftShoulder"), TEXT("LeftArm"), 1.8f); Pair(TEXT("RightShoulder"), TEXT("RightArm"), 1.8f);
+		// On a skeleton made for it (ownBody) the bones above are skipped (GStatic) and so are its skull and pelvis: the
+		// mesh is a skeleton. The lantern, and the bearer's coffin and fused second skeleton, stay (the body has none).
+		const bool bOwnRisen = bSkipShape;
 		FVector Hd = C->GetActorLocation(), Ch = Hd, Hp = Hd;
 		const FName HdB = BoneAt(TEXT("Head"), Hd), ChB = BoneAt(TEXT("Spine1"), Ch), HpB = BoneAt(TEXT("Hips"), Hp);
-		AddGroup(HdB, Hd, Yaw, Blocks([&](FKit& Kit)
+		if (!bOwnRisen) AddGroup(HdB, Hd, Yaw, Blocks([&](FKit& Kit)
 		{
 			Kit.Add(BoneS, FVector(20.f, 16.f, 18.f) * S, FVector(1.f, 0.f, 8.f) * S, FRotator::ZeroRotator, EWRLookMesh::Cylinder);
 			Kit.Add(BoneS, FVector(14.f, 12.f, 8.f) * S, FVector(6.f, 0.f, -2.f) * S);
@@ -725,7 +728,7 @@ void UWRGraveBody::BuildLook()
 			Kit.Add(FSurf::Cloth(GcHex(TEXT("#D6D0C0")) * 0.5f), FVector(18.f, 30.f, 8.f) * S, FVector(1.f, 0.f, -12.f) * S, FRotator(0.f, 0.f, 6.f));   // grave wrappings
 			Kit.Add(FSurf::Steel(FLinearColor(0.04f, 0.035f, 0.03f), 0.7f), FVector(20.f, 31.f, 2.5f) * S, FVector(1.f, 0.f, -6.f) * S);                   // iron band
 		}), GStatic);
-		AddGroup(HpB, Hp, Yaw, Blocks([&](FKit& Kit)
+		if (!bOwnRisen) AddGroup(HpB, Hp, Yaw, Blocks([&](FKit& Kit)
 		{
 			Kit.Add(BoneS, FVector(12.f, 24.f, 10.f) * S, FVector(0.f, 0.f, -2.f) * S, FRotator::ZeroRotator, EWRLookMesh::Cylinder);
 			Kit.Add(FSurf::Cloth(GcHex(TEXT("#D6D0C0")) * 0.48f), FVector(22.f, 30.f, 26.f) * S, FVector(0.f, 0.f, -16.f) * S);
@@ -755,6 +758,7 @@ void UWRGraveBody::BuildLook()
 		else
 		{
 			// The coffin carried as a ram (in both hands across the body), the second skeleton fused at the back.
+			bSkipShape = false;
 			AddGroup(HandB, Hand, Yaw, Blocks([&](FKit& Kit)
 			{
 				Kit.Add(FSurf::Wood(GcHex(TEXT("#5A4E40")) * 0.45f), FVector(210.f, 62.f, 46.f), FVector(60.f, -30.f, 0.f), FRotator(0.f, -90.f, 0.f));
@@ -765,6 +769,7 @@ void UWRGraveBody::BuildLook()
 				Kit.Add(BoneS, FVector(16.f, 13.f, 15.f) * S, FVector(-18.f, 10.f, 34.f) * S, FRotator(0.f, 160.f, 0.f), EWRLookMesh::Cylinder);
 				for (int32 r = 0; r < 4; ++r) Kit.Add(BoneS, FVector(1.5f, 1.5f, 13.f * S), FVector(-16.f * S, 10.f * S, (10.f - r * 5.f) * S), FRotator(0.f, 0.f, 70.f), EWRLookMesh::Cylinder);
 			}), GStatic);
+			bSkipShape = bOwnRisen;
 		}
 	}
 	else if (K == TEXT("risen_hound"))

@@ -218,6 +218,14 @@ The giant bosses (11-30, Old Gnarl 18 m, Sylvaroth 20 m) went the same way, with
   down to the hips, crystal arcs at the hands, plain / remeshed / largest). They want arms away from the body.
 - `survivor_build.py ... --rigid Head 0.7`: everything above 0.7 of the height rides one bone (blended over 5% below).
   The Fungal Behemoth's cap bent like cloth with the arms; rigid on the head it stays a cap.
+- When Mixamo won't: `local_rig.py` rigs the body here (12-01: Gravedigger, Bell-Ringer, Risen Mourner, Lyrathis,
+  Hrimgerdr, the Mirrored Twins, Nhal). A donor's Mixamo skeleton (Rime-Witch's 41 bones) is refitted from the same
+  eight marker-canvas points (read off `markerview` rows of the page copy), the skin weighted by bone heat on a remeshed
+  copy (loose bits dropped, or the solve fails for the whole body; anything left bare takes its two nearest bones), and
+  it writes `rigged.fbx` + `rest.fbx` (the T-pose: the donor's directions at this body's lengths). Then
+  `survivor_build.py <id>/rigged.fbx mixamo\<id>.fbx <donor>/anims --out ... --rest-from <id>/rest.fbx` plays the
+  donor's Creature Pack clips on it. Own-pose bone axes are the donor's T-pose axes swung onto each bone, so going to
+  the T-pose only bends, never twists. No page, no download: minutes a body.
 
 Winged figures (Ignessa): `blender -b -P rig_special.py -- out\ignessa_tb_textured.glb out\ignessa.fbx --body fae` gives
 a body, a head and a hinged wing per side behind the shoulders (wings found as whatever spreads out to the sides above
