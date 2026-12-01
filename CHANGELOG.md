@@ -2,6 +2,34 @@
 
 ## Unreleased
 
+### Vharra's skin matches (12-01, Raven: "fix the texturing so it matches")
+
+- **Her trunk, hood, nape, gullet, sacs and sucker disc now wear the drake front's own skin.** They were flat vertex
+  colours (smooth glossy olive with bright orange stripes and bright red domes) next to the drake's scaled texture, so
+  she read as two creatures. Now they're the Mountain Dragon's own body scales in exactly her body's tint: the same
+  colour sum as M_CreatureTint (same parameters, read from her look row), on a tiling texture instead of the pack's
+  atlas, at the drake's own scale size (320 px per asset metre at her rig scale: one 1024 tile = 342 cm), lit by the
+  drake's own normal map through real tangents.
+- **The skin tile** (`Art/Creatures/Vharra/T_VharraSkin(_N).png`, imported to `/Game/Creatures/Vharra`) is quilted
+  from the drake's torso scales, albedo and normal together with min-cut seams, so it repeats without a seam or a
+  blend (`Tools/art/skin_quilt.py`, Blender). Its blotches are evened out so the repeat doesn't show.
+- **`M_CreatureSkinTile`** (`Tools/art/vharra_skin.py`): M_CreatureTint's colour sum over UV0, plus paint from
+  the vertex colour (how much scale shows through in its alpha) by UV1.x, wet by UV1.y (normal flattened, glossier), and
+  the paint glowing by GlowStrength. Her runtime meshes get tangents from their UVs (`FVhMesh::Tangents`; the trunk
+  works its own out every frame as it moves).
+- **The leech's pattern is paint over her skin**: the paired rust stripes (spotted black on alternate annuli) faint
+  down the trunk, the flanks darkening to the belly margin, a paler belly, dark grooves between annuli; none of it near
+  the drake, where the trunk is only her skin. The hood plates are her skin, darker at the seams and growth ridges, the
+  lining and lips still wet oxblood. The gullet's outside is her skin at its base turning to wet flesh at the lip (a
+  glossy red tube stood out of the open hood).
+- **The blood sacs and the disc are real meshes now** (they were build-kit blocks, which can't wear her skin): each sac
+  is her scaled skin round its edge stretched smooth, thin and wet over the blood toward the crown (scales all over the
+  red read as a strawberry), veins still raised over it, its glow still following its fill (its own material,
+  `sacGlow`); the disc is turned, her skin on the back and rim, the oxblood face and the pit wet, muscle and teeth as
+  before. Tuning: `skinTile`, `sacGlow`.
+- Checked on the creature stage from 8 angles and close up, with the hood open while reared, and in the Mother's
+  Throat on the old island map. Pictures: `C:DevWildreachShotsVharraSkinFinal`.
+
 ### Vharra made whole (12-01, Raven: "looks wrong and disconnected")
 
 - **Her trunk is one smooth ringed leech body** grown out of the drake: it leaves her from inside the pelvis along her
