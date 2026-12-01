@@ -1144,16 +1144,16 @@ void UWRGraveBossBody::BuildLook()
 				Kt.Spike(Crust, FVector::ZeroVector, Dir, (4.f + 2.f * FMath::Frac(c * 0.37f)) * Big * Sc, (12.f + 8.f * FMath::Frac(c * 0.71f)) * Big * Sc);
 			}
 		};
-		AddGroup(HeadBone, Head + Fwd * (bOwn ? 12.f : 30.f) * Sc + FVector(0.f, 0.f, bOwn ? 8.f * Sc : 0.f), Yaw, Blocks([&](FKit& Kt) { if (bOwn) Cluster(Kt, 1.3f); else GlSkull(Kt, FVector::ZeroVector, 2.2f * Sc, 0.f, 2.f, &Crust); }), BKeystone + 0);
+		AddGroup(HeadBone, Head + Fwd * (bOwn ? 30.f : 30.f) * Sc + FVector(0.f, 0.f, bOwn ? 22.f * Sc : 0.f), Yaw, Blocks([&](FKit& Kt) { if (bOwn) Cluster(Kt, 2.6f); else GlSkull(Kt, FVector::ZeroVector, 2.2f * Sc, 0.f, 2.f, &Crust); }), BKeystone + 0);
 		AddGroup(SpineBone, Spine + Fwd * Rad * (bOwn ? 0.3f : 0.55f), Yaw, Blocks([&](FKit& Kt)
 		{
 			if (!bOwn) for (int32 r = 0; r < 4; ++r) for (int32 rib = 0; rib < 5; ++rib) for (const float S : { -1.f, 1.f })
 			{
 				Kt.Rod(GlBone(0.9f), FVector(-10.f, S * 6.f, (-60.f + r * 40.f + rib * 7.f) * Sc), FVector(10.f * Sc, S * 50.f * Sc, (-70.f + r * 40.f + rib * 7.f) * Sc), 4.f * Sc);
 			}
-			if (bOwn) Cluster(Kt, 1.2f); else GlSkull(Kt, FVector(14.f * Sc, 0.f, 10.f * Sc), 2.f * Sc, 0.f, 2.f, &Crust);
+			if (bOwn) Cluster(Kt, 2.6f); else GlSkull(Kt, FVector(14.f * Sc, 0.f, 10.f * Sc), 2.f * Sc, 0.f, 2.f, &Crust);
 		}), BKeystone + 1);
-		AddGroup(SpineBone, Spine - Fwd * Rad * (bOwn ? 0.3f : 0.5f), Yaw + FRotator(0.f, 180.f, 0.f), Blocks([&](FKit& Kt) { if (bOwn) Cluster(Kt, 1.2f); else GlSkull(Kt, FVector::ZeroVector, 2.f * Sc, 0.f, 2.f, &Crust); }), BKeystone + 2);
+		AddGroup(SpineBone, Spine - Fwd * Rad * (bOwn ? 0.08f : 0.5f), Yaw + FRotator(0.f, 180.f, 0.f), Blocks([&](FKit& Kt) { if (bOwn) Cluster(Kt, 2.6f); else GlSkull(Kt, FVector::ZeroVector, 2.f * Sc, 0.f, 2.f, &Crust); }), BKeystone + 2);
 		static const TCHAR* const Limbs[4][2] = { { TEXT("leftarm"), TEXT("leftforearm") }, { TEXT("rightarm"), TEXT("rightforearm") }, { TEXT("leftupleg"), TEXT("leftleg") }, { TEXT("rightupleg"), TEXT("rightleg") } };
 		for (int32 l = 0; l < (bOwn ? 0 : 4); ++l)
 		{
