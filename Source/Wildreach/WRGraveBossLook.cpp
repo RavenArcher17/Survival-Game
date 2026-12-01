@@ -1082,9 +1082,11 @@ void UWRGraveBossBody::BuildLook()
 	else if (K == TEXT("crypt_mother"))
 	{
 		// Two 7 m whips, the palps, and her living cloak: about twenty pale young clinging to her flat back (Count shows how
-		// many are left; fire on her back and the shed take them off).
+		// many are left; fire on her back and the shed take them off). Her own body has its own legs and palps: only the
+		// young are added there (the drawn whips and palps lay on the ground before her like spiked logs).
 		for (const float S : { -1.f, 1.f })
 		{
+			if (bOwn) break;
 			AddGroup(HeadBone, Head + Right * S * Rad * 0.1f, Yaw + FRotator(5.f, S * 35.f, 0.f), Blocks([&](FKit& Kt)
 			{
 				float X = 0.f;
@@ -1103,7 +1105,9 @@ void UWRGraveBossBody::BuildLook()
 				for (int32 sp = 0; sp < 7; ++sp) Kt.Spike(GlBone(), FVector(Rad * (0.05f + 0.06f * sp), 0.f, 14.f), FVector(0.f, -S * 0.4f, 1.f), 8.f, 34.f);
 			}), BStatic);
 		}
-		for (int32 y = 0; y < 20; ++y)
+		// Not on her own body: placed on its round abdomen they would not stay on it through her clips (her mesh is moved
+		// under her after her look is built), and scattered round her they read as stools on the floor.
+		for (int32 y = 0; y < (bOwn ? 0 : 20); ++y)
 		{
 			const float A = y * 2.399f, D = Rad * 0.55f * FMath::Sqrt((y + 0.5f) / 20.f);
 			const FVector P = Spine + Fwd * FMath::Cos(A) * D + Right * FMath::Sin(A) * D + FVector(0.f, 0.f, HH * 0.75f);

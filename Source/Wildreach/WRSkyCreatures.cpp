@@ -173,9 +173,10 @@ USceneComponent* UWRSkyBody::AddGroup(FName Bone, const FVector& WorldAt, const 
 	AWRCreature* C = Cast<AWRCreature>(GetOwner());
 	USkeletalMeshComponent* Body = Skel();
 	if (!C || !Body || Blocks.Num() == 0) return nullptr;
-	// A body made for it (creatures.json ownBody) has its own wings, crest and mane: only a gape that opens is drawn, and
-	// the Bridge Sentinel's ring of wind-vanes (its stone body was made without one; the fight turns, stops and spins them).
-	if (C->GetDef() && C->GetDef()->bOwnBody && Kind != SkGGape && Kind != SkGVanes) return nullptr;
+	// A body made for it (creatures.json ownBody) has its own wings, crest, mane and beak: only the Bridge Sentinel's ring
+	// of wind-vanes is drawn (its stone body was made without one; the fight turns, stops and spins them). The Hushwing's
+	// drawn gape found no jaw on its own head and lay by its feet as a red slab.
+	if (C->GetDef() && C->GetDef()->bOwnBody && Kind != SkGVanes) return nullptr;
 	USceneComponent* Frame = NewObject<USceneComponent>(C);
 	Frame->RegisterComponent();
 	Frame->AttachToComponent(Body, FAttachmentTransformRules(EAttachmentRule::SnapToTarget, EAttachmentRule::SnapToTarget, EAttachmentRule::KeepWorld, false), Bone);

@@ -35,6 +35,7 @@
 #include "AbilitySystemComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Animation/AnimSequenceBase.h"
 #include "Dom/JsonObject.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/Texture.h"
@@ -707,6 +708,7 @@ namespace WRForestCrPart
 		Tail = 7,       // a Dappledoe's tail: always flicking
 		Coil = 8,       // a Rootcoil's coils round a held body (shown while it constricts)
 		Larder = 9,     // moss pulled over a Burlbeast carcass a Mossmaul has cached
+		OwnToo = 10,    // still: a part its own body (ownBody) was made without, added there too (the Thornlynx's ear spikes)
 	};
 }
 
@@ -1193,10 +1195,12 @@ void UWRForestBody::BuildLook()
 	{
 		const FLinearColor SpikeCol = Hex(TEXT("#141210")), Ivory = Hex(TEXT("#E8E0C8")), Blotch = Hex(TEXT("#2A2620")), Blotch2 = Hex(TEXT("#6A6048"));
 		const FVector HeadTop = TopOf(HeadPos);
-		// The lynx tufts grown into two long black spikes, swept back off the ears.
+		// The lynx tufts grown into two long black spikes, swept back off the ears (its own body was made without them:
+		// there they rise from the ear tips, the mesh's highest point: its physics skin and bounds stand well off it).
 		for (const float Side : { -1.f, 1.f })
 		{
-			Put(HeadBone, HeadTop + Right * Side * H * 0.2f - Fwd * H * 0.1f, P::Static, [&](FWRToolMesh& M)
+			const FVector EarAt = Def->bOwnBody ? FVector(HeadPos.X, HeadPos.Y, TopZ - H * 0.05f) + Right * Side * H * 0.1f : HeadTop + Right * Side * H * 0.2f - Fwd * H * 0.1f;
+			Put(HeadBone, EarAt, Def->bOwnBody ? P::OwnToo : P::Static, [&](FWRToolMesh& M)
 			{
 				WRForestCrMesh::Horn(M, WRForestCrMesh::Arc(FVector::ZeroVector, FVector(-0.3f, Side * 0.3f, 1.f), FVector(-1.f, 0.f, 0.f), H * 0.42f, 25.f, 6), H * 0.06f, H * 0.004f, 0.7f, FVector::RightVector, SpikeCol, 0.5f, 6);
 			});
@@ -1587,6 +1591,46 @@ void UWRForestBody::BuildLook()
 		for (int32 i = 0; i < Count; ++i)
 		{
 			const float Seed = WRForestCrLook::Jit(FVector(i * 13.f, 7.f, 3.f), i);
+			if (Def->bOwnBody)
+			{
+				// On its own body the flock is small copies of that body, each flapping on its own clip time (the drawn
+				// finches were green leaf shapes beside it): a frame on its orbit, the copy in it standing on the frame.
+				USceneComponent* Frame = NewObject<USceneComponent>(C);
+				Frame->RegisterComponent();
+				Frame->AttachToComponent(Body, FAttachmentTransformRules::KeepWorldTransform);
+				Frame->SetWorldScale3D(FVector(1.f));
+				Frame->SetWorldLocationAndRotation(C->GetActorLocation() + FVector(FMath::Cos(Seed * 6.28f) * 80.f, FMath::Sin(Seed * 6.28f) * 80.f, 20.f), Yaw);
+				USkeletalMeshComponent* Copy = NewObject<USkeletalMeshComponent>(C);
+				Copy->SetupAttachment(Frame);
+				Copy->SetSkeletalMesh(Body->GetSkeletalMeshAsset());
+				Copy->SetRelativeRotation(Body->GetRelativeRotation());
+				Copy->SetRelativeScale3D(Body->GetRelativeScale3D() * C->GetActorScale3D() * (0.7f + 0.3f * WRForestCrLook::Jit(FVector(i, 3.f, 1.f), i + 5)));
+				for (int32 Mi = 0; Mi < Body->GetNumMaterials(); ++Mi) Copy->SetMaterial(Mi, Body->GetMaterial(Mi));
+				Copy->SetCastShadow(false);
+				Copy->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+				Copy->SetCanEverAffectNavigation(false);
+				Copy->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::OnlyTickPoseWhenRendered;
+				Copy->RegisterComponent();
+				for (const TCHAR* Clip : { TEXT("run"), TEXT("walk"), TEXT("idle") })
+				{
+					const FString* Path = Def->Anims.Find(Clip);
+					UAnimSequenceBase* A = Path ? LoadObject<UAnimSequenceBase>(nullptr, **Path) : nullptr;
+					if (!A) continue;
+					Copy->PlayAnimation(A, true);
+					Copy->SetPosition(Seed * A->GetPlayLength(), false);
+					Copy->SetPlayRate(0.85f + 0.3f * Seed);
+					break;
+				}
+				LookComps.Add(Frame);
+				LookComps.Add(Copy);
+				FPart Bird;
+				Bird.Frame = Frame;
+				Bird.Kind = P::Flock;
+				Bird.Phase = Seed * 2.f * PI;
+				Bird.Orbit = FVector(60.f + 110.f * Seed, -10.f + 60.f * WRForestCrLook::Jit(FVector(i, 1.f, 2.f), i + 3), (0.9f + 0.8f * WRForestCrLook::Jit(FVector(i, 5.f, 2.f), i + 9)) * (i % 2 ? 1.f : -1.f));
+				Parts.Add(Bird);
+				continue;
+			}
 			FWRToolMesh M;
 			WRForestCrLook::Finch(M, 1.f);
 			USceneComponent* Bird = AddPart(NAME_None, C->GetActorLocation() + FVector(FMath::Cos(Seed * 6.28f) * 80.f, FMath::Sin(Seed * 6.28f) * 80.f, 20.f), Yaw, M, P::Flock);

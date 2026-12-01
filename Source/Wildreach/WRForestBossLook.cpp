@@ -679,7 +679,9 @@ void UWRForestBossBody::BuildLook()
 			K.Rod(FblIvory(1.1f), FVector(-H * 0.08f, -H * 0.12f, H * 0.16f), FVector(H * 0.05f, H * 0.08f, H * 0.06f), H * 0.012f);
 			K.Rod(FblIvory(1.1f), FVector(-H * 0.14f, H * 0.04f, H * 0.2f), FVector(-H * 0.02f, H * 0.14f, H * 0.12f), H * 0.01f);
 		}), FblStatic);
-		AddGroup(HeadB, Head + Up * H * 0.22f - Fwd * H * 0.05f, Yaw, Blocks([&](FblKit& K)
+		// Not on its own body either: the head there has ears of its own, and the drawn tuft and stub stood off its brow
+		// as pale streaks.
+		if (!Def->bOwnBody) AddGroup(HeadB, Head + Up * H * 0.22f - Fwd * H * 0.05f, Yaw, Blocks([&](FblKit& K)
 		{
 			// The left ear's black tuft; the right ear torn off short (a ragged stub).
 			K.Spike(FblFur(0.7f), FVector(0.f, -H * 0.12f, H * 0.08f), FVector(0.f, -0.15f, 1.f), H * 0.05f, H * 0.16f);

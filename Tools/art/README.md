@@ -68,7 +68,11 @@ Batch flow (what the four-legged set used):
    model's own UVs (Magmaw's scales, Snowpuff's feathers, the Aurora fox's fur; `--aurora` turns its hard green patches
    back to pale fur under a soft teal-to-violet aurora). `Tools/art/creature_glow.py` imports them as
    `<Name>_DetailColor / _DetailNormal` and builds the creature's material from them (`MI_<Name>Glow`, or
-   `MI_<Name>Skin` with no glow).
+   `MI_<Name>Skin` with no glow). The round island's bodies bake from `out\game\<id>.fbx` with `--normal-res 1024` (the
+   grain holds at a quarter of the size in git; a bake takes seconds). Then `node Tools/art/wire_skins.mjs
+   Folder[:nightGlow] ...` sets `materials` on every creature on that body (not one with a `look.tint`), and
+   `:nightGlow` its strength by full dark for a glow that only shows at night. A glow preset is tuned by the share of
+   the texture it lights (TEAL, STARS, VIOLET, JELLY, SPARK, GLASS in creature_glow.py: aim for the spots, not the hide).
    Hair the image models make as a lump of the body (a mane, a ruff): `blender -b -P hair_locks.py -- out\<id>.fbx
    <mask.png> out\<id>_hair.fbx --face x,y,z [--count 1800] [--length 0.13] [--width 0.02] [--droop 0.7]
    [--glb <preview.glb>]` grows locks over the rig where a mask on the model's UVs is white (a fix script writes it:
@@ -78,6 +82,11 @@ Batch flow (what the four-legged set used):
    ice shards). A tail: `--along "x,z x,z ..."` (its middle line in the rig's frame, root first: x from the box's
    middle, z from the feet, in heights) combs each lock the way the line runs nearest it. Aurora fox: 3200 locks,
    `--width 0.011 --length 0.09 --lift 0.12 --droop 0.35` (mask from its `af_tail.py`; 0.016 wide came out leafy).
+   A lump the same colour as the hide: `region_mask.py` masks the faces inside a box of the rig (in heights, with balls
+   left out: the face), then keep only its hide-coloured texels. Windmane: 2800 locks, `--face 0.45,0,0.6 --width 0.016
+   --length 0.1 --lift 0.05 --droop 1.2` (85k triangles). Fernsheep: its green texels, 2600 locks `--width 0.045
+   --length 0.07 --lift 0.3 --droop 0.35` (leafy on purpose: a fleece of fern leaves). The hair FBX's mesh texture is
+   the rig's own (it is read from its absolute path), so paint the texture before rigging, not beside the copy.
 4. Import: `WR_IMPORTS="C:\...\out\a.fbx=A;C:\...\out\b.fbx=B"` then
    `UnrealEditor-Cmd Wildreach.uproject -run=pythonscript -script=Tools/import_creature.py`.
    The folder name lower-cased must equal the FBX name (`aurora_fox.fbx=Aurora_fox`). To replace a creature, move its

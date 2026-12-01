@@ -2,6 +2,27 @@
 
 ## Unreleased
 
+### Creatures: the polish pass (12-01)
+
+- **Fur, scales and feathers** baked into 55 of the new bodies, as the first creatures have them (Magmaw's scales,
+  Snowpuff's feathers, the Aurora fox's fur): a fine grain in the surface and shaded into the colour. Fur on the
+  mammals (Mossmaul to the Capling), scales on the reptiles and serpents (Murkjaw, Dunejaw, Aeolith, Prismback...),
+  feathers on the birds (Reedfowl to Kharvox, the Alicanto's wings now read as plumage).
+- **Glow** where the creature is made to glow, most of them only after dark: the Webspinner's teal spots, the
+  Sporestalker's mane, the Rotmaw's cap, the Glowray's spots, the stars in the Riftback's shell and the Skyray's wings,
+  the Lumenhorn's antlers, the Driftmote's and Sailbell's arms, the Glass Empress's glass, the Alicanto's gold, the
+  Wickbeetle's wax, the Lanterntoad's lantern sac; always: the crystal spines and druse of the Prismback, Geode Tyrant, Druseback and Geodemite, the
+  Raiju's lightning marks.
+- **Hair**: Windmane's lumpy mane is a real one now, flowing back off its neck and chest; the Fernsheep's fleece is
+  grown in fern leaves (it was a smooth green slab with odd raised marks).
+- **Old parts gone from new bodies**: the Cryptstalker's and Crypt Mother's whip legs and palps (they lay before them
+  like spiked logs; her clinging young too, which would not stay on her new abdomen), Galvara's lilac wing strips (big
+  discs about her; the discs left round her in a fight are her thunderhead cores), the Hushwing's gape (a red slab by
+  its feet), the Starving One's drawn jaw (a plank by its legs), the Grey Matron's ear tuft.
+- **Fixed**: the Hiveback flies upright (it lay on its side); the Tombback's grave slab lies on its back (it stood up
+  through its shell like a signpost); the Geode Tyrant's geodes are stone, not black plates; the Thornlynx has its ear
+  spikes again; the Glimmerfinch's flock is little Glimmerfinches (they were green leaf shapes).
+
 ### Creatures: the humanoid bosses get bodies of their own (12-01)
 
 - Rigged on Mixamo and given the Creature Pack moves (breathing idle, walk, run, swipe, punch, jump attack, roar,

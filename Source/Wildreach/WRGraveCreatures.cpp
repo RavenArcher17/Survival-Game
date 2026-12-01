@@ -520,11 +520,12 @@ void UWRGraveBody::BuildLook()
 	else if (K == TEXT("cryptstalker"))
 	{
 		// Two whip legs 5 m long (14 segments, swaying, fanned out on the sweep) and the spined raptorial palps folded at
-		// the front; bone-white spines; eyeless.
+		// the front; bone-white spines; eyeless. Its own body has long front legs of its own: the drawn whips only lay on the
+		// ground in front of it like logs.
 		for (const float S : { -1.f, 1.f })
 		{
 			const FRotator Out = Yaw + FRotator(5.f, S * 35.f, 0.f);
-			AddGroup(HeadBone, Head + Right * S * Rad * 0.1f, Out, Blocks([&](FKit& Kit)
+			if (!bSkipShape) AddGroup(HeadBone, Head + Right * S * Rad * 0.1f, Out, Blocks([&](FKit& Kit)
 			{
 				float X = 0.f;
 				const float Seg = GcT(TEXT("whipLength"), 500.f) / 14.f;
@@ -603,15 +604,33 @@ void UWRGraveBody::BuildLook()
 		// A grave slab cemented to its back with its own wax (grey stone, moss, a worn name), the rust-orange bands across
 		// its black wing cases, a short horn. Its own body has the bands and horn: the slab is set on its back's top.
 		const bool bOwnTb = Def->bOwnBody;
-		const float Zb = bOwnTb ? float(Body->Bounds.Origin.Z + Body->Bounds.BoxExtent.Z * 0.45f - Spine.Z) + Rad * 0.3f : HH * 0.9f;
-		AddGroup(SpineBone, Spine, Yaw, Blocks([&](FKit& Kit)
+		if (bOwnTb)
+		{
+			// On its own (domed) body the slab lies back along the wing cases, its foot at the shoulders and its rounded
+			// head over the hips, the worn name facing the sky: stood up as on the old body it rose off the back like a
+			// signpost through the shell.
+			const float Pt = 76.f;
+			const FVector Ax = FRotator(Pt, 0.f, 0.f).RotateVector(FVector(0.f, 0.f, 1.f)), Nf = FRotator(Pt, 0.f, 0.f).RotateVector(FVector(1.f, 0.f, 0.f));
+			const FBox MeshBox = Body->GetSkeletalMeshAsset()->GetImportedBounds().GetBox();   // not the component's bounds (its physics bodies)
+			const float MeshTop = float(Body->GetComponentTransform().TransformPosition(FVector(MeshBox.GetCenter().X, MeshBox.GetCenter().Y, MeshBox.Max.Z)).Z);
+			const FVector C0(-Rad * 0.05f, 0.f, MeshTop - float(Spine.Z) - Rad * 0.02f);
+			AddGroup(SpineBone, Spine, Yaw, Blocks([&](FKit& Kit)
+			{
+				const FSurf Slab = FSurf::Stone(GcHex(TEXT("#8A8580")) * 0.55f, 0.9f);
+				Kit.Add(Slab, FVector(Rad * 0.1f, Rad * 0.5f, Rad * 0.62f), C0, FRotator(Pt, 0.f, 0.f));
+				Kit.Add(Slab, FVector(Rad * 0.1f, Rad * 0.5f, Rad * 0.5f), C0 + Ax * Rad * 0.31f, FRotator(Pt, 0.f, 90.f), EWRLookMesh::Cylinder);
+				Kit.Add(FSurf::Cloth(GcHex(TEXT("#4F5B3A")) * 0.5f), FVector(Rad * 0.11f, Rad * 0.2f, Rad * 0.16f), C0 - Ax * Rad * 0.2f + Nf * Rad * 0.01f + FVector(0.f, -Rad * 0.13f, 0.f), FRotator(Pt, 0.f, 0.f));
+				Kit.Add(FSurf::Stone(GcHex(TEXT("#3A3835")) * 0.6f, 0.9f), FVector(2.f, Rad * 0.3f, Rad * 0.1f), C0 + Ax * Rad * 0.1f + Nf * (Rad * 0.05f + 0.5f), FRotator(Pt, 0.f, 0.f));
+			}), GStatic);
+		}
+		const float Zb = HH * 0.9f;
+		if (!bOwnTb) AddGroup(SpineBone, Spine, Yaw, Blocks([&](FKit& Kit)
 		{
 			const FSurf Slab = FSurf::Stone(GcHex(TEXT("#8A8580")) * 0.55f, 0.9f);
 			Kit.Add(Slab, FVector(Rad * 0.18f, Rad * 0.75f, Rad * 0.95f), FVector(-Rad * 0.1f, 0.f, Zb), FRotator(-24.f, 0.f, 0.f));
 			Kit.Add(Slab, FVector(Rad * 0.18f, Rad * 0.75f, Rad * 0.75f), FVector(-Rad * 0.1f + Rad * 0.38f * 0.4f, 0.f, Zb + Rad * 0.38f), FRotator(-24.f, 0.f, 90.f), EWRLookMesh::Cylinder);
 			Kit.Add(FSurf::Cloth(GcHex(TEXT("#4F5B3A")) * 0.5f), FVector(Rad * 0.19f, Rad * 0.3f, Rad * 0.25f), FVector(-Rad * 0.12f, -Rad * 0.18f, Zb - HH * 0.15f), FRotator(-24.f, 0.f, 0.f));
 			Kit.Add(FSurf::Stone(GcHex(TEXT("#3A3835")) * 0.6f, 0.9f), FVector(2.f, Rad * 0.45f, Rad * 0.18f), FVector(-Rad * 0.0f, 0.f, Zb + HH * 0.2f), FRotator(-24.f, 0.f, 0.f));
-			if (bOwnTb) return;
 			Kit.Add(FSurf::Glaze(GcHex(TEXT("#E8DDB0")) * 0.6f, 0.5f), FVector(Rad * 0.5f, Rad * 0.7f, 8.f), FVector(-Rad * 0.05f, 0.f, HH * 0.42f));
 			for (const float X : { -0.35f, 0.15f }) Kit.Add(FSurf::Glaze(GcHex(TEXT("#B5562A")) * 0.55f, 0.35f), FVector(Rad * 0.16f, Rad * 0.86f, 6.f), FVector(Rad * X, 0.f, HH * 0.36f));
 		}), GStatic);

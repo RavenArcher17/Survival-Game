@@ -1,7 +1,7 @@
 # Blender (headless): bake surface detail into a rigged creature's texture (image models come out smooth as soap):
 # scales, feathers or fur as a tangent-space normal map, with the grooves shaded into a copy of its colour texture.
 #   blender -b -P bake_detail.py -- <rigged.fbx> <out_prefix> --kind scales|feathers|fur [--size 0.025] [--depth 1.0]
-#       [--res 2048] [--aurora]
+#       [--res 2048] [--normal-res N] [--aurora]
 # --size is one scale / feather / tuft across, as a share of the creature's height. --aurora (Aurora fox) softens the
 # texture's hard green patches back to pale fur and lays a soft aurora (teal, blue, violet) over its back and tail.
 # -> <out_prefix>_color.png and <out_prefix>_normal.png (OpenGL green: flip it on import to Unreal), on the model's UVs.
@@ -20,6 +20,7 @@ kind = opt("--kind", "scales")
 size = opt("--size", {"scales": 0.025, "feathers": 0.05, "fur": 0.012}[kind])
 depth = opt("--depth", 1.0)
 res = opt("--res", 2048)
+normal_res = opt("--normal-res", res)  # 1024 keeps the fur / scale grain at a quarter of the size in git (the colour keeps its 2048)
 aurora = "--aurora" in args
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -182,8 +183,8 @@ for o in bpy.data.objects:
 bpy.context.view_layer.objects.active = me
 
 
-def bake(name, btype, colorspace):
-    target = bpy.data.images.new(name, res, res, alpha=False)
+def bake(name, btype, colorspace, size):
+    target = bpy.data.images.new(name, size, size, alpha=False)
     target.colorspace_settings.name = colorspace
     node = N("ShaderNodeTexImage")
     node.image = target
@@ -199,6 +200,6 @@ def bake(name, btype, colorspace):
 
 
 L(bsdf.outputs["BSDF"], outn.inputs["Surface"])
-bake("normal", "NORMAL", "Non-Color")
+bake("normal", "NORMAL", "Non-Color", normal_res)
 L(emit.outputs["Emission"], outn.inputs["Surface"])
-bake("color", "EMIT", "sRGB")
+bake("color", "EMIT", "sRGB", res)

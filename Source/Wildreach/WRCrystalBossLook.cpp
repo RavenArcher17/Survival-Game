@@ -811,7 +811,7 @@ void UWRCrystalBossBody::BuildLook()
 			{
 				const FVector C0(X - g * 70.f, S * (40.f + g * 15.f), H * 0.55f);
 				const FVector Out = FVector(0.f, S, 0.9f).GetSafeNormal();
-				Rind.Lathe(C0 - Out * 30.f, Out, Big * 0.5f, { FVector(0.f, 4.f, 4.f), FVector(0.3f, Big * 0.45f, Big * 0.36f), FVector(0.9f, Big * 0.62f, Big * 0.5f), FVector(1.f, Big * 0.6f, Big * 0.48f) }, 12, ClBasalt, 0.85f);
+				Rind.Lathe(C0 - Out * 30.f, Out, Big * 0.5f, { FVector(0.f, 4.f, 4.f), FVector(0.3f, Big * 0.45f, Big * 0.36f), FVector(0.9f, Big * 0.62f, Big * 0.5f), FVector(1.f, Big * 0.6f, Big * 0.48f) }, 12, FLinearColor(FColor(118, 104, 92)) * 0.75f, 0.9f);   // a geode's tan-grey rind (basalt black read as black armour plates on the violet body)
 				for (int32 p = 0; p < 9; ++p)
 				{
 					FVector U, V;

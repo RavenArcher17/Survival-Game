@@ -588,8 +588,9 @@ void UWRVoidBody::BuildLook()
 	}
 	else if (K == TEXT("starving_one"))
 	{
-		// The jaw unhinged down to its chest: a long gaping lower jaw of grey bone and a row of worn teeth.
-		AddGroup(HeadBone, Head, Yaw, Blocks([&](FKit& Kit)
+		// The jaw unhinged down to its chest: a long gaping lower jaw of grey bone and a row of worn teeth. Its own body
+		// gapes with its own jaw: the drawn one hung by its front legs like a plank.
+		if (!bSkipShape) AddGroup(HeadBone, Head, Yaw, Blocks([&](FKit& Kit)
 		{
 			const FSurf BoneS = FSurf::Stone(VcHex(TEXT("#B8B0A0")), 0.7f);
 			Kit.Add(BoneS, FVector(Snout * 0.9f, H * 0.18f, H * 0.04f), FVector(Snout * 0.3f, 0.f, -H * 0.28f), FRotator(-35.f, 0.f, 0.f));
