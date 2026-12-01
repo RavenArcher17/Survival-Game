@@ -530,10 +530,13 @@ void UWRVoidBody::BuildLook()
 	else if (K == TEXT("unravelled"))
 	{
 		// The fist-sized voidglass heart in the open ribs (it hangs alone, lit, while the pieces are apart), the 3 m iron
-		// tuning-staff with two tines, the open singing mouth.
+		// tuning-staff with two tines, the open singing mouth. On its own body both stay (the heart is the fight's core;
+		// the body carries no staff), the heart just in front of the spine, inside the painted ribs.
+		const bool bSkip0 = bSkipShape;
+		bSkipShape = false;
 		FVector Chest = C->GetActorLocation() + FVector(0, 0, H * 0.4f);
 		const FName ChestBone = BoneAt(TEXT("spine2"), Chest);
-		AddGroup(ChestBone, Chest + Fwd * Rad * 0.3f, Yaw, Blocks([&](FKit& Kit)
+		AddGroup(ChestBone, Chest + Fwd * Rad * (bSkip0 ? 0.12f : 0.3f), Yaw, Blocks([&](FKit& Kit)
 		{
 			Kit.Add(FSurf::Lit(VcHex(TEXT("#2B1840")), 4.f), FVector(22.f), FVector::ZeroVector, FRotator(35.f, 20.f, 10.f));
 			Kit.Add(EdgeLit, FVector(26.f, 4.f, 4.f), FVector::ZeroVector, FRotator(0.f, 45.f, 0.f));
@@ -551,12 +554,14 @@ void UWRVoidBody::BuildLook()
 				Kit.Rod(IronS, FVector(0.f, -20.f, 180.f), FVector(0.f, 20.f, 180.f), 6.f);
 			}), VGrpStatic);
 		}
+		bSkipShape = bSkip0;
 	}
 	else if (K == TEXT("null_warden"))
 	{
 		// The closed helm shaped like a bell, its open bell-mouth below (the crit goes through it); the 2 m black bronze bell
-		// on its chain in his left hand.
-		AddGroup(HeadBone, Head + FVector(0, 0, H * 0.06f), Yaw, Blocks([&](FKit& Kit)
+		// on its chain in his left hand. On its own body the helm is the mesh's; the hand-bell stays.
+		const bool bSkip0 = bSkipShape;
+		if (!bSkip0) AddGroup(HeadBone, Head + FVector(0, 0, H * 0.06f), Yaw, Blocks([&](FKit& Kit)
 		{
 			const FSurf Bronze = FSurf::Steel(VcHex(TEXT("#1E1712")), 0.45f);
 			Kit.Add(Bronze, FVector(H * 0.3f, H * 0.3f, H * 0.32f), FVector(0.f, 0.f, H * 0.04f), FRotator::ZeroRotator, EWRLookMesh::Cylinder);
@@ -565,17 +570,21 @@ void UWRVoidBody::BuildLook()
 		}), VGrpStatic);
 		FVector LHand = C->GetActorLocation();
 		const FName LBone = BoneAt(TEXT("lefthand"), LHand);
+		bSkipShape = false;
 		if (!LBone.IsNone())
 		{
 			AddGroup(LBone, LHand, Yaw, Blocks([&](FKit& Kit)
 			{
 				const FSurf Bronze = FSurf::Steel(VcHex(TEXT("#1E1712")), 0.45f);
 				const FSurf IronS = FSurf::Steel(VcHex(TEXT("#2A2826")), 0.6f);
-				Kit.Rod(IronS, FVector::ZeroVector, FVector(0.f, 0.f, -90.f), 4.f);
-				Kit.Add(Bronze, FVector(160.f, 160.f, 180.f), FVector(0.f, 0.f, -190.f), FRotator::ZeroRotator, EWRLookMesh::Cone);
-				Kit.Add(Bronze, FVector(170.f, 170.f, 20.f), FVector(0.f, 0.f, -280.f), FRotator::ZeroRotator, EWRLookMesh::Cylinder);
+				// On its own body the hand hangs lower: the bell is gripped short, its rim clear of the ground.
+				const float K0 = bSkip0 ? 0.55f : 1.f;
+				Kit.Rod(IronS, FVector::ZeroVector, FVector(0.f, 0.f, -100.f * K0), 4.f);
+				Kit.Add(Bronze, FVector(160.f, 160.f, 180.f) * K0, FVector(0.f, 0.f, -190.f * K0), FRotator::ZeroRotator, EWRLookMesh::Cone);
+				Kit.Add(Bronze, FVector(170.f, 170.f, 20.f) * K0, FVector(0.f, 0.f, -280.f * K0), FRotator::ZeroRotator, EWRLookMesh::Cylinder);
 			}), VGrpStatic);
 		}
+		bSkipShape = bSkip0;
 	}
 	else if (K == TEXT("starving_one"))
 	{
@@ -589,10 +598,11 @@ void UWRVoidBody::BuildLook()
 	}
 	else if (K == TEXT("echo"))
 	{
-		// The 4 m tail of mirror-black plumes raised like a lyre: what you see at night, catching the rifts' light.
+		// The 4 m tail of mirror-black plumes raised like a lyre: what you see at night, catching the rifts' light. Its own
+		// body grows its own tail feathers: the drawn lyre only stood over a borrowed one.
 		FVector Hip = C->GetActorLocation();
 		const FName HipBone = BoneAt(TEXT("pelvis"), Hip).IsNone() ? BoneAt(TEXT("hips"), Hip) : C->FindBone(TEXT("pelvis"));
-		AddGroup(HipBone, Hip - Fwd * Rad * 0.6f, Yaw, Blocks([&](FKit& Kit)
+		if (!bSkipShape) AddGroup(HipBone, Hip - Fwd * Rad * 0.6f, Yaw, Blocks([&](FKit& Kit)
 		{
 			const FSurf Plume = FSurf::Glaze(VcHex(TEXT("#0A0A0E")), 0.05f);
 			for (int32 p = 0; p < 16; ++p)

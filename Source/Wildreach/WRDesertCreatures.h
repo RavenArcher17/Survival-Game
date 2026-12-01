@@ -149,6 +149,9 @@ private:
 	FVector OwnBaseLoc = FVector::ZeroVector;
 	FRotator OwnBaseRot = FRotator::ZeroRotator;
 	bool bOwnBase = false;
+	/** Parts a body made for it still lacks (Ahrumet's sunstone eye in the brow and the sun-disc ring behind its head). */
+	void BuildOwnParts(AWRCreature* C, USkeletalMeshComponent* Skel);
+	bool bOwnParts = false;
 };
 
 struct WILDREACH_API FWRDesertAI

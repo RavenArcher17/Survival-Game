@@ -187,6 +187,38 @@ model's own pose during any clip, plus the scraps left floating. Import into `/G
 `creatures.json` like the other creatures (`meshYaw` -90 for anything built from a Mixamo rig). "Unknown error while
 generating motion" usually clears by nudging the elbow markers up to the bend and the chin down to the jaw line.
 
+The giant bosses (11-30, Old Gnarl 18 m, Sylvaroth 20 m) went the same way, with a few more lessons:
+- Read the marker view instead of guessing: the page's WebGL contexts are created with `preserveDrawingBuffer` forced
+  on (patch `HTMLCanvasElement.prototype.getContext` before the upload), so `gl.readPixels` on the 690 x 500 marker
+  canvas gives the silhouette (background 160 grey). Mixamo centres the model's box on x 345 and stands it on the
+  bottom; a front render of the same model at that scale (ortho camera, same px per metre) is a sharp picture to pick
+  joints from, in canvas pixels.
+- Markers on the mesh, every one: a groin between two legs that sits in the gap fails the rig. Bodies off the centre
+  line (one arm lower, roots of different lengths) want "Use Symmetry" off, and it turns itself back on after a failed
+  try (it then mirrors your next drag): check it before every try.
+- A body of thin ribs, horns and long claws (Sylvaroth) failed three times whatever the markers: `pack_for_page.py ...
+  --remesh 0.022` voxel-remeshes the throwaway copy into one closed solid (loose scraps dropped, scale kept from the
+  full model) and that rigged at once; the full mesh still gets the weights in `survivor_build.py`. Under ~0.015 the
+  ankles of a 20 m body break off.
+- The browser pane hands a finished download to the app, which holds it in
+  `%LOCALAPPDATA%/Claude-Data/<profile>/downloads-under-way/<n>/` (a file with no extension) until it is saved:
+  copy the Creature Pack zip from there (`unzip -t` it first).
+- `check_actions.py` frames by the body's own height now (it was fixed for a 1.8 m person).
+- `wire_creatures.mjs` knows Mixamo rigs: a boss that borrowed another Mixamo body keeps the clip it had in each slot.
+  It also drops what only dressed a borrowed body: a portal boss's `overlay` (M_TameMorph paint), `look.hideMesh`
+  (a body drawn in code over a hidden rig) and `look.hideBones`.
+- Second round (12-01), what rigged and what didn't. The remeshed copy is the default now: Rime-Witch and Brannoch failed
+  plain and rigged remeshed; Bridge Sentinel, Fungal Behemoth, Ossuary Lord and Echo rigged remeshed first time.
+  `--largest` keeps only the biggest piece (floating shards round the hands). A body of thin legs wants a finer voxel
+  (Echo lost a shin at 0.018 x 3.6 m, kept it at 0.007): look at `markerview` before the upload.
+- Marker heights by the body's proportions, not by where the cloth ends: groin about 0.45-0.47 of the height, knees
+  about 0.28. A long coat hides both, and markers dropped to the coat's hem (groin 0.32, knees 0.16) are a likely fail.
+- Still failing after three tries each (left on their borrowed bodies for now): arms hanging flush against a coat or
+  robe (Gravedigger, Bell-Ringer, the Risen Mourner's thin skeleton, with No Fingers too), and Lyrathis (arms bent
+  down to the hips, crystal arcs at the hands, plain / remeshed / largest). They want arms away from the body.
+- `survivor_build.py ... --rigid Head 0.7`: everything above 0.7 of the height rides one bone (blended over 5% below).
+  The Fungal Behemoth's cap bent like cloth with the arms; rigid on the head it stays a cap.
+
 Winged figures (Ignessa): `blender -b -P rig_special.py -- out\ignessa_tb_textured.glb out\ignessa.fbx --body fae` gives
 a body, a head and a hinged wing per side behind the shoulders (wings found as whatever spreads out to the sides above
 the waist), with floating, swaying and wing-fanning clips; `meshYaw` 0 and `fly` / `hover` mapped to Run / Idle.

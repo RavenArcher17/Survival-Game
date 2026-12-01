@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+### Creatures: the humanoid bosses get bodies of their own (12-01)
+
+- Rigged on Mixamo and given the Creature Pack moves (breathing idle, walk, run, swipe, punch, jump attack, roar,
+  death): **Old Gnarl** (the walking oak, its axes and pale wood kept, the old bark boards gone), **Sylvaroth** (a
+  root mass of ten roots under it), the **Mould-Born**, **Bödvildr**, **Brannoch**, the **Frostbound Thurs**, the
+  **Rime-Witch**, the **Fallen Smith**, **Ahrumet** (a gold pharaoh colossus, its 6 m sun-disc ring behind its head),
+  the **Null Warden** (his black bronze bell kept, gripped short), the **Unravelled** (its lit voidglass heart and
+  tuning-staff kept), the **Bridge Sentinel** (its ring of wind-vanes behind it, still turning and spinning in the
+  fight), the **Fungal Behemoth** (its cap rides its head, stiff), the **Ossuary Lord** (the three soulstone
+  keystones, its bone pile and bone wave kept) and the **Echo** (its own tail feathers; the drawn lyre of plumes gone).
+- Portal bosses on their own bodies drop the paint that dressed a shared one.
+- `Tools/creatureportraits.ps1` refuses more than six bosses in one run (the 7th stood past the stage's floor).
+- Still on their old bodies: the Gravedigger, the Bell-Ringer, the Risen Mourner and Bearer and Lyrathis (Mixamo's
+  rigger fails on arms held tight to a coat or robe), Hrimgerdr, the Mirrored Twins and Nhal (next).
+
 ### Creatures: the last bodies (11-30)
 
 - **Aeolith, the Sky Serpent**: a 60 m jade serpent with red saddles and a hood of feathered wings behind its head.

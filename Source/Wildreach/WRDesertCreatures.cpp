@@ -5,6 +5,8 @@
 #include "WRDesertHazards.h"
 #include "Wildreach.h"
 #include "WRAttackRows.h"
+#include "WRBuildLook.h"
+#include "WRBuildLookKit.h"
 #include "WRAttributeSet.h"
 #include "WRCharacter.h"
 #include "WRCharacterMovementComponent.h"
@@ -235,10 +237,59 @@ void UWRDesertBody::BuildLook()
 	}
 }
 
+void UWRDesertBody::BuildOwnParts(AWRCreature* C, USkeletalMeshComponent* Skel)
+{
+	using namespace WRLookKit;
+	const FWRCreatureDef* Def = C->GetDef();
+	if (!Def) return;
+	if (C->CreatureId != TEXT("ahrumet")) { bOwnParts = true; return; }
+	const FName HeadB = C->FindBone(TEXT("head"));
+	if (HeadB.IsNone()) { bOwnParts = true; return; }
+	const FVector Head = Skel->GetSocketLocation(HeadB);
+	if (FVector::DistSquared(Head, C->GetActorLocation()) < FMath::Square(10.f)) return;   // not posed yet
+	bOwnParts = true;
+	// Ahrumet (cook 2.14): the 6 m sun-disc ring behind its head; its body was made without one, it rides the head bone.
+	// (The cook's one sunstone eye in the brow is left out: the pharaoh face has its own eyes, and the deep head-cloth
+	// swallowed every placement tried; the beams still come from the head.)
+	const float HH = Def->HalfHeight;
+	const FRotator Yaw(0.f, C->GetActorRotation().Yaw, 0.f);
+	const FVector Fwd = Yaw.Vector();
+	const auto Part = [&](const FVector& At, TFunctionRef<void(FKit&)> Fill) -> USceneComponent*
+	{
+		TArray<FWRLookBlock> Blocks;
+		FKit Kit(FTransform::Identity, Blocks);
+		Fill(Kit);
+		USceneComponent* Frame = NewObject<USceneComponent>(C);
+		Frame->RegisterComponent();
+		Frame->AttachToComponent(Skel, FAttachmentTransformRules(EAttachmentRule::SnapToTarget, EAttachmentRule::SnapToTarget, EAttachmentRule::KeepWorld, false), HeadB);
+		Frame->SetWorldScale3D(FVector(1.f));
+		Frame->SetWorldLocationAndRotation(At, Yaw);
+		FWRBuildLook::Spawn(C, Frame, Blocks, FLinearColor::White, false);
+		return Frame;
+	};
+	const FSurf Sun = FSurf::Lit(FLinearColor(1.f, 0.62f, 0.18f), 6.f);
+	const FSurf Gold = FSurf::Steel(FLinearColor(0.55f, 0.36f, 0.12f), 0.35f);
+	Part(Head + FVector(0.f, 0.f, HH * 0.12f) - Fwd * HH * 0.16f, [&](FKit& Kit)
+	{
+		const float R = 300.f;
+		for (int32 s = 0; s < 40; ++s)
+		{
+			const float A = s * PI / 20.f;
+			Kit.Add(Gold, FVector(24.f, 2.f * PI * R / 36.f, 46.f), FVector(0.f, FMath::Cos(A) * R, FMath::Sin(A) * R), FRotator(0.f, 0.f, FMath::RadiansToDegrees(A)));
+		}
+		for (int32 s = 0; s < 12; ++s)
+		{
+			const float A = s * PI / 6.f;
+			Kit.Add(Sun.Dim(0.6f), FVector(10.f, 14.f, 70.f), FVector(-6.f, FMath::Cos(A) * (R + 55.f), FMath::Sin(A) * (R + 55.f)), FRotator(0.f, 0.f, FMath::RadiansToDegrees(A) - 90.f));
+		}
+	});
+}
+
 void UWRDesertBody::TickOwnBody(AWRCreature* C, float DeltaTime)
 {
 	USkeletalMeshComponent* Skel = C->GetCreatureSkel();
 	if (!Skel || !Skel->GetSkeletalMeshAsset()) return;
+	if (!bOwnParts) BuildOwnParts(C, Skel);
 	// The Matriarch's mirages cast no shadow (cook 2.13.2): only the real one does.
 	if (C->CreatureId == TEXT("matriarch_mirage") && Skel->CastShadow) Skel->SetCastShadow(false);
 	const bool bAlive = C->IsAlive();

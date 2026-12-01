@@ -34,6 +34,9 @@ $cmds = @('WRBotPause 1', 'wait 1', 'WRHideMe 1', "WRHour $Hour", 'wait 3')
 # next (the clear reaches 30 m round the hidden survivor). A boss raises arena walls that stay, so each boss gets its own
 # spot, every one further toward +X: the front camera looks toward +X, so earlier walls stay behind it.
 $bossX = -12000
+# The stage's floor ends past x 18000: a 7th boss would stand over nothing (it hangs at the spawn height, all sky).
+$bossCount = @($Ids | Where-Object { $bosses -contains $_ }).Count
+if ($bossCount -gt 6) { throw "creatureportraits: $bossCount bosses in one run; the stage has room for 6 (run them in batches)" }
 foreach ($id in $Ids) {
 	$boss = $bosses -contains $id
 	if ($boss) { $x = $bossX; $bossX += 6000 } else { $x = -18000 }

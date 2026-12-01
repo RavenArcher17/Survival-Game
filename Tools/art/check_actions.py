@@ -35,9 +35,11 @@ for w in wanted:
     v = [e.matrix_world @ p.co for p in e.data.vertices]
     c = Vector([sum(p[i] for p in v) / len(v) for i in range(3)])
     print("CHK", act.name, "frames", tuple(act.frame_range), "centre", tuple(round(x, 2) for x in c), "height", round(max(p.z for p in v) - min(p.z for p in v), 2))
+    # framed for a 1.8 m person; anything taller (a boss) moves the camera back by its own height
+    fit = max(1.0, (max(p.z for p in v) - min(p.z for p in v)) / 1.8)
     for k, loc in enumerate([(0, -4.2, 1.1), (4.2, 0, 1.1)]):
-        cam.location = Vector(loc) + Vector((c.x, c.y, 0))
-        cam.rotation_euler = (Vector((c.x, c.y, 0.9)) - cam.location).to_track_quat("-Z", "Y").to_euler()
+        cam.location = Vector(loc) * fit + Vector((c.x, c.y, 0))
+        cam.rotation_euler = (Vector((c.x, c.y, 0.9 * fit)) - cam.location).to_track_quat("-Z", "Y").to_euler()
         scene.render.filepath = out.replace(".png", f"_{len(shots)}.png")
         bpy.ops.render.render(write_still=True)
         shots.append(scene.render.filepath)

@@ -1033,6 +1033,10 @@ void UWRGraveBossBody::BuildLook()
 	FVector ArmL = HandL;
 	const FName ArmLBone = BoneAt(TEXT("leftforearm"), ArmL);
 	const float Sc = HH / 210.f;   // the parts' scale to the boss's height (a 4.2 m figure = 1)
+	// On a body made for it (ownBody) the silhouette is the mesh's: only what it lacks and what the fight works with is
+	// still built (the Bell-Ringer's bells and rope, the Gravedigger's spade, cage and lantern, the Ossuary Lord's
+	// keystones, pile and bone wave).
+	const bool bOwn = Def->bOwnBody;
 
 	if (K == TEXT("bell_ringer"))
 	{
@@ -1065,7 +1069,7 @@ void UWRGraveBossBody::BuildLook()
 		{
 			for (int32 c = 0; c < 5; ++c) Kt.Add(GlSurf::Cloth(GlRopeC()), FVector(18.f * Sc, 18.f * Sc, 4.f * Sc), FVector(c * 7.f * Sc, 0.f, 0.f), FRotator(90.f, 0.f, 12.f * c), EWRLookMesh::Cylinder);
 		}), BRopeWrap);
-		AddGroup(SpineBone, Spine, Yaw, Blocks([&](FKit& Kt)
+		if (!bOwn) AddGroup(SpineBone, Spine, Yaw, Blocks([&](FKit& Kt)
 		{
 			for (int32 r = 0; r < 9; ++r)
 			{
@@ -1115,22 +1119,22 @@ void UWRGraveBossBody::BuildLook()
 		// keystone skulls crusted in soulstone (brow, chest, spine) that glow. Collapsed: its pile, with the keystones where
 		// the blows go (FWRGraveBoss keystone points), dark once smashed.
 		const GlSurf Crust = GlSoulstone(3.f);
-		AddGroup(HeadBone, Head, Yaw, Blocks([&](FKit& Kt)
+		if (!bOwn) AddGroup(HeadBone, Head, Yaw, Blocks([&](FKit& Kt)
 		{
 			for (int32 s = 0; s < 9; ++s) GlSkull(Kt, FRotator(0.f, 40.f * s, 0.f).Vector() * 34.f * Sc + FVector(0.f, 0.f, 40.f * Sc), 1.4f * Sc, 40.f * s);
 		}), BBody);
 		AddGroup(HeadBone, Head + Fwd * 30.f * Sc, Yaw, Blocks([&](FKit& Kt) { GlSkull(Kt, FVector::ZeroVector, 2.2f * Sc, 0.f, 2.f, &Crust); }), BKeystone + 0);
-		AddGroup(SpineBone, Spine + Fwd * Rad * 0.55f, Yaw, Blocks([&](FKit& Kt)
+		AddGroup(SpineBone, Spine + Fwd * Rad * (bOwn ? 0.3f : 0.55f), Yaw, Blocks([&](FKit& Kt)
 		{
-			for (int32 r = 0; r < 4; ++r) for (int32 rib = 0; rib < 5; ++rib) for (const float S : { -1.f, 1.f })
+			if (!bOwn) for (int32 r = 0; r < 4; ++r) for (int32 rib = 0; rib < 5; ++rib) for (const float S : { -1.f, 1.f })
 			{
 				Kt.Rod(GlBone(0.9f), FVector(-10.f, S * 6.f, (-60.f + r * 40.f + rib * 7.f) * Sc), FVector(10.f * Sc, S * 50.f * Sc, (-70.f + r * 40.f + rib * 7.f) * Sc), 4.f * Sc);
 			}
 			GlSkull(Kt, FVector(14.f * Sc, 0.f, 10.f * Sc), 2.f * Sc, 0.f, 2.f, &Crust);
 		}), BKeystone + 1);
-		AddGroup(SpineBone, Spine - Fwd * Rad * 0.5f, Yaw + FRotator(0.f, 180.f, 0.f), Blocks([&](FKit& Kt) { GlSkull(Kt, FVector::ZeroVector, 2.f * Sc, 0.f, 2.f, &Crust); }), BKeystone + 2);
+		AddGroup(SpineBone, Spine - Fwd * Rad * (bOwn ? 0.3f : 0.5f), Yaw + FRotator(0.f, 180.f, 0.f), Blocks([&](FKit& Kt) { GlSkull(Kt, FVector::ZeroVector, 2.f * Sc, 0.f, 2.f, &Crust); }), BKeystone + 2);
 		static const TCHAR* const Limbs[4][2] = { { TEXT("leftarm"), TEXT("leftforearm") }, { TEXT("rightarm"), TEXT("rightforearm") }, { TEXT("leftupleg"), TEXT("leftleg") }, { TEXT("rightupleg"), TEXT("rightleg") } };
-		for (int32 l = 0; l < 4; ++l)
+		for (int32 l = 0; l < (bOwn ? 0 : 4); ++l)
 		{
 			FVector A, B;
 			const FName Ba = BoneAt(Limbs[l][0], A), Bb = BoneAt(Limbs[l][1], B);
@@ -1177,7 +1181,7 @@ void UWRGraveBossBody::BuildLook()
 	{
 		// A horse skull under a white sheet for a head (the Mari Lwyd), an oilskin coat, a 2.5 m iron spade, a coffin-shaped
 		// mortsafe cage strapped to his back (its door on hinges), a lantern on a pole off the cage over his left shoulder.
-		AddGroup(HeadBone, Head, Yaw, Blocks([&](FKit& Kt)
+		if (!bOwn) AddGroup(HeadBone, Head, Yaw, Blocks([&](FKit& Kt)
 		{
 			const float S = Sc;
 			Kt.Add(GlBone(), FVector(70.f, 28.f, 30.f) * S, FVector(40.f * S, 0.f, 4.f * S));                         // the long face
@@ -1186,7 +1190,7 @@ void UWRGraveBossBody::BuildLook()
 			for (int32 t = 0; t < 8; ++t) Kt.Add(GlBone(0.85f), FVector(3.f, 3.f, 8.f) * S, FVector((50.f + 6.f * t) * S, (t % 2 ? 7.f : -7.f) * S, -10.f * S));
 			Kt.Add(GlBone(0.9f), FVector(64.f, 22.f, 8.f) * S, FVector(42.f * S, 0.f, -18.f * S), FRotator(-8.f, 0.f, 0.f));
 		}), BStatic);
-		AddGroup(HeadBone, Head, Yaw, Blocks([&](FKit& Kt)
+		if (!bOwn) AddGroup(HeadBone, Head, Yaw, Blocks([&](FKit& Kt)
 		{
 			// The sheet falls from the crown over the skull's back and shoulders to mid-chest, its hem ragged.
 			for (int32 p = 0; p < 10; ++p)

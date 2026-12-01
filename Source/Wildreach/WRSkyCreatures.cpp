@@ -173,8 +173,9 @@ USceneComponent* UWRSkyBody::AddGroup(FName Bone, const FVector& WorldAt, const 
 	AWRCreature* C = Cast<AWRCreature>(GetOwner());
 	USkeletalMeshComponent* Body = Skel();
 	if (!C || !Body || Blocks.Num() == 0) return nullptr;
-	// A body made for it (creatures.json ownBody) has its own wings, crest, mane and vanes: only a gape that opens is drawn.
-	if (C->GetDef() && C->GetDef()->bOwnBody && Kind != SkGGape) return nullptr;
+	// A body made for it (creatures.json ownBody) has its own wings, crest and mane: only a gape that opens is drawn, and
+	// the Bridge Sentinel's ring of wind-vanes (its stone body was made without one; the fight turns, stops and spins them).
+	if (C->GetDef() && C->GetDef()->bOwnBody && Kind != SkGGape && Kind != SkGVanes) return nullptr;
 	USceneComponent* Frame = NewObject<USceneComponent>(C);
 	Frame->RegisterComponent();
 	Frame->AttachToComponent(Body, FAttachmentTransformRules(EAttachmentRule::SnapToTarget, EAttachmentRule::SnapToTarget, EAttachmentRule::KeepWorld, false), Bone);
@@ -341,20 +342,23 @@ void UWRSkyBody::BuildLook()
 		// harp chord); they stop and point down before the Vane slam, spin up to a whine for the Vane spin.
 		FVector Hd = Head;
 		const FName HdB = HeadBone;
-		AddGroup(HdB, Hd - Fwd * Rad * 0.45f + FVector(0, 0, HH * 0.12f), FRotator(0.f, Yaw.Yaw, 0.f), Blocks([&](FKit& Kit)
+		// On its own stone body (hunched, the head sunk between armoured shoulders) the ring stands further back, clear of the hump.
+		const bool bOwnBs = Def && Def->bOwnBody;
+		const float Sv = bOwnBs ? 1.15f : 1.f;
+		AddGroup(HdB, Hd - Fwd * Rad * (bOwnBs ? 1.1f : 0.45f) + FVector(0, 0, HH * (bOwnBs ? 0.05f : 0.12f)), FRotator(0.f, Yaw.Yaw, 0.f), Blocks([&](FKit& Kit)
 		{
 			const FSurf Gran = FSurf::Stone(ScHex(TEXT("E2DED6")) * 0.62f, 0.85f);
 			for (int32 r = 0; r < 16; ++r)
 			{
 				const float A = r * PI / 8.f;
-				Kit.Add(Gran, FVector(14.f, 24.f, 22.f), FVector(0.f, FMath::Cos(A) * 110.f, FMath::Sin(A) * 110.f), FRotator(0.f, 0.f, FMath::RadiansToDegrees(A)));
+				Kit.Add(Gran, FVector(14.f, 24.f, 22.f) * Sv, FVector(0.f, FMath::Cos(A) * 110.f, FMath::Sin(A) * 110.f) * Sv, FRotator(0.f, 0.f, FMath::RadiansToDegrees(A)));
 			}
 			for (int32 v = 0; v < 8; ++v)
 			{
 				const float A = v * PI / 4.f;
 				const FVector Dir(0.f, FMath::Cos(A), FMath::Sin(A));
-				Kit.Add(Gran, FVector(6.f, 22.f, 90.f), Dir * 165.f, FRotator(0.f, 0.f, FMath::RadiansToDegrees(A) - 90.f));
-				Kit.Add(FSurf::Stone(ScHex(TEXT("9A958C")) * 0.55f, 0.9f), FVector(8.f, 30.f, 8.f), Dir * 112.f, FRotator(0.f, 0.f, FMath::RadiansToDegrees(A) - 90.f));
+				Kit.Add(Gran, FVector(6.f, 22.f, 90.f) * Sv, Dir * 165.f * Sv, FRotator(0.f, 0.f, FMath::RadiansToDegrees(A) - 90.f));
+				Kit.Add(FSurf::Stone(ScHex(TEXT("9A958C")) * 0.55f, 0.9f), FVector(8.f, 30.f, 8.f) * Sv, Dir * 112.f * Sv, FRotator(0.f, 0.f, FMath::RadiansToDegrees(A) - 90.f));
 			}
 		}), SkGVanes);
 	}

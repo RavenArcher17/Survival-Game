@@ -449,14 +449,21 @@ void UWRForestBossBody::BuildLook()
 		const FName FootLB = BoneAny({ TEXT("leftfoot") }, FootL), FootRB = BoneAny({ TEXT("rightfoot") }, FootR);
 		const FName ThighLB = BoneAny({ TEXT("leftupleg") }, ThighL), ShinRB = BoneAny({ TEXT("rightleg") }, ShinR);
 		const float Plate = H * 0.034f;   // 30 cm on an 18 m oak
+		// On its own body (creatures.json ownBody) the trunk, branch fists, root feet and crown are the mesh's: only the
+		// plates (the strip-and-burn fight), the axes and the knothole glow are added, seated on its own trunk (measured
+		// on the Mixamo build: the bark faces 0.49 x radius in front of the chest bone and 0.34 behind, the trunk ~4 m
+		// across, the forearms ~1.25 m thick).
+		const bool bOwn = Def->bOwnBody;
 		// Chest and back plates: furrowed bark in staggered vertical slabs, 7 across, 3 high, a little proud of the body;
 		// the pale wood under each is one heartwood slab with sap beading at its edges.
 		for (int32 Side = 0; Side < 2; ++Side)
 		{
 			const float Dir = Side == 0 ? 1.f : -1.f;
-			const FVector At = Chest + Fwd * Dir * Rad * 0.78f;
+			const FVector At = Chest + Fwd * Dir * (bOwn ? Rad * (Side == 0 ? 0.47f : 0.32f) : Rad * 0.78f);
 			const FRotator Face(0.f, Yaw.Yaw + (Side == 0 ? 0.f : 180.f), 0.f);
-			AddGroup(ChestB, At, Face, Blocks([&](FblKit& K)
+			// Its own body's bark is the plate (code slabs on it read as boards nailed on, 11-30 portraits): only the pale
+			// wood shows, where a plate has been stripped.
+			USceneComponent* BarkF = bOwn ? nullptr : AddGroup(ChestB, At, Face, Blocks([&](FblKit& K)
 			{
 				for (int32 Col = 0; Col < 7; ++Col)
 				{
@@ -470,7 +477,7 @@ void UWRForestBossBody::BuildLook()
 				// Moss on the upward ledges of the bark.
 				K.Add(FblMoss(), FVector(Plate * 1.3f, Rad * 1.3f, H * 0.03f), FVector(Plate * 0.7f, 0.f, H * 0.33f));
 			}), FblBark0 + Side);
-			AddGroup(ChestB, At, Face, Blocks([&](FblKit& K)
+			USceneComponent* PaleF = AddGroup(ChestB, At, Face, Blocks([&](FblKit& K)
 			{
 				K.Add(FblPale(1.f), FVector(Plate * 0.6f, Rad * 1.45f, H * 0.62f), FVector(-Plate * 0.2f, 0.f, 0.f));
 				for (int32 b = 0; b < 6; ++b)
@@ -478,9 +485,11 @@ void UWRForestBossBody::BuildLook()
 					K.Add(FblAmber(1.4f), FVector(Plate * 0.5f, Rad * 0.06f, Rad * 0.08f), FVector(Plate * 0.15f, (b - 2.5f) * Rad * 0.24f, -H * 0.28f + (b % 2) * H * 0.04f));
 				}
 			}), FblPale0 + Side);
+			// Narrowed to its own trunk.
+			if (bOwn) for (USceneComponent* F : { BarkF, PaleF }) if (F) F->SetWorldScale3D(FVector(1.f, 0.55f, 1.f));
 		}
 		// The mouth-hollow: the trunk split down its front into a deep dark hollow, splintered at its lips.
-		AddGroup(ChestB, Chest + Fwd * Rad * 0.82f, Yaw, Blocks([&](FblKit& K)
+		if (!bOwn) AddGroup(ChestB, Chest + Fwd * Rad * 0.82f, Yaw, Blocks([&](FblKit& K)
 		{
 			K.Add(FblDark(), FVector(Plate * 1.6f, Rad * 0.34f, H * 0.42f), FVector(Plate * 0.6f, 0.f, -H * 0.02f));
 			for (int32 s = 0; s < 8; ++s)
@@ -498,8 +507,8 @@ void UWRForestBossBody::BuildLook()
 			const FVector Along = (HandAt[Arm] - ForeAt[Arm]);
 			const float Len = FMath::Max(H * 0.2f, Along.Size());
 			const FRotator ArmRot = FRotationMatrix::MakeFromX(Along.GetSafeNormal()).Rotator();
-			const float ArmR = Rad * 0.32f;
-			AddGroup(ForeB[Arm], ForeAt[Arm], ArmRot, Blocks([&](FblKit& K)
+			const float ArmR = Rad * (bOwn ? 0.22f : 0.32f);
+			if (!bOwn) AddGroup(ForeB[Arm], ForeAt[Arm], ArmRot, Blocks([&](FblKit& K)
 			{
 				for (int32 q = 0; q < 6; ++q)
 				{
@@ -515,7 +524,7 @@ void UWRForestBossBody::BuildLook()
 		}
 		// Fists of knotted branches: five gnarled fingers splayed from each hand, twigs at their ends.
 		const FName HandB[2] = { HandLB, HandRB };
-		for (int32 Arm = 0; Arm < 2; ++Arm)
+		for (int32 Arm = 0; Arm < (bOwn ? 0 : 2); ++Arm)
 		{
 			FWRToolMesh M;
 			const FVector Out = (HandAt[Arm] - ForeAt[Arm]).GetSafeNormal();
@@ -530,7 +539,7 @@ void UWRForestBossBody::BuildLook()
 		// Root feet: six roots splaying from each foot into the ground.
 		const FName FootB[2] = { FootLB, FootRB };
 		const FVector FootAt[2] = { FootL, FootR };
-		for (int32 Leg = 0; Leg < 2; ++Leg)
+		for (int32 Leg = 0; Leg < (bOwn ? 0 : 2); ++Leg)
 		{
 			FWRToolMesh M;
 			for (int32 r = 0; r < 6; ++r)
@@ -553,6 +562,18 @@ void UWRForestBossBody::BuildLook()
 			Axe(K, FVector(Rad * 0.15f, Rad * 0.12f, H * 0.05f), FVector(0.7f, 0.7f, 0.f), 0.2f);
 			Axe(K, FVector(-Rad * 0.1f, Rad * 0.15f, -H * 0.06f), FVector(-0.3f, 0.9f, 0.f), -0.3f);
 		}), FblStatic);
+		// Its own body has its knothole glow in the trunk's face, at its chest: a small ember-knot there gives it light.
+		if (bOwn)
+		{
+			if (USceneComponent* Knot = AddGroup(ChestB, Chest + Fwd * Rad * 0.47f, Yaw, Blocks([&](FblKit& K)
+			{
+				K.Disc(FblAmber(3.f), FVector::ZeroVector, FVector::ForwardVector, Rad * 0.06f, Rad * 0.02f);
+			}), FblStatic))
+			{
+				AddLight(Knot, FVector(Rad * 0.15f, 0.f, 0.f), FblRgb(208, 138, 30), 2500.f, H * 0.6f);
+			}
+			return;
+		}
 		// The amber knothole eyes high on the bole.
 		if (USceneComponent* Eyes = AddGroup(HeadB, Head + Fwd * Rad * 0.35f, Yaw, Blocks([&](FblKit& K)
 		{
@@ -765,10 +786,15 @@ void UWRForestBossBody::BuildLook()
 		const FName ArmLB = BoneAny({ TEXT("leftarm") }, ArmL), ForeLB = BoneAny({ TEXT("leftforearm") }, ForeL), HandLB = BoneAny({ TEXT("lefthand") }, HandL);
 		const FName ArmRB = BoneAny({ TEXT("rightarm") }, ArmR), ForeRB = BoneAny({ TEXT("rightforearm") }, ForeR), HandRB = BoneAny({ TEXT("righthand") }, HandR);
 		const FLinearColor Lattice = FblRgb(90, 74, 58) * 0.5f;
+		// On its own body (ownBody) the cage, the burl head, the lattice arms and claws are the mesh's (a rib cage of
+		// roots, a horned skull, long root claws): the foxfire and burials go inside its ribs, the pods on its back, and
+		// the root mass it stands in reaches from its hips down into the ground (measured on the Mixamo build: hips 11 m
+		// up, the back 2.6 m behind the chest bone, the ribs ~3 m across).
+		const bool bOwn = Def->bOwnBody;
 		// The cage: hoops of fused root round the torso at each spine bone, braided diagonals between them.
 		const FName CageB[2] = { Spine1B, Spine2B };
 		const FVector CageAt[2] = { Spine1, Spine2 };
-		for (int32 c = 0; c < 2; ++c)
+		for (int32 c = 0; c < (bOwn ? 0 : 2); ++c)
 		{
 			FWRToolMesh M;
 			const float CageR = Rad * (c == 0 ? 0.95f : 1.05f);
@@ -808,8 +834,10 @@ void UWRForestBossBody::BuildLook()
 		}), FblFoxfire))
 		{
 			AddLight(Core, FVector::ZeroVector, FblRgb(127, 224, 122), 9000.f, H * 1.4f);
+			if (bOwn) Core->SetWorldScale3D(FVector(0.5f));   // inside its own ribs
 		}
 		// The head: a burl the size of a cottage split into a jaw of splintered heartwood fangs; amber eye hollows.
+		if (!bOwn)
 		{
 			FWRToolMesh M;
 			TArray<FVector> Prof;
@@ -838,7 +866,7 @@ void UWRForestBossBody::BuildLook()
 		// The lattice arms: three braided roots along each arm, root-claws splaying at the hands.
 		const FName ArmB[2][3] = { { ArmLB, ForeLB, HandLB }, { ArmRB, ForeRB, HandRB } };
 		const FVector ArmAt[2][3] = { { ArmL, ForeL, HandL }, { ArmR, ForeR, HandR } };
-		for (int32 Arm = 0; Arm < 2; ++Arm)
+		for (int32 Arm = 0; Arm < (bOwn ? 0 : 2); ++Arm)
 		{
 			for (int32 Seg = 0; Seg < 2; ++Seg)
 			{
@@ -870,7 +898,7 @@ void UWRForestBossBody::BuildLook()
 		}
 		// The hump of living canopy on its back: moss, ferns, saplings, a few dead branches (a hill with trees on it).
 		const FVector Back = Spine2 - Fwd * Rad * 0.7f + Up * H * 0.12f;
-		AddGroup(Spine2B, Back, Yaw, Blocks([&](FblKit& K)
+		if (!bOwn) AddGroup(Spine2B, Back, Yaw, Blocks([&](FblKit& K)
 		{
 			for (int32 m = 0; m < 10; ++m)
 			{
@@ -879,12 +907,13 @@ void UWRForestBossBody::BuildLook()
 			}
 		}), FblCrown);
 		static const TCHAR* Plants[] = { TEXT("sapling"), TEXT("fern"), TEXT("sapling"), TEXT("fern"), TEXT("hazel"), TEXT("fern"), TEXT("sapling") };
-		for (int32 p = 0; p < 7; ++p)
+		for (int32 p = 0; p < (bOwn ? 0 : 7); ++p)
 		{
 			const FVector At = Back + Fwd * (-Rad * 0.12f * p) + Right * ((p % 3) - 1) * Rad * 0.32f + Up * H * 0.04f;
 			const bool bFern = FCString::Strcmp(Plants[p], TEXT("fern")) == 0;
 			AddKitMesh(Spine2B, At, FRotator(0.f, Yaw.Yaw + 51.f * p, 0.f), Plants[p], p % 4, bFern ? H * 0.12f : H * (0.35f + 0.08f * (p % 2)), FblCrown);
 		}
+		if (!bOwn)
 		{
 			FWRToolMesh M;
 			for (int32 d = 0; d < 4; ++d)
@@ -903,15 +932,37 @@ void UWRForestBossBody::BuildLook()
 				for (int32 i = 0; i <= 8; ++i) { const float T = i / 8.f; const float R = Rad * 0.12f * FMath::Pow(FMath::Max(0.f, FMath::Sin(T * PI)), 0.8f) + 2.f; Prof.Add(FVector(T, R, R * 0.9f)); }
 				M.Lathe(FVector(-Rad * 0.15f * p, ((p % 2) ? 1.f : -1.f) * Rad * 0.35f, H * 0.04f), FVector::UpVector, Rad * 0.28f, Prof, 9, FblRgb(150, 96, 40) * 0.55f, 0.6f);
 			}
-			AddMesh(Spine2B, Back, Yaw, M, FblPods);
+			// On its own body the pods stand out of its back in a row down its spine (the frame tipped up: the row runs
+			// down, each pod points backward).
+			if (bOwn) AddMesh(Spine2B, Spine2 - Fwd * Rad * 0.42f + Up * H * 0.02f, FRotator(80.f, Yaw.Yaw, 0.f), M, FblPods);
+			else AddMesh(Spine2B, Back, Yaw, M, FblPods);
 		}
 		// The root mass it stands in (phase 1): thick roots out of its hips, spreading and diving into the moss.
+		if (!bOwn)
 		{
 			FWRToolMesh M;
 			for (int32 r = 0; r < 10; ++r)
 			{
 				const FVector D = FRotator(0.f, r * 36.f + 10.f, 0.f).Vector();
 				M.Tube({ FVector(0.f, 0.f, -H * 0.05f), D * Rad * 0.6f + FVector(0.f, 0.f, -H * 0.1f), D * Rad * 1.3f + FVector(0.f, 0.f, -H * 0.25f), D * Rad * 1.7f + FVector(0.f, 0.f, -H * 0.6f) }, Rad * (0.12f - 0.005f * r), 8, Lattice * 0.95f, 0.92f);
+			}
+			AddMesh(HipsB, Hips, Yaw, M, FblRootMass);
+		}
+		else
+		{
+			// Its own hips stand 11 m up on long legs: tapering roots arc out of them and down past its legs, diving into
+			// the ground a few metres out (two gnarled spans each, thick at the hip, a finger's end in the moss).
+			const float Drop = FMath::Max(H * 0.3f, Hips.Z - (C->GetActorLocation().Z - H));
+			FWRToolMesh M;
+			for (int32 r = 0; r < 10; ++r)
+			{
+				const FVector D = FRotator(0.f, r * 36.f + 10.f, 0.f).Vector();
+				const float Reach = Rad * (1.1f + 0.25f * ((r * 7) % 3));
+				const FVector A(0.f, 0.f, -H * 0.04f);
+				const FVector Mid = D * Reach * 0.45f + FVector(0.f, 0.f, -Drop * 0.35f);
+				const FVector End = D * Reach + FVector(0.f, 0.f, -Drop * 1.03f);
+				FblBranch(M, A, Mid, Rad * 0.085f, Rad * 0.06f, Lattice * 0.95f, r * 3);
+				FblBranch(M, Mid, End, Rad * 0.06f, Rad * 0.018f, Lattice * 0.9f, r * 3 + 1);
 			}
 			AddMesh(HipsB, Hips, Yaw, M, FblRootMass);
 		}

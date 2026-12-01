@@ -1,5 +1,7 @@
 # Blender (headless): build the game-ready player character from Mixamo output.
 #   blender -b -P survivor_build.py -- <rigged_lowpoly.fbx> <fullres.fbx> <anim_dir> [<anim_dir> ...] --out <out.fbx> [--preview out.png] [--cut-stretch 2.5]
+#   [--rigid Head 0.7]: everything above 0.7 of the height rides that bone alone (blended over the 5% below): a stiff part
+#   the decimated copy's weights let the arms pull (the Fungal Behemoth's cap bent like cloth when it raised its arms).
 # 1. The Mixamo rig was made on a decimated, untextured copy (Mixamo's page can't take our full file): copy its skin
 #    weights onto the full-detail textured mesh (same shape, same place) and bind that mesh to the Mixamo skeleton.
 # 2. Load every animation FBX (Mixamo "without skin" downloads for this character) onto the same skeleton, named after
@@ -68,6 +70,24 @@ if "--smooth-weights" in args:
     bpy.ops.object.mode_set(mode="WEIGHT_PAINT")
     bpy.ops.object.vertex_group_smooth(group_select_mode="ALL", factor=0.5, repeat=int(args[args.index("--smooth-weights") + 1]))
     bpy.ops.object.mode_set(mode="OBJECT")
+if "--rigid" in args:
+    bone, frac = args[args.index("--rigid") + 1], float(args[args.index("--rigid") + 2])
+    rg = next(g for g in full.vertex_groups if g.name == bone or g.name.endswith(":" + bone))
+    zs = [(full.matrix_world @ v.co).z for v in full.data.vertices]
+    z0, h = min(zs), max(zs) - min(zs)
+    top, band = z0 + frac * h, 0.05 * h
+    n = 0
+    for v, z in zip(full.data.vertices, zs):
+        t = min(1.0, max(0.0, (z - (top - band)) / band))
+        if t <= 0.0:
+            continue
+        t = t * t * (3.0 - 2.0 * t)
+        for g in v.groups:
+            if g.group != rg.index:
+                g.weight *= 1.0 - t
+        rg.add([v.index], t, "ADD")
+        n += 1
+    print(f"rigid: {n} verts above {frac:.2f} of the height ride {rg.name}")
 bpy.ops.object.vertex_group_limit_total(limit=4)
 bpy.ops.object.vertex_group_normalize_all(lock_active=False)
 unweighted = sum(1 for v in full.data.vertices if not any(g.weight > 0 for g in v.groups))
