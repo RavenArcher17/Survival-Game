@@ -23,6 +23,9 @@ class WILDREACH_API AWRRoundIsland : public AActor
 public:
 	AWRRoundIsland();
 	virtual void Tick(float DeltaSeconds) override;
+	/** Keep the meadow's grass off a rectangle (map metres: its middle, half sizes, yaw degrees), as off a room's floor: a
+	 *  thing built on the meadow at runtime (the Fire and Frost war hall's gate and its steps). Every machine. */
+	static void KeepGrassOff(const UWorld* World, const FVector2D& CentreM, const FVector2D& HalfM, float Yaw);
 
 protected:
 	virtual void BeginPlay() override;

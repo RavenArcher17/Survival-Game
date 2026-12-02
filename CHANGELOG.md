@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+### The Fire and Frost war hall's gate at Hearthmoot (12-02, Raven: "At Hearthmoot")
+
+- **The war hall is back in the game on the round island.** Its gate stood by the Old Island's North pass, between the
+  Volcanic and the Tundra, which don't meet on the ring, so the endgame raid had nowhere to open. Its gate is now a
+  door into the bank under Hearthmoot's hill, 378 m out from the city's middle and 48 m off the south-west road, looking
+  out over the meadow, its run-back stone and record tablet in front (Data/wildreach_world.json "warHalls", chosen by
+  Tools/terrain/round_life.mjs: the bank's foot, level in front, clear of the city's buildings and plants and the
+  island's dressing; WRWarHall::Start reads it where the hall's pass isn't on the map, on the land's height).
+- **The gate's look**, which never had a look pass: the hill it's cut into is now the island's jointed basalt (the
+  cliffs' own rock panels, round and behind it, colliding on every machine) instead of seven smooth blobs; the basalt
+  half cool dark stone instead of warm brown brick and the ice half the kit's glacier ice instead of flat pale-blue
+  plastic; the round head over the door stands clear of the courses (they ran through it in a jumble), a dark
+  tympanum over the door, the facade two courses taller so head and lintel sit inside it, and the head's ice and
+  basalt stones on their own sides (they were swapped). The meadow's grass stays off its steps and forecourt
+  (AWRRoundIsland::KeepGrassOff). The Old Island's gate wears the same look.
+
 ### The creatures live on the round island (12-01, Raven: "Creatures on the island")
 
 - **Every land on the round island has its creatures now**, not only the Volcanic and the Frozen tundra. The seven lands

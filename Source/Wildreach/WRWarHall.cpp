@@ -29,6 +29,8 @@
 #include "WRWorldDressing.h"
 #include "WRPortalsInternal.h"
 #include "WRBuilding.h"
+#include "WRLand.h"
+#include "WRRoundIsland.h"
 #include "WRAttributeSet.h"
 #include "Components/BoxComponent.h"
 #include "Components/PointLightComponent.h"
@@ -36,6 +38,7 @@
 #include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Engine/StaticMesh.h"
 #include "Misc/DateTime.h"
 #include "Net/UnrealNetwork.h"
 #include "ProceduralMeshComponent.h"
@@ -58,6 +61,31 @@ namespace WRHallImpl
 		return D;
 	}
 	float Frame(const TCHAR* Key, float Fallback) { return DNum(DChild(Raids(), TEXT("frame")), Key, Fallback); }
+	/** This map's own spot for a hall's gate (Data/<map>_world.json "warHalls", made by Tools/terrain/round_life.mjs: the
+	 *  round island's, where the hall's two lands don't meet at a pass), or null on a map without one. */
+	TSharedPtr<FJsonObject> OwnGate(FName Hall)
+	{
+		if (!WRLand::OwnLandMap()) return nullptr;
+		const FString& Map = WRLand::CurrentMap();
+		const FString Short = Map.StartsWith(TEXT("L_")) ? Map.Mid(2).ToLower() : Map.ToLower();
+		return DChild(DChild(FWRTuning::LoadDataFile(Short + TEXT("_world.json")), TEXT("warHalls")), Hall.ToString());
+	}
+	/** The ground under a point: a map with lands of its own reads its height (its collision is built only near players),
+	 *  any other traces down to it. False: none found. */
+	bool GroundUnder(UWorld* World, const FVector& P, float& OutZ)
+	{
+		if (WRLand::OwnLandMap())
+		{
+			const float Z = WRLand::GroundZAt(P, TNumericLimits<float>::Lowest());
+			if (Z > TNumericLimits<float>::Lowest()) { OutZ = Z; return true; }
+			return false;
+		}
+		FHitResult Hit;
+		const FCollisionQueryParams Q(SCENE_QUERY_STAT(WRHallGate), false);
+		if (!World->LineTraceSingleByChannel(Hit, P + FVector(0, 0, 5000.f), P - FVector(0, 0, 8000.f), ECC_WorldStatic, Q)) return false;
+		OutZ = Hit.ImpactPoint.Z;
+		return true;
+	}
 	TSharedPtr<FJsonObject> TilesRow(FName Hall) { return DChild(WRWarHall::Row(Hall), TEXT("tiles")); }
 	float TileNum(FName Hall, const TCHAR* Key, float Fallback) { return DNum(TilesRow(Hall), Key, Fallback); }
 	double Unix() { return double(FDateTime::UtcNow().ToUnixTimestamp()); }
@@ -198,9 +226,13 @@ void WRWarHall::Start(UWorld* World)
 			const TSharedPtr<FJsonObject> H = V->AsObject();
 			const FName Id(*DStr(H, TEXT("id")));
 			if (!IsLive(Id)) continue;
-			// Its pass on this island (none: not this world's).
+			// Its pass on this island, or this map's own spot for its gate (the round island: Fire and Frost don't meet at a
+			// pass on the ring, its gate is a door into the bank under Hearthmoot's hill: Raven 12-02); neither: not this
+			// world's.
 			const FWRPoi* Pass = FWRPoi::All.FindByPredicate([&H](const FWRPoi& P) { return P.Kind == TEXT("pass") && P.Name == DStr(H, TEXT("pass")); });
-			if (!Pass) { UE_LOG(LogWildreach, Warning, TEXT("WARHALL %s: no %s on this island"), *Id.ToString(), *DStr(H, TEXT("pass"))); continue; }
+			const TSharedPtr<FJsonObject> Own = Pass ? nullptr : OwnGate(Id);
+			const TArray<TSharedPtr<FJsonValue>>* OwnAt = DArr(Own, TEXT("at"));
+			if (!Pass && !(OwnAt && OwnAt->Num() >= 2)) { UE_LOG(LogWildreach, Warning, TEXT("WARHALL %s: no %s on this island"), *Id.ToString(), *DStr(H, TEXT("pass"))); continue; }
 			const FVector Origin(DNum(Space, TEXT("x"), -1500000.f), DNum(Space, TEXT("y"), 0.f) + DNum(Space, TEXT("spacing"), 60000.f) * Index, DNum(Space, TEXT("z"), 200000.f));
 			++Index;
 			AWRWarHall* Hall = World->SpawnActorDeferred<AWRWarHall>(AWRWarHall::StaticClass(), FTransform(Origin), nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
@@ -209,19 +241,18 @@ void WRWarHall::Start(UWorld* World)
 			// The gate: off the pass road toward the second land, facing the road, settled on the ground.
 			const TSharedPtr<FJsonObject> G = DChild(H, TEXT("gate"));
 			// The pass road crosses the ridge along X; the gate is cut into the rock beside it (+Y), its door looking back at
-			// the road (-Y). Its footprint is traced at the centre and four corners and set on the lowest: the facade's
-			// foot is buried in the slope (the heaped ridge rock hides it), never floating over it.
-			FVector At = Pass->Location + FVector(0.f, DNum(G, TEXT("side"), 1800.f), 0.f);
-			FHitResult Hit;
-			FCollisionQueryParams Q(SCENE_QUERY_STAT(WRHallGate), false);
-			const FRotator Face(0.f, -90.f, 0.f);
+			// the road (-Y). On a map of its own the gate stands where the map says, its door the way it says. Its footprint
+			// is found at the centre and four corners and set on the lowest: the facade's foot is buried in the slope (the
+			// heaped ridge rock hides it), never floating over it.
+			FVector At = Own ? FVector(float((*OwnAt)[0]->AsNumber()) * 100.f, float((*OwnAt)[1]->AsNumber()) * 100.f, 0.f) : Pass->Location + FVector(0.f, DNum(G, TEXT("side"), 1800.f), 0.f);
+			const FRotator Face(0.f, Own ? DNum(Own, TEXT("yaw"), 0.f) : -90.f, 0.f);
 			{
-				float Low = TNumericLimits<float>::Max();
+				float Low = TNumericLimits<float>::Max(), Z = 0.f;
 				const FVector Fw = Face.Vector(), Rt = FRotationMatrix(Face).GetUnitAxis(EAxis::Y);
 				const FVector Corners[] = { FVector::ZeroVector, Fw * 450.f + Rt * 450.f, Fw * 450.f - Rt * 450.f, -Fw * 450.f + Rt * 450.f, -Fw * 450.f - Rt * 450.f };
 				for (const FVector& O : Corners)
 				{
-					if (World->LineTraceSingleByChannel(Hit, At + O + FVector(0, 0, 5000.f), At + O - FVector(0, 0, 8000.f), ECC_WorldStatic, Q)) Low = FMath::Min(Low, Hit.ImpactPoint.Z);
+					if (GroundUnder(World, At + O, Z)) Low = FMath::Min(Low, Z);
 				}
 				if (Low < TNumericLimits<float>::Max()) At.Z = Low;
 			}
@@ -229,10 +260,11 @@ void WRWarHall::Start(UWorld* World)
 			Gate->HallId = Id;
 			Gate->FinishSpawning(FTransform(Face, At));
 			Hall->Gate = Gate;
-			// The run-back stone 40 m back along the road (west, where the road comes up from the fire side); the record
-			// tablet beside the gate's steps.
-			FVector StoneAt = Gate->FrontPoint() + FVector(-DNum(G, TEXT("back"), 4000.f), 0.f, 0.f);
-			if (World->LineTraceSingleByChannel(Hit, StoneAt + FVector(0, 0, 5000.f), StoneAt - FVector(0, 0, 8000.f), ECC_WorldStatic, Q)) StoneAt = Hit.ImpactPoint;
+			// The run-back stone 40 m back along the road (west, where the road comes up from the fire side; on a map of its
+			// own, out in front of the door); the record tablet beside the gate's steps.
+			FVector StoneAt = Gate->FrontPoint() + (Own ? Face.Vector() * DNum(G, TEXT("back"), 4000.f) : FVector(-DNum(G, TEXT("back"), 4000.f), 0.f, 0.f));
+			float GZ = 0.f;
+			if (GroundUnder(World, StoneAt, GZ)) StoneAt.Z = GZ;
 			FActorSpawnParameters SP;
 			SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
 			if (AWRRunbackStone* Stone = World->SpawnActor<AWRRunbackStone>(AWRRunbackStone::StaticClass(), StoneAt, FRotator(0.f, 0.f, 0.f), SP))
@@ -241,7 +273,7 @@ void WRWarHall::Start(UWorld* World)
 				Hall->Runback = Stone;
 			}
 			FVector TabAt = At + Face.Vector() * 900.f + FRotationMatrix(Face).GetUnitAxis(EAxis::Y) * 700.f;
-			if (World->LineTraceSingleByChannel(Hit, TabAt + FVector(0, 0, 5000.f), TabAt - FVector(0, 0, 8000.f), ECC_WorldStatic, Q)) TabAt = Hit.ImpactPoint;
+			if (GroundUnder(World, TabAt, GZ)) TabAt.Z = GZ;
 			WRRecords::PlaceTablet(World, Id, TabAt, Face);
 			// Resting from a win before the restart, or ready.
 			const double Rest = DNum(DChild(SavedDoc(), Id.ToString()), TEXT("restUntil"), 0.f);
@@ -306,10 +338,60 @@ void AWRWarHallGate::BuildLook()
 		B->SetCanEverAffectNavigation(false);
 		B->RegisterComponent();
 	};
-	Block(FVector(-400.f, -420.f, -200.f), FVector(-60.f, 420.f, 620.f));       // the facade and the rock behind
+	Block(FVector(-400.f, -420.f, -200.f), FVector(-60.f, 420.f, 690.f));       // the facade and the rock behind
 	Block(FVector(-60.f, -420.f, -200.f), FVector(240.f, -300.f, 260.f));       // left cheek wall
 	Block(FVector(-60.f, 300.f, -200.f), FVector(240.f, 420.f, 260.f));         // right cheek wall
 	for (int32 s = 0; s < 3; ++s) Block(FVector(240.f - 80.f * (s + 1), -300.f, -60.f), FVector(240.f - 80.f * s, 300.f, 20.f * (s + 1)));
+	// The hill it's cut into (12-02, Hearthmoot: the gate stood on the open meadow, its seven smooth blobs reading as
+	// boulders dropped round a shed): the island's jointed rock panels (Tools/art/make_meshes.py crag, SM_Crag_A-D, the
+	// cliffs' own: 10 m across, front +X, back flat at X -220, origin at the middle of its foot) in their basalt (M_Rock,
+	// the cliffs' tint): one rising over the facade behind it, two framing the cheek walls turned out, two stepping down
+	// into the ground, two making the knoll's back. Every machine, colliding (you climb round it, not through it).
+	bool bPanels = false;
+	{
+		struct FPanel { TCHAR Which; FVector At; float Yaw; FVector Scale; };
+		static const FPanel Panels[] = {
+			{ TEXT('A'), FVector(-330.f, 0.f, -60.f), 0.f, FVector(1.f, 1.5f, 1.05f) },
+			{ TEXT('B'), FVector(-210.f, -720.f, -60.f), -38.f, FVector(1.f, 0.75f, 0.8f) },
+			{ TEXT('C'), FVector(-210.f, 720.f, -60.f), 38.f, FVector(1.f, 0.75f, 0.8f) },
+			{ TEXT('D'), FVector(-60.f, -1180.f, -90.f), -62.f, FVector(1.f, 0.6f, 0.45f) },
+			{ TEXT('A'), FVector(-60.f, 1180.f, -90.f), 62.f, FVector(1.f, 0.6f, 0.45f) },
+			{ TEXT('B'), FVector(-880.f, -380.f, -60.f), 165.f, FVector(1.f, 0.9f, 0.85f) },
+			{ TEXT('C'), FVector(-880.f, 420.f, -60.f), 195.f, FVector(1.f, 0.9f, 0.8f) },
+		};
+		UMaterialInstanceDynamic* RockMi = nullptr;
+		if (GetNetMode() != NM_DedicatedServer)
+		{
+			if (UMaterialInterface* RockM = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Terrain/M_Rock.M_Rock")))
+			{
+				RockMi = UMaterialInstanceDynamic::Create(RockM, this);
+				RockMi->SetVectorParameterValue(TEXT("Tint"), FLinearColor(0.16f, 0.15f, 0.14f));
+				RockMi->SetScalarParameterValue(TEXT("Dust"), 0.3f);
+			}
+		}
+		for (const FPanel& P : Panels)
+		{
+			UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Art/Gen/SM_Crag_%c.SM_Crag_%c"), P.Which, P.Which));
+			if (!Mesh) continue;
+			UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this);
+			C->SetStaticMesh(Mesh);
+			C->SetupAttachment(RootComponent);
+			C->SetRelativeLocation(P.At);
+			C->SetRelativeRotation(FRotator(0.f, P.Yaw, 0.f));
+			C->SetRelativeScale3D(P.Scale);
+			if (RockMi) for (int32 m = 0; m < FMath::Max(1, C->GetNumMaterials()); ++m) C->SetMaterial(m, RockMi);
+			C->SetCollisionProfileName(TEXT("BlockAll"));
+			C->SetCanEverAffectNavigation(false);
+			C->RegisterComponent();
+			bPanels = true;
+		}
+	}
+	// (the meadow's grass kept off the gate, its steps and the forecourt on the round island)
+	if (WRLand::OwnLandMap())
+	{
+		const FVector Mid = GetActorTransform().TransformPosition(FVector(150.f, 0.f, 0.f));
+		AWRRoundIsland::KeepGrassOff(GetWorld(), FVector2D(Mid) / 100.f, FVector2D(5.5f, 5.2f), GetActorRotation().Yaw);
+	}
 	if (GetNetMode() == NM_DedicatedServer) return;
 
 	// The undercroft door the forts will stand over: a basalt facade of coursed ashlar (west) meeting glacier ice
@@ -318,16 +400,19 @@ void AWRWarHallGate::BuildLook()
 	// Wyrm's right; a fire brazier on the left cheek, a cold blue lamp on the right.
 	TArray<FWRLookBlock> Blocks;
 	FKit K(GetActorTransform(), Blocks);
-	const FSurf Basalt = FSurf::Stone(FLinearColor(0.035f, 0.032f, 0.03f), 0.9f);
-	const FSurf BasaltAlt = FSurf::Stone(FLinearColor(0.055f, 0.05f, 0.047f), 0.92f);
-	const FSurf Ice = FSurf::Glass(FLinearColor(0.42f, 0.62f, 0.82f), 0.05f);
-	const FSurf IceDeep = FSurf::Glass(FLinearColor(0.12f, 0.24f, 0.42f), 0.03f);
+	// (12-02: the basalt read as warm brown brick and the ice as flat pale-blue plastic; now a cool dark basalt and the
+	// kit's glacier ice, strata and scallops)
+	const FSurf Basalt = FSurf::Stone(FLinearColor(0.045f, 0.046f, 0.05f), 0.9f);
+	const FSurf BasaltAlt = FSurf::Stone(FLinearColor(0.065f, 0.066f, 0.07f), 0.92f);
+	const FSurf Ice = FSurf::Ice(FLinearColor(0.22f, 0.42f, 0.68f));
+	const FSurf IceDeep = FSurf::Ice(FLinearColor(0.12f, 0.24f, 0.44f));
 	const FSurf Oak = FSurf::Wood(FLinearColor(0.11f, 0.07f, 0.045f));
 	const FSurf Iron = FSurf::Steel(FLinearColor(0.035f, 0.033f, 0.03f), 0.55f);
 	const FSurf Ember = FSurf::Lit(FLinearColor(1.f, 0.4f, 0.08f), 1.2f);
 	const FSurf Cold = FSurf::Lit(FLinearColor(0.45f, 0.75f, 1.f), 1.f);
-	// Facade courses: 60 cm ashlar, staggered; the left half basalt, the right half ice.
-	for (int32 Row = 0; Row < 10; ++Row)
+	// Facade courses: 60 cm ashlar, staggered; the left half basalt, the right half ice. (Twelve, 12-02: with ten the
+	// door's round head and the lintel over it stood up past the top course.)
+	for (int32 Row = 0; Row < 12; ++Row)
 	{
 		const float Z = -40.f + Row * 60.f;
 		const float Off = (Row % 2) * 45.f;
@@ -335,31 +420,41 @@ void AWRWarHallGate::BuildLook()
 		{
 			const float Y0 = FMath::Max(Y, -420.f), Y1 = FMath::Min(Y + 90.f, 420.f);
 			if (Y1 - Y0 < 10.f) continue;
-			// The doorway: 280 wide, 400 tall to the spring of its round head.
+			// The doorway: 280 wide, 400 tall to the spring of its round head; no course where the head's ring stands (12-02:
+			// the ring's stones stuck out of courses running across it, a jumble over the door).
 			const float Mid = (Y0 + Y1) * 0.5f;
 			if (FMath::Abs(Mid) < 150.f && Z < 470.f) continue;
+			if (Z + 30.f > 380.f && FVector2D(Mid, Z + 30.f - 400.f).Size() < 200.f) continue;
 			const FVector C(-80.f, Mid, Z + 30.f);
 			const bool bIce = Mid > 0.f;
 			const FSurf S = bIce ? (Row % 3 == 0 ? IceDeep : Ice) : ((Row + int32(Y)) % 3 == 0 ? BasaltAlt : Basalt);
 			K.Add(S.Dim(0.9f + 0.18f * K.Rand(C, 3)), FVector(36.f + 6.f * K.Rand(C, 5), Y1 - Y0 - 3.f, 57.f), C, FRotator(0.f, 0.6f * K.Jit(C, 7), 0.f));
 		}
 	}
+	// The tympanum: dark basalt filling the head over the door, set back, in courses that narrow to the ring.
+	for (int32 t = 0; t < 8; ++t)
+	{
+		const float Z0 = 400.f + t * 17.f, Z1 = Z0 + 17.f, Zm = (Z0 + Z1) * 0.5f - 400.f;
+		const float Half = FMath::Sqrt(FMath::Max(0.f, 150.f * 150.f - Zm * Zm));
+		if (Half > 10.f) K.Box(BasaltAlt.Dim(0.7f + 0.06f * (t % 2)), FVector(-100.f, -Half, Z0), FVector(-72.f, Half, Z1 - 1.f));
+	}
 	// The round head over the door: voussoirs in a half ring.
 	for (int32 v = 0; v < 9; ++v)
 	{
 		const float A = PI * (v + 0.5f) / 9.f;
-		const FVector C(-62.f, FMath::Cos(A) * 158.f, 400.f + FMath::Sin(A) * 158.f);
-		K.Add(v < 4 ? Basalt : (v > 4 ? Ice : BasaltAlt), FVector(44.f, 34.f, 56.f), C, FRotator(0.f, 0.f, FMath::RadiansToDegrees(A) - 90.f));
+		const FVector C(-62.f, FMath::Cos(A) * 172.f, 400.f + FMath::Sin(A) * 172.f);
+		// (the ring's first stones are on +Y, the ice side: they were basalt there and ice on the basalt side, 12-02)
+		K.Add(v < 4 ? Ice : (v > 4 ? Basalt : BasaltAlt), FVector(44.f, 58.f, 60.f), C, FRotator(0.f, 0.f, FMath::RadiansToDegrees(A) - 90.f));
 	}
 	// The lintel band with the two sigils cut in it.
-	K.Box(BasaltAlt.Dim(1.1f), FVector(-58.f, -260.f, 572.f), FVector(-50.f, 260.f, 610.f));
+	K.Box(BasaltAlt.Dim(1.1f), FVector(-58.f, -260.f, 612.f), FVector(-50.f, 260.f, 650.f));
 	const TArray<FString> Smith = WRDeeds::Sigil(TEXT("vulkarn"));
 	const TArray<FString> Wyrm = WRDeeds::Sigil(TEXT("skaldrith"));
 	const auto Cut = [&K](const TArray<FString>& Rows, float CY, const FSurf& S)
 	{
 		for (int32 r = 0; r < Rows.Num(); ++r)
 			for (int32 c = 0; c < Rows[r].Len(); ++c)
-				if (Rows[r][c] == TCHAR('#')) K.Add(S, FVector(1.5f, 3.6f, 3.6f), FVector(-49.f, CY + (c - 4) * 4.f, 591.f - (r - 4) * 4.f));
+				if (Rows[r][c] == TCHAR('#')) K.Add(S, FVector(1.5f, 3.6f, 3.6f), FVector(-49.f, CY + (c - 4) * 4.f, 631.f - (r - 4) * 4.f));
 	};
 	Cut(Smith, -180.f, Ember.Dim(0.5f));
 	Cut(Wyrm, 180.f, Cold.Dim(0.5f));
@@ -402,11 +497,15 @@ void AWRWarHallGate::BuildLook()
 	K.Add(Iron, FVector(30.f, 30.f, 46.f), FVector(150.f, 360.f, 285.f), FRotator::ZeroRotator, EWRLookMesh::Cylinder);
 	K.Add(Cold, FVector(22.f, 22.f, 30.f), FVector(150.f, 360.f, 292.f), FRotator::ZeroRotator, EWRLookMesh::Cylinder);
 	FWRBuildLook::Spawn(this, RootComponent, Blocks, FLinearColor(0.3f, 0.25f, 0.2f), false);
-	// Ridge rock heaped round and behind it (the hill it's cut into).
-	UMaterialInstanceDynamic* Rock = WRFoldLook::RockMat(this, FLinearColor(0.55f, 0.55f, 0.57f));
-	const FVector RockAt[] = { FVector(-420.f, -520.f, 0.f), FVector(-420.f, 520.f, 0.f), FVector(-600.f, 0.f, 0.f), FVector(-250.f, -640.f, 0.f), FVector(-250.f, 640.f, 0.f), FVector(-520.f, -260.f, 300.f), FVector(-520.f, 260.f, 300.f) };
-	const FVector RockSize[] = { FVector(700.f, 520.f, 760.f), FVector(700.f, 520.f, 720.f), FVector(800.f, 1100.f, 900.f), FVector(420.f, 360.f, 380.f), FVector(420.f, 360.f, 400.f), FVector(500.f, 500.f, 420.f), FVector(500.f, 500.f, 440.f) };
-	for (int32 i = 0; i < UE_ARRAY_COUNT(RockAt); ++i) WRFoldLook::Rock(this, RootComponent, i, RockSize[i], RockAt[i], FRotator(0.f, 37.f * i, 0.f), Rock, false, 120.f);
+	// Ridge rock heaped round and behind it (the hill it's cut into): the panels above, and where they're missing the
+	// old heap of rocks.
+	if (!bPanels)
+	{
+		UMaterialInstanceDynamic* Rock = WRFoldLook::RockMat(this, FLinearColor(0.55f, 0.55f, 0.57f));
+		const FVector RockAt[] = { FVector(-420.f, -520.f, 0.f), FVector(-420.f, 520.f, 0.f), FVector(-600.f, 0.f, 0.f), FVector(-250.f, -640.f, 0.f), FVector(-250.f, 640.f, 0.f), FVector(-520.f, -260.f, 300.f), FVector(-520.f, 260.f, 300.f) };
+		const FVector RockSize[] = { FVector(700.f, 520.f, 760.f), FVector(700.f, 520.f, 720.f), FVector(800.f, 1100.f, 900.f), FVector(420.f, 360.f, 380.f), FVector(420.f, 360.f, 400.f), FVector(500.f, 500.f, 420.f), FVector(500.f, 500.f, 440.f) };
+		for (int32 i = 0; i < UE_ARRAY_COUNT(RockAt); ++i) WRFoldLook::Rock(this, RootComponent, i, RockSize[i], RockAt[i], FRotator(0.f, 37.f * i, 0.f), Rock, false, 120.f);
+	}
 	WRFoldLook::Light(this, RootComponent, FVector(150.f, -360.f, 330.f), FLinearColor(1.f, 0.5f, 0.15f), 9000.f, 1400.f);
 	WRFoldLook::Light(this, RootComponent, FVector(150.f, 360.f, 330.f), FLinearColor(0.5f, 0.75f, 1.f), 6000.f, 1200.f);
 	if (USceneComponent* Fire = WRFx::Attach(RootComponent, TEXT("brazier.fire"), NAME_None, 0.6f)) Fire->SetRelativeLocation(FVector(150.f, -360.f, 288.f));

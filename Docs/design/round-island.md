@@ -780,6 +780,9 @@ the Blue Wall (-35 to -70 m) and the abyss (-90 m) 2.55 km out; most of its plac
   invasion check counts a land of the map's own world file whose creatures aren't held (WInvadable).
 - **Not here:** the sky islands', the Crystal caves' and the Fungal caverns' creatures (those layers aren't built on this
   map yet).
+- **The war hall (12-02, Raven: "At Hearthmoot"):** the Fire and Frost hall's gate stood by the Old Island's North pass;
+  here it is a door into the bank under Hearthmoot's hill by the south-west road (wildreach_world.json "warHalls",
+  round_life.mjs; WRWarHall::Start), in a knoll of the cliffs' basalt panels. Its hall is in its own space, as before.
 - **Check:** Tools/lifetest.ps1 (points: Tools/terrain/lifetest_points.mjs).
 - **Run order now:** as above, with `round_life.mjs` after `ocean_dressing.mjs` (before `round_pois.mjs`).
 

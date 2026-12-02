@@ -1162,6 +1162,12 @@ void AWRRoundIsland::BuildLava()
 	UE_LOG(LogWildreach, Log, TEXT("ROUND the lava river: %d points, %.0f m, %d glow lights"), Pts.Num(), Along / 100.f, Lights);
 }
 
+void AWRRoundIsland::KeepGrassOff(const UWorld* World, const FVector2D& CentreM, const FVector2D& HalfM, float Yaw)
+{
+	if (!World) return;
+	for (TActorIterator<AWRRoundIsland> It(World); It; ++It) It->Floors.Add({ CentreM, HalfM, Yaw });
+}
+
 void AWRRoundIsland::PlaceLife()
 {
 	using namespace WRRoundIslandImpl;
