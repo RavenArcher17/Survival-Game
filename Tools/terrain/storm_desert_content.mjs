@@ -32,6 +32,34 @@ const hAt = (x, y) => {
 	const s = (a, b) => { const k = b * N + a; return ((BIN[k * 2] | (BIN[k * 2 + 1] << 8)) - HF.offset) / HF.unitsPerMetre; };
 	return s(i, j) * (1 - tx) * (1 - ty) + s(i + 1, j) * tx * (1 - ty) + s(i, j + 1) * (1 - tx) * ty + s(i + 1, j + 1) * tx * ty;
 };
+// A run-back stone where a survivor can stand (12-01, the creatures pass: the map carried Galvara's onto a needle's brink,
+// 80 m drops within 3 m, and the test walker sent back to it fell to his death; Coilback's stood 15 m from a 33 m drop,
+// Mother Maw's in 2.5 m of water): kept where its ground is level underfoot (within 2.5 m 6 m round), no cliff falls
+// away within 12 m (no more than 1, 3, 6 m lower at 4, 8, 12 m) and it stands over Dry; else moved to the nearest such
+// point within 150 m: on one of the land's own roads first (Routes: the way up to the fight, within 200 m; Galvara's on
+// the Eyrie Road at the stair's foot), then at about its own height (within 12 m: the same side of the fight), then any.
+const standable = (x, y, dry, onRoad = false) => {
+	const g = hAt(x, y);
+	if (g < dry) return false;
+	for (let a = 0; a < 16; a++) {
+		const c = Math.cos(a * Math.PI / 8), sn = Math.sin(a * Math.PI / 8);
+		if (Math.abs(hAt(x + 6 * c, y + 6 * sn) - g) > 2.5) return false;
+		// (on a road, level underfoot is enough: the road is the way, along a ridge as often as not)
+		for (const [r, lower] of onRoad ? [[4, 1]] : [[4, 1], [8, 3], [12, 6]]) if (g - hAt(x + r * c, y + r * sn) > lower) return false;
+	}
+	return true;
+};
+const seatRunback = (p, dry = 2, routes = []) => {
+	if (!Array.isArray(p) || standable(p[0], p[1], dry)) return p;
+	const h0 = hAt(p[0], p[1]);
+	const onRoad = routes.flatMap((r) => r.pts || []).map((q) => [q[0], q[1], Math.hypot(q[0] - p[0], q[1] - p[1])]).filter((q) => q[2] <= 200).sort((a, b) => a[2] - b[2]).find((q) => standable(q[0], q[1], dry, true));
+	if (onRoad) { console.log(`run-back moved ${Math.round(onRoad[2])} m onto a road at ${r1(onRoad[0])},${r1(onRoad[1])} (${(hAt(onRoad[0], onRoad[1]) - h0).toFixed(1)} m)`); return [r1(onRoad[0]), r1(onRoad[1]), r2(hAt(onRoad[0], onRoad[1]))]; }
+	for (const near of [12, Infinity]) for (let r = 4; r <= 150; r += 4) for (let a = 0; a < 360; a += 10) {
+		const x = p[0] + r * Math.cos(a * Math.PI / 180), y = p[1] + r * Math.sin(a * Math.PI / 180);
+		if (Math.abs(hAt(x, y) - h0) <= near && standable(x, y, dry)) { console.log(`run-back moved ${r} m to ${r1(x)},${r1(y)} (${(hAt(x, y) - h0).toFixed(1)} m)`); return [r1(x), r1(y), r2(hAt(x, y))]; }
+	}
+	return p;
+};
 const ZG = LAND.zoneGrid, zoneLetter = (x, y) => { const r = ZG.rows[Math.floor((y - ZG.y0) / ZG.cell)]; return r ? r[Math.floor((x - ZG.x0) / ZG.cell)] || "" : ""; };
 // The round island's sub-zone letters (round_ground.mjs SUBLETTER) as the old lands' own: P7 the Crown's Foot as the Cliff
 // Paths (grass giving way to scree), the White Pan as the old grid's "p", D6 the Reg as Oasis Reach (o).
@@ -154,6 +182,7 @@ const rnd = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return
 		const K = D.arenas.kharvox, s = Math.sqrt(stretch("storm_peaks", [K.x, K.y]));
 		out.arenas.kharvox = { ...out.arenas.kharvox, radius: Math.round(K.radius * s), rodRadius: Math.round(K.rodRadius * s) };
 	}
+	for (const v of Object.values(out.arenas || {})) if (v && Array.isArray(v.runback)) v.runback = seatRunback(v.runback, 2, out.routes || []);
 	// The map's own numbers for the game (WRStormWorld.cpp reads them on a map file): its heights against the Old Island's
 	// (the Spire's), the Hanging Monastery's cells on their ledges where the map carried them ([x, y, yaw] map metres, yaw
 	// against the site's own), the Grovekin pillar on the Ring (old: 14 m, 11 m out from the Ring's stone, the

@@ -19,6 +19,7 @@ class AWRPlayerState;
 class AWRCreature;
 class AWRCharacterBase;
 class FJsonObject;
+class FJsonValue;
 class UPointLightComponent;
 class UStaticMeshComponent;
 struct FWRHit;
@@ -473,6 +474,10 @@ public:
 
 	static UWRWorldSystems* Get(const UObject* WorldContext);
 	bool IsServerRunning() const { return bServer; }
+	/** The invasion pairs here: this map's own (Data/<map>_world.json "invasions": the round island's ring, made by
+	 *  Tools/terrain/round_life.mjs) on a map with lands of its own, else world.json's (null if none). PerWeekScale: that
+	 *  list's rate on world.json's invasions.perWeek. */
+	static const TArray<TSharedPtr<FJsonValue>>* InvasionPairs(float* PerWeekScale = nullptr);
 
 	/** Server: write world_systems.json now (also every minute and at the end). */
 	void Save();

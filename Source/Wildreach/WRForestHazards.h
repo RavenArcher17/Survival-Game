@@ -487,7 +487,9 @@ public:
 	TMap<FString, FLostWalker> LostWalkers;
 	TWeakObjectPtr<AWRThornbrake> LostBrake;
 	/** A creature that lives in one place (the Hollow's Rootcoils, the sleeping Mossmaul): back a while after it dies. */
-	struct FSleeper { FName Creature; FVector At = FVector::ZeroVector; float Yaw = 0.f; bool bAsleep = false; TWeakObjectPtr<AWRCreature> Body; double BackAtHours = -1.0; };
+	/** A Hollow resident. On a map with lands of its own (the round island) its room is solid only near a player: it is out
+	 *  only while one is within roundIsland.packActivation (AloneSince: when the last one left, game seconds). */
+	struct FSleeper { FName Creature; FVector At = FVector::ZeroVector; float Yaw = 0.f; bool bAsleep = false; TWeakObjectPtr<AWRCreature> Body; double BackAtHours = -1.0; double AloneSince = -1.0; };
 	TArray<FSleeper> Sleepers;
 	TArray<TWeakObjectPtr<class AWRForestSecret>> Secrets;
 

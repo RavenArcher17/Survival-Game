@@ -453,6 +453,9 @@ namespace WRLand
 	/** A live heightfield land's own ground height (game cm) under a point (built or not: the samples); false outside
 	 *  every such land or where it builds none (the island's strip). */
 	WILDREACH_API bool GroundUnder(const FVector& World, float& OutZ);
+	/** Server: the ground under a game point solid now (a far-detail land builds collision only under bodies, a few times
+	 *  a second): a creature put out where nobody stands (a boss at its arena at world start) fell through before. */
+	WILDREACH_API void SolidAt(UWorld* World, const FVector& At);
 	/** A live land's underground cave by id (a hidden tube's room: <tube>_r<room>), or null. */
 	WILDREACH_API const FWRLandCave* FindCave(FName Id, const FWRLandDef** OutLand = nullptr);
 	/** The live land cave made for a land's own cave site (FWRLandCave::Site), or null. */
@@ -524,6 +527,8 @@ public:
 	const FWRLandDef* Def() const { return WRLand::Find(LandId); }
 	/** True once every ground chunk exists (sites, rifts and spawns wait for it). */
 	bool IsGroundReady() const { return bGroundDone; }
+	/** A far-detail land (bLod): the chunk under a game point with collision now (WRLand::SolidAt). */
+	void SolidAt(const FVector& At);
 	/** Height of the ground (game cm) under a game point: the function, never a trace. */
 	float GroundZ(const FVector& World) const;
 	UMaterialInterface* GroundMaterial() const;

@@ -785,10 +785,9 @@ namespace WRUIGodPanel
 			}
 
 			Body->AddSlot().AutoHeight()[Heading(LOCTEXT("HInvasions", "INVASIONS"))];
-			if (const TSharedPtr<FJsonObject> Inv = WRWorld::Obj(TEXT("invasions")))
+			// (this map's own pairs: the round island's ring)
 			{
-				const TArray<TSharedPtr<FJsonValue>>* Pairs = nullptr;
-				if (Inv->TryGetArrayField(TEXT("pairs"), Pairs))
+				if (const TArray<TSharedPtr<FJsonValue>>* Pairs = UWRWorldSystems::InvasionPairs())
 				{
 					for (int32 i = 0; i < Pairs->Num(); ++i)
 					{

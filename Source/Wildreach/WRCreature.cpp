@@ -3816,6 +3816,14 @@ void AWRCreatureSpawner::BeginPlay()
 		return;
 	}
 	const FWRCreatureDef* Def = FWRCreatureRegistry::Get().Find(CreatureId);
+	// On a map with lands of its own (the round island) a cave's floor and the underground ways are solid only near a
+	// player: a spawner that put its creatures out at once (a cave's pack) far from everyone dropped them through, and they
+	// fell for kilometres between rescues (12-01, the creatures pass). There they come out when a player comes near, as
+	// the dens do, and go quiet when nobody is. (Not a boss: one isn't put away when its fight walks off.)
+	if (ActivationRadius <= 0.f && WRLand::OwnLandMap() && !(Def && Def->Archetype == TEXT("boss")))
+	{
+		ActivationRadius = WRTune(TEXT("roundIsland.packActivation"), 12000.f);
+	}
 	if (ActivationRadius <= 0.f)
 	{
 		Activate();
@@ -4016,6 +4024,8 @@ FVector AWRCreatureSpawner::GroundAt(const FVector& Point, bool& bFound) const
 	{
 		if (const FWRLandDef* L = WRLand::At(Point); L && L->bHeightfield && !L->HoleAt(L->ToMap(Point)))
 		{
+			// (solid now: far from everyone it isn't yet, and the creature put out on it fell through first: 12-01)
+			WRLand::SolidAt(GetWorld(), Point);
 			return L->GroundPoint(L->ToMap(Point));
 		}
 	}

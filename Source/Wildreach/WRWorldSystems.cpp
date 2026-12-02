@@ -185,6 +185,15 @@ namespace WRWorldImpl
 		return Own.IsValid() && WChild(WChild(Own, TEXT("biomes")), Biome.ToString()).IsValid() && WRBiome::IsContentLive(Biome);
 	}
 
+	/** Can a land send or take an invasion here: its creatures live. The Old Island's lands as WRBiome::CreaturesLive; on a
+	 *  map with lands of its own, each land of the map's own world file whose creatures aren't held (the round island's
+	 *  Volcanic and Tundra are the map's own: WRBiome::IsLive is false for them there, so no invasion could reach them). */
+	bool WInvadable(FName Biome)
+	{
+		if (!WRLand::OwnLandMap()) return WRBiome::CreaturesLive(Biome);
+		return WBiomeHere(Biome) && !WRBiome::CreaturesHeld(Biome);
+	}
+
 	/** Is a world row live on this map: one with "map" only on that map (and its biome's content live), the rest as
 	 *  WRBiome::IsLive (the Old Island's, on the Old Island). On a map with a land of its own a row without "map" is the
 	 *  Old Island's: live there only when it belongs to no land (its spots are the Old Island's, even for the lands the
@@ -357,6 +366,19 @@ namespace WRWorldImpl
 }
 
 using namespace WRWorldImpl;
+
+const TArray<TSharedPtr<FJsonValue>>* UWRWorldSystems::InvasionPairs(float* PerWeekScale)
+{
+	if (PerWeekScale) *PerWeekScale = 1.f;
+	// (On the round island world.json's pairs are the Old Island's neighbours, mouths in its metres: only the map's own.)
+	if (WRLand::OwnLandMap())
+	{
+		const TSharedPtr<FJsonObject> Own = WChild(WOwnWorld(), TEXT("invasions"));
+		if (PerWeekScale && Own.IsValid()) *PerWeekScale = WNumOf(Own, TEXT("perWeekScale"), 1.f);
+		return WArr(Own, TEXT("pairs"));
+	}
+	return WArr(WRWorld::Obj(TEXT("invasions")), TEXT("pairs"));
+}
 
 // ================================================================================================ WRWorld
 
@@ -2122,22 +2144,29 @@ bool UWRWorldSystems::StartInvasion(int32 PairIndex, bool bNow)
 {
 	UWorld* World = GetWorld();
 	const TSharedPtr<FJsonObject> Root = WRWorld::Obj(TEXT("invasions"));
-	const TArray<TSharedPtr<FJsonValue>>* Pairs = WArr(Root, TEXT("pairs"));
+	const TArray<TSharedPtr<FJsonValue>>* Pairs = InvasionPairs();
 	if (Inv.bOn || !Pairs || !Pairs->IsValidIndex(PairIndex)) return false;
 	const TSharedPtr<FJsonObject> Pair = (*Pairs)[PairIndex]->AsObject();
 	const FName From(*WStrOf(Pair, TEXT("from"))), To(*WStrOf(Pair, TEXT("to")));
 	// (Invaders are creatures: not from or into a land whose creatures are held off, WRBiome::CreaturesHeld.)
-	if (!WRBiome::CreaturesLive(From) || !WRBiome::CreaturesLive(To)) return false;
+	if (!WInvadable(From) || !WInvadable(To)) return false;
 	TArray<const FWRPoi*> Passes;
 	for (const FWRPoi& P : FWRPoi::All) if (P.Kind == TEXT("pass")) Passes.Add(&P);
-	if (Passes.Num() == 0) return false;
-	const FWRPoi* Pass = Passes[FMath::RandHelper(Passes.Num())];
-	const FVector2D FromC = WMetres(WRWorld::Biome(From)->TryGetField(TEXT("centre")));
-	const FVector2D ToC = WMetres(WRWorld::Biome(To)->TryGetField(TEXT("centre")));
+	// (A pair with its own mouths, as every pair on the round island, needs none of the island's pass points.)
+	if (Passes.Num() == 0 && !WChild(Pair, TEXT("mouths")).IsValid()) return false;
+	const FWRPoi* Pass = Passes.Num() ? Passes[FMath::RandHelper(Passes.Num())] : nullptr;
+	// The lands' middles: this map's own rows (the round island's), else world.json's.
+	const auto CentreOf = [](FName Biome)
+	{
+		const TSharedPtr<FJsonObject> B = WHereBiome(Biome);
+		return WMetres(B.IsValid() ? B->TryGetField(TEXT("centre")) : nullptr);
+	};
+	const FVector2D FromC = CentreOf(From);
+	const FVector2D ToC = CentreOf(To);
 	const float Inset = WNumOf(Root, TEXT("passInset"), 150.f) * 100.f;
 	FVector A, D;
 	// A pair that names its own pass (Stormgut between Storm peaks and the Swamp): its mouths, metres, each side's own.
-	FString PassName = Pass->Name;
+	FString PassName = Pass ? Pass->Name : FString();
 	if (const TSharedPtr<FJsonObject> Mouths = WChild(Pair, TEXT("mouths")))
 	{
 		const FVector2D MA = WMetres(Mouths->TryGetField(From.ToString())), MD = WMetres(Mouths->TryGetField(To.ToString()));
@@ -2146,9 +2175,9 @@ bool UWRWorldSystems::StartInvasion(int32 PairIndex, bool bNow)
 			if (!WSettle(World, MA, A) || !WSettle(World, MD, D)) return false;
 			PassName = WStrOf(Pair, TEXT("passName"), PassName);
 		}
-		else if (!WSettle(World, FVector2D(Pass->Location) + FVector2D(FMath::Sign(FromC.X), 0.f) * Inset, A) || !WSettle(World, FVector2D(Pass->Location) + FVector2D(FMath::Sign(ToC.X), 0.f) * Inset, D)) return false;
+		else if (!Pass || !WSettle(World, FVector2D(Pass->Location) + FVector2D(FMath::Sign(FromC.X), 0.f) * Inset, A) || !WSettle(World, FVector2D(Pass->Location) + FVector2D(FMath::Sign(ToC.X), 0.f) * Inset, D)) return false;
 	}
-	else if (!WSettle(World, FVector2D(Pass->Location) + FVector2D(FMath::Sign(FromC.X), 0.f) * Inset, A) || !WSettle(World, FVector2D(Pass->Location) + FVector2D(FMath::Sign(ToC.X), 0.f) * Inset, D)) return false;
+	else if (!Pass || !WSettle(World, FVector2D(Pass->Location) + FVector2D(FMath::Sign(FromC.X), 0.f) * Inset, A) || !WSettle(World, FVector2D(Pass->Location) + FVector2D(FMath::Sign(ToC.X), 0.f) * Inset, D)) return false;
 	FInvasion N;
 	N.bOn = true;
 	N.From = From;
@@ -2213,14 +2242,15 @@ void UWRWorldSystems::StepInvasion(float Dt)
 	if (!Inv.bOn)
 	{
 		if (Setting == TEXT("off")) return;
-		const float PerWeek = WNumOf(WChild(Root, TEXT("perWeek")), Setting, 2.f);
+		float Scale = 1.f;
+		const TArray<TSharedPtr<FJsonValue>>* Pairs = InvasionPairs(&Scale);
+		const float PerWeek = WNumOf(WChild(Root, TEXT("perWeek")), Setting, 2.f) * Scale;
 		if (PerWeek <= 0.f) return;
-		const TArray<TSharedPtr<FJsonValue>>* Pairs = WArr(Root, TEXT("pairs"));
 		for (int32 i = 0; Pairs && i < Pairs->Num(); ++i)
 		{
 			const TSharedPtr<FJsonObject> Pair = (*Pairs)[i]->AsObject();
 			// Both lands must be in the game (the Storm <-> Swamp pair waits for the Swamp), their creatures not held off.
-			if (!WRBiome::CreaturesLive(FName(*WStrOf(Pair, TEXT("from")))) || !WRBiome::CreaturesLive(FName(*WStrOf(Pair, TEXT("to"))))) continue;
+			if (!WInvadable(FName(*WStrOf(Pair, TEXT("from")))) || !WInvadable(FName(*WStrOf(Pair, TEXT("to"))))) continue;
 			const FString Key = WStrOf(Pair, TEXT("from")) + TEXT(">") + WStrOf(Pair, TEXT("to"));
 			const double Every = 7.0 * 24.0 * 3600.0 / PerWeek;
 			double& Next = NextInvasionAt.FindOrAdd(Key, -1.0);
@@ -2349,7 +2379,7 @@ void UWRWorldSystems::EndInvasion(bool bWon)
 		const FName Faction(*WStrOf(WRWorld::Biome(Inv.To), TEXT("faction")));
 		// A pair may name its own pay (the Severance: both sides' essences, crystal 2.22); else the shared list.
 		TMap<FName, int32> Pays = WCountsOf(WChild(Root, TEXT("pays")));
-		if (const TArray<TSharedPtr<FJsonValue>>* Pairs = WArr(Root, TEXT("pairs")))
+		if (const TArray<TSharedPtr<FJsonValue>>* Pairs = InvasionPairs())
 		{
 			for (const TSharedPtr<FJsonValue>& V : *Pairs)
 			{
@@ -2797,10 +2827,12 @@ FString WRWorld::Command(AWRPlayerController* PC, const TArray<FString>& Args)
 
 FString UWRWorldSystems::Dev(AWRPlayerController* PC, const TArray<FString>& Args)
 {
-	// world dev event <eruption|whiteout|starfall> | invasion [0|1] | shrine <id> lit|dark | found all | quest <master> <index> | caravan here | meteor
+	// world dev event <eruption|whiteout|starfall> | invasion <pair index> | invasion end | shrine <id> lit|dark | found all | quest <master> <index> | caravan here | meteor
 	const auto Arg = [&Args](int32 i) { return Args.IsValidIndex(i) ? Args[i] : FString(); };
 	const FString What = Arg(2);
 	if (What == TEXT("event")) return StartEvent(FName(*Arg(3)), true) ? TEXT("event started") : TEXT("can't start that");
+	// ("invasion end": the one on goes home, as if its time ran out: testing, Tools/lifetest.ps1)
+	if (What == TEXT("invasion") && Arg(3) == TEXT("end")) { if (!Inv.bOn) return TEXT("no invasion on"); EndInvasion(false); return TEXT("invasion over"); }
 	if (What == TEXT("invasion")) return StartInvasion(FCString::Atoi(*Arg(3)), true) ? TEXT("invasion coming") : TEXT("can't");
 	if (What == TEXT("meteor")) { DropMeteor(WRBiome::At(PC, PC->GetPawn() ? PC->GetPawn()->GetActorLocation() : FVector::ZeroVector)); return TEXT("a star falls"); }
 	if (What == TEXT("found"))

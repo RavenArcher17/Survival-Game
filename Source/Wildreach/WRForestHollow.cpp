@@ -2518,10 +2518,20 @@ namespace WRForestHollowImpl
 		return S;
 	}
 
+	/** A player within R cm of a point. */
+	bool PlayerWithin(UWorld* W, const FVector& At, float R)
+	{
+		for (TActorIterator<AWRCharacter> It(W); It; ++It) if (It->IsAlive() && FVector::Dist(It->GetActorLocation(), At) < R) return true;
+		return false;
+	}
+
 	void SpawnSleeper(UWorld* W, UWRForestHazards::FSleeper& S)
 	{
 		// (The forest's creatures held off where it comes by a map's own file: WRBiome::CreaturesHeld.)
 		if (WRBiome::CreaturesHeld(TEXT("forest"))) { S.BackAtHours = Hours(W) + 1.0; return; }
+		// On the round island its room's floor is solid only near a player: put out at world start, the root hall's Rootcoils
+		// and the den's Mossmaul fell kilometres through it (12-01). There it waits for one to come near (StepServer).
+		if (WRLand::OwnLandMap() && !PlayerWithin(W, S.At, WRTune(TEXT("roundIsland.packActivation"), 12000.f))) { S.BackAtHours = Hours(W); return; }
 		AWRCreature* C = AWRCreature::SpawnCreature(W, S.Creature, S.At, FRotator(0.f, S.Yaw, 0.f));
 		if (!C)
 		{
@@ -2753,10 +2763,30 @@ void WRForestHollow::StepServer(UWorld* World, float Dt)
 	Clock = 0.f;
 	const double Hrs = Hours(World);
 	// The Hollow's residents come back a while after they die (never in front of someone).
+	const bool bOwnLand = WRLand::OwnLandMap();
+	const float Near = WRTune(TEXT("roundIsland.packActivation"), 12000.f);
 	for (UWRForestHazards::FSleeper& S : H->Sleepers)
 	{
 		AWRCreature* C = S.Body.Get();
-		if (C && C->IsAlive()) continue;
+		if (C && C->IsAlive())
+		{
+			// (the round island: put away a while after everyone has gone, before its room stops being solid; back when one
+			// comes near again, not counted as a death)
+			if (bOwnLand && !C->IsTamed())
+			{
+				if (PlayerWithin(World, S.At, Near * WRTune(TEXT("wildlife.leaveRadiusMult"), 1.2f))) S.AloneSince = -1.0;
+				else if (S.AloneSince < 0.0) S.AloneSince = World->GetTimeSeconds();
+				else if (World->GetTimeSeconds() - S.AloneSince >= WRTune(TEXT("wildlife.despawnSeconds"), 90.f))
+				{
+					C->Destroy();
+					S.Body = nullptr;
+					S.AloneSince = -1.0;
+					S.BackAtHours = Hrs;
+				}
+			}
+			continue;
+		}
+		if (bOwnLand && S.BackAtHours >= 0.0 && Hrs >= S.BackAtHours && !PlayerWithin(World, S.At, Near)) continue;
 		if (S.BackAtHours < 0.0) { S.BackAtHours = Hrs + Tn(TEXT("sleeperBackHours"), 24.f); continue; }
 		if (Hrs < S.BackAtHours) continue;
 		bool bSeen = false;

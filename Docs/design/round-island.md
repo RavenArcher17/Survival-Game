@@ -751,6 +751,38 @@ the Blue Wall (-35 to -70 m) and the abyss (-90 m) 2.55 km out; most of its plac
   `storm_desert_dressing.mjs`, `grave_waste_dressing.mjs`, `ocean_dressing.mjs`, `round_pois.mjs`, `hearthmoot.mjs`,
   `far_canopy.mjs`, `round_map.mjs`.
 
+## The creatures (12-01, after the creatures pass)
+
+- **On:** tuning roundIsland.landCreatures 1. Until now the seven lands the map brings by their own files held their
+  creatures off (WRBiome::CreaturesHeld); the Volcanic and the Tundra had theirs since slices 2-3.
+- **Dens:** Tools/terrain/round_life.mjs (run after the dressing scripts) adds dens for the Ancient forest, the Swamp, the
+  Storm peaks and the Graveyard to Data/wildreach_life.json beside the Volcanic's and the Tundra's (WRRoundIsland
+  PlaceLife: a day pack and a night pack each, out within 120 m of a player). The Old Island's spawn regions
+  (spawn_regions.json, WRWildlife) only run on its walk map; their tables are given out by sub-zone here, the new
+  sub-zones (F6, S6, P6, P7, G5, G6) from the nearest in kind, at the Volcanic's and the Tundra's density (6.2 per km2,
+  fewer on the heights): 207 dens. The Desert, the Ocean and the Wasteland bring out their own populations and the
+  Graveyard's catacombs their dens, as on the Old Island.
+- **Invasions:** the ring's own pairs in Data/wildreach_world.json "invasions" (round_life.mjs): one each way over
+  every border, the attacking land's Old Island party, mouths about 150 m either side of a crossing found on the
+  zone grid (a road's where one runs there), named by compass ("the east road", "the west marches");
+  perWeekScale 12/18. UWRWorldSystems::InvasionPairs reads them on a map with lands of its own.
+- **Far from players:** a far-detail land is solid only under bodies (LodTick, every 0.4 s), and caves and the underground
+  ways only near players. So on this map a spawner that would put its pack out at once (the Forest's and the Swamp's
+  cave packs) waits for a player within roundIsland.packActivation (120 m) like a den, and a creature put on the ground
+  makes its chunk solid first (WRLand::SolidAt). Before, the cave packs fell for kilometres between rescues and the
+  Wasteland's bosses dropped 16 m at world start. The Hollow Root's sleepers (WRForestHollow) likewise come out only
+  near a player and are put away after everyone goes; the rescue leaves bodies that are rightly underground (the
+  catacombs, caves) where they are, as it does under a landscape.
+- **Run-back stones:** storm_desert_content.mjs and forest_swamp_content.mjs seat each arena's run-back where the ground
+  is level underfoot, no cliff falls away within 12 m and it stands dry (a road point first, then about its own height,
+  then any, within 150-200 m); the map had carried Galvara's onto a needle's brink. Unchanged where already fine.
+- **Invasions into the Volcanic and the Tundra:** their creatures are the map's own (not WRBiome::IsLive), so the
+  invasion check counts a land of the map's own world file whose creatures aren't held (WInvadable).
+- **Not here:** the sky islands', the Crystal caves' and the Fungal caverns' creatures (those layers aren't built on this
+  map yet).
+- **Check:** Tools/lifetest.ps1 (points: Tools/terrain/lifetest_points.mjs).
+- **Run order now:** as above, with `round_life.mjs` after `ocean_dressing.mjs` (before `round_pois.mjs`).
+
 ## How it is built (from slice 1, 11-19)
 
 - **Its own map:** `L_Wildreach` (sky, sun, fog and clouds only; everything else is built by code at runtime). The Old

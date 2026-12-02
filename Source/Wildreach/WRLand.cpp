@@ -1899,6 +1899,24 @@ bool WRLand::GroundUnder(const FVector& World, float& OutZ)
 	return true;
 }
 
+void WRLand::SolidAt(UWorld* World, const FVector& At)
+{
+	if (!World || !OwnLandMap()) return;
+	for (TActorIterator<AWRLand> It(World); It; ++It) It->SolidAt(At);
+}
+
+void AWRLand::SolidAt(const FVector& At)
+{
+	const FWRLandDef* D = Def();
+	if (!D || !D->bHeightfield || !D->bLod || LodCells.Num() == 0) return;
+	const int32 Q = FMath::Max(1, FMath::RoundToInt(D->Chunk / D->HfStep));
+	const float Span = Q * D->HfStep;
+	const FVector2D M = D->ToMap(At);
+	const FIntPoint Cell(FMath::FloorToInt((M.X - D->HfOrigin.X) / Span), FMath::FloorToInt((M.Y - D->HfOrigin.Y) / Span));
+	const FLodChunk* Have = LodChunks.Find(Cell);
+	if ((!Have || !Have->bCollision) && LodCells.Contains(Cell)) BuildLodChunk(Cell, 0, true, false);
+}
+
 // ================================================================================================ the subsystem
 
 bool UWRLandSubsystem::ShouldCreateSubsystem(UObject* Outer) const

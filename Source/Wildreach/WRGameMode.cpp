@@ -378,7 +378,13 @@ void AWRGameMode::RescueUnderground()
 		// places a body rightly stands under it (the forest's Hollow Root, its squeezes) were skipped by InHole above.
 		float LandZ = 0.f;
 		const bool bLandUnder = !bRescued && WRLand::GroundUnder(L, LandZ);
-		if (bLandUnder && LandZ > L.Z + Need)
+		if (bLandUnder && LandZ > L.Z + Need && (WRBiome::IsUnderground(this, L) || WRLand::InLandCave(L)))
+		{
+			// Rightly under it, as under the landscape above: the catacombs, a cave, a fold (12-01: on the round island a
+			// cryptstalker in a catacomb gallery was put up on the grave fields).
+			bRescued = true;
+		}
+		else if (bLandUnder && LandZ > L.Z + Need)
 		{
 			const float Half = C->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
 			C->TeleportTo(FVector(L.X, L.Y, LandZ + Half + 30.f), C->GetActorRotation(), false, true);

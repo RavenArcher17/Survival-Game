@@ -2,6 +2,50 @@
 
 ## Unreleased
 
+### The creatures live on the round island (12-01, Raven: "Creatures on the island")
+
+- **Every land on the round island has its creatures now**, not only the Volcanic and the Frozen tundra. The seven lands
+  the map brings by their own files (the Ancient forest, the Swamp, the Storm peaks, the Desert, the Graveyard, the
+  Corrupted wasteland, the Ocean shore) held theirs off since their slices were built (tuning
+  roundIsland.landCreatures 0); it is 1 now, so their boss fights, shrine guards, cave and catacomb packs, nest swarms,
+  living-world beats, the Desert's, the Ocean's and the Wasteland's own populations and the roaming minis (the
+  Bellwether, the Hornwarden) all run there from the map's files.
+- **Dens for the Forest, the Swamp, the Storm peaks and the Graveyard** (new Tools/terrain/round_life.mjs, into
+  Data/wildreach_life.json): on the Old Island their animals came from its spawn regions, which only work on its walk
+  map. Now each sub-zone gets dens the way the Volcanic and the Tundra have them (a day pack and a night pack each, out
+  when a player comes near): the Old Island's tables given out by sub-zone, the round island's own sub-zones (the Wood
+  Pasture, the Willow Carr, the Spire, the Crown's Foot, the Downs, the Spine's face) from the nearest in kind, as
+  many per km2 as the Volcanic and the Tundra, fewer on the heights; none on water, roads, steep ground, by a drop or
+  near a place, camp, shrine or arena.
+- **Invasions follow the ring.** The Old Island's pairs were its own neighbours (the Desert and the Ocean, the Storm
+  peaks and the Swamp...), which aren't neighbours here. The round island has its own (Data/wildreach_world.json
+  "invasions"): one each way over each of its nine borders, each land sending its own party (the leader and kinds of
+  its Old Island pair), through a crossing found on the border (a road's where one runs there), paying both lands'
+  essences, at a rate that keeps the ring's 18 pairs as frequent in all as the Old Island's 12
+  (UWRWorldSystems::InvasionPairs; 'world dev invasion end' sends one home, for testing).
+- **Nothing falls through the round island any more.** Its ground is solid only under bodies (a few times a second),
+  and its caves and underground ways only near players. The Forest's and the Swamp's cave packs came out at world
+  start, far from everyone, and fell for kilometres between rescues (respawning and falling again), and the
+  Wasteland's bosses dropped 16 m before being put back. On this map a spawner that would put its creatures out at
+  once now waits for a player within 120 m, as the dens do (not a boss's), and a creature put on the ground makes the
+  ground under it solid first (WRLand::SolidAt).
+- **The Hollow Root's residents** (the root hall's two Rootcoils, the den's Mossmaul) were put out at world start in
+  rooms whose floors are solid only near a player, and fell through. On this map they come out when a player is within
+  120 m and are put away (not as a death) a while after everyone has gone.
+- **Creatures rightly underground stay there.** On this map the rescue for bodies under the ground didn't ask whether
+  one belongs there, so a cryptstalker in a catacomb gallery was put up on the grave fields; it asks now (the
+  catacombs, caves, folds, war-halls), as it always did under the Old Island's landscape.
+- **Invasions reach the Volcanic and the Frozen tundra.** Their creatures came by the map's own files, which the
+  invasion check didn't count, so no invasion could start into or out of them.
+- **Run-back stones you can stand at.** The map carried Galvara's onto a needle's brink (drops of 80 m within 3 m: a
+  survivor sent back to it fell to his death), Kharvox's onto the summit's slope and Mother Maw's into 2.5 m of water.
+  Each land's content script now keeps a stone where the ground is level underfoot with no cliff falling away within
+  12 m and it stands dry, else moves it to the nearest such point: a road first (Galvara's onto the Eyrie Road at the
+  foot of its stair, 77 m from the fight), then at about its own height, then any (storm_desert_content.mjs,
+  forest_swamp_content.mjs; every other stone was already fine and is unchanged).
+- **Tools/lifetest.ps1**: a server on L_Wildreach and a walker who stands at dens and camps in every land and by every
+  surface boss, and starts two invasions, asking each time what is out (points: Tools/terrain/lifetest_points.mjs).
+
 ### Vharra's skin matches (12-01, Raven: "fix the texturing so it matches")
 
 - **Her trunk, hood, nape, gullet, sacs and sucker disc now wear the drake front's own skin.** They were flat vertex
