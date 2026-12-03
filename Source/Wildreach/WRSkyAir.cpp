@@ -216,6 +216,11 @@ WRSkyAir::FGust WRSkyAir::GustAt(const UObject* WorldContext, const FVector& Pos
 	{
 		const FWRSkyIsleData::FLane& L = D.Lanes[i];
 		if (L.Points.Num() < 2) continue;
+		// (a lane out of reach even drifted 150 m is skipped before its island is looked up: a map file has ~125 lanes and
+		// this runs for every body in the Sky every tick)
+		float Span = 0.f;
+		for (const FVector& Q : L.Points) Span = FMath::Max(Span, float(FVector::Dist2D(Q, L.Points[0])));
+		if (FVector::DistSquared2D(Pos, L.Points[0]) > FMath::Square(Span + L.Width + 15000.f)) continue;
 		FVector Off = FVector::ZeroVector;
 		if (const FWRSkyIsleData::FIsland* I = D.FindIsland(L.Island)) Off = WRSkyIsles::DriftOf(I->Index);
 		float Best = TNumericLimits<float>::Max();

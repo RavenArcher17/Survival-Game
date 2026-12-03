@@ -40,6 +40,21 @@ namespace WRCrystalThingsImpl
 	float CtTn(const TCHAR* Key, float Def) { return WRTune(Key, Def); }
 	float CtTn(const FString& Key, float Def) { return WRTune(*Key, Def); }
 
+	/** The ground under a surface place: the caves' own land's height (a map file: the map's land; false where its samples
+	 *  are hidden, a hole), else any live land's (WRLand::GroundUnder, the Old Island as before). */
+	bool CtGroundUnder(const FVector& At, float& OutZ)
+	{
+		const FWRCrystalData& D = FWRCrystalData::Get();
+		if (const FWRLandDef* L = D.bMapFile ? D.GroundLand() : nullptr)
+		{
+			const FVector2D M = L->ToMap(At);
+			if (L->HfHiddenAt(M)) return false;
+			OutZ = float(L->ToWorld(M, L->Height(M)).Z);
+			return true;
+		}
+		return WRLand::GroundUnder(At, OutZ);
+	}
+
 	AWRPlayerController* CzControllerOf(const AActor* Pawn)
 	{
 		const APawn* P = Cast<APawn>(Pawn);
@@ -754,7 +769,7 @@ void UWRCrystalWorld::SpawnServerActors()
 		if (!Site) continue;
 		const FVector Off(CtTn(FString::Printf(TEXT("crystalWorld.keepsakeAt.%s.x"), *L.Site.ToString()), 250.f), CtTn(FString::Printf(TEXT("crystalWorld.keepsakeAt.%s.y"), *L.Site.ToString()), 0.f), 40.f);
 		FVector At = Site->At + FRotator(0.f, Site->Yaw, 0.f).RotateVector(Off);
-		if (!Site->bCave) { float Z = 0.f; if (WRLand::GroundUnder(At + FVector(0.f, 0.f, 3000.f), Z)) At.Z = Z + 40.f; }
+		if (!Site->bCave) { float Z = 0.f; if (CtGroundUnder(At + FVector(0.f, 0.f, 3000.f), Z)) At.Z = Z + 40.f; }
 		if (AWRCrystalSpot* Sp = MakeSpot(TEXT("keepsake"), L.Item, At, CzItemName(L.Item), TEXT("Take")))
 		{
 			Sp->Gives.Add(L.Item, 1);
@@ -774,7 +789,7 @@ void UWRCrystalWorld::SpawnServerActors()
 	{
 		FVector At = S3->At + FVector(CtTn(TEXT("crystalWorld.compassAt.x"), -420.f), CtTn(TEXT("crystalWorld.compassAt.y"), 260.f), 0.f);
 		float Z = 0.f;
-		if (WRLand::GroundUnder(At + FVector(0.f, 0.f, 3000.f), Z)) At.Z = Z + 30.f;
+		if (CtGroundUnder(At + FVector(0.f, 0.f, 3000.f), Z)) At.Z = Z + 30.f;
 		Find(TEXT("compass"), At, TEXT("wardcarver_compass"), TEXT("Its needle swings west, toward the gorge, and won't settle."));
 	}
 	const auto HallFloor = [&](FName Id, const FVector& Off) { const FWRCrystalData::FHall* H = D.FindHall(Id); return H ? H->At + FRotator(0.f, H->Yaw, 0.f).RotateVector(Off) + FVector(0.f, 0.f, 40.f) : FVector::ZeroVector; };
@@ -783,10 +798,12 @@ void UWRCrystalWorld::SpawnServerActors()
 	if (D.FindHall(TEXT("W3"))) Find(TEXT("rune_doubling"), HallFloor(TEXT("W3"), FVector(-250.f, 180.f, 60.f)), TEXT("rune_doubling"), TEXT("On the lathe's bed among the lens grindings: a rune, and its reflection scratched beside it."));
 
 	// The Silent Vault's pay (crystal 2.5): V3 the Archive of Forks (three ward forks), V6 the Last Carver (the Carver's
-	// Chisel in her hand, and the Rune of Silence: only here, once per survivor).
+	// Chisel in her hand, and the Rune of Silence: only here, once per survivor). (Their places are world offsets from the
+	// Old Island: on a map file they turn with their rooms, by the hall's turn.)
+	const auto VaultOff = [&D](const FWRCrystalData::FSite* S, float X) { return FRotator(0.f, D.TurnAt(S->Hall), 0.f).RotateVector(FVector(X, 0.f, 60.f)); };
 	if (const FWRCrystalData::FSite* V3 = D.FindSite(TEXT("V3")))
 	{
-		if (AWRCrystalSpot* Sp = MakeSpot(TEXT("find"), TEXT("vault_forks"), V3->At + FVector(CtTn(TEXT("crystalWorld.vaultAt.V3.x"), 280.f), 0.f, 60.f), TEXT("A rack of ward forks"), TEXT("Take three")))
+		if (AWRCrystalSpot* Sp = MakeSpot(TEXT("find"), TEXT("vault_forks"), V3->At + VaultOff(V3, CtTn(TEXT("crystalWorld.vaultAt.V3.x"), 280.f)), TEXT("A rack of ward forks"), TEXT("Take three")))
 		{
 			Sp->Gives.Add(TEXT("ward_fork"), 3);
 			Sp->Lore = TEXT("Hundreds of forks in racks to the ceiling, each tuned and labelled with a ward's name. Three still ring.");
@@ -794,7 +811,7 @@ void UWRCrystalWorld::SpawnServerActors()
 	}
 	if (const FWRCrystalData::FSite* V6 = D.FindSite(TEXT("V6")))
 	{
-		if (AWRCrystalSpot* Sp = MakeSpot(TEXT("find"), TEXT("last_carver"), V6->At + FVector(CtTn(TEXT("crystalWorld.vaultAt.V6.x"), 220.f), 0.f, 60.f), TEXT("The Last Carver's hand"), TEXT("Take the chisel")))
+		if (AWRCrystalSpot* Sp = MakeSpot(TEXT("find"), TEXT("last_carver"), V6->At + VaultOff(V6, CtTn(TEXT("crystalWorld.vaultAt.V6.x"), 220.f)), TEXT("The Last Carver's hand"), TEXT("Take the chisel")))
 		{
 			Sp->Gives.Add(TEXT("carvers_chisel"), 1);
 			Sp->Gives.Add(TEXT("rune_silence"), 1);
@@ -857,9 +874,10 @@ void UWRCrystalWorld::StepVenn(float Dt)
 	FRotator Face = VennFace;
 	if (Phase == 1)
 	{
-		// The hexafoil's edge (8 m across: she sits at 4.2 m from its middle, facing in, so she can feel the hum).
+		// The hexafoil's edge (8 m across: she sits at 4.2 m from its middle, facing in, so she can feel the hum). Her side
+		// of it is a world yaw on the Old Island; a map file turns it with the shrine's hall.
 		const float Edge = CtTn(TEXT("crystalWorld.venn.nightRadius"), 420.f);
-		const FVector Dir = FRotator(0.f, CtTn(TEXT("crystalWorld.venn.nightYaw"), 230.f), 0.f).Vector();
+		const FVector Dir = FRotator(0.f, CtTn(TEXT("crystalWorld.venn.nightYaw"), 230.f) + FWRCrystalData::Get().TurnAt(Sh->Hall), 0.f).Vector();
 		Spot = FVector(Sh->At.X, Sh->At.Y, Sh->At.Z + 100.f) + Dir * Edge;
 		Face = (-Dir).Rotation();
 	}

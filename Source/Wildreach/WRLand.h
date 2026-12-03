@@ -224,6 +224,9 @@ struct WILDREACH_API FWRLandDef
 	/** The steepest-but-one a rock wall grows from (degrees; 0: the land caves' own, landCaves.wallFrom): the forest's
 	 *  steep banks and slopes wanted no walls, only its cliffs (slopeRock "rockWallFrom"); its basalt keeps the default. */
 	float RockWallFrom = 0.f;
+	/** Classes that never grow a wall, however steep (slopeRock "noWallClasses": the Severance's cut walls and the layers'
+	 *  trenches, where a wall pushed out of the face closed the gate's passage and the tunnels' mouths). */
+	TArray<uint8> NoWallClasses;
 	FBox2D MapBox = FBox2D(ForceInit);
 	TSharedPtr<FJsonObject> Json;
 

@@ -190,10 +190,11 @@ namespace WRFungalUnderImpl
 			const FVector B0 = FMath::Lerp(Spans[s + 1].Key, Spans[s + 1].Value, 0.3f), B1 = FMath::Lerp(Spans[s + 1].Key, Spans[s + 1].Value, 0.6f);
 			if (FVector::Dist(A0, B0) < 4000.f) Sheet(F, A0, A1, B1, B0);
 		}
-		// Hanging rhizomorphs from the ceiling (the Root Ceiling's forest is its own site; a few here).
+		// Hanging rhizomorphs from the ceiling (the Root Ceiling's forest is its own site; a few here). (Spread on the old
+		// map's axes: turned as the map turned the hall.)
 		for (int32 h = 0; h < 8; ++h)
 		{
-			const FVector P = H.At + FVector((FgH(Sd, h + 200) - 0.5f) * H.Rx * 1.4f, (FgH(Sd, h + 230) - 0.5f) * H.Ry * 1.4f, WalkZ + 200.f);
+			const FVector P = H.At + FData::Turned(FVector((FgH(Sd, h + 200) - 0.5f) * H.Rx * 1.4f, (FgH(Sd, h + 230) - 0.5f) * H.Ry * 1.4f, WalkZ + 200.f), H.Turn);
 			FVector Top;
 			if (!FgWall(D, P, FVector::UpVector, H.H * 1.5f, Top)) continue;
 			const FVector T = F.B.Local(Top);
@@ -296,8 +297,10 @@ namespace WRFungalUnderImpl
 		const FData& D = FData::Get();
 		const FData::FHall* H = D.FindHall(TEXT("W1"));
 		if (!H) return;
+		// (It spans the chasm along the old map's east-west, its hangers to north and south: turned as the map turned it.)
 		const float Walk = H->Walk;
-		const FVector W0 = F.B.Local(FVector(H->At.X - H->Rx * 0.97f, H->At.Y, Walk - 120.f)), W1 = F.B.Local(FVector(H->At.X + H->Rx * 0.97f, H->At.Y, Walk - 120.f));
+		const FVector Span = FData::Turned(FVector(H->Rx * 0.97f, 0.f, 0.f), H->Turn);
+		const FVector W0 = F.B.Local(FVector(H->At.X - Span.X, H->At.Y - Span.Y, Walk - 120.f)), W1 = F.B.Local(FVector(H->At.X + Span.X, H->At.Y + Span.Y, Walk - 120.f));
 		TArray<FVector> Pts;
 		for (int32 k = 0; k <= 24; ++k) Pts.Add(WRForestLook::Sag(W0, W1, k / 24.f, 600.f));
 		Cable(F, Pts, 150.f, true, true, 71);
@@ -307,7 +310,7 @@ namespace WRFungalUnderImpl
 			for (const float S : { -1.f, 1.f })
 			{
 				FVector Wl;
-				if (!FgWall(D, F.B.T.TransformPosition(P) + FVector(0, 0, 400.f), FVector(0.f, S, 0.4f), 6000.f, Wl)) continue;
+				if (!FgWall(D, F.B.T.TransformPosition(P) + FVector(0, 0, 400.f), FData::Turned(FVector(0.f, S, 0.4f), H->Turn), 6000.f, Wl)) continue;
 				const FVector L = F.B.Local(Wl);
 				F.B.M.Tube({ P + FVector(0, 0, 100.f), FMath::Lerp(P, L, 0.5f) - FVector(0, 0, 80.f), L }, 18.f, 6, RhizoC(), 0.35f);
 			}
@@ -510,7 +513,7 @@ namespace WRFungalUnderImpl
 		const FData& D = FData::Get();
 		const FData::FHall* H = D.FindHall(TEXT("G4"));
 		if (!H) return;
-		const float Ang = FMath::DegreesToRadians(200.f + 4.f * 26.f);
+		const float Ang = FMath::DegreesToRadians(200.f + 4.f * 26.f + H->Turn);
 		FVector W, Nr;
 		if (!FgWall(D, H->At + FVector(0, 0, 4000.f), FVector(FMath::Cos(Ang), FMath::Sin(Ang), 0.f), H->Rx * 1.4f, W, &Nr)) return;
 		const FVector L = F.B.Local(W);
@@ -629,7 +632,7 @@ namespace WRFungalUnderImpl
 		if (!H) return;
 		for (int32 c = 0; c < 8; ++c)
 		{
-			const FVector P = H->At + FVector((c % 4 - 1.5f) * 900.f, (c / 4 - 0.5f) * 900.f, 600.f);
+			const FVector P = H->At + FData::Turned(FVector((c % 4 - 1.5f) * 900.f, (c / 4 - 0.5f) * 900.f, 600.f), H->Turn);
 			FVector Top;
 			if (!FgWall(D, P, FVector::UpVector, H->H * 2.f, Top)) continue;
 			const FVector T = F.B.Local(Top);
@@ -653,13 +656,15 @@ namespace WRFungalUnderImpl
 		const FData& D = FData::Get();
 		const FData::FHall* H = D.FindHall(TEXT("W3"));
 		if (!H) return;
-		const FVector Wn = F.B.Local(FVector(H->At.X, H->At.Y - H->Rx * 0.96f, H->Walk - 100.f)), Ws = F.B.Local(FVector(H->At.X, H->At.Y + H->Rx * 0.96f, H->Walk - 100.f));
+		// (Its walkway runs the old map's north-south and its forest is spread on those axes: turned as the map turned it.)
+		const FVector Span = FData::Turned(FVector(0.f, H->Rx * 0.96f, 0.f), H->Turn);
+		const FVector Wn = F.B.Local(FVector(H->At.X - Span.X, H->At.Y - Span.Y, H->Walk - 100.f)), Ws = F.B.Local(FVector(H->At.X + Span.X, H->At.Y + Span.Y, H->Walk - 100.f));
 		TArray<FVector> Pts;
 		for (int32 k = 0; k <= 16; ++k) Pts.Add(WRForestLook::Sag(Wn, Ws, k / 16.f, 300.f));
 		Cable(F, Pts, 110.f, true, false, 281);
 		for (int32 h = 0; h < 40; ++h)
 		{
-			const FVector P = H->At + FVector((FgH(281, h) - 0.5f) * H->Ry * 1.5f, (FgH(281, h + 50) - 0.5f) * H->Rx * 1.5f, H->Walk - H->At.Z + 600.f + H->At.Z - H->At.Z);
+			const FVector P = H->At + FData::Turned(FVector((FgH(281, h) - 0.5f) * H->Ry * 1.5f, (FgH(281, h + 50) - 0.5f) * H->Rx * 1.5f, H->Walk - H->At.Z + 600.f + H->At.Z - H->At.Z), H->Turn);
 			FVector Top;
 			if (!FgWall(D, FVector(P.X, P.Y, H->Walk + 400.f), FVector::UpVector, H->H, Top)) continue;
 			const FVector T = F.B.Local(Top);
@@ -916,17 +921,20 @@ namespace WRFungalUnderImpl
 	{
 		// The Heart chamber (fungal 2.14): six Deepfarmer stone terraces round the edge (1.5 m high, 10 m wide), each with a
 		// summited elder statue-body at its back; the Heart pool of ankle-deep amber sap (no slow); the four Draught gates'
-		// stone frames (their plugs are the boss's); the amber membrane is the rock's own glow.
+		// stone frames (their plugs are the boss's); the amber membrane is the rock's own glow. (The arena's angles are world
+		// angles, the map's turn in them; the chamber's frame is turned by the same turn, so here they're its own again.)
 		const FData& D = FData::Get();
+		const float Tn = H.Turn;
 		for (const FData::FAngled& T : D.Terraces)
 		{
 			const FVector C = F.B.Local(T.At);
-			const FRotator R(0.f, T.Angle + 90.f, 0.f);
+			const float A = T.Angle - Tn;
+			const FRotator R(0.f, A + 90.f, 0.f);
 			F.B.K.Add(Carved(0.9f), FVector(1000.f, 600.f, 150.f), C + FVector(0, 0, 75.f), R);
 			F.B.Box(C + FVector(0, 0, 75.f), FVector(500.f, 300.f, 75.f), R);
 			for (int32 s = 0; s < 3; ++s) F.B.K.Add(Carved(0.85f), FVector(300.f, 60.f, 50.f * (s + 1)), C - R.RotateVector(FVector(0.f, 330.f + s * 60.f, 0.f)) + FVector(0, 0, 25.f * (s + 1)), R);
-			const FVector Back = C + FRotator(0.f, T.Angle, 0.f).Vector() * 280.f + FVector(0, 0, 150.f);
-			Body(F, Back + FVector(0, 0, 120.f), -FRotator(0.f, T.Angle, 0.f).Vector(), EPose::Elder, 401 + T.I);
+			const FVector Back = C + FRotator(0.f, A, 0.f).Vector() * 280.f + FVector(0, 0, 150.f);
+			Body(F, Back + FVector(0, 0, 120.f), -FRotator(0.f, A, 0.f).Vector(), EPose::Elder, 401 + T.I);
 		}
 		const FVector Pool = F.B.Local(D.PoolAt);
 		F.B.M.Lathe(Pool + FVector(0, 0, 10.f), FVector::UpVector, 3.f, { FVector(0.f, D.PoolR, D.PoolR), FVector(1.f, D.PoolR, D.PoolR) }, 40, Rgb(232, 160, 64) * 0.45f, 0.1f);
@@ -934,7 +942,7 @@ namespace WRFungalUnderImpl
 		for (const FData::FAngled& G : D.Gates)
 		{
 			const FVector C = F.B.Local(G.At);
-			const FRotator R(0.f, G.Angle, 0.f);
+			const FRotator R(0.f, G.Angle - Tn, 0.f);
 			for (const float S : { -1.f, 1.f }) F.B.K.Add(Carved(0.85f), FVector(140.f, 120.f, 900.f), C + R.RotateVector(FVector(0.f, S * 360.f, 450.f)), R);
 			F.B.K.Add(Carved(0.8f), FVector(160.f, 860.f, 120.f), C + FVector(0, 0, 900.f), R);
 		}
@@ -957,7 +965,7 @@ namespace WRFungalUnderImpl
 		{
 			// A Deepfarmer clamped high on a ledge (on a root grown out of the wall), a cache below.
 			FVector W, Nr;
-			if (FgWall(D, A->GetActorLocation() + FVector(0, 0, 500.f), FVector(FMath::Cos(Sd * 0.3f), FMath::Sin(Sd * 0.3f), 0.f), 4000.f, W, &Nr))
+			if (FgWall(D, A->GetActorLocation() + FVector(0, 0, 500.f), FData::Turned(FVector(FMath::Cos(Sd * 0.3f), FMath::Sin(Sd * 0.3f), 0.f), K.Turn), 4000.f, W, &Nr))
 			{
 				const FVector L = F.B.Local(W);
 				const FVector N = F.B.T.InverseTransformVectorNoScale(Nr).GetSafeNormal2D();
@@ -1116,6 +1124,7 @@ bool WRFungalUnder::Build(WRFungalLook::FFg& F, AWRFungalScenery* A)
 	else if (K == TEXT("cloud_room")) CloudRoom(F, A);
 	else if (K == TEXT("lure_gallery")) LureGallery(F, A);
 	else if (K == TEXT("dunes_within")) {}   // the Sand Falls hall builds the dunes and the caravan
+	else if (K == TEXT("start")) {}          // a map file's waking hollow: its camp is the land's (WRLand::SpawnCamps), its hall its own furniture
 	else if (K == TEXT("knockers_junction")) KnockersJunction(F, A);
 	else if (K == TEXT("spore_archive")) SporeArchive(F, A);
 	else if (K == TEXT("saltpetre_walls")) SaltpetreWalls(F, A);

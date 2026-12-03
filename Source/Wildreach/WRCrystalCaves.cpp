@@ -8,6 +8,8 @@
 #include "WRTuning.h"
 #include "Async/ParallelFor.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
+#include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "ProceduralMeshComponent.h"
@@ -26,12 +28,15 @@ namespace WRCrystalCavesImpl
 	}
 	float N3(const FVector& P) { return N2(P.X + P.Z * 0.37f, P.Y - P.Z * 0.61f) * 0.6f + N2(P.Y * 0.73f + 11.f, P.Z + P.X * 0.29f) * 0.4f; }
 
+	/** The Old Island's Wasteland, whose Spine tip stands over the caves' east end (never on a map file: there the map's
+	 *  own land is the ground over everything). */
 	const FWRLandDef* Waste()
 	{
 		const FWRLandDef* W = WRLand::Find(TEXT("wasteland"));
 		return W && WRLand::IsLive(*W) ? W : nullptr;
 	}
-	/** The ground (world cm) over the caves: the Crystal land's, and the Wasteland's Spine tip where it stands higher. */
+	/** The ground (world cm) over the caves: the Crystal land's (a map file: the map's own), and the Wasteland's Spine tip
+	 *  where it stands higher. */
 	float GroundZ(const FWRLandDef* L, const FWRLandDef* W, float X, float Y)
 	{
 		float Z = -1.0e7f;
@@ -263,18 +268,44 @@ void AWRCrystalCaves::BeginPlay()
 
 void AWRCrystalCaves::QueueCubes()
 {
+	using namespace WRCrystalCavesImpl;
 	const FWRCrystalData& D = FWRCrystalData::Get();
 	if (!D.bLoaded) return;
+	// What the workers read: this map's content and the ground over it (a map file: the map's own land, no Wasteland).
+	Data = &D;
+	GroundL = D.GroundLand();
+	WasteL = D.bMapFile ? nullptr : Waste();
 	const float S = Cell * Cells;
-	TSet<FIntVector> Keys;
+	TSet<FIntVector> Set;
 	for (int32 s = 0; s < D.NumShapes(); ++s)
 	{
 		const FBox B = D.ShapeBounds(s).ExpandBy(Cell * 2.f);
 		const FIntVector A(FMath::FloorToInt(B.Min.X / S), FMath::FloorToInt(B.Min.Y / S), FMath::FloorToInt(B.Min.Z / S));
 		const FIntVector Z(FMath::FloorToInt(B.Max.X / S), FMath::FloorToInt(B.Max.Y / S), FMath::FloorToInt(B.Max.Z / S));
-		for (int32 z = A.Z; z <= Z.Z; ++z) for (int32 y = A.Y; y <= Z.Y; ++y) for (int32 x = A.X; x <= Z.X; ++x) Keys.Add(FIntVector(x, y, z));
+		for (int32 z = A.Z; z <= Z.Z; ++z) for (int32 y = A.Y; y <= Z.Y; ++y) for (int32 x = A.X; x <= Z.X; ++x) Set.Add(FIntVector(x, y, z));
 	}
-	Queue = Keys.Array();
+	for (int32 h = 0; h < D.Halls.Num(); ++h)
+	{
+		const FName K = D.Halls[h].Kind;
+		if (K == TEXT("geode") || K == TEXT("beams") || K == TEXT("prism") || K == TEXT("alcove")) HallOrder.Add(h);
+	}
+	if (D.bMapFile)
+	{
+		// A map file (the round island): the cubes are only known here; Refresh builds those near a player, nearest first.
+		bStream = true;
+		Keys = Set.Array();
+		Keys.Sort([](const FIntVector& A, const FIntVector& B) { return A.Z != B.Z ? A.Z < B.Z : A.Y != B.Y ? A.Y < B.Y : A.X < B.X; });
+		KeyIndex.Reserve(Keys.Num());
+		for (int32 i = 0; i < Keys.Num(); ++i) KeyIndex.Add(Keys[i], i);
+		KeyState.Init(0, Keys.Num());
+		KeyMesh.SetNum(Keys.Num());
+		KeyFarSince.Init(-1.0, Keys.Num());
+		bQueued = true;
+		UE_LOG(LogWildreach, Log, TEXT("CRYSTAL caves: %d rock cubes of %.0f m and %d linings, built within %.0f m of a player and let go past %.0f m (Data/%s)"),
+			Keys.Num(), S / 100.f, HallOrder.Num(), WRTune(TEXT("crystalCaves.streamIn"), 30000.f) / 100.f, WRTune(TEXT("crystalCaves.streamOut"), 42000.f) / 100.f, *D.File);
+		return;
+	}
+	Queue = Set.Array();
 	// The descents and the camps' ways down first (where a newcomer goes in), then outward.
 	FVector Focus = D.CaveBounds.GetCenter();
 	if (const FWRCrystalData::FDescent* Dn = D.Descents.Num() ? &D.Descents[0] : nullptr) Focus = Dn->At;
@@ -283,11 +314,6 @@ void AWRCrystalCaves::QueueCubes()
 		const FVector CA((A.X + 0.5f) * S, (A.Y + 0.5f) * S, (A.Z + 0.5f) * S), CB((B.X + 0.5f) * S, (B.Y + 0.5f) * S, (B.Z + 0.5f) * S);
 		return FVector::DistSquared(CA, Focus) < FVector::DistSquared(CB, Focus);
 	});
-	for (int32 h = 0; h < D.Halls.Num(); ++h)
-	{
-		const FName K = D.Halls[h].Kind;
-		if (K == TEXT("geode") || K == TEXT("beams") || K == TEXT("prism") || K == TEXT("alcove")) HallOrder.Add(h);
-	}
 	bQueued = true;
 	UE_LOG(LogWildreach, Log, TEXT("CRYSTAL caves: %d rock cubes of %.0f m and %d linings to build"), Queue.Num(), S / 100.f, HallOrder.Num());
 }
@@ -312,6 +338,7 @@ void AWRCrystalCaves::Tick(float DeltaSeconds)
 	// into meshes, inside a time budget a frame, so loading in never stalls the frame (WRCaveBuild.h).
 	const double Budget = WRTune(TEXT("crystalWorld.caves.msPerFrame"), 6.f) / 1000.0;
 	const double Start = FPlatformTime::Seconds();
+	if (bStream) { StepStream(DeltaSeconds, Start, Budget); return; }
 	for (int32 i = 0; i < InFlight.Num() && FPlatformTime::Seconds() - Start < Budget;)
 	{
 		if (!InFlight[i].Task.IsCompleted()) { ++i; continue; }
@@ -321,17 +348,7 @@ void AWRCrystalCaves::Tick(float DeltaSeconds)
 	}
 	const int32 MaxInFlight = FMath::Max(1, int32(WRTune(TEXT("crystalWorld.caves.inFlight"), 4.f)));
 	const float GroundSkin = WRTune(TEXT("crystalWorld.caves.groundSkin"), 120.f);
-	while (Next < Queue.Num() && InFlight.Num() < MaxInFlight)
-	{
-		FWRCaveMeshPtr M = MakeShared<FWRCaveMesh, ESPMode::ThreadSafe>();
-		M->Key = Queue[Next++];
-		const float C = Cell;
-		const int32 N = Cells;
-		const FVector Loc = GetActorLocation();
-		FWRCaveJob& J = InFlight.AddDefaulted_GetRef();
-		J.Mesh = M;
-		J.Task = UE::Tasks::Launch(UE_SOURCE_LOCATION, [M, C, N, Loc, GroundSkin]() { ComputeCube(M->Key, C, N, Loc, GroundSkin, *M); });
-	}
+	while (Next < Queue.Num() && InFlight.Num() < MaxInFlight) Launch(Queue[Next++], GroundSkin);
 	if (Next >= Queue.Num() && InFlight.Num() == 0 && GetNetMode() != NM_DedicatedServer)
 	{
 		while (NextHall < HallOrder.Num() && FPlatformTime::Seconds() - Start < Budget) BuildLining(HallOrder[NextHall++]);
@@ -344,6 +361,21 @@ void AWRCrystalCaves::Tick(float DeltaSeconds)
 	}
 }
 
+void AWRCrystalCaves::Launch(const FIntVector& Key, float GroundSkin)
+{
+	FWRCaveMeshPtr M = MakeShared<FWRCaveMesh, ESPMode::ThreadSafe>();
+	M->Key = Key;
+	const float C = Cell;
+	const int32 N = Cells;
+	const FVector Loc = GetActorLocation();
+	const FWRCrystalData* D = Data;
+	const FWRLandDef* L = GroundL;
+	const FWRLandDef* W = WasteL;
+	FWRCaveJob& J = InFlight.AddDefaulted_GetRef();
+	J.Mesh = M;
+	J.Task = UE::Tasks::Launch(UE_SOURCE_LOCATION, [M, D, L, W, C, N, Loc, GroundSkin]() { ComputeCube(*D, L, W, M->Key, C, N, Loc, GroundSkin, *M); });
+}
+
 void AWRCrystalCaves::EndPlay(const EEndPlayReason::Type Reason)
 {
 	// The workers only touch their own result and the static crystal data; wait for them so none outlives the world.
@@ -352,12 +384,246 @@ void AWRCrystalCaves::EndPlay(const EEndPlayReason::Type Reason)
 	Super::EndPlay(Reason);
 }
 
-bool AWRCrystalCaves::FinishCube(const FWRCaveMesh& M)
+// ---------------------------------------------------------------- the streamed rock (a map file)
+
+void AWRCrystalCaves::Gather(TArray<FVector>& Players, TArray<FVector>& Bodies, TArray<FVector>& Views, TArray<FVector>& Stand) const
 {
-	if (M.Tris.Num() == 0) return false;
+	const UWorld* W = GetWorld();
+	if (!W) return;
+	const bool bServer = GetNetMode() != NM_Client;
+	for (FConstPlayerControllerIterator It = W->GetPlayerControllerIterator(); It; ++It)
+	{
+		const APlayerController* PC = It->Get();
+		if (!PC) continue;
+		const APawn* P = PC->GetPawn();
+		if (PC->IsLocalController())
+		{
+			// This machine's view (a free camera, a spectator) and its body: the rock round both, and the linings.
+			FVector V;
+			FRotator R;
+			PC->GetPlayerViewPoint(V, R);
+			Players.Add(V);
+			Views.Add(V);
+			if (P) { Players.Add(P->GetActorLocation()); Views.Add(P->GetActorLocation()); Stand.Add(P->GetActorLocation()); }
+		}
+		else if (bServer && P)
+		{
+			// The server stands everyone on it: every player's body.
+			Players.Add(P->GetActorLocation());
+			Stand.Add(P->GetActorLocation());
+		}
+	}
+	// The server's other bodies in the caves (a boss in its hall, a tamed beast left in one, a wild one that walked in):
+	// the cubes round each are kept, so nothing anyone isn't watching falls through a floor that was let go. (In the
+	// caves' air only: the wildlife on the ground over them stands on the land.)
+	if (!bServer || !Data) return;
+	const FBox Caves = Data->CaveBounds.ExpandBy(Cell * Cells);
+	for (TActorIterator<APawn> It(W); It; ++It)
+	{
+		if (It->IsPlayerControlled()) continue;
+		const FVector P = It->GetActorLocation();
+		if (Caves.IsInsideOrOn(P) && Data->Air(P) < 500.f) { Bodies.Add(P); Stand.Add(P); }
+	}
+}
+
+void AWRCrystalCaves::Refresh()
+{
+	const FWRCrystalData* D = Data;
+	UWorld* World = GetWorld();
+	if (!D || !World) return;
+	TArray<FVector> Players, Bodies, Views, Stand;
+	Gather(Players, Bodies, Views, Stand);
+	const double Now = World->GetTimeSeconds();
+	const float In = FMath::Max(1000.f, WRTune(TEXT("crystalCaves.streamIn"), 30000.f));
+	const float Out = FMath::Max(In, WRTune(TEXT("crystalCaves.streamOut"), 42000.f));
+	const float Linger = FMath::Max(0.f, WRTune(TEXT("crystalCaves.streamLinger"), 20.f));
+	const double In2 = double(In) * In, Out2 = double(Out) * Out;
+	const float S = Cell * Cells;
+	// Nobody may stand on nothing: the cube a body is in and the one under its feet are built now if they aren't yet (a
+	// teleport, a respawn at a bed in a hall, a beast that walked into a cube nobody wanted), a few at a time.
+	int32 NowLeft = FMath::Max(0, int32(WRTune(TEXT("crystalCaves.standNow"), 4.f)));
+	for (const FVector& P : Stand)
+	{
+		for (const float Dz : { 0.f, -300.f })
+		{
+			const FIntVector K(FMath::FloorToInt(P.X / S), FMath::FloorToInt(P.Y / S), FMath::FloorToInt((P.Z + Dz) / S));
+			const int32* Ix = KeyIndex.Find(K);
+			if (!Ix || KeyState[*Ix] >= 2 || NowLeft <= 0) continue;
+			BuildNow(*Ix);
+			--NowLeft;
+		}
+	}
+	const auto BoxOf = [S](const FIntVector& K) { const FVector Lo(K.X * S, K.Y * S, K.Z * S); return FBox(Lo, Lo + FVector(S)); };
+	// The cubes a body holds: its own and any touching within a few cells of it (its floor may be the next one down).
+	TSet<int32> Held;
+	const double Hold2 = FMath::Square(double(Cell) * 4.0);
+	for (const FVector& P : Bodies)
+	{
+		const FIntVector C(FMath::FloorToInt(P.X / S), FMath::FloorToInt(P.Y / S), FMath::FloorToInt(P.Z / S));
+		for (int32 dz = -1; dz <= 1; ++dz) for (int32 dy = -1; dy <= 1; ++dy) for (int32 dx = -1; dx <= 1; ++dx)
+		{
+			const FIntVector K = C + FIntVector(dx, dy, dz);
+			if (const int32* Ix = KeyIndex.Find(K); Ix && BoxOf(K).ComputeSquaredDistanceToPoint(P) <= Hold2) Held.Add(*Ix);
+		}
+	}
+	// Every cube: wanted (within reach of a player, or held), or let go once it has been out of everyone's reach a while.
+	TArray<TPair<double, int32>> Near;
+	int32 NumBuilt = 0;
+	for (int32 i = 0; i < Keys.Num(); ++i)
+	{
+		const bool bHeld = Held.Contains(i);
+		double Best = TNumericLimits<double>::Max();
+		if (!bHeld)
+		{
+			const FBox B = BoxOf(Keys[i]);
+			for (const FVector& P : Players) Best = FMath::Min(Best, double(B.ComputeSquaredDistanceToPoint(P)));
+		}
+		else Best = 0.0;
+		const uint8 St = KeyState[i];
+		if (St == 0 && Best <= In2) Near.Add({ Best, i });
+		if (St != 2) continue;
+		if (Best <= Out2) KeyFarSince[i] = -1.0;
+		else if (KeyFarSince[i] < 0.0) KeyFarSince[i] = Now;
+		else if (Now - KeyFarSince[i] >= Linger) { DropCube(i); continue; }
+		++NumBuilt;
+	}
+	Near.Sort([](const TPair<double, int32>& A, const TPair<double, int32>& B) { return A.Key < B.Key; });
+	WantCubes.Reset(Near.Num());
+	for (const TPair<double, int32>& N : Near) WantCubes.Add(N.Value);
+	NextWant = 0;
+	// The linings: what this machine draws, round its own view.
+	int32 NumLinings = 0;
+	if (GetNetMode() != NM_DedicatedServer)
+	{
+		TArray<TPair<double, int32>> NearH;
+		for (const int32 h : HallOrder)
+		{
+			const FBox B = D->ShapeBounds(h);
+			double Best = TNumericLimits<double>::Max();
+			for (const FVector& V : Views) Best = FMath::Min(Best, double(B.ComputeSquaredDistanceToPoint(V)));
+			if (!Linings.Contains(h))
+			{
+				if (Best <= In2 && !NoLining.Contains(h)) NearH.Add({ Best, h });
+				continue;
+			}
+			double& Far = LiningFarSince.FindOrAdd(h, -1.0);
+			if (Best <= Out2) Far = -1.0;
+			else if (Far < 0.0) Far = Now;
+			else if (Now - Far >= Linger) { DropLining(h); Far = -1.0; continue; }
+			++NumLinings;
+		}
+		NearH.Sort([](const TPair<double, int32>& A, const TPair<double, int32>& B) { return A.Key < B.Key; });
+		WantHalls.Reset(NearH.Num());
+		for (const TPair<double, int32>& N : NearH) WantHalls.Add(N.Value);
+		NextWantHall = 0;
+	}
+	// Now and then, what stands (only when it changed).
+	if (Now >= StreamLogAt && NumBuilt != StreamLogged)
+	{
+		StreamLogAt = Now + 30.0;
+		StreamLogged = NumBuilt;
+		UE_LOG(LogWildreach, Log, TEXT("CRYSTAL caves streaming: %d of %d cubes standing (%d built, %d let go so far), %d linings, %d to build, %d players, %d other bodies"),
+			NumBuilt, Keys.Num(), Built, Dropped, NumLinings, WantCubes.Num(), Players.Num(), Bodies.Num());
+	}
+}
+
+void AWRCrystalCaves::StepStream(float DeltaSeconds, double Start, double Budget)
+{
+	// Finished cubes become meshes inside the frame's budget, as on the Old Island; then a few times a second which are
+	// wanted and which let go; then the workers take the nearest wanted ones.
+	for (int32 i = 0; i < InFlight.Num() && FPlatformTime::Seconds() - Start < Budget;)
+	{
+		if (!InFlight[i].Task.IsCompleted()) { ++i; continue; }
+		const FWRCaveMeshPtr M = InFlight[i].Mesh;
+		InFlight.RemoveAtSwap(i);
+		const int32* Ix = M.IsValid() ? KeyIndex.Find(M->Key) : nullptr;
+		if (Ix) PlaceCube(*Ix, *M, false);
+	}
+	StreamClock -= DeltaSeconds;
+	if (StreamClock <= 0.f)
+	{
+		StreamClock = FMath::Max(0.05f, WRTune(TEXT("crystalCaves.streamEvery"), 0.25f));
+		Refresh();
+	}
+	const int32 MaxInFlight = FMath::Max(1, int32(WRTune(TEXT("crystalWorld.caves.inFlight"), 4.f)));
+	const float GroundSkin = WRTune(TEXT("crystalWorld.caves.groundSkin"), 120.f);
+	while (NextWant < WantCubes.Num() && InFlight.Num() < MaxInFlight)
+	{
+		const int32 i = WantCubes[NextWant++];
+		if (KeyState[i] != 0) continue;
+		KeyState[i] = 1;
+		Launch(Keys[i], GroundSkin);
+	}
+	if (GetNetMode() == NM_DedicatedServer) return;
+	while (NextWantHall < WantHalls.Num() && FPlatformTime::Seconds() - Start < Budget)
+	{
+		const int32 h = WantHalls[NextWantHall++];
+		if (!Linings.Contains(h) && !NoLining.Contains(h)) BuildLining(h);
+	}
+}
+
+void AWRCrystalCaves::PlaceCube(int32 Index, const FWRCaveMesh& M, bool bNow)
+{
+	UProceduralMeshComponent* Mesh = FinishCube(M, bNow);
+	KeyState[Index] = Mesh ? 2 : 3;
+	KeyMesh[Index] = Mesh;
+	KeyFarSince[Index] = -1.0;
+	Done.Add(M.Key);
+	Built += Mesh ? 1 : 0;
+}
+
+void AWRCrystalCaves::BuildNow(int32 Index)
+{
+	if (!Data) return;
+	// At a worker already: wait for it (it is part done).
+	if (KeyState[Index] == 1)
+	{
+		for (int32 j = 0; j < InFlight.Num(); ++j)
+		{
+			if (!InFlight[j].Mesh.IsValid() || InFlight[j].Mesh->Key != Keys[Index]) continue;
+			InFlight[j].Task.Wait();
+			const FWRCaveMeshPtr M = InFlight[j].Mesh;
+			InFlight.RemoveAtSwap(j);
+			PlaceCube(Index, *M, true);
+			return;
+		}
+	}
+	FWRCaveMesh M;
+	M.Key = Keys[Index];
+	ComputeCube(*Data, GroundL, WasteL, M.Key, Cell, Cells, GetActorLocation(), WRTune(TEXT("crystalWorld.caves.groundSkin"), 120.f), M);
+	PlaceCube(Index, M, true);
+}
+
+void AWRCrystalCaves::DropCube(int32 Index)
+{
+	// Let go: its mesh and collision go (nothing else holds it: the rock array is the only list of them).
+	if (UProceduralMeshComponent* M = KeyMesh[Index].Get())
+	{
+		Rock.RemoveSingleSwap(M);
+		M->DestroyComponent();
+	}
+	KeyMesh[Index] = nullptr;
+	KeyState[Index] = 0;
+	KeyFarSince[Index] = -1.0;
+	Done.Remove(Keys[Index]);
+	++Dropped;
+}
+
+void AWRCrystalCaves::DropLining(int32 Hall)
+{
+	// Its glow goes with it (the crystal world asks HallGlow each frame and skips a hall without one); its clusters stay,
+	// where the hall's lights stand, so they are where they were when it comes back.
+	if (UProceduralMeshComponent* P = Linings.FindRef(Hall)) P->DestroyComponent();
+	Linings.Remove(Hall);
+	Glows.Remove(Hall);
+}
+
+UProceduralMeshComponent* AWRCrystalCaves::FinishCube(const FWRCaveMesh& M, bool bNow)
+{
+	if (M.Tris.Num() == 0) return nullptr;
 	UProceduralMeshComponent* Mesh = NewObject<UProceduralMeshComponent>(this);
 	Mesh->SetupAttachment(RootComponent);
-	Mesh->bUseAsyncCooking = true;
+	Mesh->bUseAsyncCooking = !bNow;
 	Mesh->SetCollisionProfileName(TEXT("BlockAll"));
 	Mesh->SetCollisionObjectType(ECC_WorldStatic);
 	Mesh->SetCanEverAffectNavigation(false);
@@ -366,15 +632,12 @@ bool AWRCrystalCaves::FinishCube(const FWRCaveMesh& M)
 	Mesh->SetCullDistance(WRTune(TEXT("crystalWorld.caves.cullDistance"), 30000.f));
 	Mesh->RegisterComponent();
 	Rock.Add(Mesh);
-	return true;
+	return Mesh;
 }
 
-void AWRCrystalCaves::ComputeCube(const FIntVector& Key, float Cell, int32 Cells, const FVector& ActorLoc, float GroundSkin, FWRCaveMesh& Out)
+void AWRCrystalCaves::ComputeCube(const FWRCrystalData& D, const FWRLandDef* L, const FWRLandDef* W, const FIntVector& Key, float Cell, int32 Cells, const FVector& ActorLoc, float GroundSkin, FWRCaveMesh& Out)
 {
 	using namespace WRCrystalCavesImpl;
-	const FWRCrystalData& D = FWRCrystalData::Get();
-	const FWRLandDef* L = FWRCrystalData::Land();
-	const FWRLandDef* W = Waste();
 	const float S = Cell * Cells;
 	const FVector O(Key.X * S, Key.Y * S, Key.Z * S);
 	TArray<int32> Shapes;
@@ -545,7 +808,7 @@ void AWRCrystalCaves::BuildLining(int32 Hall)
 		Big.Add(TPair<float, FVector>(L0 * K * (W.Z > H.At.Z + H.H * 0.4f ? 1.5f : 1.f), W));
 		++Made;
 	}
-	if (M.V.Num() == 0) return;
+	if (M.V.Num() == 0) { NoLining.Add(Hall); return; }
 	UProceduralMeshComponent* P = NewObject<UProceduralMeshComponent>(this);
 	P->SetupAttachment(RootComponent);
 	P->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -568,9 +831,11 @@ void AWRCrystalCaves::BuildLining(int32 Hall)
 		P->SetMaterial(0, FWRToolMesh::Material());
 	}
 	P->RegisterComponent();
-	Linings.Add(P);
+	Linings.Add(Hall, P);
 	Big.Sort([](const TPair<float, FVector>& X, const TPair<float, FVector>& Y) { return X.Key > Y.Key; });
+	// (built again after it was let go: the same clusters, from the same seed)
 	TArray<FVector>& Pts = Clusters.FindOrAdd(Hall);
+	Pts.Reset();
 	for (int32 i = 0; i < Big.Num() && Pts.Num() < 3; ++i)
 	{
 		bool bFar = true;

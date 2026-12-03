@@ -8,8 +8,12 @@
 #include "WRTuning.h"
 #include "Async/ParallelFor.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
+#include "GameFramework/Pawn.h"
+#include "GameFramework/PlayerController.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "ProceduralMeshComponent.h"
+#include "WRCharacterBase.h"
 
 namespace WRFungalCavesImpl
 {
@@ -175,6 +179,9 @@ void AWRFungalCaves::BeginPlay()
 	Super::BeginPlay();
 	Cell = FMath::Max(80.f, WRTune(TEXT("fungalWorld.caves.cell"), 150.f));
 	Cells = FMath::Max(8, int32(WRTune(TEXT("fungalWorld.caves.cells"), 20.f)));
+	// A map's own file: the rock streams round the players (see the header); the Old Island's is built whole (tuning
+	// fungalCaves.stream 1 streams it there too: a test of the streaming where the caverns already stand).
+	bStream = FWRFungalData::Get().bMapFile || WRTune(TEXT("fungalCaves.stream"), 0.f) > 0.f;
 	if (GetNetMode() != NM_DedicatedServer)
 	{
 		if (UMaterialInterface* M = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Terrain/M_FungalGlow.M_FungalGlow")))
@@ -202,6 +209,15 @@ void AWRFungalCaves::QueueCubes()
 		for (int32 z = A.Z; z <= Z.Z; ++z) for (int32 y = A.Y; y <= Z.Y; ++y) for (int32 x = A.X; x <= Z.X; ++x) Keys.Add(FIntVector(x, y, z));
 	}
 	Queue = Keys.Array();
+	bQueued = true;
+	if (bStream)
+	{
+		// Streamed: every cube is a candidate, built only while a player is near it (StepStream picks them, nearest first).
+		AllKeys = MoveTemp(Keys);
+		UE_LOG(LogWildreach, Log, TEXT("FUNGAL caverns: %d rock cubes of %.0f m, streamed round the players (in %.0f m, out %.0f m after %.0f s)"), Queue.Num(), S / 100.f,
+			WRTune(TEXT("fungalCaves.streamIn"), 30000.f) / 100.f, WRTune(TEXT("fungalCaves.streamOut"), 42000.f) / 100.f, WRTune(TEXT("fungalCaves.streamLinger"), 20.f));
+		return;
+	}
 	// The descents first (where a newcomer goes in: the Garden Doline), then outward.
 	FVector Focus = D.CaveBounds.GetCenter();
 	if (const FWRFungalData::FDescent* Dn = D.Descents.Num() ? &D.Descents[0] : nullptr) Focus = Dn->At;
@@ -210,7 +226,6 @@ void AWRFungalCaves::QueueCubes()
 		const FVector CA((A.X + 0.5f) * S, (A.Y + 0.5f) * S, (A.Z + 0.5f) * S), CB((B.X + 0.5f) * S, (B.Y + 0.5f) * S, (B.Z + 0.5f) * S);
 		return FVector::DistSquared(CA, Focus) < FVector::DistSquared(CB, Focus);
 	});
-	bQueued = true;
 	UE_LOG(LogWildreach, Log, TEXT("FUNGAL caverns: %d rock cubes of %.0f m to build"), Queue.Num(), S / 100.f);
 }
 
@@ -233,26 +248,204 @@ void AWRFungalCaves::Tick(float DeltaSeconds)
 		if (!InFlight[i].Task.IsCompleted()) { ++i; continue; }
 		const FWRCaveMeshPtr M = InFlight[i].Mesh;
 		InFlight.RemoveAtSwap(i);
-		if (M.IsValid()) { FinishCube(*M); Done.Add(M->Key); }
+		if (M.IsValid()) TakeCube(*M);
 	}
 	const int32 MaxInFlight = FMath::Max(1, int32(WRTune(TEXT("fungalWorld.caves.inFlight"), 4.f)));
-	const float GroundSkin = WRTune(TEXT("fungalWorld.caves.groundSkin"), 120.f);
-	while (Next < Queue.Num() && InFlight.Num() < MaxInFlight)
+	if (bStream)
 	{
-		FWRCaveMeshPtr M = MakeShared<FWRCaveMesh, ESPMode::ThreadSafe>();
-		M->Key = Queue[Next++];
-		const float C = Cell;
-		const int32 N = Cells;
-		const FVector Loc = GetActorLocation();
-		FWRCaveJob& J = InFlight.AddDefaulted_GetRef();
-		J.Mesh = M;
-		J.Task = UE::Tasks::Launch(UE_SOURCE_LOCATION, [M, C, N, Loc, GroundSkin]() { ComputeCube(M->Key, C, N, Loc, GroundSkin, *M); });
+		StepUnderPlayers();
+		StepStream(DeltaSeconds);
+		while (PendingNext < Pending.Num() && InFlight.Num() < MaxInFlight)
+		{
+			const FIntVector K = Pending[PendingNext++];
+			if (Done.Contains(K) || Flying.Contains(K)) continue;
+			Flying.Add(K);
+			Launch(K);
+		}
+		return;
 	}
+	while (Next < Queue.Num() && InFlight.Num() < MaxInFlight) Launch(Queue[Next++]);
 	if (IsBuilt())
 	{
 		SetActorTickEnabled(false);
 		UE_LOG(LogWildreach, Log, TEXT("FUNGAL caverns built: %d rock meshes (%d empty cubes skipped)"), Rock.Num(), Skipped);
 	}
+}
+
+void AWRFungalCaves::TakeCube(const FWRCaveMesh& M)
+{
+	UProceduralMeshComponent* Mesh = FinishCube(M);
+	Done.Add(M.Key);
+	if (!bStream) return;
+	Flying.Remove(M.Key);
+	if (Mesh) CubeMesh.Add(M.Key, Mesh);
+}
+
+void AWRFungalCaves::StepUnderPlayers()
+{
+	// The cube a player's feet are in and the one under them (2.5 m down, 1 m round): the server's every player, a
+	// client's own. Their cubes are wanted long before they walk in (streamIn), so this only builds on a jump: a teleport,
+	// a respawn below.
+	UWorld* World = GetWorld();
+	if (!World) return;
+	const float S = Cell * Cells;
+	const auto KeyAt = [S](const FVector& P) { return FIntVector(FMath::FloorToInt(P.X / S), FMath::FloorToInt(P.Y / S), FMath::FloorToInt(P.Z / S)); };
+	for (FConstPlayerControllerIterator It = World->GetPlayerControllerIterator(); It; ++It)
+	{
+		const APawn* P = It->Get() ? It->Get()->GetPawn() : nullptr;
+		if (!P) continue;
+		const FVector At = P->GetActorLocation();
+		const FIntVector A = KeyAt(At - FVector(100.f, 100.f, 250.f)), B = KeyAt(At + FVector(100.f, 100.f, 0.f));
+		for (int32 z = A.Z; z <= B.Z; ++z) for (int32 y = A.Y; y <= B.Y; ++y) for (int32 x = A.X; x <= B.X; ++x) BuildNow(FIntVector(x, y, z));
+	}
+}
+
+void AWRFungalCaves::BuildNow(const FIntVector& Key)
+{
+	if (Done.Contains(Key) || !AllKeys.Contains(Key)) return;
+	// Its collision cooked at once too (FinishCube reads Urgent).
+	Urgent.Add(Key);
+	// Already on a worker: wait for it here.
+	for (int32 i = 0; i < InFlight.Num(); ++i)
+	{
+		if (!InFlight[i].Mesh.IsValid() || InFlight[i].Mesh->Key != Key) continue;
+		InFlight[i].Task.Wait();
+		const FWRCaveMeshPtr M = InFlight[i].Mesh;
+		InFlight.RemoveAtSwap(i);
+		TakeCube(*M);
+		return;
+	}
+	FWRCaveMesh M;
+	M.Key = Key;
+	ComputeCube(&FWRFungalData::Get(), FWRFungalData::Land(), Key, Cell, Cells, GetActorLocation(), WRTune(TEXT("fungalWorld.caves.groundSkin"), 120.f), M);
+	TakeCube(M);
+	UE_LOG(LogWildreach, Log, TEXT("FUNGAL caverns: cube %s built at once under a player"), *Key.ToString());
+}
+
+void AWRFungalCaves::Launch(const FIntVector& Key)
+{
+	FWRCaveMeshPtr M = MakeShared<FWRCaveMesh, ESPMode::ThreadSafe>();
+	M->Key = Key;
+	const float C = Cell;
+	const int32 N = Cells;
+	const FVector Loc = GetActorLocation();
+	const float GroundSkin = WRTune(TEXT("fungalWorld.caves.groundSkin"), 120.f);
+	// The map's data and its ground land, found here on the game thread: the workers never look them up.
+	const FWRFungalData* D = &FWRFungalData::Get();
+	const FWRLandDef* L = FWRFungalData::Land();
+	FWRCaveJob& J = InFlight.AddDefaulted_GetRef();
+	J.Mesh = M;
+	J.Task = UE::Tasks::Launch(UE_SOURCE_LOCATION, [D, L, M, C, N, Loc, GroundSkin]() { ComputeCube(D, L, M->Key, C, N, Loc, GroundSkin, *M); });
+}
+
+void AWRFungalCaves::StepStream(float Dt)
+{
+	// Twice a second: where the players are, which cubes they want (nearest first), and which built ones every player has
+	// left behind long enough to let go.
+	StreamClock -= Dt;
+	StreamLogClock -= Dt;
+	if (StreamClock > 0.f) return;
+	StreamClock = WRTune(TEXT("fungalCaves.streamEvery"), 0.5f);
+	UWorld* World = GetWorld();
+	if (!World) return;
+	const float In = WRTune(TEXT("fungalCaves.streamIn"), 30000.f);
+	const float Out = FMath::Max(In, WRTune(TEXT("fungalCaves.streamOut"), 42000.f));
+	const float Linger = WRTune(TEXT("fungalCaves.streamLinger"), 20.f);
+	const double Now = World->GetTimeSeconds();
+	const float S = Cell * Cells;
+	const auto KeyAt = [S](const FVector& P) { return FIntVector(FMath::FloorToInt(P.X / S), FMath::FloorToInt(P.Y / S), FMath::FloorToInt(P.Z / S)); };
+	// The eyes: the server's every player's pawn; a client's own (its pawn and its view, a free camera included).
+	TArray<FVector> Eyes;
+	for (FConstPlayerControllerIterator It = World->GetPlayerControllerIterator(); It; ++It)
+	{
+		APlayerController* PC = It->Get();
+		if (!PC) continue;
+		if (const APawn* P = PC->GetPawn()) Eyes.Add(P->GetActorLocation());
+		if (PC->IsLocalController())
+		{
+			FVector V;
+			FRotator R;
+			PC->GetPlayerViewPoint(V, R);
+			Eyes.Add(V);
+		}
+	}
+	// The rock under a body standing in it is kept (the cube it stands in and the ones within 4 m), first in the queue and
+	// its collision cooked at once when it isn't built yet: the server's every body (a boss asleep in its arena, a tame
+	// left below, a den's beasts: with no player near they'd fall through what was let go), a client's own pawn (its
+	// moves are predicted on its own rock).
+	Urgent.Reset();
+	TSet<FIntVector> Held;
+	const auto HoldAround = [&](const FVector& P)
+	{
+		const FIntVector A = KeyAt(P - FVector(400.f)), B = KeyAt(P + FVector(400.f));
+		for (int32 z = A.Z; z <= B.Z; ++z) for (int32 y = A.Y; y <= B.Y; ++y) for (int32 x = A.X; x <= B.X; ++x)
+		{
+			const FIntVector K(x, y, z);
+			if (!AllKeys.Contains(K)) continue;
+			Held.Add(K);
+			if (!Done.Contains(K)) Urgent.Add(K);
+		}
+	};
+	if (World->GetNetMode() != NM_Client)
+	{
+		for (TActorIterator<AWRCharacterBase> It(World); It; ++It) HoldAround(It->GetActorLocation());
+	}
+	else
+	{
+		for (FConstPlayerControllerIterator It = World->GetPlayerControllerIterator(); It; ++It)
+		{
+			if (const APawn* P = It->Get() ? It->Get()->GetPawn() : nullptr) HoldAround(P->GetActorLocation());
+		}
+	}
+	TArray<TPair<float, FIntVector>> Want;
+	TArray<FIntVector> Gone;
+	for (const FIntVector& K : Queue)
+	{
+		const FBox Box(FVector(K) * S, FVector(K + FIntVector(1)) * S);
+		float Best = TNumericLimits<float>::Max();
+		for (const FVector& E : Eyes) Best = FMath::Min(Best, float(Box.ComputeSquaredDistanceToPoint(E)));
+		Best = Best < TNumericLimits<float>::Max() ? FMath::Sqrt(Best) : Best;
+		const bool bHeld = Held.Contains(K);
+		if (bHeld) Best = 0.f;
+		if (Best <= In && !Done.Contains(K) && !Flying.Contains(K)) Want.Add({ Best, K });
+		// A built cube every player has left (and no body stands in): let go after a while; a near one forgets its clock.
+		if (!CubeMesh.Contains(K)) continue;
+		if (Best > Out)
+		{
+			const double Since = FarSince.FindOrAdd(K, Now);
+			if (Now - Since >= Linger) Gone.Add(K);
+		}
+		else FarSince.Remove(K);
+	}
+	for (const FIntVector& K : Gone) Release(K);
+	Want.Sort([](const TPair<float, FIntVector>& A, const TPair<float, FIntVector>& B) { return A.Key < B.Key; });
+	Pending.Reset(Want.Num());
+	for (const TPair<float, FIntVector>& W : Want) Pending.Add(W.Value);
+	PendingNext = 0;
+	// What the rock holds now, when it changed (at most every 30 s).
+	if (StreamLogClock <= 0.f && Rock.Num() != LastLogged)
+	{
+		StreamLogClock = 30.f;
+		LastLogged = Rock.Num();
+		UE_LOG(LogWildreach, Log, TEXT("FUNGAL caverns streaming: %d rock meshes near %d eyes, %d cubes worked out, %d wanted, %d let go so far"), Rock.Num(), Eyes.Num(), Done.Num(), Pending.Num(), LetGo);
+	}
+}
+
+void AWRFungalCaves::Release(const FIntVector& Key)
+{
+	TWeakObjectPtr<UProceduralMeshComponent> W;
+	if (CubeMesh.RemoveAndCopyValue(Key, W))
+	{
+		if (UProceduralMeshComponent* Mesh = W.Get())
+		{
+			Rock.RemoveSingleSwap(Mesh);
+			Mesh->DestroyComponent();
+		}
+		++LetGo;
+	}
+	Done.Remove(Key);
+	FarSince.Remove(Key);
+	Urgent.Remove(Key);
 }
 
 void AWRFungalCaves::EndPlay(const EEndPlayReason::Type Reason)
@@ -263,11 +456,11 @@ void AWRFungalCaves::EndPlay(const EEndPlayReason::Type Reason)
 	Super::EndPlay(Reason);
 }
 
-void AWRFungalCaves::ComputeCube(const FIntVector& Key, float Cell, int32 Cells, const FVector& ActorLoc, float GroundSkin, FWRCaveMesh& Out)
+void AWRFungalCaves::ComputeCube(const FWRFungalData* InD, const FWRLandDef* L, const FIntVector& Key, float Cell, int32 Cells, const FVector& ActorLoc, float GroundSkin, FWRCaveMesh& Out)
 {
 	using namespace WRFungalCavesImpl;
-	const FWRFungalData& D = FWRFungalData::Get();
-	const FWRLandDef* L = FWRFungalData::Land();
+	// (L: the ground over the caverns, the Fungal land's or a map file's own land's: FcGroundZ, FcLandDraws, the lip.)
+	const FWRFungalData& D = *InD;
 	const float S = Cell * Cells;
 	const FVector O(Key.X * S, Key.Y * S, Key.Z * S);
 	TArray<int32> Shapes;
@@ -288,10 +481,10 @@ void AWRFungalCaves::ComputeCube(const FIntVector& Key, float Cell, int32 Cells,
 	}
 	const bool bNearGround = O.Z + S + Cell * 2.f > MinGround - 500.f;
 	// The Flue (the Sky lane's shaft) is air too where a cube reaches it, so the river's mouth chamber opens into it; the
-	// skin its cylinder would make is the Sky lane's wall and floor, dropped below.
+	// skin its cylinder would make is the Sky lane's wall and floor, dropped below. (From the file's flue row, on any map.)
 	const FVector2D FlueXY(D.FlueAt);
 	const float FlueR = D.FlueR, FlueFloor = D.FlueAt.Z - 600.f;
-	const bool bFlue = !D.FlueAt.IsZero() && FVector2D::Distance(FVector2D(Mid), FlueXY) < FlueR + S;
+	const bool bFlue = D.bFlue && !D.FlueAt.IsZero() && FVector2D::Distance(FVector2D(Mid), FlueXY) < FlueR + S;
 	// A cube far from every shape's boundary holds no surface (the shapes' distances are close bounds): skip it.
 	if (!bNearGround && !bFlue)
 	{
@@ -390,13 +583,14 @@ void AWRFungalCaves::ComputeCube(const FIntVector& Key, float Cell, int32 Cells,
 	Out.Colours = MoveTemp(Colours);
 }
 
-bool AWRFungalCaves::FinishCube(const FWRCaveMesh& M)
+UProceduralMeshComponent* AWRFungalCaves::FinishCube(const FWRCaveMesh& M)
 {
 	if (M.bSkipped) ++Skipped;
-	if (M.Tris.Num() == 0) return false;
+	if (M.Tris.Num() == 0) return nullptr;
 	UProceduralMeshComponent* Mesh = NewObject<UProceduralMeshComponent>(this);
 	Mesh->SetupAttachment(RootComponent);
-	Mesh->bUseAsyncCooking = true;
+	// (Streamed rock a body already stands in cooks its collision at once: a frame or two of async cooking could drop it.)
+	Mesh->bUseAsyncCooking = !(bStream && Urgent.Contains(M.Key));
 	Mesh->SetCollisionProfileName(TEXT("BlockAll"));
 	Mesh->SetCollisionObjectType(ECC_WorldStatic);
 	Mesh->SetCanEverAffectNavigation(false);
@@ -405,5 +599,5 @@ bool AWRFungalCaves::FinishCube(const FWRCaveMesh& M)
 	Mesh->SetCullDistance(WRTune(TEXT("fungalWorld.caves.cullDistance"), 40000.f));
 	Mesh->RegisterComponent();
 	Rock.Add(Mesh);
-	return true;
+	return Mesh;
 }

@@ -104,9 +104,11 @@ namespace WRCrystalUnder
 			for (float T = 0.f; T < (P1 - P0).Size(); T += 140.f) HexAlong(B, SeleniteBand(), P0 + (P1 - P0).GetSafeNormal() * T, P1 - P0, Bm.Thick * 0.51f, 5.f, 30.f);
 			// The walking face: its top flat (a worn crest), the slope gentle enough to walk.
 			B.SegBox(P0 + FVector(0, 0, Bm.Thick * 0.42f), P1 + FVector(0, 0, Bm.Thick * 0.42f), Bm.Thick * 0.38f, 10.f);
-			// The stair up to it, cut into the north wall from the floor (it rests on the rock; 35 degrees).
+			// The stair up to it, cut into the north wall from the floor (it rests on the rock; 35 degrees). (North is the Old
+			// Island's: a map file turns it with the hall.)
 			const FVector Foot(P0.X, P0.Y + 2600.f, 10.f);
-			const FVector Wall0 = B.Local(WallFrom(A->GetActorTransform().TransformPosition(FVector(P0.X, 0.f, 150.f)), FVector(0.f, -1.f, 0.f), 9000.f));
+			const FVector North = H.Turn != 0.f ? FRotator(0.f, H.Turn, 0.f).RotateVector(FVector(0.f, -1.f, 0.f)) : FVector(0.f, -1.f, 0.f);
+			const FVector Wall0 = B.Local(WallFrom(A->GetActorTransform().TransformPosition(FVector(P0.X, 0.f, 150.f)), North, 9000.f));
 			const FVector Head(P0.X, P0.Y, P0.Z + Bm.Thick * 0.42f);
 			const FVector Base(Wall0.X + 100.f, FMath::Min(Head.Y + 2600.f, Wall0.Y + 1600.f), 0.f);
 			const int32 Steps = FMath::Max(8, int32(Head.Z / 22.f));
@@ -144,7 +146,9 @@ namespace WRCrystalUnder
 		{
 			const FVector Out = FRotator(0.f, H.Yaw + 90.f + 60.f * Hash(Seed, 1), 0.f).RotateVector(FVector(1.f, 0.f, 0.f));
 			const FVector Wall = WallFrom(H.At + FVector(0, 0, 120.f), Out, 8000.f);
-			Ladder(B, B.Local(Wall) - Out * 30.f - FVector(0, 0, 120.f), -Out, FMath::Min(900.f, H.H * 0.45f));
+			// (the ladder takes the direction in the hall's frame as the Old Island always gave it: a map file's turn off)
+			const FVector OutL = H.Turn != 0.f ? FRotator(0.f, -H.Turn, 0.f).RotateVector(Out) : Out;
+			Ladder(B, B.Local(Wall) - OutL * 30.f - FVector(0, 0, 120.f), -OutL, FMath::Min(900.f, H.H * 0.45f));
 		}
 		if (H.Kind == TEXT("beams")) BeamHall(B, A, H);
 		if (H.Arena == TEXT("mirrored_twins"))
@@ -521,8 +525,11 @@ namespace WRCrystalUnder
 		const FData::FHall* H = S ? FData::Get().FindHall(S->Hall) : nullptr;
 		if (!H) return;
 		const FName Id = H->Id;
-		// The room runs along local +Y (its yaw 90: the line south); the far wall at +Rx along its own X.
-		const FRotator R(0.f, H->Yaw, 0.f);
+		// The room runs along local +Y (its yaw 90: the line south); the far wall at +Rx along its own X. The piece stands at
+		// the site's yaw (0 on the Old Island, a map file's turn there) and the room at the hall's: in the piece's own frame
+		// the room is the difference.
+		const float RoomYaw = H->Yaw - S->Yaw;
+		const FRotator R(0.f, RoomYaw, 0.f);
 		const auto L = [&](float X, float Y, float Z) { return R.RotateVector(FVector(X, Y, Z)); };
 		if (Id == TEXT("V1"))
 		{
@@ -546,7 +553,7 @@ namespace WRCrystalUnder
 			{
 				const float X = -H->Rx * 0.6f + r * 200.f;
 				B.K.Add(Dressed(0.85f), FVector(60.f, H->Ry * 1.6f, 45.f), L(X, 0.f, 22.f), R);
-				for (int32 s = 0; s < 8; ++s) SeatedCarver(B, L(X, -H->Ry * 0.75f + s * (H->Ry * 1.5f / 7.f), 45.f), H->Yaw, r * 8 + s, true);
+				for (int32 s = 0; s < 8; ++s) SeatedCarver(B, L(X, -H->Ry * 0.75f + s * (H->Ry * 1.5f / 7.f), 45.f), RoomYaw, r * 8 + s, true);
 			}
 		}
 		else if (Id == TEXT("V3"))

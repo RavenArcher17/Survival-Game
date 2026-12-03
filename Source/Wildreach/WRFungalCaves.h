@@ -12,6 +12,12 @@
 // (limestone, flowstone, rimstone, rhizomorph black, mycelium white) and how much of it glows in the vertex alpha (the
 // Halls' moss carpets cyan, the ceilings' starthread white, the Webs' amber fissures, the Grottos' teal waterline, the
 // Heart Grotto's warm membrane). Its one material instance is driven by UWRFungalWorld (the circadian curve, the beat).
+//
+// Where a map brings the caverns by its own file (the round island) the rock streams instead of being built whole (its
+// memory: that map holds every land's at once): a cube is built while a player is within fungalCaves.streamIn of its box
+// (the server: every player's pawn, and the cube under every creature so nothing it holds up falls; a client: its own
+// view and pawn), nearest first, and let go (its component destroyed) once it has been beyond fungalCaves.streamOut of
+// every player for fungalCaves.streamLinger seconds. The Old Island's is built whole, as before.
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
@@ -20,6 +26,8 @@
 
 class UProceduralMeshComponent;
 class UMaterialInstanceDynamic;
+struct FWRFungalData;
+struct FWRLandDef;
 
 UCLASS(NotPlaceable)
 class WILDREACH_API AWRFungalCaves : public AActor
@@ -30,8 +38,9 @@ public:
 	AWRFungalCaves();
 	virtual void Tick(float DeltaSeconds) override;
 
-	/** Every rock cube is built (collision may still be cooking for a frame or two). */
-	bool IsBuilt() const { return bQueued && Next >= Queue.Num() && InFlight.Num() == 0; }
+	/** Every rock cube is built (collision may still be cooking for a frame or two). Never while the rock streams. */
+	bool IsBuilt() const { return bQueued && !bStream && Next >= Queue.Num() && InFlight.Num() == 0; }
+	/** The rock of the cube at this point is up to date (built, or nothing there to build). */
 	bool IsBuiltAt(const FVector& World) const;
 	/** The rock's material instance (null on a dedicated server). */
 	UMaterialInstanceDynamic* RockGlow() const { return RockMID; }
@@ -42,14 +51,17 @@ protected:
 
 private:
 	void QueueCubes();
-	/** A cube's rock, worked out on a worker thread from the fungal data alone (WRCaveBuild.h). */
-	static void ComputeCube(const FIntVector& Key, float Cell, int32 Cells, const FVector& ActorLoc, float GroundSkin, FWRCaveMesh& Out);
-	/** On the game thread: a computed cube becomes a mesh component (false: nothing to draw). */
-	bool FinishCube(const FWRCaveMesh& M);
+	/** A cube's rock, worked out on a worker thread from the fungal data (handed in: the map's, never looked up there) and
+	 *  the ground land over it (WRCaveBuild.h). */
+	static void ComputeCube(const FWRFungalData* D, const FWRLandDef* L, const FIntVector& Key, float Cell, int32 Cells, const FVector& ActorLoc, float GroundSkin, FWRCaveMesh& Out);
+	/** Starts a cube's work on a worker. */
+	void Launch(const FIntVector& Key);
+	/** On the game thread: a computed cube becomes a mesh component (null: nothing to draw). */
+	UProceduralMeshComponent* FinishCube(const FWRCaveMesh& M);
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 	TArray<FWRCaveJob> InFlight;
-	TArray<FIntVector> Queue;
-	TSet<FIntVector> Done;
+	TArray<FIntVector> Queue;   // every cube with rock near it (streaming: the ones to choose from)
+	TSet<FIntVector> Done;      // worked out and up to date (built or empty)
 	int32 Next = 0;
 	bool bQueued = false;
 	float Cell = 150.f;
@@ -57,4 +69,26 @@ private:
 	int32 Skipped = 0;
 	UPROPERTY() TArray<TObjectPtr<UProceduralMeshComponent>> Rock;
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> RockMID;
+
+	// ---- streaming (a map file's rock)
+	bool bStream = false;
+	/** Every so often: the cubes the players want (nearest first, into Pending) and the built ones every player has left. */
+	void StepStream(float Dt);
+	/** Lets a built cube go: its component destroyed, nothing keeps it (Rock, CubeMesh), its key forgotten (rebuilt when wanted). */
+	void Release(const FIntVector& Key);
+	/** Every frame: a player standing in (or just over) a cube not built yet (a teleport, a respawn at a bed below) has it
+	 *  built at once, on this frame, so the rock is there before they fall through (a short hitch, rare). */
+	void StepUnderPlayers();
+	void BuildNow(const FIntVector& Key);
+	/** A worked-out cube taken in on the game thread (its mesh made, its key done). */
+	void TakeCube(const FWRCaveMesh& M);
+	TSet<FIntVector> AllKeys;
+	TSet<FIntVector> Flying;    // being worked out
+	TSet<FIntVector> Urgent;    // wanted under a body standing there now: its collision cooked at once
+	TArray<FIntVector> Pending; // wanted, nearest first
+	int32 PendingNext = 0;
+	TMap<FIntVector, TWeakObjectPtr<UProceduralMeshComponent>> CubeMesh;
+	TMap<FIntVector, double> FarSince;
+	float StreamClock = 0.f, StreamLogClock = 0.f;
+	int32 LetGo = 0, LastLogged = -1;
 };

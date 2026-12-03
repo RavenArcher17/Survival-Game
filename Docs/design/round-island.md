@@ -778,13 +778,77 @@ the Blue Wall (-35 to -70 m) and the abyss (-90 m) 2.55 km out; most of its plac
   then any, within 150-200 m); the map had carried Galvara's onto a needle's brink. Unchanged where already fine.
 - **Invasions into the Volcanic and the Tundra:** their creatures are the map's own (not WRBiome::IsLive), so the
   invasion check counts a land of the map's own world file whose creatures aren't held (WInvadable).
-- **Not here:** the sky islands', the Crystal caves' and the Fungal caverns' creatures (those layers aren't built on this
-  map yet).
+- **The layers' creatures** (12-02): the Crystal caves' and the Fungal caverns' dens and bosses fill as their rock
+  streams in near players; the Sky islands' populations by zone over all 124 islands (the Drift's too).
 - **The war hall (12-02, Raven: "At Hearthmoot"):** the Fire and Frost hall's gate stood by the Old Island's North pass;
   here it is a door into the bank under Hearthmoot's hill by the south-west road (wildreach_world.json "warHalls",
   round_life.mjs; WRWarHall::Start), in a knoll of the cliffs' basalt panels. Its hall is in its own space, as before.
 - **Check:** Tools/lifetest.ps1 (points: Tools/terrain/lifetest_points.mjs).
 - **Run order now:** as above, with `round_life.mjs` after `ocean_dressing.mjs` (before `round_pois.mjs`).
+
+## The layers: the Crystal caves, the Fungal caverns, the Sky islands (12-02)
+
+Raven: "Build the sky islands, Crystal caves and Fungal caverns next". Each is the Old Island's own layer moved onto the
+round island by a content script (its map file, the same schema as the Old Island's file), its C++ reading the map file
+where the map brings it (WRFarm's brought list: `crystal`, `fungal`, `sky_islands`).
+
+- **How a cave layer moves** (Tools/terrain/layer_map.mjs, shared): a polar map (old x to the distance out, old y to the
+  bearing, turned, never mirrored) for points; each hall moves whole, turned by the map's turn at its middle, and the
+  tubes bend into the halls within 25 m. A hall overlapping a bigger one (a cup under a dome, an alcove) moves with
+  that one and keeps its depth against the same ground (moved alone, the map's stretch put them 12-23 m off their
+  tubes). Heights: the Crystal caves keep their depth under a ground smoothed over 400 m (compressed ×0.6 past 80 m);
+  the Fungal caverns take one offset (-30 m: the Spine's flank bent depth-following tubes to 70 degrees). Then pushed
+  down where any shape would have under 6 m of rock over it or come within 12 m of the island's own caves, the
+  catacombs or the Great Rift; tubes no steeper than 22 degrees (stairs 40). The scripts write `Saved/RoundIsland/<layer>_cuts.json`
+  for `round_ground.mjs`, which applies them **last**, after every pass that shapes the ground (before: Rootgrave's
+  pass skipped their holes and the talus after the roads eased the Great Doline's cliff away, pulling the Spine down
+  50 m round it).
+- **What a run grows from the ground stays put**: each waking hall's mouth, the ways grown up to the ground (the rind
+  ramp, the Sea Cave) and the Long Stair's pinned top are kept in the cuts file (`mouth`, `ext`) and reused while what
+  they grew from hasn't moved; measured again on the trench they had cut, they shrank each run.
+- **The Crystal caves** (`crystal_content.mjs` -> `Data/wildreach_crystal.json`): under the Forest and the Tundra, 44
+  halls, 49 tubes (13.6 km), floors -114..33 m. **The Severance**: a gorge from [3358, -892] on the Forest-Tundra border
+  down to the Severance Gate, walls at 75 degrees in scree (`slopeRock.noWallClasses`: no ice or rock wall grown out of
+  them over the gate's passage), the gate's passage opening from its wall through a notch. The rind ramp (D3) carries
+  on up at 16 degrees to the ground. Keystone chimes and the Prism Crown's spires move with their halls.
+- **The Fungal caverns** (`fungal_content.mjs` -> `Data/wildreach_fungal.json`): under the Graveyard and the Wasteland,
+  58 halls, 71 tubes (14.1 km), floors -250..71 m; the six dolines open to the sky. **The Great Doline** on the Spine's
+  west flank: its floor 30 m under its lowest rim (on the slope the old depth under the rim's average left a shelf),
+  its uphill side a cliff; its spiral stair (D6) and the tube from it to the Silk Larders placed by the hall they stand
+  in (by the Silk Larders they had been 180 m from the doline). The Sea Cave's and the Long Stair's mouths come up
+  through trenches. **The Flue**: the shaft up from the caverns' floor (-70 m) through the ground at [-834, 1928], 266 m
+  across (the ground hidden within 141 m), its Fall Field, shrine, fallen champion and breath vents; its wall rises to the
+  ground at each bearing and a collar in the land's own material covers the hole's stepped edge (WRSkyScenery2). The
+  Great Doline's bowl eases back out over 80 m (its rim measured 90 m out).
+- **The Sky islands** (`sky_content.mjs` -> `Data/wildreach_sky_islands.json`): the Old Island's W1, W2, W3 and W5 as
+  one piece over the Desert and the Forest (bearing 0, 2.8 km out, ×1.3 in spacing, size and height spread: every glide
+  line keeps its ratio, every bridge, stepping-stone line, cloud bridge, the Undercloud's bank and Kyrra's loop as they
+  were), its lowest island 330 m over the highest ground under it; the Floating Shrines round the Flue at their old
+  size, ~800 m over its rim (Aeolith's ring at 888 m, the Flue's updraft up to it). **The Drift**: 77 wild islands
+  (110-440 m) thrown over the rest of the band, off every bridge's and Kyrra's lines and the bank, each of its nearest
+  island's zone and kind, as high over its own ground as its neighbours (the highest over the Storm peaks): 124
+  islands, 2.8 km² of tops (the layout's 4 km² would roof 40% of the band's sky). **The Sky's air** on this map
+  (`area`): the band and a disc round each island outside it, from 250 m over the ground up; under it the land's own
+  biome (`WRSkyIsles::Contains`, asked by `WRBiome::At` before the land). **The lifts**: the lift-keepers' camps and
+  cages on the island's ground under the Lift Steps; each shaft stands off its island (1.2 × the outline + 3 m) with a
+  gangway from its top stage to the island's lip (`lifts[].lip`; inside the outline the cage rose into the rock and
+  threw its rider). **The undersides** (WRSkyIsland, both islands): knuckled, lobed, stepped or broken roots, a second
+  keel on a third of them, strata bands of white granite, grey, sandstone and limestone darkening to the keel, grass
+  and vines over the lip, a crown of levistone at the keel.
+- **The layers' starts** (Raven Q18, layout `starts`): Arcane in the Waking Geode 60 m under the north-east coast (its
+  resonant growths, dust and outcrop; a tunnel up to a trench in the ground), Spore in the Waking Hollow under the
+  south-west coast, Wind on the Waking Isle 350 m over the north coast (two stepping islands toward the band, a line to
+  the ground, a thermal off the ground at each; the three build first, collision cooked, before anyone spawns). The
+  camps come from each cuts file's `start` (island.json camp rows with a 4th number, the floor). A listen host logs in
+  while the map loads, before the land's camps stand: the game mode moves them to their own start once they do.
+- **Streaming**: both cave layers build their rock only near players (`crystalCaves.*`, `fungalCaves.*` streamIn
+  30000 / streamOut 42000 cm / linger 20 s), building at once under a body standing where none is built yet; the sky
+  builds all its islands at load (~9 s over 149 frames on a server; its lamps only within `skyWorld.lampCull`).
+- **Checks**: the walks out of both waking halls and down the Severance through the gate, a listen host's first spawn
+  (Wind on the waking isle, Arcane in its geode, Fire at a Volcanic camp), teleports onto islands, a ride up a lift and
+  onto its island, a fall into the Flue ending on its floor; the Old Island's counts unchanged.
+- **Run order now:** as above, with `crystal_content.mjs`, `fungal_content.mjs` and `sky_content.mjs` after
+  `ocean_content.mjs` (the sky reads the Fungal caverns' flue); each cuts file is applied by the next `round_ground.mjs`.
 
 ## How it is built (from slice 1, 11-19)
 

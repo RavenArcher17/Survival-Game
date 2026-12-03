@@ -636,6 +636,7 @@ bool FWRLandDef::Parse(const TSharedPtr<FJsonObject>& J)
 			double RF = 0.0;
 			if ((*N)->TryGetNumberField(TEXT("rockWallFrom"), RF)) RockWallFrom = float(RF);
 		}
+		if ((*N)->TryGetArrayField(TEXT("noWallClasses"), RockC)) for (const TSharedPtr<FJsonValue>& V : *RockC) NoWallClasses.Add(uint8(V->AsNumber()));
 	}
 	if (J->TryGetArrayField(TEXT("zones"), A))
 	{
@@ -2848,7 +2849,11 @@ void AWRLand::SpawnCamps(UWorld* World, const FWRLandDef& D)
 		if (!(*List)[c]->TryGetArray(Row) || Row->Num() < 2) continue;
 		const FVector2D M((*Row)[0]->AsNumber(), (*Row)[1]->AsNumber());
 		const float Yaw = Row->Num() >= 3 ? float((*Row)[2]->AsNumber()) : 0.f;   // toward the sea the camp looks out on
-		const FVector Camp = D.GroundPoint(M);
+		// (a 4th number: the camp's floor, map metres: a camp under the ground, the round island's layers' waking halls, 12-02;
+		// its starter stations stand on that floor too)
+		const bool bFloor = Row->Num() >= 4;
+		const float FloorM = bFloor ? float((*Row)[3]->AsNumber()) : 0.f;
+		const FVector Camp = bFloor ? D.ToWorld(M, FloorM) : D.GroundPoint(M);
 		if (!bHaveStart)
 		{
 			// A capsule's height over the camp's ground, facing inland (the forest the newcomer walks into).
@@ -2886,7 +2891,7 @@ void AWRLand::SpawnCamps(UWorld* World, const FWRLandDef& D)
 					const float A = FMath::DegreesToRadians((k - (Kinds->Num() - 1) * 0.5f) * 30.f);
 					const FVector2D Out = -Sea * FMath::Cos(A) + Side * FMath::Sin(A);
 					const FVector2D Spot = Yard + Out * 8.f;
-					const FTransform T(FRotator(0.f, FMath::RadiansToDegrees(FMath::Atan2(-Out.Y, -Out.X)), 0.f), D.GroundPoint(Spot) + FVector(0.f, 0.f, 40.f));
+					const FTransform T(FRotator(0.f, FMath::RadiansToDegrees(FMath::Atan2(-Out.Y, -Out.X)), 0.f), (bFloor ? D.ToWorld(Spot, FloorM) : D.GroundPoint(Spot)) + FVector(0.f, 0.f, 40.f));
 					if (AWRStation* St = World->SpawnActorDeferred<AWRStation>(AWRStation::StaticClass(), T, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn))
 					{
 						St->StationType = FName(*(*Kinds)[k]->AsString());

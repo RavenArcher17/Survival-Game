@@ -104,13 +104,25 @@ namespace WRFungalTypesImpl
 	}
 }
 
-const FWRLandDef* FWRFungalData::Land() { return WRFungalTypesImpl::FgLand(); }
+const FWRLandDef* FWRFungalData::Land()
+{
+	// On a map file the caverns lie under the map's own land (the round island's ground), else under the Fungal land.
+	const FWRFungalData& D = Get();
+	return D.bMapFile ? D.MapGround : WRFungalTypesImpl::FgLand();
+}
 
 FVector FWRFungalData::ToWorld(double X, double Y, double Z)
 {
+	// (Called while the file is parsed too: Get() answers the data being filled, its bMapFile and MapGround already set.)
 	if (const FWRLandDef* L = Land()) return L->ToWorld(FVector2D(X, Y), float(Z));
 	// No land file: the real-metres frame (game cm = map metres x 100).
 	return FVector(X * 100.0, Y * 100.0, Z * 100.0);
+}
+
+float FWRFungalData::TurnOf(FName Hall) const
+{
+	const FHall* H = Hall.IsNone() ? nullptr : FindHall(Hall);
+	return H ? H->Turn : Turn;
 }
 
 FVector2D FWRFungalData::FHall::Local(const FVector& P) const
@@ -172,16 +184,34 @@ float FWRFungalData::FTube::Nearest(const FVector& P, float& OutFloor, int32& Ou
 const FWRFungalData& FWRFungalData::Get()
 {
 	using namespace WRFungalTypesImpl;
-	static FWRFungalData D;
-	static bool bTried = false;
-	if (bTried) return D;
-	bTried = true;
-	const TSharedPtr<FJsonObject> J = FWRTuning::LoadDataFile(TEXT("fungal.json"));
+	// One parse per file: the Old Island's fungal.json, or the map's own (WRBiome::DataFile) where a map brings the caverns
+	// (the round island's wildreach_fungal.json, Tools/terrain/fungal_content.mjs). Asked very often (every cave question),
+	// so the map's answer is kept until the map changes. Never freed: callers keep pointers into it (a hall, a site), and
+	// the rock's workers are handed it.
+	static TMap<FString, FWRFungalData*> ByFile;
+	static FString ForMap;
+	static FWRFungalData* Cur = nullptr;
+	if (Cur && ForMap == WRLand::CurrentMap()) return *Cur;
+	ForMap = WRLand::CurrentMap();
+	const FString File = WRBiome::DataFile(FgBiome, TEXT("fungal.json"));
+	if (FWRFungalData** Found = ByFile.Find(File)) { Cur = *Found; return *Cur; }
+	FWRFungalData& D = *ByFile.Add(File, new FWRFungalData());
+	Cur = &D;
+	D.File = File;
+	D.bMapFile = File != TEXT("fungal.json");
+	// (Set before the rows: ToWorld and the turn read them while the file is parsed.)
+	if (D.bMapFile) D.MapGround = WRLand::MapLand();
+	const TSharedPtr<FJsonObject> J = FWRTuning::LoadDataFile(File);
 	if (!J.IsValid())
 	{
-		UE_LOG(LogWildreach, Error, TEXT("FUNGAL: Data/fungal.json is missing (node Tools/terrain/fungal.mjs)"));
+		UE_LOG(LogWildreach, Error, TEXT("FUNGAL: Data/%s is missing (node Tools/terrain/%s)"), *File, D.bMapFile ? TEXT("fungal_content.mjs") : TEXT("fungal.mjs"));
 		return D;
 	}
+	// The map's turn of the old layout (a map file's; none on the Old Island), the file's own where a row or its hall has
+	// none. The generator turned every yaw itself (halls', sites', lines', water's, the Flue's mouthYaw); the angles it
+	// keeps as the old map had them (an arena's "a") get it here, and the builders turn what they lay on the old map's
+	// axes by it.
+	D.Turn = float(FgNum(J, TEXT("turn")));
 	for (const TSharedPtr<FJsonValue>& V : FgArr(J, TEXT("halls")))
 	{
 		const TSharedPtr<FJsonObject> O = V->AsObject();
@@ -194,6 +224,9 @@ const FWRFungalData& FWRFungalData::Get()
 		H.Rx = float(FgNum(O, TEXT("rx"), 10.0)) * 100.f;
 		H.Ry = float(FgNum(O, TEXT("ry"), 10.0)) * 100.f;
 		H.H = float(FgNum(O, TEXT("h"), 10.0)) * 100.f;
+		// (A map file's yaw is already the world's, the generator turned it; the turn is kept for what the builders lay on
+		// the old map's axes.)
+		H.Turn = O->HasField(TEXT("turn")) ? float(FgNum(O, TEXT("turn"))) : D.Turn;
 		H.Yaw = float(FgNum(O, TEXT("yaw")));
 		H.Top = float(FgNum(O, TEXT("top"), FgNum(O, TEXT("floor")) + FgNum(O, TEXT("h"), 10.0))) * 100.f;
 		H.Walk = O->HasField(TEXT("walk")) ? float(FgNum(O, TEXT("walk"))) * 100.f : 0.f;
@@ -213,6 +246,12 @@ const FWRFungalData& FWRFungalData::Get()
 		H.Tube = FgName(O, TEXT("tube"));
 		if (H.IsDoline()) H.Ry = H.Rx;
 	}
+	// A row's turn: its own ("turn"), else its hall's, else the file's.
+	const auto RowTurn = [&D](const TSharedPtr<FJsonObject>& O)
+	{
+		if (O.IsValid() && O->HasField(TEXT("turn"))) return float(FgNum(O, TEXT("turn")));
+		return D.TurnOf(FgName(O, TEXT("hall")));
+	};
 	for (const TSharedPtr<FJsonValue>& V : FgArr(J, TEXT("tubes")))
 	{
 		const TSharedPtr<FJsonObject> O = V->AsObject();
@@ -250,6 +289,7 @@ const FWRFungalData& FWRFungalData::Get()
 		S.R = float(FgNum(O, TEXT("r"), 5.0)) * 100.f;
 		S.Z0 = S.At.Z;
 		S.Z1 = float(ToWorld(0.0, 0.0, FgNum(O, TEXT("z1"))).Z);
+		S.Turn = RowTurn(O);
 		S.bSealed = FgBool(O, TEXT("sealed"));
 	}
 	for (const TSharedPtr<FJsonValue>& V : FgArr(J, TEXT("descents")))
@@ -275,6 +315,9 @@ const FWRFungalData& FWRFungalData::Get()
 		S.bCamp = FgBool(O, TEXT("camp"));
 		S.bCave = FgBool(O, TEXT("cave"));
 		S.bGrotto = FgBool(O, TEXT("grotto"));
+		// A camp's cove and sinkhole bowl are the Old Island's own ground (its sea, its plateau's sinkholes): a map file's
+		// camp stands without them.
+		if (D.bMapFile) continue;
 		if (O->HasField(TEXT("cove"))) S.Cove = FgPoint(O->TryGetField(TEXT("cove")));
 		const TArray<TSharedPtr<FJsonValue>> Bowl = FgArr(O, TEXT("bowl"));
 		if (Bowl.Num() >= 3)
@@ -313,6 +356,7 @@ const FWRFungalData& FWRFungalData::Get()
 		K.V = int32(FgNum(O, TEXT("v")));
 		K.bSurface = FgBool(O, TEXT("surface"));
 		K.bCave = FgBool(O, TEXT("cave"));
+		K.Turn = RowTurn(O);
 	}
 	for (const TSharedPtr<FJsonValue>& V : FgArr(J, TEXT("routes")))
 	{
@@ -443,22 +487,24 @@ const FWRFungalData& FWRFungalData::Get()
 	if (const TSharedPtr<FJsonObject>* R = nullptr; J->TryGetObjectField(TEXT("cloudMouth"), R)) { const FVector P = ToWorld(FgNum(*R, TEXT("x")), FgNum(*R, TEXT("y")), 0.0); D.CloudMouth = FVector(P.X, P.Y, float(FgNum(*R, TEXT("r"), 20.0)) * 100.f); }
 	if (const TSharedPtr<FJsonObject>* F = nullptr; J->TryGetObjectField(TEXT("flue"), F))
 	{
+		D.bFlue = true;
 		D.FlueAt = FgAt(*F, TEXT("floor"));
 		D.FlueR = float(FgNum(*F, TEXT("r"), 133.0)) * 100.f;
-		D.FlueMouthYaw = float(FgNum(*F, TEXT("mouthYaw"), 180.0));
+		D.FlueMouthYaw = float(FgNum(*F, TEXT("mouthYaw"), 180.0));   // (a map file's generator turned it, as a yaw)
 		D.FlueMouthHalf = float(FgNum(*F, TEXT("mouthHalf"), 6.5));
 		D.FlueMouthTop = float(FgNum(*F, TEXT("mouthTop"), 16.0)) * 100.f;
 	}
 	if (const TSharedPtr<FJsonObject>* A = nullptr; J->TryGetObjectField(TEXT("arenas"), A))
 	{
-		const auto Angled = [](const TArray<TSharedPtr<FJsonValue>>& L, TArray<FAngled>& Out, const TCHAR* AngleKey)
+		// (An arena's angles are world angles round its hall: the arena's hall's turn added.)
+		const auto Angled = [](const TArray<TSharedPtr<FJsonValue>>& L, TArray<FAngled>& Out, const TCHAR* AngleKey, float Turn)
 		{
 			for (const TSharedPtr<FJsonValue>& V : L)
 			{
 				const TSharedPtr<FJsonObject> O = V->AsObject();
 				FAngled& G = Out.AddDefaulted_GetRef();
 				G.I = int32(FgNum(O, TEXT("i")));
-				G.Angle = float(FgNum(O, AngleKey));
+				G.Angle = float(FgNum(O, AngleKey)) + Turn;
 				G.At = FgAt(O);
 				G.R = float(FgNum(O, TEXT("r"))) * 100.f;
 				G.bFull = FgBool(O, TEXT("full"));
@@ -466,17 +512,18 @@ const FWRFungalData& FWRFungalData::Get()
 			}
 		};
 		const TSharedPtr<FJsonObject>* S = nullptr;
-		if ((*A)->TryGetObjectField(TEXT("sporemother"), S)) Angled(FgArr(*S, TEXT("sacs")), D.Sacs, TEXT("a"));
-		if ((*A)->TryGetObjectField(TEXT("rot_king"), S)) Angled(FgArr(*S, TEXT("vats")), D.Vats, TEXT("a"));
+		if ((*A)->TryGetObjectField(TEXT("sporemother"), S)) Angled(FgArr(*S, TEXT("sacs")), D.Sacs, TEXT("a"), RowTurn(*S));
+		if ((*A)->TryGetObjectField(TEXT("rot_king"), S)) Angled(FgArr(*S, TEXT("vats")), D.Vats, TEXT("a"), RowTurn(*S));
 		if ((*A)->TryGetObjectField(TEXT("weaver"), S)) for (const TSharedPtr<FJsonValue>& P : FgArr(*S, TEXT("route"))) D.WeaverRoute.Add(FgPoint(P));
 		if ((*A)->TryGetObjectField(TEXT("mycelorn"), S))
 		{
 			const FHall* HC = nullptr;
 			for (const FHall& H : D.Halls) if (H.Id == TEXT("HC")) HC = &H;
 			const float Floor = HC ? HC->At.Z : 0.f;
-			Angled(FgArr(*S, TEXT("terraces")), D.Terraces, TEXT("a"));
-			Angled(FgArr(*S, TEXT("gates")), D.Gates, TEXT("a"));
-			Angled(FgArr(*S, TEXT("pods")), D.Pods, TEXT("a"));
+			const float Tn = RowTurn(*S);
+			Angled(FgArr(*S, TEXT("terraces")), D.Terraces, TEXT("a"), Tn);
+			Angled(FgArr(*S, TEXT("gates")), D.Gates, TEXT("a"), Tn);
+			Angled(FgArr(*S, TEXT("pods")), D.Pods, TEXT("a"), Tn);
 			for (FAngled& P : D.Pods) P.At.Z = Floor;
 			const TSharedPtr<FJsonObject>* P = nullptr;
 			if ((*S)->TryGetObjectField(TEXT("pool"), P)) { D.PoolAt = ToWorld(FgNum(*P, TEXT("x")), FgNum(*P, TEXT("y")), 0.0); D.PoolAt.Z = Floor; D.PoolR = float(FgNum(*P, TEXT("r"), 20.0)) * 100.f; }
@@ -491,7 +538,7 @@ const FWRFungalData& FWRFungalData::Get()
 	}
 	D.Index();
 	D.bLoaded = D.Halls.Num() > 0;
-	UE_LOG(LogWildreach, Log, TEXT("FUNGAL content: %d halls, %d tubes, %d shafts, %d sites, %d kit, %d clouds, %d dens"), D.Halls.Num(), D.Tubes.Num(), D.Shafts.Num(), D.Sites.Num(), D.Kit.Num(), D.Clouds.Num(), D.Dens.Num());
+	UE_LOG(LogWildreach, Log, TEXT("FUNGAL content: %d halls, %d tubes, %d shafts, %d sites, %d kit, %d clouds, %d dens (Data/%s, turn %.1f)"), D.Halls.Num(), D.Tubes.Num(), D.Shafts.Num(), D.Sites.Num(), D.Kit.Num(), D.Clouds.Num(), D.Dens.Num(), *D.File, D.Turn);
 	return D;
 }
 
@@ -663,7 +710,8 @@ bool WRFungal::InCave(const FVector& Pos)
 	int32 S = INDEX_NONE;
 	if (D.Air(Pos, &S) > 60.f) return false;
 	// Under the ground (a doline's floor is the sky's when you can see it: the open top makes its floor daylit, but it
-	// is still the caverns for everything else; a descent's mouth above the ground is the surface).
+	// is still the caverns for everything else; a descent's mouth above the ground is the surface). On a map file the
+	// ground is the map's own land's (Land(): the round island's), where its samples aren't hidden.
 	if (const FWRLandDef* L = FWRFungalData::Land())
 	{
 		const FVector2D M = L->ToMap(Pos);
@@ -692,7 +740,10 @@ bool WRFungal::OnFallField(const FVector& Pos)
 {
 	if (!Live()) return false;
 	const FWRFungalData& D = FWRFungalData::Get();
-	return FVector2D::Distance(FVector2D(Pos), FVector2D(D.FlueAt)) < 13000.f && Pos.Z > D.FlueAt.Z - 500.f && Pos.Z < D.FlueAt.Z + 4000.f;
+	if (!D.bLoaded || !D.bFlue) return false;
+	// Inside the Sky lane's wall (it stands 3 m in from the shaft's air: 130 m on the Old Island's 133 m Flue), from just
+	// under the floor to 40 m over it.
+	return FVector2D::Distance(FVector2D(Pos), FVector2D(D.FlueAt)) < D.FlueR - 300.f && Pos.Z > D.FlueAt.Z - 500.f && Pos.Z < D.FlueAt.Z + 4000.f;
 }
 
 bool WRFungal::InHeartGrotto(const FVector& Pos)
@@ -720,6 +771,8 @@ bool WRFungal::UnderRock(const FVector& Pos)
 bool WRFungal::SkyAbove(const FVector& Pos)
 {
 	if (!Live()) return false;
+	// (A map file: the sky over the map's own land is that map's question, not the caverns'.)
+	if (FWRFungalData::Get().bMapFile) return false;
 	const FWRLandDef* L = FWRFungalData::Land();
 	if (!L || !L->Contains(Pos, 0.f)) return false;
 	const FVector2D M = L->ToMap(Pos);
@@ -731,7 +784,7 @@ bool WRFungal::FlueMouth(float& OutYaw, float& OutHalfDeg, float& OutTop)
 {
 	if (!Live()) return false;
 	const FWRFungalData& D = FWRFungalData::Get();
-	if (!D.bLoaded) return false;
+	if (!D.bLoaded || !D.bFlue) return false;
 	OutYaw = D.FlueMouthYaw;
 	OutHalfDeg = D.FlueMouthHalf;
 	OutTop = D.FlueMouthTop;

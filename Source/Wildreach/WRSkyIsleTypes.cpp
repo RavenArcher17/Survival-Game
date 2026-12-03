@@ -229,16 +229,56 @@ float FWRSkyIsleData::FIsland::TopZ(const FVector& P) const
 const FWRSkyIsleData& FWRSkyIsleData::Get()
 {
 	using namespace WRSkyIsleImpl;
-	static FWRSkyIsleData D;
-	static bool bTried = false;
-	if (bTried) return D;
-	bTried = true;
-	const TSharedPtr<FJsonObject> J = FWRTuning::LoadDataFile(TEXT("sky.json"));
+	// One parse per file: the Old Island's sky.json, or the map's own (WRBiome::DataFile) where a map brings the Sky (the
+	// round island's wildreach_sky_islands.json, Tools/terrain/sky_content.mjs). Asked very often (every Contains, every
+	// mover's tick), so the map's answer is kept until the map changes. Never freed: callers keep pointers into it.
+	static TMap<FString, FWRSkyIsleData*> ByFile;
+	static FString ForMap;
+	static FWRSkyIsleData* Cur = nullptr;
+	if (Cur && ForMap == WRLand::CurrentMap()) return *Cur;
+	ForMap = WRLand::CurrentMap();
+	const FString File = WRBiome::DataFile(SBiome, TEXT("sky.json"));
+	if (FWRSkyIsleData** Found = ByFile.Find(File)) { Cur = *Found; return *Cur; }
+	FWRSkyIsleData& D = *ByFile.Add(File, new FWRSkyIsleData());
+	Cur = &D;
+	D.File = File;
+	D.bMapFile = File != TEXT("sky.json");
+	// A map file stands on the map's own land (its heights under the islands, the lifts, the camps); the Old Island's
+	// ground is the cape's (Data/lands/sky.json), asked through WRLand as before.
+	D.LandDef = D.bMapFile ? WRLand::MapLand() : nullptr;
+	const TSharedPtr<FJsonObject> J = FWRTuning::LoadDataFile(File);
 	if (!J.IsValid())
 	{
-		UE_LOG(LogWildreach, Error, TEXT("SKY: Data/sky.json is missing (node Tools/terrain/sky.mjs)"));
+		UE_LOG(LogWildreach, Error, TEXT("SKY: Data/%s is missing (node Tools/terrain/%s)"), *File, D.bMapFile ? TEXT("sky_content.mjs") : TEXT("sky.mjs"));
 		return D;
 	}
+	D.Parse(J);
+	D.bLoaded = D.Islands.Num() > 0;
+	if (D.bMapFile)
+	{
+		UE_LOG(LogWildreach, Log, TEXT("SKY: %d islands, %d sites, %d kit, %d bridges, %d updrafts, %d lanes (Data/%s: %d discs, band %s, %.0f m over the ground; the Flue's hole %.0f m, rim %.0f m)"),
+			D.Islands.Num(), D.Sites.Num(), D.Kit.Num(), D.Bridges.Num(), D.Updrafts.Num(), D.Lanes.Num(), *File, D.Area.Discs.Num(),
+			D.Area.bBand ? *FString::Printf(TEXT("%.1f-%.1f deg %.0f-%.0f m"), D.Area.From, D.Area.To, D.Area.R1 / 100.f, D.Area.R2 / 100.f) : TEXT("none"),
+			D.Area.Over / 100.f, D.FlueHole / 100.f, D.FlueRim / 100.f);
+	}
+	else
+	{
+		UE_LOG(LogWildreach, Log, TEXT("SKY: %d islands, %d sites, %d kit, %d bridges, %d updrafts, %d lanes"), D.Islands.Num(), D.Sites.Num(), D.Kit.Num(), D.Bridges.Num(), D.Updrafts.Num(), D.Lanes.Num());
+	}
+	return D;
+}
+
+float FWRSkyIsleData::LandZ(const FVector& P, float Fallback) const
+{
+	if (!LandDef) return Fallback;
+	const FVector2D M = LandDef->ToMap(P);
+	return float(LandDef->ToWorld(M, LandDef->Height(M)).Z);
+}
+
+void FWRSkyIsleData::Parse(const TSharedPtr<FJsonObject>& J)
+{
+	using namespace WRSkyIsleImpl;
+	FWRSkyIsleData& D = *this;
 	const TSharedPtr<FJsonObject>* O = nullptr;
 	if (J->TryGetObjectField(TEXT("frame"), O))
 	{
@@ -251,6 +291,40 @@ const FWRSkyIsleData& FWRSkyIsleData::Get()
 		D.FlueThroat = float(SNum(*O, TEXT("throat"), 125.0)) * 100.f;
 		D.FlueRim = float(SNum(*O, TEXT("rim"), 700.0)) * 100.f;
 		D.FlueFloor = float(SNum(*O, TEXT("floor"), -40.0)) * 100.f;
+	}
+	if (D.bMapFile && J->TryGetObjectField(TEXT("area"), O))
+	{
+		const TSharedPtr<FJsonObject>* Band = nullptr;
+		if ((*O)->TryGetObjectField(TEXT("band"), Band))
+		{
+			D.Area.bBand = true;
+			D.Area.From = float(FMath::Fmod(SNum(*Band, TEXT("from")) + 360.0, 360.0));
+			D.Area.To = float(FMath::Fmod(SNum(*Band, TEXT("to")) + 360.0, 360.0));
+			D.Area.R1 = float(SNum(*Band, TEXT("r1"))) * 100.f;
+			D.Area.R2 = float(SNum(*Band, TEXT("r2"))) * 100.f;
+		}
+		const TArray<TSharedPtr<FJsonValue>>* Discs = nullptr;
+		if ((*O)->TryGetArrayField(TEXT("discs"), Discs))
+		{
+			for (const TSharedPtr<FJsonValue>& V : *Discs)
+			{
+				const TArray<TSharedPtr<FJsonValue>>* Q = nullptr;
+				if (V->TryGetArray(Q) && Q->Num() >= 3) D.Area.Discs.Add(Cm((*Q)[0]->AsNumber(), (*Q)[1]->AsNumber(), (*Q)[2]->AsNumber()));
+			}
+		}
+		D.Area.Over = float(SNum(*O, TEXT("over"), 250.0)) * 100.f;
+	}
+	// A map file: how far out its land hides the ground round the Flue (the shaft's wall lines that hole: WRSkyScenery2),
+	// the widest of 16 bearings, stepped out a metre at a time from the throat.
+	if (D.bMapFile && D.LandDef)
+	{
+		for (int32 a = 0; a < 16; ++a)
+		{
+			const FVector2D Dir(FMath::Cos(a * PI / 8.f), FMath::Sin(a * PI / 8.f));
+			float R = D.FlueThroat;
+			while (R < D.FlueThroat * 3.f && D.LandDef->HfHiddenAt(D.LandDef->ToMap(FVector(D.FlueAt + Dir * R, 0.f)))) R += 100.f;
+			D.FlueHole = FMath::Max(D.FlueHole, R);
+		}
 	}
 	const TArray<TSharedPtr<FJsonValue>>* A = nullptr;
 	if (J->TryGetArrayField(TEXT("islands"), A))
@@ -311,6 +385,8 @@ const FWRSkyIsleData& FWRSkyIsleData::Get()
 		D.UnderGap = FVector2D(G.X, G.Y);
 	}
 	if (J->TryGetArrayField(TEXT("camps"), A)) for (const auto& V : *A) D.Camps.Add(PointOf(V));
+	// (a map file's camps stand on its land's ground as it is now, not as the generator read it)
+	if (D.bMapFile) for (FVector& C : D.Camps) C.Z = D.LandZ(C, C.Z);
 	if (J->TryGetArrayField(TEXT("road"), A)) for (const auto& V : *A) D.Road.Add(PointOf(V));
 	if (J->TryGetArrayField(TEXT("sites"), A)) for (const auto& V : *A) D.Sites.Add(Site(V->AsObject(), D));
 	if (J->TryGetArrayField(TEXT("kit"), A)) for (const auto& V : *A) D.Kit.Add(Site(V->AsObject(), D));
@@ -326,6 +402,15 @@ const FWRSkyIsleData& FWRSkyIsleData::Get()
 			L.Island = SName(S, TEXT("island"));
 			L.Foot = PointField(S, TEXT("foot"));
 			L.TopZ = float(SNum(S, TEXT("top"))) * 100.f;
+			// (a map file's foot stage stands on its land's ground)
+			if (D.bMapFile) L.Foot.Z = D.LandZ(L.Foot, L.Foot.Z);
+			// Its gangway's landing on the island's top, where its shaft stands off the island.
+			if (S->HasField(TEXT("lip")))
+			{
+				L.Lip = PointField(S, TEXT("lip"));
+				L.bLip = true;
+				if (const FIsland* I = D.FindIsland(L.Island)) L.Lip.Z = I->TopZ(L.Lip);
+			}
 		}
 	}
 	if (J->TryGetArrayField(TEXT("bridges"), A))
@@ -345,9 +430,17 @@ const FWRSkyIsleData& FWRSkyIsleData::Get()
 			B.Hang = float(SNum(S, TEXT("hang"))) * 100.f;
 			const TArray<TSharedPtr<FJsonValue>>* W = nullptr;
 			if (S->TryGetArrayField(TEXT("weak"), W)) for (const auto& X : *W) B.Weak.Add(float(X->AsNumber()));
-			// The deck's ends stand on their islands' tops (the generator wrote the rim altitude).
-			if (const FIsland* I = D.FindIsland(B.From)) B.A.Z = FMath::Max(B.A.Z, I->TopZ(B.A));
-			if (const FIsland* I = D.FindIsland(B.To); I && B.Kind != TEXT("ladder")) B.B.Z = FMath::Max(B.B.Z, I->TopZ(B.B));
+			// The deck's ends stand on their islands' tops (the generator wrote the rim altitude). (A map file's line from an
+			// island's lip plumb down to the land under it, the waking isle's: that end, far under the island, stays on the
+			// land's ground.)
+			bool bFootA = false, bFootB = false;
+			if (D.bMapFile && B.Kind == TEXT("line"))
+			{
+				if (const FIsland* I = D.FindIsland(B.From); I && B.A.Z < I->Centre.Z - 5000.f) { bFootA = true; B.A.Z = D.LandZ(B.A, B.A.Z); }
+				if (const FIsland* I = D.FindIsland(B.To); I && B.B.Z < I->Centre.Z - 5000.f) { bFootB = true; B.B.Z = D.LandZ(B.B, B.B.Z); }
+			}
+			if (const FIsland* I = D.FindIsland(B.From); I && !bFootA) B.A.Z = FMath::Max(B.A.Z, I->TopZ(B.A));
+			if (const FIsland* I = D.FindIsland(B.To); I && !bFootB && B.Kind != TEXT("ladder")) B.B.Z = FMath::Max(B.B.Z, I->TopZ(B.B));
 		}
 	}
 	if (J->TryGetArrayField(TEXT("poles"), A))
@@ -392,8 +485,9 @@ const FWRSkyIsleData& FWRSkyIsleData::Get()
 			L.Drop = FVector2D(Dr.X, Dr.Y).GetSafeNormal();
 			L.Width = float(SNum(S, TEXT("width"), 8.0)) * 100.f;
 			L.bTeacher = SBool(S, TEXT("teacher"));
-			// Lanes along an island's lip ride its top.
+			// Lanes along an island's lip ride its top. (A map file's teacher lane is on the land's own ground.)
 			if (const FIsland* I = D.FindIsland(L.Island)) for (FVector& X : L.Points) X.Z = I->TopZ(X);
+			else if (D.bMapFile && L.bTeacher) for (FVector& X : L.Points) X.Z = D.LandZ(X, X.Z);
 		}
 	}
 	if (J->TryGetArrayField(TEXT("rotors"), A))
@@ -475,6 +569,8 @@ const FWRSkyIsleData& FWRSkyIsleData::Get()
 				if (Q.Num() > 3) N.Cave = int32(Q[3]->AsNumber());
 				if (Q.Num() > 4) N.Slot = int32(Q[4]->AsNumber());
 				if (const FIsland* I = D.FindIsland(N.Island)) N.At.Z = I->TopZ(N.At);
+				// (a map file's ground nodes, the shards and the copper under the Lift Steps: on its land's ground)
+				else if (D.bMapFile) N.At.Z = D.LandZ(N.At, N.At.Z);
 			}
 		}
 	}
@@ -598,9 +694,72 @@ const FWRSkyIsleData& FWRSkyIsleData::Get()
 			D.Lore.Add({ FName(*Q[0]->AsString()), FName(*Q[1]->AsString()) });
 		}
 	}
-	D.bLoaded = D.Islands.Num() > 0;
-	UE_LOG(LogWildreach, Log, TEXT("SKY: %d islands, %d sites, %d kit, %d bridges, %d updrafts, %d lanes"), D.Islands.Num(), D.Sites.Num(), D.Kit.Num(), D.Bridges.Num(), D.Updrafts.Num(), D.Lanes.Num());
-	return D;
+	if (!D.bMapFile) return;
+	// A map file: each island's root's tip (BuildIsland's depth, clear of the ground under it) and the cells it touches,
+	// so InArea can ask "on or near an island" in a few compares.
+	TMap<FName, float> DriftLen;
+	for (const FDrift& Dr : D.Drift) if (const FIsland* I = D.FindIsland(Dr.Island)) DriftLen.Add(Dr.Island, float(FVector::Dist(Dr.To, I->Centre)));
+	constexpr float Cell = 25000.f;
+	for (FIsland& I : D.Islands)
+	{
+		const float RimH = FMath::Clamp(I.R() * 0.12f, 800.f, 2500.f);
+		float Depth = I.RootDepth();
+		const float GroundZ = D.LandZ(FVector(I.Centre.X, I.Centre.Y, 0.f), -1.0e9f);
+		if (GroundZ > -1.0e8f) Depth = FMath::Min(Depth, I.Centre.Z - RimH - GroundZ - 4000.f);
+		I.Bottom = I.Centre.Z - RimH - FMath::Max(Depth, 1500.f);
+		const float Reach = I.R() * 1.1f + 3000.f + DriftLen.FindRef(I.Id);
+		const int32 X0 = FMath::FloorToInt((I.Centre.X - Reach) / Cell), X1 = FMath::FloorToInt((I.Centre.X + Reach) / Cell);
+		const int32 Y0 = FMath::FloorToInt((I.Centre.Y - Reach) / Cell), Y1 = FMath::FloorToInt((I.Centre.Y + Reach) / Cell);
+		for (int32 y = Y0; y <= Y1; ++y) for (int32 x = X0; x <= X1; ++x) D.IslandCells.FindOrAdd(FIntPoint(x, y)).Add(I.Index);
+	}
+}
+
+float FWRSkyIsleData::AreaGround(const FVector& P) const
+{
+	// Over the Flue's hole the land has no ground: its rim (the highest ground round it) stands in.
+	if (FlueHole > 0.f && FVector2D::DistSquared(FVector2D(P), FlueAt) < FMath::Square(FlueHole)) return FlueRim;
+	return LandZ(P, 0.f);
+}
+
+bool FWRSkyIsleData::NearIsland(const FVector& P) const
+{
+	const TArray<int32>* In = IslandCells.Find(FIntPoint(FMath::FloorToInt(P.X / 25000.f), FMath::FloorToInt(P.Y / 25000.f)));
+	if (!In) return false;
+	for (const int32 Ix : *In)
+	{
+		const FIsland& I = Islands[Ix];
+		const FVector C = I.Now();
+		const float Up = float(C.Z - I.Centre.Z);
+		if (P.Z < I.Bottom + Up - 3000.f || P.Z > C.Z + I.Dome() + 6000.f) continue;
+		if (FMath::Abs(P.X - C.X) > I.R() * 1.1f + 3000.f || FMath::Abs(P.Y - C.Y) > I.R() * 1.1f + 3000.f) continue;
+		const FVector2D L = I.Local(P);
+		if (L.Size() <= I.EdgeRadius(FMath::Atan2(L.Y, L.X)) + 3000.f) return true;
+	}
+	return false;
+}
+
+bool FWRSkyIsleData::InArea(const FVector& P) const
+{
+	// In plan: the band (a ring sector round the map's middle; bearings clockwise from north, north = -y) or a disc.
+	bool bIn = false;
+	if (Area.bBand)
+	{
+		const double R2 = P.X * P.X + P.Y * P.Y;
+		if (R2 >= double(Area.R1) * Area.R1 && R2 <= double(Area.R2) * Area.R2)
+		{
+			float B = FMath::RadiansToDegrees(FMath::Atan2(float(P.X), float(-P.Y)));
+			if (B < 0.f) B += 360.f;
+			bIn = Area.From <= Area.To ? (B >= Area.From && B <= Area.To) : (B >= Area.From || B <= Area.To);
+		}
+	}
+	for (int32 i = 0; !bIn && i < Area.Discs.Num(); ++i)
+	{
+		const FVector& Dc = Area.Discs[i];
+		bIn = FMath::Square(P.X - Dc.X) + FMath::Square(P.Y - Dc.Y) <= FMath::Square(Dc.Z);
+	}
+	if (!bIn) return false;
+	// In height: Over over the ground and up, or round an island (its root may hang lower than that); under it the land's.
+	return P.Z >= AreaGround(P) + Area.Over || NearIsland(P);
 }
 
 const FWRSkyIsleData::FIsland* FWRSkyIsleData::FindIsland(FName Id) const
@@ -647,6 +806,10 @@ const FWRSkyIsleData::FIsland* FWRSkyIsleData::NearestIsland(const FVector& P, f
 	float BestGap = TNumericLimits<float>::Max();
 	for (const FIsland& I : Islands)
 	{
+		// (its gap is at least its centre's distance less its widest outline, 1.04 R: one that can't beat the best is skipped
+		// before the trigonometry, with the same answer; a map file has ~120 islands)
+		const FVector C = I.Now();
+		if (FMath::Sqrt(FMath::Square(P.X - C.X) + FMath::Square(P.Y - C.Y)) - I.R() * 1.05f >= BestGap) continue;
 		const FVector2D L = I.Local(P);
 		const float Edge = I.EdgeRadius(FMath::Atan2(L.Y, L.X));
 		const float Gap2D = FMath::Max(0.f, L.Size() - Edge);
@@ -682,6 +845,8 @@ bool WRSkyIsles::Contains(const FVector& Pos)
 {
 	if (!Live()) return false;
 	const FWRSkyIsleData& D = FWRSkyIsleData::Get();
+	// A map file: its band and discs, over the ground (its frame is only the islands' bounding box, over other lands).
+	if (D.bMapFile) return D.InArea(Pos);
 	return Pos.X >= D.FrameMin.X && Pos.X <= D.FrameMax.X && Pos.Y >= D.FrameMin.Y && Pos.Y <= D.FrameMax.Y;
 }
 
@@ -697,11 +862,21 @@ bool WRSkyIsles::InFlue(const FVector& Pos)
 {
 	if (!Live()) return false;
 	const FWRSkyIsleData& D = FWRSkyIsleData::Get();
-	return Pos.Z < D.FlueRim && Pos.Z > D.FlueFloor - 500.f && FVector2D::Distance(FVector2D(Pos), D.FlueAt) < D.FlueThroat;
+	// (A map file: up to where the Sky's air starts over its hole, so the Flue's updraft has no gap between the two.)
+	const float Top = D.bMapFile ? D.FlueRim + D.Area.Over : D.FlueRim;
+	return Pos.Z < Top && Pos.Z > D.FlueFloor - 500.f && FVector2D::Distance(FVector2D(Pos), D.FlueAt) < D.FlueThroat;
 }
 
 TCHAR WRSkyIsles::ZoneAt(const FVector& Pos)
 {
+	// A map file has no cape: wherever the Sky's air is, the nearest island's zone (the Undercloud's bank its own).
+	if (Live() && FWRSkyIsleData::Get().bMapFile)
+	{
+		if (!Contains(Pos)) return 0;
+		if (InUndercloud(Pos)) return '5';
+		const FWRSkyIsleData::FIsland* I = FWRSkyIsleData::Get().NearestIsland(Pos);
+		return I ? I->Zone : '1';
+	}
 	if (!Contains(Pos) && WRLand::BiomeAt(Pos) != WRSkyIsleImpl::SBiome) return 0;
 	if (InUndercloud(Pos)) return '5';
 	const FWRSkyIsleData& D = FWRSkyIsleData::Get();
@@ -781,6 +956,8 @@ float WRSkyIsles::LiftAt(const UObject* WorldContext, const FVector& Pos)
 	for (const FWRSkyIsleData::FUpdraft& U : D.Updrafts)
 	{
 		if (Pos.Z < U.Base || Pos.Z > U.Top) continue;
+		// (out of reach even if its island drifted 150 m: skipped before the island is looked up; a map file has ~280)
+		if (FVector2D::DistSquared(FVector2D(Pos), U.At) > FMath::Square(U.Radius + 15000.f)) continue;
 		FVector2D C = U.At;
 		if (const FWRSkyIsleData::FIsland* I = D.FindIsland(U.Island)) C += FVector2D(WRSkyIsles::DriftOf(I->Index));
 		const float Dist = FVector2D::Distance(FVector2D(Pos), C);

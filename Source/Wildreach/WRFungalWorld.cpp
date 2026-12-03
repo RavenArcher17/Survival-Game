@@ -6,6 +6,7 @@
 #include "WRFungalLook.h"
 #include "WRFungalTypes.h"
 #include "WRForestHazards.h"
+#include "WRFarm.h"
 #include "WRGameState.h"
 #include "WRLand.h"
 #include "WRTuning.h"
@@ -49,10 +50,15 @@ void UWRFungalWorld::OnWorldBeginPlay(UWorld& InWorld)
 	Super::OnWorldBeginPlay(InWorld);
 	FString Map = UWorld::RemovePIEPrefix(InWorld.GetMapName());
 	Map.RemoveFromStart(InWorld.StreamingLevelsPrefix);
-	if (!Map.EndsWith(FWRTuning::Get().Str(TEXT("fungalWorld.map"), TEXT("L_Island"))) || !WRFungal::Live()) return;
-	if (!FWRFungalData::Get().bLoaded || !FWRFungalData::Land())
+	// The island's map, or a map that brings the caverns by its own file (the round island: WRBiome::LandHere, Data/
+	// wildreach_fungal.json under the island land's ground).
+	const bool bHere = Map.EndsWith(FWRTuning::Get().Str(TEXT("fungalWorld.map"), TEXT("L_Island")))
+		|| (WRBiome::FromMapFile(WRFungal::Biome()) && WRBiome::LandHere(WRFungal::Biome(), Map, TEXT("fungalWorld.map")));
+	if (!bHere || !WRFungal::Live()) return;
+	const FWRFungalData& D = FWRFungalData::Get();
+	if (!D.bLoaded || !FWRFungalData::Land())
 	{
-		UE_LOG(LogWildreach, Warning, TEXT("FUNGAL is live but Data/fungal.json or Data/lands/fungal.json didn't load: nothing of the Fungal caverns is built"));
+		UE_LOG(LogWildreach, Warning, TEXT("FUNGAL is live but Data/%s or its land (%s) didn't load: nothing of the Fungal caverns is built"), *D.File, D.bMapFile ? TEXT("the map's own") : TEXT("Data/lands/fungal.json"));
 		return;
 	}
 	bActive = true;
@@ -78,7 +84,7 @@ void UWRFungalWorld::OnWorldBeginPlay(UWorld& InWorld)
 	CavesActor = InWorld.SpawnActor<AWRFungalCaves>(AWRFungalCaves::StaticClass(), FTransform::Identity, P);
 	SpawnWater();
 	StepGlow(1.f);
-	UE_LOG(LogWildreach, Log, TEXT("FUNGAL live on %s: the caverns are building, the scenery waits for the ground"), *Map);
+	UE_LOG(LogWildreach, Log, TEXT("FUNGAL live on %s from Data/%s: the caverns are building, the scenery waits for the ground"), *Map, *D.File);
 }
 
 void UWRFungalWorld::SpawnWater()
@@ -111,10 +117,11 @@ void UWRFungalWorld::BuildScenery()
 {
 	// Every place in a fixed order (the same on every machine, so each builds the same collision): the sites (camps,
 	// landmarks, descents, hand sites, the Heart Grotto's rooms), the shrines' dressing, the kit, the halls' furniture,
-	// the tubes', then the plateau's decoration by 200 m cell.
+	// the tubes', then the plateau's decoration by 200 m cell. (The kit and the shafts stand turned as the map turned the
+	// old layout: a map file's turn, 0 on the Old Island.)
 	const FWRFungalData& D = FWRFungalData::Get();
 	for (const FWRFungalData::FSite& S : D.Sites) Pieces.Add({ S.Kind, S.Id, S.At, S.Yaw, -1, S.bCave });
-	for (int32 i = 0; i < D.Kit.Num(); ++i) Pieces.Add({ D.Kit[i].Kind, D.Kit[i].Id, D.Kit[i].At, 0.f, i, D.Kit[i].bCave });
+	for (int32 i = 0; i < D.Kit.Num(); ++i) Pieces.Add({ D.Kit[i].Kind, D.Kit[i].Id, D.Kit[i].At, D.Kit[i].Turn, i, D.Kit[i].bCave });
 	for (int32 i = 0; i < D.Halls.Num(); ++i) Pieces.Add({ TEXT("hall"), D.Halls[i].Id, D.Halls[i].At, D.Halls[i].Yaw, i, true });
 	for (int32 i = 0; i < D.Tubes.Num(); ++i)
 	{
@@ -124,9 +131,11 @@ void UWRFungalWorld::BuildScenery()
 	for (int32 i = 0; i < D.Shafts.Num(); ++i)
 	{
 		const FWRFungalData::FShaft& S = D.Shafts[i];
-		if (S.Kind == TEXT("sieve") || S.Kind == TEXT("stair")) Pieces.Add({ TEXT("shaft"), S.Id, FVector(S.At.X, S.At.Y, S.Z1), 0.f, i, true });
+		if (S.Kind == TEXT("sieve") || S.Kind == TEXT("stair")) Pieces.Add({ TEXT("shaft"), S.Id, FVector(S.At.X, S.At.Y, S.Z1), S.Turn, i, true });
 	}
-	if (const FWRLandDef* L = FWRFungalData::Land())
+	// The plateau's decoration is the Fungal land's own (its heightfield and zone letters): not on a map file, where the
+	// ground over the caverns is the map's land, dressed by that land.
+	if (const FWRLandDef* L = D.bMapFile ? nullptr : FWRFungalData::Land())
 	{
 		const float Span = (L->HfN - 1) * L->HfStep;
 		const int32 N = FMath::CeilToInt(Span / 200.f);
@@ -148,11 +157,12 @@ void UWRFungalWorld::StepBuild()
 	if (!bQueued)
 	{
 		WaitClock += World->GetDeltaSeconds();
+		// The land whose ground lies over the caverns: the Fungal land, or on a map file the map's own (the island's).
 		const FWRLandDef* Def = FWRFungalData::Land();
 		AWRLand* Land = Def ? UWRLandSubsystem::FindLand(World, Def->Id) : nullptr;
 		if (!Land || !Land->IsGroundReady())
 		{
-			if (WaitClock > 60.f) { WaitClock = 0.f; UE_LOG(LogWildreach, Warning, TEXT("FUNGAL still waiting for its land's ground (Data/lands/fungal.json)")); }
+			if (WaitClock > 60.f) { WaitClock = 0.f; UE_LOG(LogWildreach, Warning, TEXT("FUNGAL still waiting for its land's ground (%s)"), Def ? *Def->Id.ToString() : TEXT("no land")); }
 			return;
 		}
 		BuildScenery();

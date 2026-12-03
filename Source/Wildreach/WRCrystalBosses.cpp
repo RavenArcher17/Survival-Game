@@ -20,6 +20,7 @@
 #include "WRCrystalTypes.h"
 #include "WRCrystalWorld.h"
 #include "WRCrystalHazards.h"
+#include "WRFarm.h"
 #include "WRFx.h"
 #include "WRGameplayTags.h"
 #include "WRPlayerController.h"
@@ -760,12 +761,14 @@ const TArray<FVector>& FWRCrystalBoss::TyrantRoute()
 	// The tubes' own floors, walked in order (build-biome-crystal P2.2 4): the Wallow, out by B1-B4 to the Hall of Beams,
 	// B1-B3 to the Chandelier Gallery and back, H6-B1 and J2-H6 up past the Guano Mines to the Organ, east along the
 	// Organ to its end (J3) and back to J2, and up the throat (G6-J2) to the Agate Rinds.
+	// (once per map's content: a map file's network is its own)
 	static TArray<FVector> Route;
-	static bool bBuilt = false;
-	if (bBuilt) return Route;
+	static const FWRCrystalData* RouteFor = nullptr;
 	const FWRCrystalData& D = FWRCrystalData::Get();
+	if (RouteFor == &D) return Route;
 	if (!D.bLoaded) return Route;
-	bBuilt = true;
+	RouteFor = &D;
+	Route.Reset();
 	const auto Hall = [&D](const TCHAR* Id) { const FWRCrystalData::FHall* H = D.FindHall(Id); return H ? H->At : FVector::ZeroVector; };
 	const auto Add = [](const FVector& P) { if (!P.IsZero() && (Route.Num() == 0 || FVector::Dist2D(Route.Last(), P) > 600.f)) Route.Add(P); };
 	const auto Tube = [&](const TCHAR* Id, bool bReverse, float FromX = -1.e9f, float ToX = 1.e9f)
@@ -788,12 +791,15 @@ const TArray<FVector>& FWRCrystalBoss::TyrantRoute()
 	Tube(TEXT("H6-B1"), true);
 	Add(Hall(TEXT("H6")));
 	Tube(TEXT("J2-H6"), true);
-	// The Organ east of J2 to J3 and back (its east end).
-	if (const FWRCrystalData::FTube* Org = D.FindTube(TEXT("organ")))
+	// The Organ east of J2 to J3 and back (its east end). East is the Organ's own run, its first point to its last (west to
+	// east on the Old Island; a map file turns it): the points at or past J2 along it. No hall is named J2 (it is the
+	// tubes' junction), so it has always walked the whole Organ.
+	if (const FWRCrystalData::FTube* Org = D.FindTube(TEXT("organ")); Org && Org->Pts.Num() >= 2)
 	{
-		const float JX = Hall(TEXT("J2")).IsZero() ? 2000.f * 100.f : Hall(TEXT("J2")).X;
+		const FVector Along = (Org->Pts.Last() - Org->Pts[0]).GetSafeNormal2D();
+		const FVector J2 = Hall(TEXT("J2"));
 		TArray<FVector> East;
-		for (const FVector& V : Org->Pts) if (V.X >= JX - 200.f) East.Add(V + FVector(0.f, 0.f, 20.f));
+		for (const FVector& V : Org->Pts) if (J2.IsZero() || FVector::DotProduct(V - J2, Along) >= -200.f) East.Add(V + FVector(0.f, 0.f, 20.f));
 		for (int32 i = 0; i < East.Num(); i += 6) Add(East[i]);
 		for (int32 i = East.Num() - 1; i >= 0; i -= 6) Add(East[i]);
 	}
@@ -1306,6 +1312,9 @@ void UWRCrystalArenas::Tick(float DeltaTime)
 	PlaceClock = 0.f;
 	const UWRCrystalWorld* W = UWRCrystalWorld::Get(World);
 	if (!W || !W->IsBuilt()) return;
+	// (Held off where the caves come by a map's own file, the round island, until their creatures' pass:
+	// WRBiome::CreaturesHeld; the fights' machines with them.)
+	if (WRBiome::CreaturesHeld(WRCrystal::Biome())) return;
 	static const FName Ids[] = { TEXT("mirrored_twins"), TEXT("echo_warden"), TEXT("geode_tyrant"), TEXT("lyrathis") };
 	for (const FName Id : Ids)
 	{
@@ -1354,24 +1363,28 @@ bool UWRCrystalArenas::Place(FName BossId)
 	}
 	if (BossId == TEXT("echo_warden") && Hall)
 	{
-		// The four chime stones at the compass points (where the hall's dressing left their stone heaps).
+		// The four chime stones at the compass points (where the hall's dressing left their stone heaps): the Old Island's
+		// compass, turned with the hall on a map file (its dressing stands in the hall's own frame).
 		for (int32 c = 0; c < 4; ++c)
 		{
 			const float Ang = c * 90.f;
-			const FVector P = G + FVector(FMath::Cos(FMath::DegreesToRadians(Ang)) * Hall->Rx * 0.62f, FMath::Sin(FMath::DegreesToRadians(Ang)) * Hall->Ry * 0.62f, 0.f);
+			FVector Off(FMath::Cos(FMath::DegreesToRadians(Ang)) * Hall->Rx * 0.62f, FMath::Sin(FMath::DegreesToRadians(Ang)) * Hall->Ry * 0.62f, 0.f);
+			if (Hall->Turn != 0.f) Off = FRotator(0.f, Hall->Turn, 0.f).RotateVector(Off);
+			const FVector P = G + Off;
 			FVector PG;
 			CbGround(World, P + FVector(0.f, 0.f, 200.f), PG, 300.f, 1000.f);
-			SpawnProp(TEXT("chime"), PG, Ang + 180.f, 300.f, c);
+			SpawnProp(TEXT("chime"), PG, Ang + 180.f + Hall->Turn, 300.f, c);
 		}
 	}
 	if (BossId == TEXT("lyrathis") && Hall)
 	{
 		// The eight prisms on their turntables 22 m round the dais, each facing out along its own light shaft (index x 45
 		// + 22.5, the Prism Crown's spires above), the lever and hand-plate outboard so nothing crosses the prism; the
-		// Arcane altar on the dais's west edge (the dressing's carved basin is its look: the altar actor is hidden).
+		// Arcane altar on the dais's west edge (the dressing's carved basin is its look: the altar actor is hidden). The
+		// shafts stand at those world angles on the Old Island; a map file turns them with the hall (its Turn).
 		for (int32 i = 0; i < 8; ++i)
 		{
-			const float Ang = i * 45.f + 22.5f;
+			const float Ang = i * 45.f + 22.5f + Hall->Turn;
 			const FVector P = G + FRotator(0.f, Ang, 0.f).Vector() * WRTune(TEXT("bosses.lyrathis.ringRadius"), 2200.f);
 			FVector PG;
 			CbGround(World, P + FVector(0.f, 0.f, 300.f), PG, 400.f, 1500.f);

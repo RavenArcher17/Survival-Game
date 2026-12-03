@@ -43,10 +43,12 @@ namespace WRFungalEvImpl
 	{
 		if (UAbilitySystemComponent* ASC = C ? C->GetAbilitySystemComponent() : nullptr) ASC->SetLooseGameplayTagCount(Tag, bOn ? 1 : 0, EGameplayTagReplicationState::TagOnly);
 	}
-	/** The Sky islands the Sporefall seeds (fungal 2.10): their tops from Data/sky.json. */
+	/** The Sky islands the Sporefall seeds (fungal 2.10): their tops from Data/sky.json. None where a map brings the
+	 *  caverns by its own file: sky.json is the Old Island's sky (its islands' frame, raw x100), not that map's. */
 	TArray<FVector> SeededIslands()
 	{
 		TArray<FVector> Out;
+		if (FWRFungalData::Get().bMapFile) return Out;
 		const TSharedPtr<FJsonObject> J = FWRTuning::LoadDataFile(TEXT("sky.json"));
 		const TArray<TSharedPtr<FJsonValue>>* Isl = nullptr;
 		if (!J.IsValid() || !J->TryGetArrayField(TEXT("islands"), Isl)) return Out;
@@ -122,16 +124,17 @@ void UWRFungalWorld::SpawnHazards()
 		if (const FWRFungalData::FHall* V = D.FindHall(TEXT("HG7"))) { const FWRFungalData::FTube* T = D.FindTube(TEXT("HG6-HG7")); FVector A = V->At; float Y = 0.f; if (T && T->Pts.Num() > 2) { A = T->Pts.Last(); Y = (T->Pts.Last() - T->Pts[T->Pts.Num() - 3]).Rotation().Yaw; } Spot(TEXT("seed_vault"), A, Y, 900.f, 800.f, TEXT("The Seed Vault"), TEXT("Look")); }
 		if (!D.RingAt.IsZero())
 		{
-			FVector A = D.RingAt + FVector(-200.f, 0.f, 0.f);
+			// (The altar's offset and facing on the old map's axes: turned as the map turned them.)
+			FVector A = D.RingAt + FWRFungalData::Turned(FVector(-200.f, 0.f, 0.f), D.Turn);
 			float Z = 0.f;
 			if (WRLand::GroundUnder(A + FVector(0.f, 0.f, 3000.f), Z)) A.Z = Z + 60.f;
-			Spot(TEXT("ring_altar"), A, 0.f, 320.f, 60.f, TEXT("The altar of the Ring of Caps"), TEXT("Stand at it"));
+			Spot(TEXT("ring_altar"), A, D.Turn, 320.f, 60.f, TEXT("The altar of the Ring of Caps"), TEXT("Stand at it"));
 		}
 	}
 	// The Breath vents: every machine draws its own flap from the clock (the server's makes the plumes).
 	for (int32 i = 0; i < D.Vents.Num(); ++i)
 	{
-		const FTransform Tr(FRotator(0.f, 120.f * i + 90.f, 0.f), D.Vents[i]);
+		const FTransform Tr(FRotator(0.f, 120.f * i + 90.f + D.Turn, 0.f), D.Vents[i]);
 		if (AWRBreathVent* V = World->SpawnActorDeferred<AWRBreathVent>(AWRBreathVent::StaticClass(), Tr, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn)) { V->VentIndex = i; V->FinishSpawning(Tr); }
 	}
 	UE_LOG(LogWildreach, Log, TEXT("FUNGAL hazards: %d clouds, %d line sets, %d springcaps, %d cap-falls, %d vents"), D.Clouds.Num(), D.Lines.Num(), D.Springcaps.Num(), D.CapFalls.Num(), D.Vents.Num());
@@ -297,8 +300,11 @@ void UWRFungalWorld::StepFlush(float Dt)
 	FlushClock = 2.f;
 	const float Cell = FeT(TEXT("fungalEvents.sporefall.patchEvery"), 40.f) * 100.f;
 	const int32 Cap = int32(FeT(TEXT("fungalEvents.sporefall.maxPatches"), 70.f));
+	// (Read once per caverns' file: a world on another map reads its own, or none.)
 	static TArray<FVector> Islands;
-	if (Islands.Num() == 0) Islands = SeededIslands();
+	static FString IslandsFor;
+	const FWRFungalData& D = FWRFungalData::Get();
+	if (IslandsFor != D.File || Islands.Num() == 0) { Islands = SeededIslands(); IslandsFor = D.File; }
 	const auto Seeded = [&](const FVector& P) -> bool
 	{
 		if (WRLand::BiomeAt(P) == WRFungal::Biome() && !WRFungal::InCave(P + FVector(0.f, 0.f, 100.f))) return true;
@@ -322,9 +328,10 @@ void UWRFungalWorld::StepFlush(float Dt)
 			FCollisionQueryParams Q(SCENE_QUERY_STAT(WRFlush), false);
 			if (!World->LineTraceSingleByChannel(Hit, C, C - FVector(0.f, 0.f, 9000.f), ECC_WorldStatic, Q)) continue;
 			if (!Seeded(Hit.ImpactPoint) || Hit.ImpactNormal.Z < 0.7f) continue;
-			// Never on a camp or a spawn safe zone (they stay clean).
+			// Never on a camp or a spawn safe zone (they stay clean). (The Fungal land's own camps: a map file's ground is the
+			// map's land, whose camps aren't the caverns'.)
 			bool bSafe = false;
-			if (const FWRLandDef* L = FWRFungalData::Land())
+			if (const FWRLandDef* L = D.bMapFile ? nullptr : FWRFungalData::Land())
 			{
 				const TSharedPtr<FJsonObject> Camps = L->Section(TEXT("camps"));
 				const TArray<TSharedPtr<FJsonValue>>* List = nullptr;

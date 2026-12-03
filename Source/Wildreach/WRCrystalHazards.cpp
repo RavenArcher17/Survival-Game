@@ -972,8 +972,11 @@ void UWRCrystalWorld::SpawnHazards()
 		A->FinishSpawning(Tr);
 		OnNoise.AddWeakLambda(A, [A](const FVector& At, float R, AActor* By, FName Kind) { A->Heard(At, R, By, Kind); });
 	}
-	// The Silent Vault's door: where the passage W6 -> V1 leaves the Hall of the Door.
-	if (const FWRCrystalData::FTube* Tb = D.FindTube(TEXT("W6-V1")))
+	// The Silent Vault's door: where the passage W6 -> V1 leaves the Hall of the Door. (The data names that passage by its
+	// door, "vault_door" with door "vault"; it was looked up as W6-V1, which no file has, so the door never stood.)
+	const FWRCrystalData::FTube* Tb = D.Tubes.FindByPredicate([](const FWRCrystalData::FTube& T) { return T.Door == TEXT("vault"); });
+	if (!Tb) Tb = D.FindTube(TEXT("W6-V1"));
+	if (Tb && Tb->Pts.Num() >= 2)
 	{
 		const FWRCrystalData::FHall* H = D.FindHall(TEXT("W6"));
 		const int32 HallIx = H ? int32(H - D.Halls.GetData()) : INDEX_NONE;
@@ -987,7 +990,7 @@ void UWRCrystalWorld::SpawnHazards()
 			OnNoise.AddWeakLambda(V, [V](const FVector& At, float R, AActor*, FName) { V->Heard(At, R); });
 		}
 	}
-	UE_LOG(LogWildreach, Log, TEXT("CRYSTAL hazards: %d wards, %d chandeliers, %d thin floors, the Vault door"), D.Wards.Num(), D.Chandeliers.Num(), D.Thin.Num());
+	UE_LOG(LogWildreach, Log, TEXT("CRYSTAL hazards: %d wards, %d chandeliers, %d thin floors, %s"), D.Wards.Num(), D.Chandeliers.Num(), D.Thin.Num(), Tb && Tb->Pts.Num() >= 2 ? TEXT("the Vault door") : TEXT("no Vault door (no passage with door vault)"));
 }
 
 void UWRCrystalWorld::StepPools(float Dt)
@@ -1008,7 +1011,7 @@ void UWRCrystalWorld::StepPools(float Dt)
 		for (const FWRCrystalData::FPool& Pl : D.Pools)
 		{
 			if (Pl.Kind != TEXT("scald")) continue;
-			const FVector2D L(P.X - Pl.At.X, P.Y - Pl.At.Y);
+			const FVector2D L = Pl.Turn != 0.f ? Pl.Local(P) : FVector2D(P.X - Pl.At.X, P.Y - Pl.At.Y);
 			if (FMath::Square(L.X / Pl.Rx) + FMath::Square(L.Y / Pl.Ry) > 1.f) continue;
 			const float Feet = P.Z - Half;
 			if (Feet > Pl.At.Z || Feet < Pl.At.Z - Pl.Depth - 200.f) continue;
@@ -1098,8 +1101,9 @@ void UWRCrystalWorld::StepResonance(float Dt)
 		Sw->SetVolumeMultiplier(bWarn && bHere ? FMath::Clamp(1.f - (E->StartAt - T) / 300.f, 0.1f, 1.f) : 0.f);
 		if (!(bWarn && bHere)) { Sw->Stop(); Swell = nullptr; }
 	}
-	// Chime stones on the plateau ring by themselves through the warning (a few at a time, near you).
-	if (bWarn && bHere)
+	// Chime stones on the plateau ring by themselves through the warning (a few at a time, near you). (A map file may have
+	// none.)
+	if (bWarn && bHere && D.Chimes.Num() > 0)
 	{
 		ChimeClock -= Dt;
 		if (ChimeClock <= 0.f)

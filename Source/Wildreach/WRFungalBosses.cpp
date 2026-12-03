@@ -18,6 +18,7 @@
 #include "WRCharacter.h"
 #include "WRCombatLibrary.h"
 #include "WRCreature.h"
+#include "WRFarm.h"
 #include "WRFx.h"
 #include "WRGameplayTags.h"
 #include "WRGameState.h"
@@ -1647,6 +1648,14 @@ bool UWRFungalArenas::Place(FName BossId)
 				Altar->SetActorHiddenInGame(true);   // the dressing's stone basin is its look
 			}
 		}
+	}
+	// Held off where the caverns come by a map's own file (the round island: WRBiome::CreaturesHeld) until their creatures
+	// come on: the arenas' pieces (the sacs, the vats' pools, the Draught gates' plugs, the altar) stand all the same; the
+	// boss and the stone that summons it wait.
+	if (WRBiome::CreaturesHeld(WRFungal::Biome()))
+	{
+		UE_LOG(LogWildreach, Log, TEXT("FUNGAL arena %s: its pieces placed, the boss held off on this map"), *BossId.ToString());
+		return true;
 	}
 	// The summoning stones on the caverns' floors (beside the run-back stone's place; the Weaver's at her lair).
 	{

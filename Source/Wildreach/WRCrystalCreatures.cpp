@@ -2,7 +2,9 @@
 
 #include "WRCrystalCreatures.h"
 #include "WRArcanePath.h"
+#include "WRCrystalCaves.h"
 #include "WRCrystalTypes.h"
+#include "WRFarm.h"
 #include "WRCrystalWorld.h"
 #include "WRCrystalThings.h"
 #include "Wildreach.h"
@@ -887,6 +889,9 @@ void UWRCrystalWorld::StepDens(float Dt)
 	DenClock -= Dt;
 	if (DenClock > 0.f) return;
 	DenClock = CcT(TEXT("denEvery"), 5.f);
+	// (Held off where the caves come by a map's own file, the round island, until their creatures' pass:
+	// WRBiome::CreaturesHeld. No den fills.)
+	if (WRBiome::CreaturesHeld(WRCrystal::Biome())) return;
 	UWorld* World = GetWorld();
 	const FWRCrystalData& D = FWRCrystalData::Get();
 	if (Dens.Num() == 0)
@@ -939,6 +944,9 @@ void UWRCrystalWorld::StepDens(float Dt)
 			if (Closest > Far) continue;
 		}
 		if (Closest > Near || Dn.Alive.Num() > 0 || Now < Dn.NextAt) continue;
+		// (A map file's rock streams in round the players: a cave den waits for its own floor to stand, or it would roll
+		// nothing onto nothing and sit empty until its next respawn.)
+		if (D.bMapFile && Dn.bCave) if (const AWRCrystalCaves* Rock = Caves(); Rock && !Rock->IsBuiltAt(Dn.At)) continue;
 		// Fill it from its table: crystalLife.dens.<zone>.<day|night> = {creature: [min, max]}.
 		const TSharedPtr<FJsonObject> Table = WRCrystalCrImpl::CcTable(Dn.Zone, bNight);
 		Dn.NextAt = Now + CcT(TEXT("denRespawn"), 600.f);

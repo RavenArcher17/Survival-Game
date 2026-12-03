@@ -1005,6 +1005,20 @@ const GW_UNDER = [], OC_UNDER = [];
 	log(`the Graveyard's and the Wasteland's cuts: ${crypts} crypt mouths, ${G.holes.length} shafts, ${pits} subsidence pits, the Great Rift at ${RX.toFixed(0)}, ${RY.toFixed(0)} (lip ${lip.toFixed(1)} m), ${(GWM.OLD_WASTE.crust || []).length} crust pits`);
 }
 probe("cuts");
+// The layers' cuts (12-02): Tools/terrain/crystal_content.mjs and fungal_content.mjs move the Old Island's networks under
+// the Forest and the Tundra / the Graveyard and the Wasteland and say where they meet the ground
+// (Saved/RoundIsland/<layer>_cuts.json, from their last run: run them, this, then them again; they measure the ground
+// leaving these cuts out, so their numbers stay put). The Crystal caves': The Severance: a
+// rift-cut gorge on the Forest-Tundra border, its floor along its line (down from the ground to the gate's floor and up
+// again to its head), its walls near sheer (75 degrees) up to the ground, scree on its floor; the holes over the
+// descents, the Organ's vents and the light shafts (hidden: the caves' rock is the ground there); the Sinking Geode's rind
+// ramp open to the sky (a trench to its floor where it runs within 3 m of the ground); the waking hall's way out. The
+// Fungal caverns': the dolines' and shafts' holes, the Great Doline's bowl (dished to its floor, its rim eased out over
+// 40 m), the Sea Cave's and the Long Stair's mouths, its waking hall's. CR_UNDER: both networks' ways, for the island's
+// underground (no rescue).
+const CR_UNDER = [];
+// (the cuts themselves come last of the ground's shaping: see "the layers' cuts, last")
+probe("layer cuts");
 // Rootgrave's pass, the Downs' side (slice 8): the Downs fall from the Spine's crest at 25-28% (their profile from the
 // crest), and the pass is the crest's one low point (~230 m; the rest 300-680), so the Graveyard's road, even at its 16%,
 // cut 50-100 m into the pass to reach the coombe below. The coombe's floor is raised along the road's line below the pass
@@ -3029,6 +3043,54 @@ const HOURHOLD = (() => {
 	fs.writeFileSync(F, JSON.stringify({ hourhold: HOURHOLD && { at: HOURHOLD.at, surface: HOURHOLD.surface, turn: HOURHOLD.turn, dz: HOURHOLD.dz } }, null, 1));
 }
 // ---- out --------------------------------------------------------------------------------------------------------------
+// The layers' cuts, last (12-02): after every pass that shapes the ground (Rootgrave's pass raised the Downs round the
+// Fungal caverns' holes and skipped them, and the talus after the roads eased the Great Doline's cliff and the trenches'
+// sides away: they pulled the Spine's ground down 50 m round them).
+for (const layer of ["crystal", "fungal"]) {
+	const file = path.join(root, `Saved/RoundIsland/${layer}_cuts.json`);
+	if (fs.existsSync(file)) {
+		const before = CR_UNDER.length;
+		const CC = JSON.parse(fs.readFileSync(file, "utf8"));
+		const at = (x, y) => { const i = Math.round((x + HALF) / STEP), j = Math.round((y + HALF) / STEP); return i < 0 || j < 0 || i >= N || j >= N ? -1 : j * N + i; };
+		const around = (cx, cy, r, fn) => { for (let j = Math.floor((cy - r + HALF) / STEP); j <= Math.ceil((cy + r + HALF) / STEP); j++) for (let i = Math.floor((cx - r + HALF) / STEP); i <= Math.ceil((cx + r + HALF) / STEP); i++) { if (i < 0 || j < 0 || i >= N || j >= N) continue; const x = -HALF + i * STEP, y = -HALF + j * STEP, d = Math.hypot(x - cx, y - cy); if (d <= r) fn(j * N + i, d, x, y); } };
+		let gorgeCut = 0, deepest = 0, hidden = 0;
+		const g = CC.gorge;
+		if (g && g.pts.length > 1) {
+			const tan75 = Math.tan(75 * Math.PI / 180);
+			// each sample's nearest point on the line: its floor there and how far across
+			const lo = [Infinity, Infinity], hi = [-Infinity, -Infinity];
+			for (const p of g.pts) { lo[0] = Math.min(lo[0], p[0]); lo[1] = Math.min(lo[1], p[1]); hi[0] = Math.max(hi[0], p[0]); hi[1] = Math.max(hi[1], p[1]); }
+			const reach = g.half + g.wallOut + 4;
+			for (let j = Math.floor((lo[1] - reach + HALF) / STEP); j <= Math.ceil((hi[1] + reach + HALF) / STEP); j++) for (let i = Math.floor((lo[0] - reach + HALF) / STEP); i <= Math.ceil((hi[0] + reach + HALF) / STEP); i++) {
+				if (i < 0 || j < 0 || i >= N || j >= N) continue;
+				const x = -HALF + i * STEP, y = -HALF + j * STEP, k = j * N + i;
+				let best = Infinity, floor = 0, endish = 1;
+				for (let q = 1; q < g.pts.length; q++) {
+					const [ax, ay, az] = g.pts[q - 1], [bx, by, bz] = g.pts[q], L2 = (bx - ax) ** 2 + (by - ay) ** 2 || 1, t = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / L2));
+					const d = Math.hypot(x - ax - t * (bx - ax), y - ay - t * (by - ay));
+					if (d < best) { best = d; floor = az + (bz - az) * t; endish = (q === 1 && t === 0) || (q === g.pts.length - 1 && t === 1) ? 0 : 1; }
+				}
+				if (best > g.half + g.wallOut) continue;
+				// (its ends close round: a wall there too, not a slot cut out of the ground's edge)
+				const wall = floor + Math.max(0, best - g.half) * tan75 + (endish ? 0 : 0);
+				if (wall < H[k]) { deepest = Math.max(deepest, H[k] - wall); H[k] = wall; gorgeCut++; if (SURF.p_scree) S[k] = SURF.p_scree; }
+			}
+			for (let q = 1; q < g.pts.length; q++) CR_UNDER.push([g.pts[q - 1][0], g.pts[q - 1][1], g.pts[q][0], g.pts[q][1], g.half + 4]);
+		}
+		for (const [x, y, r] of CC.holes || []) around(x, y, r, (k) => { if (S[k] !== 255) hidden++; S[k] = 255; });
+		// the ramp: open to the sky where its floor is within 3 m of the ground (a 4th number: within that many; the waking
+		// halls' tunnels open where they are within 9 m, so a body walks out under the sky and not under a ground 2 m over the
+		// floor), a trench to it, the rest under the ground; its sides in scree (no wall grown out of them)
+		for (const [x, y, z, open] of CC.ramp || []) { const k0 = at(x, y); if (k0 < 0 || z < H[k0] - (open ?? 3)) continue; around(x, y, 7, (k, d) => { if (H[k] > z) { H[k] = lerp(z, H[k], smooth(5, 7, d)); if (SURF.p_scree && S[k] !== 255) S[k] = SURF.p_scree; } if (d < 5) { S[k] = 255; hidden++; } }); }
+		if (Array.isArray(CC.mouth)) around(CC.mouth[0], CC.mouth[1], 4.5, (k) => { S[k] = 255; hidden++; });
+		// a bowl: the ground dished down to its floor over its radius (a doline's soft-sided hollow), eased back out over 80 m
+		// (over 40 the Great Doline's uphill side, 120 m higher than its floor, drew as a stair-stepped cliff)
+		let bowled = 0;
+		for (const [x, y, r, fl] of CC.bowls || []) around(x, y, r + 80, (k, d) => { const want = d < r ? fl + (d / r) ** 2 * 0.6 * Math.max(0, H[k] - fl) : H[k]; const t = smooth(r, r + 80, d); const z = lerp(want, H[k], t); if (z < H[k]) { H[k] = z; bowled++; } });
+		for (const w of CC.ways || []) CR_UNDER.push(w);
+		log(`the ${layer} layer's cuts: ${g ? `its gorge ${gorgeCut} samples cut (${deepest.toFixed(0)} m at the most), ` : ""}${hidden} samples hidden (${(CC.holes || []).length} holes${(CC.ramp || []).length ? ", the ramp" : ""}, the waking hall's mouth)${bowled ? `, ${bowled} samples bowled` : ""}, ${CR_UNDER.length - before} underground ways`);
+	} else log(`the ${layer} layer's cuts: none yet (run Tools/terrain/${layer}_content.mjs, then this again)`);
+}
 const bytes = Buffer.alloc(N * N * 3);
 let lo = 1e9, hi = -1e9;
 for (let k = 0; k < N * N; k++) {
@@ -3343,7 +3405,9 @@ const land = {
 		rockWallAnywhere: [SURF.wall_rock],
 		// (the memory pass, 11-25: from 44 degrees the forest's steep banks and slopes took ~1,000 rock cubes, 1 GB on a
 		// client with the new caves; its cliffs are steeper)
-		rockWallFrom: 52 },
+		rockWallFrom: 52,
+		// (12-02: no wall out of the Severance's cut walls nor the layers' trenches: one closed the gate's passage)
+		noWallClasses: [SURF.p_scree] },
 	// The Volcanic's lava river (WRRoundIsland draws it, molten): its points with the surface level (m), and its width.
 	lava: { width: FF.LAVA_WIDTH, river: lavaLine.filter((p) => Math.hypot(p[0], p[1]) < coastAt(bearingOf(p[0], p[1])) - 10).map((p) => [Math.round(p[0]), Math.round(p[1]), +p[2].toFixed(2)]) },
 	lake: { level: LAKE_LEVEL, at: RI.lakeAt.map(Math.round), outline: lakeOutline.map((p) => p.map(Math.round)),
@@ -3372,12 +3436,17 @@ const land = {
 		[x - f.v[0] * (L + R), y - f.v[1] * (L + R), x + f.v[0] * (L + R), y + f.v[1] * (L + R), W + 1.5].map((q) => +q.toFixed(1)))))
 		.concat(HOURHOLD ? HOURHOLD.caps.map((w) => w.map((v) => +v.toFixed(1))) : [])
 		.concat(GW_UNDER.map((w) => w.map((v) => +v.toFixed(1))))
-		.concat(OC_UNDER.map((w) => w.map((v) => +v.toFixed(1)))) },
+		.concat(OC_UNDER.map((w) => w.map((v) => +v.toFixed(1))))
+		.concat(CR_UNDER.map((w) => w.map((v) => +v.toFixed(1)))) },
 	camps: { tag: "hearthmoot", safeRadius: 40, stationsAt: -1, list: [[0, 34, 0], [30, -17, 120], [-30, -17, 240]],
 		// (slices 8-9 left the Graveyard and the Wasteland out: Necromancy and Void players woke at Hearthmoot, their camps
 		// with no starts, safe zones or stations)
 		groups: ["volcanic", "tundra", "forest", "swamp", "storm_peaks", "desert", "graveyard", "wasteland", "ocean"].map((id) => ({ tag: id, safeRadius: 40, stationsAt: 1, stations: ["forge", "armorer", "alchemy_table", "workbench"], stationsBack: 25,
-			list: RI.byId[id].camps.map((c) => { const p = Array.isArray(c) ? c : c.at; return [Math.round(p[0]), Math.round(p[1]), Math.round(Math.atan2(p[1], p[0]) * 180 / Math.PI)]; }) })) },
+			list: RI.byId[id].camps.map((c) => { const p = Array.isArray(c) ? c : c.at; return [Math.round(p[0]), Math.round(p[1]), Math.round(Math.atan2(p[1], p[0]) * 180 / Math.PI)]; }) }))
+			// (12-02, the layers: the Arcane and the Spore players wake in a hall under the ground, the content scripts' "start"
+			// in their cuts files: a 4th number, the floor; the starter stations round the hall's middle; the Wind players on the
+			// waking isle over the north coast, sky_content.mjs's, its floor the isle's top)
+			.concat(["crystal", "fungal", "sky_islands"].map((layer) => { const f = path.join(root, `Saved/RoundIsland/${layer}_cuts.json`); const st = fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, "utf8")).start : null; return st && { tag: st.tag, safeRadius: 18, stationsAt: 0, stationsBack: 4, stations: ["forge", "armorer", "alchemy_table", "workbench"], list: [[Math.round(st.at[0]), Math.round(st.at[1]), Math.round(st.yaw + 180), st.floor + 0.5]] }; }).filter(Boolean)) },
 };
 fs.writeFileSync(path.join(root, "Data/lands/island.json"), JSON.stringify(land));
 

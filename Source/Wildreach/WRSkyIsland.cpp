@@ -3,11 +3,14 @@
 //
 // Shape (real reference: the Hallelujah / Zhangjiajie pillars, the Faroe sea cliffs): a domed turf top (terraced on the
 // Kitewrights' farm islands, a basin on the rain lagoon, a still pool, the Kitefield's hill, the Drowned Garden's 30-degree
-// tilt), the turf rolling over the lip; a sheer rim 8-25 m of bare rock in strata ledges; then the rock root tapering
-// 1.5-3x the radius down to the levistone keel, its lower third bearded with pale blue crystal that glows cyan at night
-// (the islands read as floating shapes in the dark). Islands nearest the Flue have their undersides crusted with the
-// Deepfarmers' mycelium and a cyan spore glow. The top, the rim and the root are one ground-material mesh with
-// collision (walking off the lip is a real fall); the crystals are look blocks (day: pale glass; night: lit cores).
+// tilt), the turf rolling over the lip with grass hanging over it and roots and vines down the rim; a sheer rim 8-25 m of
+// bare rock in strata ledges; then the rock root 1.5-3x the radius down to the levistone keel, each its own shape (a
+// knuckled taper, lobed, stepped in overhanging ledges, broken off short; a third with a second keel), in bands of pale
+// granite, grey and sandstone darkening toward the keel, its lower third bearded with pale crystal and a crown of big ones
+// at the keel's tip that glow cyan at night (the islands read as floating shapes in the dark). Islands nearest the Flue
+// have their undersides crusted with the Deepfarmers' mycelium and a cyan spore glow. The top, the rim and the root are
+// one ground-material mesh with collision (walking off the lip is a real fall); the grass, roots, vines and crystals are
+// look blocks (day: pale glass; night: lit cores).
 
 #include "WRSkyWorld.h"
 #include "WRSkyIsleTypes.h"
@@ -175,48 +178,117 @@ void AWRSkyScenery::BuildIsland()
 		Mouths.Add({ float(FMath::Atan2(L.Y, L.X)), -1300.f });
 	}
 	const int32 RimRows = FMath::Max(3, int32(RimH / 260.f));
-	const int32 RootRows = 22;
+	// The root has its own rings: on the bigger islands half the top's sides and twice the rows (the same vertices), so
+	// its strata and ledges have rows to show on (look pass 12-02: every root read as one smooth dark cone from the ground).
+	const bool bHalf = NS >= 48;
+	const int32 NSR = bHalf ? NS / 2 : NS;
+	const int32 RootRows = bHalf ? 44 : 22;
 	const FVector2D TipOff = FVector2D(N2(float(I.Seed), 1.3f, 3), N2(2.1f, float(I.Seed), 5)) * R * 0.18f;
+	// Its shape, seeded (real floating rock is never one cone): 0 a knuckled taper, 1 lobed (two or three roots grown into
+	// one), 2 stepped (strata outcropping as ledges, each an overhang), 3 broken off short (a rough flat underside, the
+	// beard crowded onto it), 4 lobed and stepped. A third of them hang a second keel beside the first.
+	const uint32 Hs = uint32(I.Seed) * 2654435761u;
+	const auto HF = [Hs](int32 Salt) { return float((Hs >> (Salt % 24)) & 1023u) / 1023.f; };
+	const float StyleRoll = HF(7);
+	const int32 Style = StyleRoll < 0.32f ? 0 : StyleRoll < 0.6f ? 1 : StyleRoll < 0.72f ? 2 : StyleRoll < 0.86f ? 3 : 4;
+	const bool bLobed = Style == 1 || Style == 4, bStepped = Style == 2 || Style == 4, bBroken = Style == 3;
+	const int32 Lobes = 2 + int32((Hs >> 11) & 1u);
+	const float LobeA = 2.f * PI * HF(3);
+	const int32 Ledges = 3 + int32((Hs >> 13) % 3u);
+	const float BreakAt = 0.55f + 0.2f * HF(5);
+	// How far out the root is (a fraction of the outline toward A) and how far down (local z), at a depth fraction Tr.
+	const auto RootMul = [&](float A, float Tr)
+	{
+		float T = Tr;
+		if (bStepped)
+		{
+			// Each step a steeper band, then a pull-in under it: the band's underside a ledge. Half the taper's own slope kept
+			// and the steps' heights uneven (stacked even discs read as a pagoda, 12-02).
+			const float U = (Tr + 0.06f * N2(Tr * 7.f, 0.5f, I.Seed + 61)) * Ledges, Fl = FMath::FloorToFloat(U);
+			T = FMath::Lerp(Tr, (Fl + FMath::SmoothStep(0.6f, 1.f, U - Fl)) / Ledges, 0.55f);
+		}
+		if (bBroken) T = FMath::Min(T, BreakAt);
+		float M = FMath::Pow(FMath::Max(0.f, 1.f - T), 0.8f) * (1.f + 0.16f * N2(A * 3.f, Tr * 4.f, I.Seed + 23) + 0.07f * N2(A * 7.f, Tr * 9.f, I.Seed + 29));
+		if (bLobed) M *= 1.f - 0.55f * FMath::Pow(0.5f - 0.5f * FMath::Cos(Lobes * (A - LobeA)), 1.5f) * FMath::SmoothStep(0.1f, 0.6f, Tr);
+		// The broken face: past the break the root closes over a few metres, ragged.
+		if (bBroken && Tr > BreakAt) M *= FMath::Sqrt(FMath::Max(0.f, 1.f - (Tr - BreakAt) / (1.f - BreakAt)));
+		// (never out past 1.15 x the outline: a lift's shaft stands 1.2 x out, clear of it)
+		return FMath::Min(M, 1.15f);
+	};
+	const auto RootZ = [&](float A, float Tr)
+	{
+		if (bBroken && Tr > BreakAt) return -RimH - Depth * (BreakAt + (Tr - BreakAt) * 0.1f) - Depth * 0.035f * (0.5f + 0.5f * N2(A * 5.f, Tr * 3.f, I.Seed + 31));
+		return -RimH - Depth * Tr;
+	};
+	const auto RootAt = [&](float A, float Tr)
+	{
+		const FVector2D Dir(FMath::Cos(A), FMath::Sin(A));
+		const float Out = FMath::Max(I.EdgeRadius(A) * RootMul(A, Tr), 30.f * (1.f - Tr) + 4.f);
+		return FVector(Dir * Out + TipOff * FMath::Pow(Tr, 1.5f), RootZ(A, Tr));
+	};
+	// The rock in strata (the biome's white granite #C9C4BA and its grey, sandstone, limestone; wet grey in the Undercloud),
+	// bands 3.5-8 m thick that wave a little, a dark seam under each, darker toward the keel.
+	const float BandH = 350.f + 450.f * HF(9);
+	const auto Strata = [&](float A, float Zl, float Fine)
+	{
+		const float Zw = Zl + 260.f * N2(A * 2.3f, Zl / 2000.f, I.Seed + 41);
+		const float U = Zw / BandH;
+		const int32 Band = FMath::FloorToInt(U);
+		const float Fr = U - Band;
+		const float Pick = FMath::Frac(FMath::Sin(float(Band) * 12.9898f + float(I.Seed) * 0.731f) * 43758.5453f);
+		static const FColor White(0xC9, 0xC4, 0xBA), Grey(0xA2, 0x9E, 0x96), Sand(0xC8, 0xB2, 0x8E), Dark(0x85, 0x81, 0x7A), Lime(0xE3, 0xDD, 0xCF), Wet(0x6E, 0x73, 0x78);
+		FColor C;
+		switch (I.Zone)
+		{
+		case '2': C = Pick < 0.3f ? Lime : Pick < 0.65f ? Sand : Pick < 0.9f ? White : Grey; break;
+		case '3': C = Pick < 0.45f ? White : Pick < 0.85f ? Grey : Dark; break;
+		case '4': C = Pick < 0.45f ? Lime : Pick < 0.9f ? White : Grey; break;
+		case '5': C = Pick < 0.5f ? Wet : Pick < 0.8f ? Dark : Grey; break;
+		default: C = Pick < 0.4f ? White : Pick < 0.7f ? Grey : Pick < 0.9f ? Sand : Dark; break;
+		}
+		// (brighter than the palette: the ground material darkens by its detail and these faces look down, away from the sun)
+		FLinearColor Col = FLinearColor(C) * (1.15f + 0.2f * Fine);
+		if (Fr < 0.06f) Col *= 0.78f;
+		return Col;
+	};
 	TArray<TArray<int32>> Wall;
-	for (int32 r = 0; r <= RimRows + RootRows; ++r)
+	for (int32 r = 0; r <= RimRows; ++r)
 	{
 		TArray<int32>& Row = Wall.AddDefaulted_GetRef();
-		const bool bRim = r <= RimRows;
-		const float Tr = bRim ? 0.f : float(r - RimRows) / RootRows;
-		const float Z = bRim ? -RimH * float(r) / RimRows : -RimH - Depth * Tr;
+		const float Z = -RimH * float(r) / RimRows;
 		for (int32 s = 0; s < NS; ++s)
 		{
 			const float A = 2.f * PI * s / NS;
 			const FVector2D Dir(FMath::Cos(A), FMath::Sin(A));
-			float Out = I.EdgeRadius(A);
-			FVector2D Off = FVector2D::ZeroVector;
-			if (bRim)
-			{
-				// Strata: each 2.6 m course juts or steps back a little; the very top sits under the lip's roll.
-				Out *= 0.995f + 0.012f * N2(A * 6.f, float(r) * 0.9f, I.Seed + 11);
-			}
-			else
-			{
-				// The root: tapering (1 - t)^0.8 with knuckled bulges, its axis drifting to an off-centre tip.
-				const float Taper = FMath::Pow(1.f - Tr, 0.8f);
-				Out *= Taper * (1.f + 0.14f * N2(A * 3.f, Tr * 4.f, I.Seed + 23) + 0.05f * N2(A * 9.f, Tr * 11.f, I.Seed + 29));
-				Off = TipOff * FMath::Pow(Tr, 1.5f);
-				Out = FMath::Max(Out, 30.f * (1.f - Tr) + 4.f);
-			}
-			const FVector2D L = Dir * Out + Off;
+			// Strata: each 2.6 m course juts or steps back a little; the very top sits under the lip's roll.
+			const float Out = I.EdgeRadius(A) * (0.995f + 0.012f * N2(A * 6.f, float(r) * 0.9f, I.Seed + 11));
+			const FVector2D L = Dir * Out;
 			const float Zr = r == 0 ? TopAt(Dir * I.EdgeRadius(A)) : Z;
 			const FVector W = WorldOf(L) + FVector(0, 0, C0.Z + Zr);
-			// Colour: the zone's rock, darker and bluer with depth (the keel shows through), spore-grey near the Flue.
 			const float Fine = N2(W.X / 120.f, W.Z / 120.f, I.Seed + 3) * 0.5f + 0.5f;
-			FLinearColor Col = SkRimColour(I.Zone, Fine);
-			if (!bRim)
-			{
-				Col *= FMath::Lerp(1.f, 0.72f, Tr);
-				if (Tr > 0.55f) Col = FMath::Lerp(Col, SkSRGB(0xA9, 0xC4, 0xD9) * 0.75f, FMath::Clamp((Tr - 0.55f) * 2.f, 0.f, 0.7f) * (0.5f + 0.5f * Fine));
-				if (bNearFlue || I.bSpore) Col = FMath::Lerp(Col, SkSRGB(0x8A, 0x8A, 0x80), (I.bSpore ? 0.75f : 0.45f) * (1.f - Tr * 0.4f));
-			}
-			Col.A = bRim ? 0.12f : 0.1f;
-			Row.Add(Rim.Add(FVector(L.X, L.Y, Zr), FVector(Dir.X, Dir.Y, bRim ? 0.f : -0.45f).GetSafeNormal(), Col, W));
+			FLinearColor Col = Strata(A, Zr, Fine);
+			if (bNearFlue || I.bSpore) Col = FMath::Lerp(Col, SkSRGB(0x8A, 0x8A, 0x80), I.bSpore ? 0.4f : 0.2f);
+			Col.A = 0.12f;
+			Row.Add(Rim.Add(FVector(L.X, L.Y, Zr), FVector(Dir.X, Dir.Y, 0.f), Col, W));
+		}
+	}
+	TArray<TArray<int32>> Root;
+	for (int32 k = 1; k <= RootRows; ++k)
+	{
+		TArray<int32>& Row = Root.AddDefaulted_GetRef();
+		const float Tr = float(k) / RootRows;
+		for (int32 s = 0; s < NSR; ++s)
+		{
+			const float A = 2.f * PI * s / NSR;
+			const FVector P = RootAt(A, Tr);
+			const FVector W = WorldOf(FVector2D(P)) + FVector(0, 0, C0.Z + P.Z);
+			// Colour: the strata, darker and bluer with depth (the keel shows through), spore-grey near the Flue.
+			const float Fine = N2(W.X / 120.f, W.Z / 120.f, I.Seed + 3) * 0.5f + 0.5f;
+			FLinearColor Col = Strata(A, P.Z, Fine) * FMath::Lerp(1.f, 0.72f, FMath::Pow(Tr, 1.3f));
+			if (Tr > 0.55f) Col = FMath::Lerp(Col, SkSRGB(0xA9, 0xC4, 0xD9) * 0.75f, FMath::Clamp((Tr - 0.55f) * 2.f, 0.f, 0.6f) * (0.5f + 0.5f * Fine));
+			if (bNearFlue || I.bSpore) Col = FMath::Lerp(Col, SkSRGB(0x8A, 0x8A, 0x80), (I.bSpore ? 0.75f : 0.45f) * (1.f - Tr * 0.4f));
+			Col.A = 0.1f;
+			Row.Add(Rim.Add(P, FVector(FMath::Cos(A), FMath::Sin(A), -0.45f).GetSafeNormal(), Col, W));
 		}
 	}
 	for (int32 r = 0; r + 1 < Wall.Num(); ++r)
@@ -228,27 +300,89 @@ void AWRSkyScenery::BuildIsland()
 			bool bHole = false;
 			const float A = 2.f * PI * (s + 0.5f) / NS;
 			const float Zm = -RimH * (float(r) + 0.5f) / RimRows;
-			if (r < RimRows)
+			for (const FMouth& M : Mouths)
 			{
-				for (const FMouth& M : Mouths)
-				{
-					const float Da = FMath::Abs(FMath::FindDeltaAngleRadians(A, M.A)) * I.EdgeRadius(M.A);
-					if (Da < 260.f && Zm < M.Z + 470.f && Zm > M.Z - 30.f) bHole = true;
-				}
+				const float Da = FMath::Abs(FMath::FindDeltaAngleRadians(A, M.A)) * I.EdgeRadius(M.A);
+				if (Da < 260.f && Zm < M.Z + 470.f && Zm > M.Z - 30.f) bHole = true;
 			}
 			// Wound to face outward, the same way round as the top's rings (it was the other way: every island's sides
 			// and root were inside out and read as black cones, hollow from below; landmarks audit 11-18).
 			if (!bHole) Rim.Quad(Wall[r][s], Wall[r][S1], Wall[r + 1][S1], Wall[r + 1][s]);
 		}
 	}
-	// The root's tip: a fan to the last ring's centre.
+	// The rim's foot zipped to the root's first ring (their sides differ on the bigger islands), then the root.
 	{
-		const TArray<int32>& Last = Wall.Last();
+		const TArray<int32>& Rr = Wall.Last();
+		const TArray<int32>& R0 = Root[0];
+		int32 i = 0, j = 0;
+		while (i < NS || j < NSR)
+		{
+			// (whichever ring's next vertex comes first round the outline steps on; both start at angle 0)
+			if (j >= NSR || (i < NS && float(i + 1) / NS <= float(j + 1) / NSR)) { Rim.T.Append({ Rr[i], Rr[(i + 1) % NS], R0[j % NSR] }); ++i; }
+			else { Rim.T.Append({ Rr[i % NS], R0[(j + 1) % NSR], R0[j] }); ++j; }
+		}
+	}
+	for (int32 k = 0; k + 1 < Root.Num(); ++k)
+	{
+		for (int32 s = 0; s < NSR; ++s) Rim.Quad(Root[k][s], Root[k][(s + 1) % NSR], Root[k + 1][(s + 1) % NSR], Root[k + 1][s]);
+	}
+	// The root's tip: a fan to the last ring's centre (on a broken one, the rough face's middle).
+	FVector KeelTip;
+	{
+		const TArray<int32>& Last = Root.Last();
 		FVector Mid = FVector::ZeroVector;
 		for (int32 Ix : Last) Mid += Rim.V[Ix];
 		Mid /= Last.Num();
-		const int32 Tip = Rim.Add(Mid - FVector(0, 0, 300.f), -FVector::UpVector, SkSRGB(0xA9, 0xC4, 0xD9) * 0.7f, Xf.TransformPosition(Mid));
-		for (int32 s = 0; s < NS; ++s) Rim.T.Append({ Last[s], Last[(s + 1) % NS], Tip });
+		KeelTip = Mid - FVector(0, 0, bBroken ? 80.f : 300.f);
+		const int32 Tip = Rim.Add(KeelTip, -FVector::UpVector, SkSRGB(0xA9, 0xC4, 0xD9) * 0.7f, Xf.TransformPosition(Mid));
+		for (int32 s = 0; s < NSR; ++s) Rim.T.Append({ Last[s], Last[(s + 1) % NSR], Tip });
+	}
+	// A second keel beside the first on a third of them: a smaller root grown out of the main one's flank a quarter of the
+	// way down, hanging to half or more of its depth (its top ring inside the main root).
+	const bool bSecondKeel = !bBroken && HF(15) < 0.34f;
+	FVector SecondTip = FVector::ZeroVector;
+	if (bSecondKeel)
+	{
+		const float A2 = LobeA + PI * (0.6f + 0.8f * HF(17));
+		const FVector Top2 = RootAt(A2, 0.25f) * FVector(0.55f, 0.55f, 1.f);
+		const float R2 = FMath::Max(400.f, I.EdgeRadius(A2) * 0.24f), Len2 = Depth * (0.45f + 0.25f * HF(19));
+		const int32 S2 = FMath::Clamp(int32(2.f * PI * R2 / 300.f), 12, 24), Rows2 = 10;
+		TArray<TArray<int32>> Keel2;
+		for (int32 k = 0; k <= Rows2; ++k)
+		{
+			TArray<int32>& Row = Keel2.AddDefaulted_GetRef();
+			const float T = float(k) / Rows2;
+			for (int32 s = 0; s < S2; ++s)
+			{
+				const float A = 2.f * PI * s / S2;
+				const float Rad = FMath::Max(R2 * FMath::Pow(1.f - T, 0.9f) * (1.f + 0.18f * N2(A * 3.f, T * 4.f, I.Seed + 51)), 25.f);
+				const FVector P = Top2 + FVector(FMath::Cos(A) * Rad, FMath::Sin(A) * Rad, -Len2 * T);
+				const FVector W = WorldOf(FVector2D(P)) + FVector(0, 0, C0.Z + P.Z);
+				const float Fine = N2(W.X / 120.f, W.Z / 120.f, I.Seed + 3) * 0.5f + 0.5f;
+				const float Tr = FMath::Clamp(0.25f + 0.75f * T * Len2 / Depth, 0.f, 1.f);
+				FLinearColor Col = Strata(A, P.Z, Fine) * FMath::Lerp(1.f, 0.72f, FMath::Pow(Tr, 1.3f));
+				if (bNearFlue || I.bSpore) Col = FMath::Lerp(Col, SkSRGB(0x8A, 0x8A, 0x80), I.bSpore ? 0.75f : 0.45f);
+				Col.A = 0.1f;
+				Row.Add(Rim.Add(P, FVector(FMath::Cos(A), FMath::Sin(A), -0.45f).GetSafeNormal(), Col, W));
+			}
+		}
+		for (int32 k = 0; k < Rows2; ++k) for (int32 s = 0; s < S2; ++s) Rim.Quad(Keel2[k][s], Keel2[k][(s + 1) % S2], Keel2[k + 1][(s + 1) % S2], Keel2[k + 1][s]);
+		SecondTip = Top2 - FVector(0, 0, Len2 + 150.f);
+		const int32 Tip = Rim.Add(SecondTip, -FVector::UpVector, SkSRGB(0xA9, 0xC4, 0xD9) * 0.7f, Xf.TransformPosition(SecondTip));
+		for (int32 s = 0; s < S2; ++s) Rim.T.Append({ Keel2.Last()[s], Keel2.Last()[(s + 1) % S2], Tip });
+	}
+	// Smooth normals from the faces round each vertex of the rim and the root (the ledges and lobes then shade as rock).
+	{
+		TArray<FVector> Acc;
+		Acc.SetNumZeroed(Rim.V.Num());
+		for (int32 t = 0; t + 2 < Rim.T.Num(); t += 3)
+		{
+			const int32 A = Rim.T[t], B2 = Rim.T[t + 1], Cc = Rim.T[t + 2];
+			// (wound outward: the cross of the first two edges points in)
+			const FVector Fn = -FVector::CrossProduct(Rim.V[B2] - Rim.V[A], Rim.V[Cc] - Rim.V[A]);
+			Acc[A] += Fn; Acc[B2] += Fn; Acc[Cc] += Fn;
+		}
+		for (int32 v = 0; v < Rim.V.Num(); ++v) if (!Acc[v].IsNearlyZero()) Rim.N[v] = Acc[v].GetSafeNormal();
 	}
 
 	UMaterialInterface* Ground = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Terrain/M_LandGround.M_LandGround"));
@@ -257,7 +391,8 @@ void AWRSkyScenery::BuildIsland()
 	{
 		UProceduralMeshComponent* P = NewObject<UProceduralMeshComponent>(this);
 		P->SetupAttachment(GetRootComponent());
-		P->bUseAsyncCooking = true;
+		// (an island someone wakes on is cooked at once: its collision is there before their pawn is)
+		P->bUseAsyncCooking = !bCookNow;
 		P->SetCollisionProfileName(TEXT("BlockAll"));
 		P->SetCollisionObjectType(ECC_WorldStatic);
 		P->SetCanEverAffectNavigation(false);
@@ -267,25 +402,102 @@ void AWRSkyScenery::BuildIsland()
 		P->RegisterComponent();
 	}
 
-	// ---- the levistone keel: crystal beards on the root's lower third (the Weeping Isle's 60 m beard) ----
+	// ---- the lip: grass over the edge, roots and vines down the rim (looks, no collision) ----
 	WRForestLook::FBuild B(this, 0.f);
+	{
+		FLinearColor Turf = SkSRGB(0x8F, 0xA7, 0x7A);
+		switch (I.Zone)
+		{
+		case '2': Turf = SkSRGB(0x86, 0xA8, 0x6A); break;
+		case '3': Turf = SkSRGB(0x8E, 0x9A, 0x78); break;
+		case '4': Turf = SkSRGB(0x9A, 0xAE, 0x8A); break;
+		case '5': Turf = SkSRGB(0x6E, 0x7A, 0x66); break;
+		default: break;
+		}
+		const bool bBare = I.Kind == TEXT("rock") || I.Kind == TEXT("temple");
+		const float Perim = 2.f * PI * R;
+		const int32 Tufts = FMath::Clamp(int32(Perim / (bBare ? 700.f : 320.f)), 12, 130);
+		for (int32 t = 0; t < Tufts; ++t)
+		{
+			const float A = 2.f * PI * (t + 0.6f * B.Rand(t * 5 + 700)) / Tufts;
+			const FVector2D Dir(FMath::Cos(A), FMath::Sin(A));
+			const float E = I.EdgeRadius(A);
+			const FVector At(Dir * (E + 10.f), TopAt(Dir * E) - 25.f);
+			for (int32 b = 0; b < 3; ++b)
+			{
+				// Blades over the lip, combed down by their own weight and outward.
+				const FVector Hang = FVector(Dir * (0.5f + 0.3f * B.Rand(t * 7 + b)), -1.f).GetSafeNormal();
+				const FVector Side(-Dir.Y * (b - 1) * 14.f, Dir.X * (b - 1) * 14.f, 0.f);
+				B.K.Spike(FSurf::Cloth(Turf * (0.42f + 0.12f * B.Rand(t + b * 31))), At + Side, Hang, 10.f, 45.f + 75.f * B.Rand(t * 11 + b));
+			}
+		}
+		const int32 Vines = FMath::Clamp(int32(Perim / (bBare ? 2400.f : 1100.f)), 4, 44);
+		for (int32 v = 0; v < Vines; ++v)
+		{
+			const float A = 2.f * PI * (v + B.Rand(v * 3 + 800)) / Vines;
+			const FVector2D Dir(FMath::Cos(A), FMath::Sin(A)), Sd(-Dir.Y, Dir.X);
+			const float E = I.EdgeRadius(A) * 1.012f + 30.f;
+			// Roots of the turf (brown, thicker) or vines (grey-green), down the rim face and some on into the air.
+			const bool bRoot = B.Rand(v * 3 + 801) < 0.5f;
+			const FSurf S = bRoot ? SkCedar(0.55f + 0.2f * B.Rand(v)) : FSurf::Cloth(FMath::Lerp(Turf, SkSRGB(0x6B, 0x6E, 0x5E), 0.5f) * 0.42f);
+			const float Thick = bRoot ? 8.f + 8.f * B.Rand(v * 3 + 802) : 4.f + 3.f * B.Rand(v * 3 + 803);
+			const float Len = RimH * (0.6f + 1.1f * B.Rand(v * 3 + 804));
+			FVector P(Dir * E, TopAt(Dir * I.EdgeRadius(A)) - 40.f);
+			for (int32 g = 0; g < 3; ++g)
+			{
+				const FVector Q = P + FVector(Dir * (g == 0 ? 25.f : 8.f) + Sd * 60.f * (B.Rand(v * 9 + g) - 0.5f), -Len / 3.f);
+				B.K.Rod(S, P, Q, Thick * (1.f - 0.25f * g));
+				P = Q;
+			}
+		}
+	}
+
+	// ---- the levistone keel: a beard of pale crystal on the root's lower third (the Weeping Isle's 60 m one), a crown of
+	// big ones at the keel's tip (or crowded onto a broken face) that reads from the ground, cyan at night ----
+	const FSurf Levi = FSurf::Glass(SkSRGB(0xC6, 0xE2, 0xF0) * 0.7f, 0.35f), LeviSmall = FSurf::Glass(SkSRGB(0xB8, 0xD8, 0xEA) * 0.64f, 0.3f);
+	const FSurf LeviNight = FSurf::Lit(SkSRGB(0x4F, 0xD4, 0xF0) * 0.6f, 4.f);
 	const int32 Crystals = FMath::Clamp(int32(R / 260.f) + int32(I.Beard / 300.f), 6, 70);
 	for (int32 k = 0; k < Crystals; ++k)
 	{
 		const float A = 2.f * PI * B.Rand(k * 3 + 1);
-		const float Tr = 0.55f + 0.42f * B.Rand(k * 3 + 2);
-		const float Out = I.EdgeRadius(A) * FMath::Pow(1.f - Tr, 0.8f) * 0.92f;
-		const FVector Base = FVector(FVector2D(FMath::Cos(A), FMath::Sin(A)) * Out + TipOff * FMath::Pow(Tr, 1.5f), -RimH - Depth * Tr);
-		const float Len = (I.Beard > 0.f ? 600.f + I.Beard * 0.3f * B.Rand(k * 5 + 4) : 250.f + 650.f * B.Rand(k * 5 + 4)) * (0.6f + 0.4f * (1.f - Tr));
+		const float Tr = (bBroken ? 0.35f : 0.55f) + (bBroken ? BreakAt - 0.35f : 0.42f) * B.Rand(k * 3 + 2);
+		const FVector Base = RootAt(A, Tr) * FVector(0.92f, 0.92f, 1.f);
+		const float Len = (I.Beard > 0.f ? 900.f + I.Beard * 0.45f * B.Rand(k * 5 + 4) : 450.f + 1150.f * B.Rand(k * 5 + 4)) * (0.6f + 0.4f * (1.f - Tr));
 		const FVector Dir = FVector(FMath::Cos(A) * 0.35f, FMath::Sin(A) * 0.35f, -1.f).GetSafeNormal();
 		const float Diam = Len * (0.16f + 0.08f * B.Rand(k * 7 + 5));
-		B.K.Spike(SkLevistone(0.6f), Base - Dir * Diam * 0.4f, Dir, Diam, Len);
-		B.N.Spike(SkLiftGlow(6.f), Base - Dir * Diam * 0.2f, Dir, Diam * 0.55f, Len * 1.03f);
+		B.K.Spike(Levi, Base - Dir * Diam * 0.4f, Dir, Diam, Len);
+		B.N.Spike(LeviNight, Base - Dir * Diam * 0.2f, Dir, Diam * 0.55f, Len * 1.03f);
 		// Little ones round the big ones (a beard, not a spike).
 		for (int32 j = 0; j < 2; ++j)
 		{
 			const FVector Side = FVector(FMath::Cos(A + 1.7f * (j ? 1 : -1)), FMath::Sin(A + 1.7f * (j ? 1 : -1)), 0.f) * Diam * 0.6f;
-			B.K.Spike(SkLevistone(0.5f), Base + Side, (Dir + Side.GetSafeNormal() * 0.3f).GetSafeNormal(), Diam * 0.45f, Len * 0.45f);
+			B.K.Spike(LeviSmall, Base + Side, (Dir + Side.GetSafeNormal() * 0.3f).GetSafeNormal(), Diam * 0.45f, Len * 0.45f);
+		}
+	}
+	{
+		// The crown at the tip: five to nine long ones, splayed; on a broken face spread over it.
+		const int32 Crown = 5 + int32(B.Rand(901) * 5.f);
+		const float Big = FMath::Clamp(R * 0.13f, 500.f, 2400.f);
+		for (int32 c = 0; c < Crown; ++c)
+		{
+			const float A = 2.f * PI * (c + 0.5f * B.Rand(c + 910)) / Crown;
+			const float Spread = bBroken ? I.EdgeRadius(A) * RootMul(A, BreakAt) * 0.6f * B.Rand(c + 920) : 120.f;
+			const FVector Base = KeelTip + FVector(FMath::Cos(A) * Spread, FMath::Sin(A) * Spread, 150.f);
+			const FVector Dir = FVector(FMath::Cos(A) * (0.25f + 0.35f * B.Rand(c + 930)), FMath::Sin(A) * (0.25f + 0.35f * B.Rand(c + 930)), -1.f).GetSafeNormal();
+			const float Len = Big * (0.55f + 0.45f * B.Rand(c + 940));
+			B.K.Spike(Levi, Base, Dir, Len * 0.24f, Len);
+			B.N.Spike(LeviNight, Base + Dir * 20.f, Dir, Len * 0.13f, Len * 1.02f);
+		}
+		if (bSecondKeel)
+		{
+			for (int32 c = 0; c < 3; ++c)
+			{
+				const float A = 2.f * PI * c / 3.f + B.Rand(c + 950);
+				const FVector Dir = FVector(FMath::Cos(A) * 0.3f, FMath::Sin(A) * 0.3f, -1.f).GetSafeNormal();
+				const float Len = Big * 0.6f * (0.6f + 0.4f * B.Rand(c + 960));
+				B.K.Spike(Levi, SecondTip + FVector(0, 0, 160.f), Dir, Len * 0.24f, Len);
+				B.N.Spike(LeviNight, SecondTip + FVector(0, 0, 160.f) + Dir * 20.f, Dir, Len * 0.13f, Len * 1.02f);
+			}
 		}
 	}
 	// A dim cyan light under the bigger islands at night, so the keels throw a glow on their own undersides.
@@ -297,8 +509,7 @@ void AWRSkyScenery::BuildIsland()
 		{
 			const float A = 2.f * PI * B.Rand(k * 11 + 3);
 			const float Tr = 0.1f + 0.4f * B.Rand(k * 11 + 4);
-			const float Out = I.EdgeRadius(A) * FMath::Pow(1.f - Tr, 0.8f);
-			const FVector P = FVector(FVector2D(FMath::Cos(A), FMath::Sin(A)) * Out * 0.98f, -RimH - Depth * Tr);
+			const FVector P = RootAt(A, Tr) * FVector(0.98f, 0.98f, 1.f);
 			B.Ball(P, 90.f + 110.f * B.Rand(k), SkSRGB(0x8A, 0x8A, 0x80) * 0.55f, 0.95f, 0.4f);
 			B.N.Add(WRSkyLook::SkSporeGlow(4.f), FVector(90.f, 70.f, 24.f), P + FVector(FMath::Cos(A), FMath::Sin(A), 0.f) * 40.f, FRotator(0.f, FMath::RadiansToDegrees(A), 0.f), EWRLookMesh::Cylinder);
 		}

@@ -7,6 +7,10 @@
 // Heart Grotto's city, the plateau's juniper and boulders) is built on every machine with no network cost, like the
 // forest's (WRFungalScenery*.cpp, on the forest's FBuild and the fungal look kit WRFungalLook.h). The cavern glow follows
 // the surface clock (fungal 2.1 read rules): one value drives every glowing thing through the shared material instances.
+// A map that brings the caverns by its own file (the round island's wildreach_fungal.json: WRFungalTypes.h) builds them
+// the same way under its own land's ground, without what was only the Old Island's surface (the plateau's decoration
+// cells, the camps' coves and bowls, the Fungal land's own camps, sky.json's islands); its rock streams round the players
+// (WRFungalCaves.h).
 
 #include "CoreMinimal.h"
 #include "Subsystems/WorldSubsystem.h"

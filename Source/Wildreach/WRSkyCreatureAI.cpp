@@ -8,6 +8,7 @@
 #include "WRCharacter.h"
 #include "WRCombatLibrary.h"
 #include "WRCreature.h"
+#include "WRFarm.h"
 #include "WRFx.h"
 #include "WRGameplayTags.h"
 #include "WRGameState.h"
@@ -1106,6 +1107,8 @@ void UWRSkyLife::StepPopulations()
 {
 	// Populations (tuning skyLife.populations): each keeps its count while a survivor is within reach of its islands,
 	// refilling what dies on its timer away from eyes; left alone long enough, it's taken in (the islands are big).
+	// (Held off where the Sky comes by a map's own file while that map's creatures are: WRBiome::CreaturesHeld.)
+	if (WRBiome::CreaturesHeld(WRSkyIsles::Biome())) return;
 	const FWRSkyIsleData& D = FWRSkyIsleData::Get();
 	const TArray<TSharedPtr<FJsonValue>>* Pops = nullptr;
 	const TSharedPtr<FJsonObject> Root = FWRTuning::Get().Object(TEXT("skyLife"));

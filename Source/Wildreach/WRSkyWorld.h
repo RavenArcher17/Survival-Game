@@ -57,6 +57,8 @@ public:
 	bool bIslandDrifts = false;
 	FVector Home = FVector::ZeroVector;
 	float ClothClock = 0.f;
+	/** An island built before anyone stands on it (a map file's waking isle): its collision cooked at once, not async. */
+	bool bCookNow = false;
 
 	// Builders (WRSkyIsland.cpp, WRSkyScenery.cpp, WRSkySites.cpp).
 	void BuildIsland();
@@ -190,6 +192,10 @@ public:
 	/** The cage floor's rise (cm, foot stage to the top stage). The actor stands at the foot stage's cage spot. */
 	UPROPERTY(Replicated) float Rise = 30000.f;
 	UPROPERTY(Replicated) float FaceYaw = 0.f;
+	/** A shaft that stands off its island (FWRSkyIsleData::FLift::bLip): the gangway's landing on the island's top (world
+	 *  cm). The top stage stands beside the shaft toward it (local -X) and the gangway runs on to it; the cage opens that way. */
+	UPROPERTY(Replicated) bool bLip = false;
+	UPROPERTY(Replicated) FVector_NetQuantize Lip = FVector::ZeroVector;
 	UPROPERTY(ReplicatedUsing=OnRep_Trip) bool bUp = true;
 	UPROPERTY(ReplicatedUsing=OnRep_Trip) bool bMoving = false;
 	UPROPERTY(ReplicatedUsing=OnRep_Trip) float TripStart = -1000.f;
@@ -208,6 +214,8 @@ public:
 private:
 	UFUNCTION() void OnRep_Trip();
 	void BuildLook();
+	/** Where the winches stand (local to the shaft's foot, and to its top). */
+	FVector WinchAt() const { return bLip ? FVector(-500.f, 110.f, 0.f) : FVector(-420.f, 300.f, 0.f); }
 	void Place(float Pos);
 	float Seconds() const;
 	UPROPERTY(Transient) TObjectPtr<USceneComponent> Cage;
@@ -378,6 +386,8 @@ private:
 		int32 Index = -1, Variant = 0;
 	};
 	void BuildScenery();
+	/** A map file: the islands players wake on, built the moment the world begins (see OnWorldBeginPlay). */
+	void BuildFirst();
 	void StepBuild();
 	void SpawnServerActors();
 	AWRResourceNode* SpawnNode(FName Item, const FVector& At, int32 Hits, float PerHit, float RespawnSeconds, float Yaw = -1.f);
@@ -386,12 +396,20 @@ private:
 	void StepLights(float Dt);
 	void StepServer(float Dt);
 	void StepDrift();
+	/** -wrskysum: a fingerprint of everything the Sky built here, logged once (two builds of one map compared). */
+	void LogSum() const;
+	uint32 NodeSum = 0;
+	int32 NodeCount = 0;
 	TArray<FPiece> Pieces;
 	int32 PiecesBuilt = 0;
 	bool bQueued = false;
 	bool bSceneryDone = false;
 	bool bServerDone = false;
 	float WaitClock = 0.f;
+	/** What the queued build cost, logged when it ends: when it started (platform seconds), the frames it took, the time
+	 *  spent in its own builders (all, and the worst frame), the memory taken while they ran (MB). */
+	double BuildStartedAt = 0.0, BuildSecs = 0.0, BuildWorst = 0.0, BuildMb = 0.0;
+	int32 BuildFrames = 0;
 	TArray<TWeakObjectPtr<AWRWorldCache>> Caches;
 	TArray<TWeakObjectPtr<AWRSkySpot>> Spots;
 	TArray<TWeakObjectPtr<AWRSkyShard>> Shards;

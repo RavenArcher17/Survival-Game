@@ -13,6 +13,7 @@
 #include "WRCharacter.h"
 #include "WRCombatLibrary.h"
 #include "WRCreature.h"
+#include "WRFarm.h"
 #include "WRFx.h"
 #include "WRGameState.h"
 #include "WRGameplayTags.h"
@@ -1636,6 +1637,13 @@ bool UWRSkyArenas::Place(FName BossId)
 	else if (BossId == TEXT("kyrra"))
 	{
 		if (D.KyrraRoute.Num()) Start = D.KyrraRoute[0];
+	}
+	// Held off where the Sky comes by a map's own file while that map's creatures are (WRBiome::CreaturesHeld): the Ring
+	// and the altar stand all the same (the Lid Gate's chain walk leads onto the Ring); the boss waits.
+	if (WRBiome::CreaturesHeld(WRSkyIsles::Biome()))
+	{
+		UE_LOG(LogWildreach, Log, TEXT("SKY arena %s: its pieces placed, the boss held off on this map"), *BossId.ToString());
+		return true;
 	}
 	const FTransform Where(FRotator::ZeroRotator, Start + FVector(0, 0, 50.f));
 	if (AWRCreatureSpawner* Spawner = World->SpawnActorDeferred<AWRCreatureSpawner>(AWRCreatureSpawner::StaticClass(), Where, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn))

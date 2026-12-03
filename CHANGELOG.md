@@ -2,6 +2,59 @@
 
 ## Unreleased
 
+### The three layers on the round island: the Crystal caves, the Fungal caverns, the Sky islands (12-02, Raven: "Build the sky islands, Crystal caves and Fungal caverns next")
+
+- **The Crystal caves under the Forest and the Tundra** (22.6-108.4 degrees, 1.75-3.6 km out): the Old Island's whole
+  network (44 halls, 49 tubes, 13.6 km of ways, the Vault, the Hall of Beams, the Prism Hall and their bosses) moved by
+  Tools/terrain/crystal_content.mjs into Data/wildreach_crystal.json. Halls move whole, tubes bend into them; the depth
+  under the ground is kept (compressed past 80 m), pushed down wherever a shape would have under 6 m of rock over it or
+  come within 12 m of the island's own caves. Way in: **the Severance**, a rift-cut gorge on the Forest-Tundra border
+  from [3358, -892] down to the Severance Gate, its walls sheer cut rock (no ice or rock wall grown out of them: one
+  closed the gate's passage), the gate's passage opening from its wall through a notch. The rind ramp (D3) carries on
+  up at 16 degrees to the ground and ends in a trench.
+- **The Fungal caverns under the Graveyard and the Wasteland** (168-247 degrees): the Old Island's 58 halls and 71 tubes
+  (Tools/terrain/fungal_content.mjs, Data/wildreach_fungal.json), one height offset for all (-30 m), clear of the
+  catacombs and the Great Rift. The six dolines open to the sky. **The Great Doline** on the Spine's west flank is a
+  real pit (30 m under its lowest rim, its uphill side a cliff; the old depth under the rim's average had left a shelf
+  over the downhill ground), its spiral stair and the tube from it to the Silk Larders where they belong (moved by the
+  Silk Larders, the stair had stood 180 m from its doline). The Sea Cave's and the Long Stair's mouths come up through
+  trenches. **The Flue**: the shaft up from the caverns' floor through the ground at [-834, 1928], 266 m across, its
+  Fall Field, shrine, fallen champion and breath vents, its wall lining the hole up to the ground at every bearing, a
+  collar of the ground's own look over the hole's edge (the ground ended there in 4 m steps, a saw-tooth ring with the
+  shaft showing between the teeth). The Great Doline's uphill side eases down over 80 m (over 40 it drew as a stair-stepped cliff).
+- **The Sky islands over the north** (303-43 degrees, 1.9-3.9 km out): the Old Island's sky moved as one piece over the
+  Desert and the Forest at 1.3 times its size (every bridge, stepping-stone line, cloud bridge, the Undercloud's bank
+  and Kyrra's loop as they were), the Floating Shrines round the Flue at their old size ~800 m over it (Aeolith's ring
+  at 888 m), and **the Drift**: 77 wild islands of the zones' kinds filling the band (over the Storm peaks the
+  highest): 124 islands, 2.8 km2 of tops (Tools/terrain/sky_content.mjs, Data/wildreach_sky_islands.json). The Sky's air
+  on this map is the band and discs round the islands outside it, from 250 m over the ground up (under it, the land's
+  own biome). The lifts stand on the ground under the Lift Steps, each shaft clear of its island with a gangway from
+  its top stage to the island's lip (on both islands the cage had risen into the island's rock and thrown its rider
+  off near the top). **The islands' undersides** (both islands): no longer one smooth dark cone each but knuckled,
+  lobed, stepped or broken roots, a second keel on a third of them, strata of white granite, grey, sandstone and
+  limestone darkening toward the keel, grass and vines over the lip, a crown of levistone at the keel.
+- **The layers' players wake in their layers** (Raven Q18): Arcane in the Waking Geode 60 m under the north-east coast
+  (its own resonant growths, dust and outcrop; a tunnel up to a trench in the ground), Spore in the Waking Hollow under
+  the south-west coast, Wind on the Waking Isle 350 m over the north coast (two stepping islands toward the band, a
+  line down to the ground, a thermal at each; the three islands build first, collision and all, before anyone spawns).
+  A listen host logs in while the map loads, before the land's camps stand, and had woken at Hearthmoot's own start
+  whatever their path: the game mode moves them to their own start once the camps stand.
+- **The layers' cuts come last of the ground's shaping** (round_ground.mjs): applied before Rootgrave's pass and the
+  talus after the roads, they had pulled the Spine's ground down 50 m round the Great Doline; now only the doline, the
+  gorge and the trenches change the ground. What a run grows from the ground (the waking halls' mouths, the ways up to
+  it, the Long Stair's top) is kept in the cuts files for the next run. Halls overlapping bigger ones (a cup under a
+  dome, an alcove) move with them (they had drifted 12-23 m off their tubes); keystone chimes, the Prism Crown's spires,
+  the Kneeling Titan's bowl and the Undercloud's columns move with their own.
+- **C++**: the three biomes read their map file (a parse per map, the map's own land for every ground question, the
+  caves' rock streamed near players with crystalCaves / fungalCaves stream* tuning), WRBiome::At answers the cave layers
+  and the Sky before the land under them, the sky's light dims under any layer's rock, the lift-keepers' camps and
+  ground things stand on the island's ground (slopeRock.noWallClasses: ground that never grows a wall).
+- **Old Island changes**: the Silent Vault's door now spawns (it never did), the lift's pawl counts anyone on the cage as
+  a rider, the sky islands' new undersides.
+- **Checks**: walks out of both waking halls and down the Severance through the gate, a listen host's first spawn (Wind
+  on the waking isle, Arcane in its geode, Fire at a Volcanic camp), teleports onto islands, a ride up a lift and over
+  its gangway onto the island, a fall into the Flue ending on its floor; the Old Island's counts unchanged.
+
 ### The Fire and Frost war hall's gate at Hearthmoot (12-02, Raven: "At Hearthmoot")
 
 - **The war hall is back in the game on the round island.** Its gate stood by the Old Island's North pass, between the

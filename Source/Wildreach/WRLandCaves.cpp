@@ -189,7 +189,7 @@ namespace WRLandCavesImpl
 	{
 		const uint8 Cls = L->HfSurfaceAt(I, J);
 		const bool bIce = L->SlopeIceClasses.Contains(Cls), bRock = !bIce && (L->RockWallClasses.Contains(Cls) || L->RockWallClasses.Contains(uint8(255)));
-		if (Cls == FWRLandDef::HfHidden || (!bIce && !bRock)) return 0.f;
+		if (Cls == FWRLandDef::HfHidden || (!bIce && !bRock) || L->NoWallClasses.Contains(Cls)) return 0.f;
 		const float Gx = (L->HfSample(I + 1, J) - L->HfSample(I - 1, J)) / (2.f * L->HfStep);
 		const float Gy = (L->HfSample(I, J + 1) - L->HfSample(I, J - 1)) / (2.f * L->HfStep);
 		const float Slope = FMath::RadiansToDegrees(FMath::Atan(FMath::Sqrt(Gx * Gx + Gy * Gy)));

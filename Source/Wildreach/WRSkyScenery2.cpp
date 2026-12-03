@@ -115,6 +115,8 @@ void WRSkyParts::Decorate(FCtx& C)
 		if (Br.To == I.Id) Keep.Add(FVector2D(C.L(Br.B)));
 	}
 	for (const FWRSkyIsleData::FLift& Lf : C.D.Lifts) if (Lf.Island == I.Id) Keep.Add(FVector2D(C.L(FVector(Lf.Foot.X, Lf.Foot.Y, 0.f))));
+	// (a gangway lift's landing on the top: kept clear for the gangway's end)
+	for (const FWRSkyIsleData::FLift& Lf : C.D.Lifts) if (Lf.Island == I.Id && Lf.bLip) Keep.Add(FVector2D(C.L(FVector(Lf.Lip.X, Lf.Lip.Y, 0.f))));
 	const float Clear = WRTune(TEXT("skyWorld.decor.clear"), 1500.f);
 	auto Free = [&](const FVector2D& P, float R) { for (const FVector2D& K : Keep) if (FVector2D::Distance(K, P) < R) return false; return true; };
 	const float Area = PI * I.R() * I.RMin() / 10000.f;   // m2
@@ -510,20 +512,49 @@ void WRSkyParts::Flue(FCtx& C)
 	// and the ground overlap and there is no slit between them to fall through.
 	const float Rr = D.FlueThroat, Top = D.FlueRim - D.FlueFloor - 200.f;
 	const int32 Sides = 48, Rows = 40;
+	// A map file has no crown: the map's own ground round the hole its land hides (D.FlueHole) is uneven (33-88 m round
+	// the round island's), so each column of the wall flares up to this bearing's edge of the ground, half a metre under
+	// it, and a lip row runs on out under the ground two samples further (the ground's last quads end there in steps:
+	// a lip lower than the ground showed the sky through the slit under it on the uphill side).
+	TArray<float> ColTop, ColEdge, ColOut, ColLip;
+	const FWRLandDef* Land = D.bMapFile ? D.GroundLand() : nullptr;
+	if (Land)
+	{
+		const float Step = FMath::Max(100.f, Land->HfStep * 100.f);
+		for (int32 s = 0; s <= Sides; ++s)
+		{
+			const float Ang = 2.f * PI * s / Sides;
+			const FVector2D Dir(FMath::Cos(Ang), FMath::Sin(Ang));
+			// This bearing's edge: the first ground out from the throat.
+			float Edge = Rr;
+			while (Edge < Rr * 3.f && Land->HfHiddenAt(Land->ToMap(FVector(D.FlueAt + Dir * Edge, 0.f)))) Edge += 50.f;
+			const auto GroundAt = [&](float R) { const FVector2D M = Land->ToMap(FVector(D.FlueAt + Dir * R, 0.f)); return float(Land->ToWorld(M, Land->Height(M)).Z) - D.FlueFloor; };
+			ColTop.Add(GroundAt(Edge) - 50.f);
+			ColEdge.Add(Edge);
+			ColOut.Add(Edge + Step * 2.f);
+			ColLip.Add(GroundAt(Edge + Step * 2.f) - 50.f);
+		}
+	}
 	TArray<FVector> V, N;
 	TArray<int32> T;
 	TArray<FVector2D> UV;
 	TArray<FLinearColor> Col;
 	TArray<FProcMeshTangent> Tan;
-	for (int32 r = 0; r <= Rows; ++r)
+	// (a map file: one more ring, the lip under the ground)
+	const int32 Rings = Land ? Rows + 1 : Rows;
+	for (int32 r = 0; r <= Rings; ++r)
 	{
-		const float Z = Top * float(r) / Rows;
-		const float Hn = Z / Top;
 		for (int32 s = 0; s <= Sides; ++s)
 		{
+			const float ColH = Land ? ColTop[s] : Top;
+			const float Z = r > Rows ? ColLip[s] : ColH * float(r) / Rows;
+			const float Hn = float(r) / Rows;
 			const float Ang = 2.f * PI * s / Sides;
 			const float Wv = 1.f + 0.06f * FMath::Sin(Ang * 3.f + Hn * 9.f) + 0.04f * FMath::Sin(Ang * 7.f - Hn * 15.f) + 0.03f * FMath::Sin(Hn * 40.f + Ang);
-			const float Rad = Rr * Wv * (1.08f - 0.08f * Hn) * (1.f + 0.3f * FMath::Square(FMath::Clamp((Hn - 0.92f) / 0.08f, 0.f, 1.f)));
+			const float Flare = FMath::Square(FMath::Clamp((Hn - 0.92f) / 0.08f, 0.f, 1.f));
+			float Rad = Rr * Wv * (1.08f - 0.08f * Hn) * (1.f + 0.3f * Flare);
+			// (a map file: the flare reaches this bearing's own edge of the ground; the lip ring two samples past it)
+			if (Land) Rad = r > Rows ? ColOut[s] : Rr * Wv * (1.08f - 0.08f * Hn) + (ColEdge[s] - Rr * Wv) * Flare;
 			const FVector P(FMath::Cos(Ang) * Rad, FMath::Sin(Ang) * Rad, Z);
 			V.Add(P);
 			N.Add(-FVector(P.X, P.Y, 0.f).GetSafeNormal());
@@ -539,11 +570,11 @@ void WRSkyParts::Flue(FCtx& C)
 	// are live, the quads in its window are left out (the caverns' rock closes round the hole's edges).
 	float MouthYaw = 0.f, MouthHalf = 0.f, MouthTop = 0.f;
 	const bool bMouth = WRFungal::FlueMouth(MouthYaw, MouthHalf, MouthTop);
-	for (int32 r = 0; r < Rows; ++r)
+	for (int32 r = 0; r < Rings; ++r)
 	{
 		for (int32 s = 0; s < Sides; ++s)
 		{
-			if (bMouth && Top * float(r) / Rows < MouthTop)
+			if (bMouth && (Land ? ColTop[s] : Top) * float(r) / Rows < MouthTop)
 			{
 				const float Mid = 360.f * (s + 0.5f) / Sides;
 				if (FMath::Abs(FMath::FindDeltaAngleDegrees(Mid, MouthYaw)) <= MouthHalf + 180.f / Sides) continue;   // the one panel the mouth chamber covers
@@ -562,13 +593,82 @@ void WRSkyParts::Flue(FCtx& C)
 		if (UMaterialInterface* Ground = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Terrain/M_LandGround.M_LandGround"))) Wall->SetMaterial(0, Ground);
 	}
 	Wall->RegisterComponent();
-	// The floor: mycelium over rock, and the fungus shelves round the low wall; bird ledges up high.
-	C.B.K.Disc(FSurf::Cloth(SkSRGB(0xB9, 0xB9, 0xAE) * 0.45f), FVector(0, 0, -10.f), FVector::UpVector, Rr * 2.1f, 40.f);
+	// (a map file) A collar of the ground's own look over the hole's edge: the ground's last quads round the hidden throat
+	// end in 4 m steps, a saw-tooth ring from above with the shaft showing between the teeth. The collar lies 10 cm over
+	// the ground from the wall's top out 12 m in the land's own material, colours and layers, and is solid (the teeth were
+	// holes to step into).
+	if (Land)
+	{
+		const AWRLand* LandActor = UWRLandSubsystem::FindLand(A->GetWorld(), Land->Id);
+		const int32 Per = 4, Segs = Sides * Per, Bands = 8;
+		const float Out = 1200.f, In = 100.f;
+		const FVector Base = A->GetActorLocation();
+		TArray<FVector> CV, CN;
+		TArray<int32> CT;
+		TArray<FVector2D> U0, U1, U2, U3;
+		TArray<FLinearColor> CC;
+		TArray<FProcMeshTangent> CTan;
+		for (int32 s = 0; s <= Segs; ++s)
+		{
+			const int32 S0 = FMath::Min(Sides - 1, s / Per);
+			const float Ft = float(s - S0 * Per) / Per;
+			const float Edge = FMath::Lerp(ColEdge[S0], ColEdge[S0 + 1], Ft), WallTop = FMath::Lerp(ColTop[S0], ColTop[S0 + 1], Ft);
+			const float Ang = 2.f * PI * s / Segs;
+			const FVector2D Dir(FMath::Cos(Ang), FMath::Sin(Ang));
+			for (int32 b = 0; b <= Bands; ++b)
+			{
+				const float R = Edge - In + (Out + In) * float(b) / Bands;
+				const FVector2D M = Land->ToMap(FVector(D.FlueAt + Dir * R, 0.f));
+				FVector P = Land->ToWorld(M, Land->Height(M)) - Base + FVector(0.f, 0.f, 10.f);
+				// (its inner edge on the wall's top, which stands half a metre under the ground there)
+				if (b == 0) P.Z = WallTop + 60.f;
+				const float Dx = Land->Height(M + FVector2D(1.f, 0.f)) - Land->Height(M - FVector2D(1.f, 0.f)), Dy = Land->Height(M + FVector2D(0.f, 1.f)) - Land->Height(M - FVector2D(0.f, 1.f));
+				const FVector Nrm = FVector(-Dx, -Dy, 2.f).GetSafeNormal();
+				const int32 SI = FMath::RoundToInt((M.X - Land->HfOrigin.X) / Land->HfStep), SJ = FMath::RoundToInt((M.Y - Land->HfOrigin.Y) / Land->HfStep);
+				float Rough = 0.9f;
+				FLinearColor Cc = Land->HfGround(SI, SJ, Nrm, Rough);
+				Cc.A = 1.f - Rough;
+				CV.Add(P);
+				CN.Add(Nrm);
+				CC.Add(Cc);
+				U0.Add(M / 4.f);
+				float L6[6] = { 0.f, 0.f, 0.f, 0.f, 0.f, 0.f };
+				if (Land->bLayered) Land->HfLayers(SI, SJ, L6);
+				U1.Add(FVector2D(L6[0], L6[1]));
+				U2.Add(FVector2D(L6[2], L6[3]));
+				U3.Add(FVector2D(L6[4], L6[5]));
+				CTan.Add(FProcMeshTangent(FVector(1.f, 0.f, 0.f), false));
+			}
+		}
+		for (int32 s = 0; s < Segs; ++s) for (int32 b = 0; b < Bands; ++b)
+		{
+			const int32 A0 = s * (Bands + 1) + b, A1 = A0 + 1, B0 = A0 + Bands + 1, B1 = B0 + 1;
+			CT.Append({ A0, B0, B1, A0, B1, A1 });
+		}
+		UProceduralMeshComponent* Collar = NewObject<UProceduralMeshComponent>(A);
+		Collar->SetupAttachment(A->GetRootComponent());
+		Collar->bUseAsyncCooking = true;
+		Collar->SetCollisionProfileName(TEXT("BlockAll"));
+		Collar->CreateMeshSection_LinearColor(0, CV, CT, CN, U0, U1, U2, U3, CC, CTan, true);
+		if (A->GetNetMode() != NM_DedicatedServer)
+		{
+			UMaterialInterface* Look = LandActor ? LandActor->GroundLook() : nullptr;
+			if (!Look) Look = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Terrain/M_LandGround.M_LandGround"));
+			if (Look) Collar->SetMaterial(0, Look);
+		}
+		Collar->RegisterComponent();
+	}
+	// The floor: mycelium over rock, and the fungus shelves round the low wall; bird ledges up high (on a map file under
+	// its lowest column's top).
+	const float Low = Land ? FMath::Min(ColTop) : Top;
+	// (a map file's floor reaches the wall's widest foot, 1.22 x the throat: from the rim the sky showed through the ring
+	// between the two)
+	C.B.K.Disc(FSurf::Cloth(SkSRGB(0xB9, 0xB9, 0xAE) * 0.45f), FVector(0, 0, -10.f), FVector::UpVector, Rr * (Land ? 2.5f : 2.1f), 40.f);
 	C.B.Box(FVector(0, 0, -30.f), FVector(Rr * 1.05f, Rr * 1.05f, 30.f));
 	for (int32 s = 0; s < 36; ++s)
 	{
 		const float Ang = 2.f * PI * (s + C.Rand(s)) / 36.f;
-		const float Z = s < 24 ? 200.f + 9000.f * C.Rand(s + 50) : Top * (0.55f + 0.4f * C.Rand(s + 51));
+		const float Z = s < 24 ? 200.f + 9000.f * C.Rand(s + 50) : Low * (0.55f + 0.4f * C.Rand(s + 51));
 		const FVector P(FMath::Cos(Ang) * Rr * 0.97f, FMath::Sin(Ang) * Rr * 0.97f, Z);
 		if (s < 24)
 		{
@@ -585,8 +685,8 @@ void WRSkyParts::Flue(FCtx& C)
 	// The spore glow from the floor and the column of spores carried up the updraft (fx), seen from the islands.
 	C.B.Lamp(FVector(0, 0, 600.f), SkSRGB(0x39, 0xE6, 0xC2), 30000.f, Rr * 3.f);
 	C.B.Loop(TEXT("sky.flueSpores"), FVector(0, 0, 400.f));
-	C.B.Loop(TEXT("sky.flueSpores"), FVector(0, 0, Top * 0.5f));
-	C.B.Loop(TEXT("sky.flueSpores"), FVector(0, 0, Top - 600.f));
+	C.B.Loop(TEXT("sky.flueSpores"), FVector(0, 0, Low * 0.5f));
+	C.B.Loop(TEXT("sky.flueSpores"), FVector(0, 0, Low - 600.f));
 }
 
 void WRSkyParts::Bank(FCtx& C)
@@ -726,12 +826,31 @@ void WRSkyParts::ChainCliffs(FCtx& C)
 	// L6's head (the Chain Cliffs, world-map SPEC): where the Windward Cliffs meet the Blowhole Shelf, the Kitewrights'
 	// old anchor stones stand on the lip with the snapped ends of earlier lift chains running down the cliff face into the
 	// surf; a cairn and a brazier the lift-keepers lit. The three working lifts are AWRSkyLift.
+	// (A map file has no cliff here: the anchors stand on the open ground under the Lift Steps, their snapped chains run
+	// out along the ground toward the island they held, the nearest.)
+	FVector Toward(1.f, 0.f, 0.f);
+	if (C.D.bMapFile)
+	{
+		if (const FWRSkyIsleData::FIsland* Held = C.D.NearestIsland(C.A->GetActorLocation()))
+		{
+			const FVector To = C.A->GetActorTransform().InverseTransformVector(Held->Centre - C.A->GetActorLocation()).GetSafeNormal2D();
+			if (!To.IsNearlyZero()) Toward = To;
+		}
+	}
 	for (int32 a = 0; a < 3; ++a)
 	{
 		const FVector P = C.At(-300.f + a * 300.f, -200.f + a * 120.f);
 		C.B.K.Add(SkCliffGranite(0.9f), FVector(160.f, 160.f, 220.f), P + FVector(0, 0, 100.f), FRotator(0.f, a * 25.f, 0.f));
 		C.B.Box(P + FVector(0, 0, 100.f), FVector(80.f, 80.f, 110.f), FRotator(0.f, a * 25.f, 0.f));
 		C.B.K.Disc(SkRustIron(), P + FVector(85.f, 0, 170.f), FVector(1, 0, 0), 40.f, 10.f);
+		if (C.D.bMapFile)
+		{
+			const FVector Side(-Toward.Y, Toward.X, 0.f);
+			const FVector Mid = P + Toward * 1800.f, End = Mid + Toward * 1600.f + Side * (a * 150.f);
+			C.B.Line(P + FVector(90.f, 0, 170.f), FVector(Mid.X, Mid.Y, C.G(Mid.X, Mid.Y) + 20.f), 6.f, 30.f, SkChainC(), 10);
+			C.B.Line(FVector(Mid.X, Mid.Y, C.G(Mid.X, Mid.Y) + 20.f), FVector(End.X, End.Y, C.G(End.X, End.Y) + 15.f), 6.f, 10.f, SkChainC(), 14);
+			continue;
+		}
 		// The chain over the lip and down the face (east, +X), lying on the rock.
 		const FVector Lip = P + FVector(1800.f, 0, 0);
 		C.B.Line(P + FVector(90.f, 0, 170.f), FVector(Lip.X, Lip.Y, C.G(Lip.X, Lip.Y) + 20.f), 6.f, 30.f, SkChainC(), 10);

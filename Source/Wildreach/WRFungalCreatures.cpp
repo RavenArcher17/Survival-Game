@@ -12,6 +12,7 @@
 #include "WRCombatLibrary.h"
 #include "WRCreature.h"
 #include "WRBoss.h"
+#include "WRFarm.h"
 #include "WRFx.h"
 #include "WRGameplayTags.h"
 #include "WRGameState.h"
@@ -1413,7 +1414,8 @@ float FWRFungalAI::MoveScale(const AActor* Who)
 
 AWRCreature* FWRFungalAI::SpawnSporeling(UWorld* World, const FVector& At, AActor* Toward)
 {
-	if (!World) return nullptr;
+	// (None where the caverns' creatures are held off: a map's own file, WRBiome::CreaturesHeld.)
+	if (!World || WRBiome::CreaturesHeld(WRFungal::Biome())) return nullptr;
 	AWRCreature* C = AWRCreature::SpawnCreature(World, TEXT("sporeling"), At, FRotator(0.f, FMath::FRandRange(0.f, 360.f), 0.f));
 	if (C && Toward) C->SetAggroTarget(Toward);
 	if (C) WRFx::Broadcast(C, TEXT("fungal.puff"), At, FRotator::ZeroRotator, 0.8f, TEXT("creature.sporeling.signature"));
@@ -1431,6 +1433,8 @@ void UWRFungalWorld::StepDens(float Dt)
 	DenClock -= Dt;
 	if (DenClock > 0.f) return;
 	DenClock = FkT(TEXT("denEvery"), 5.f);
+	// (No den wakes where the caverns' creatures are held off: a map's own file, WRBiome::CreaturesHeld.)
+	if (WRBiome::CreaturesHeld(WRFungal::Biome())) return;
 	UWorld* World = GetWorld();
 	const FWRFungalData& D = FWRFungalData::Get();
 	if (DenLive.Num() != D.Dens.Num()) DenLive.SetNum(D.Dens.Num());

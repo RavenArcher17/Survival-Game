@@ -159,7 +159,7 @@ void UWRFungalWorld::SpawnServerActors()
 	for (const FWRFungalData::FKit& K : D.Kit)
 	{
 		if (K.Kind != TEXT("summited_niche")) continue;
-		if (Cache(K.At + FVector(120.f, 0.f, 40.f), TEXT("Beneath the summited"), { { TEXT("rope"), 1 }, { TEXT("deepcap"), 1 }, { TEXT("bronze_ingot"), 1 } }, TEXT("Left at the foot of the climb, set down carefully, as if they'd be back for it."), Refill)) ++Caches0;
+		if (Cache(K.At + FWRFungalData::Turned(FVector(120.f, 0.f, 40.f), K.Turn), TEXT("Beneath the summited"), { { TEXT("rope"), 1 }, { TEXT("deepcap"), 1 }, { TEXT("bronze_ingot"), 1 } }, TEXT("Left at the foot of the climb, set down carefully, as if they'd be back for it."), Refill)) ++Caches0;
 	}
 	// The secrets' pay (fungal 2.20): the reliquary under the ring's altar, the fifth tunnel's gallery, the dark star's
 	// ledge, the trading post behind the Sand Falls. Each is reachable only by its secret's way (WRFungalHazards opens them).

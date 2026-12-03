@@ -30,9 +30,15 @@
 #include "Components/BoxComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/PointLightComponent.h"
+#include "Dom/JsonObject.h"
+#include "Dom/JsonValue.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "HAL/PlatformMemory.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#include "Misc/ScopeExit.h"
 #include "GameFramework/PlayerController.h"
 #include "Net/UnrealNetwork.h"
 #include "ProceduralMeshComponent.h"
@@ -65,6 +71,85 @@ namespace WRSkyWorldImpl
 	}
 	FString PlayerOf(const AActor* A) { return WRWorld::PlayerOf(A); }
 	float Ease(float T) { T = FMath::Clamp(T, 0.f, 1.f); return T * T * (3.f - 2.f * T); }
+	/** A map file's night lights reach only so far (skyWorld.lampCull cm; 0 = no limit): ~120 islands' keel glows, fires
+	 *  and falls, most of them kilometres off, all lit at once at night. The Old Island's keep their reach. */
+	void CullLamps(AWRSkyScenery* A)
+	{
+		if (!A || !FWRSkyIsleData::Get().bMapFile) return;
+		const float Far = Tn(TEXT("skyWorld.lampCull"), 150000.f);
+		if (Far <= 0.f) return;
+		for (const TObjectPtr<UPointLightComponent>& L : A->NightLights)
+		{
+			if (!L) continue;
+			L->MaxDrawDistance = Far;
+			L->MaxDistanceFadeRange = Far * 0.1f;
+			L->MarkRenderStateDirty();
+		}
+	}
+	/** A gangway lift's top (AWRSkyLift::bLip; local to the shaft's foot, Rise up, the island toward -X): a timber stage
+	 *  beside the shaft, not over it (the cage comes up past its edge and opens onto it), hung on chains from the headframe
+	 *  whose legs stand on two runners either side of the shaft; then the gangway, a plank deck on chains with posts and
+	 *  chain handrails, level from the stage's far edge to its landing on the island's top (LipL). Collision: the stage, the
+	 *  runners, the deck and its side rails (a walkway 2.4 m wide, nobody steps off it by accident 500 m up). */
+	void LiftGangway(WRForestLook::FBuild& B, float Rise, const FVector& LipL)
+	{
+		const FVector Top(0.f, 0.f, Rise);
+		// The stage: x from the shaft's edge (-130) to -650, y +-230; joists under it, its outer rails.
+		B.K.Add(SkPlank(0.85f), FVector(520.f, 460.f, 20.f), Top + FVector(-390.f, 0.f, -10.f), FRotator::ZeroRotator);
+		B.Box(Top + FVector(-390.f, 0.f, -10.f), FVector(260.f, 230.f, 10.f));
+		for (int32 j = 0; j < 4; ++j) B.K.Rod(SkCedar(0.8f), Top + FVector(-160.f - j * 160.f, -230.f, -28.f), Top + FVector(-160.f - j * 160.f, 230.f, -28.f), 10.f);
+		for (int32 e = -1; e <= 1; e += 2)
+		{
+			B.K.Rod(SkCedar(0.85f), Top + FVector(-140.f, 230.f * e, 100.f), Top + FVector(-650.f, 230.f * e, 100.f), 7.f);
+			for (int32 p = 0; p < 3; ++p) B.K.Rod(SkCedar(0.8f), Top + FVector(-140.f - p * 255.f, 230.f * e, 0.f), Top + FVector(-140.f - p * 255.f, 230.f * e, 105.f), 7.f);
+			B.Box(Top + FVector(-390.f, 236.f * e, 50.f), FVector(260.f, 5.f, 50.f));
+			// A runner each side of the shaft under the headframe's legs (x -260 and +260), clear of the cage (y +-120).
+			B.K.Add(SkPlank(0.8f), FVector(450.f, 90.f, 20.f), Top + FVector(95.f, 220.f * e, -10.f), FRotator::ZeroRotator);
+			B.Box(Top + FVector(95.f, 220.f * e, -10.f), FVector(225.f, 45.f, 10.f));
+			// Hung from the headframe's cross-head: chains to the stage's far corners and to the runners' outer ends.
+			B.Line(Top + FVector(0.f, 250.f * e, 890.f), Top + FVector(-640.f, 228.f * e, 10.f), 3.f, 20.f, SkChainC(), 10);
+			B.Line(Top + FVector(0.f, 250.f * e, 890.f), Top + FVector(310.f, 220.f * e, 10.f), 3.f, 10.f, SkChainC(), 8);
+		}
+		// The gangway: from the stage's far edge to its landing, level (the stage stands at the landing's height).
+		const FVector P0 = Top + FVector(-650.f, 0.f, 0.f);
+		const FVector P1(LipL.X, LipL.Y, Top.Z + FMath::Clamp(float(LipL.Z) - Rise, -150.f, 150.f));
+		const FVector Run = P1 - P0;
+		const float Len = float(Run.Size());
+		if (Len < 100.f) return;
+		const FVector Along = Run / Len;
+		const FVector Side = FVector::CrossProduct(FVector::UpVector, Along).GetSafeNormal();
+		const FRotator Rot = Run.Rotation();
+		const int32 Segs = FMath::Max(2, FMath::CeilToInt(Len / 200.f));
+		for (int32 k = 0; k < Segs; ++k)
+		{
+			const FVector M = P0 + Along * (Len * (k + 0.5f) / Segs) - FVector(0.f, 0.f, 7.f);
+			B.K.Add(SkPlank(0.78f + 0.12f * B.Rand(k + 600)), FVector(Len / Segs - 6.f, 240.f, 14.f), M, Rot);
+		}
+		B.SegBox(P0 - FVector(0.f, 0.f, 10.f), P1 - FVector(0.f, 0.f, 10.f), 120.f, 10.f);
+		for (int32 e = -1; e <= 1; e += 2)
+		{
+			const FVector Sd = Side * (125.f * e);
+			// Its side rails (collision), posts every 3 m with a chain handrail, the hangers up to the main chains.
+			B.SegBox(P0 + Sd + FVector(0.f, 0.f, 50.f), P1 + Sd + FVector(0.f, 0.f, 50.f), 5.f, 50.f);
+			const int32 Posts = FMath::Max(2, FMath::CeilToInt(Len / 300.f) + 1);
+			for (int32 p = 0; p < Posts; ++p)
+			{
+				const FVector At = P0 + Along * (Len * p / (Posts - 1)) + Sd;
+				const bool bEnd = p == 0 || p == Posts - 1;
+				B.K.Rod(SkCedar(0.8f), At - FVector(0.f, 0.f, 20.f), At + FVector(0.f, 0.f, bEnd ? 320.f : 110.f), bEnd ? 12.f : 7.f);
+			}
+			B.Line(P0 + Sd + FVector(0.f, 0.f, 105.f), P1 + Sd + FVector(0.f, 0.f, 105.f), 2.2f, 25.f, SkChainC(), FMath::Clamp(Posts * 2, 8, 30));
+			// The main chain, post top to post top, sagging to a metre over the deck mid-way; hangers down to the deck's edge.
+			const FVector C0 = P0 + Sd + FVector(0.f, 0.f, 320.f), C1 = P1 + Sd + FVector(0.f, 0.f, 320.f);
+			B.Line(C0, C1, 3.5f, 200.f, SkChainC(), FMath::Clamp(Segs, 8, 30));
+			for (int32 h = 1; h < Posts - 1; ++h)
+			{
+				const float T = float(h) / (Posts - 1);
+				const FVector OnChain = FMath::Lerp(C0, C1, T) - FVector(0.f, 0.f, 4.f * 200.f * T * (1.f - T));
+				B.K.Rod(SkChainIron(), OnChain, P0 + Along * (Len * T) + Sd, 2.f);
+			}
+		}
+	}
 }
 
 using namespace WRSkyWorldImpl;
@@ -358,6 +443,8 @@ void AWRSkyLift::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifeti
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(AWRSkyLift, Rise);
 	DOREPLIFETIME(AWRSkyLift, FaceYaw);
+	DOREPLIFETIME(AWRSkyLift, bLip);
+	DOREPLIFETIME(AWRSkyLift, Lip);
 	DOREPLIFETIME(AWRSkyLift, bUp);
 	DOREPLIFETIME(AWRSkyLift, bMoving);
 	DOREPLIFETIME(AWRSkyLift, TripStart);
@@ -392,10 +479,13 @@ bool AWRSkyLift::Near(const FVector& At) const
 	const FVector Top = Foot + FVector(0, 0, Rise);
 	const FVector Cg = Foot + FVector(0, 0, Rise * CurrentPosition());
 	const float R = Tn(TEXT("skyWorld.lift.reach"), 350.f);
-	return FVector::Dist(At, Foot + FRotator(0.f, FaceYaw, 0.f).RotateVector(FVector(-420.f, 300.f, 100.f))) < R
-		|| FVector::Dist(At, Top + FRotator(0.f, FaceYaw, 0.f).RotateVector(FVector(-420.f, 300.f, 100.f))) < R
+	const FVector Winch = WinchAt() + FVector(0.f, 0.f, 100.f);
+	return FVector::Dist(At, Foot + FRotator(0.f, FaceYaw, 0.f).RotateVector(Winch)) < R
+		|| FVector::Dist(At, Top + FRotator(0.f, FaceYaw, 0.f).RotateVector(Winch)) < R
 		|| (FVector::Dist2D(At, Cg) < 160.f && At.Z > Cg.Z - 50.f && At.Z < Cg.Z + 300.f)
-		|| FVector::Dist(At, Foot) < R || FVector::Dist(At, Top) < R;
+		|| FVector::Dist(At, Foot) < R || FVector::Dist(At, Top) < R
+		// (a gangway lift's top stage beside its shaft)
+		|| (bLip && FVector::Dist(At, Top + FRotator(0.f, FaceYaw, 0.f).RotateVector(FVector(-390.f, 0.f, 100.f))) < R);
 }
 
 FString AWRSkyLift::Use(AWRCharacterBase* Who)
@@ -447,9 +537,11 @@ void AWRSkyLift::BuildLook()
 	{
 		WRForestLook::FBuild B(Frame, 0.f);
 		const FVector Top(0, 0, Rise);
-		// Stages: the foot's timber deck on the cliff top, the top's deck out over the lip.
+		// Stages: the foot's timber deck on the cliff top, the top's deck out over the lip. (A gangway lift: its top stage
+		// beside the shaft, and the gangway on to the island: LiftGangway.)
 		for (const FVector& St : { FVector(0, 0, 0), Top })
 		{
+			if (bLip && St.Z > 0.f) continue;
 			B.K.Add(SkPlank(0.85f), FVector(520.f, 420.f, 20.f), St + FVector(-150.f, 0, -10.f), FRotator::ZeroRotator);
 			B.Box(St + FVector(-150.f, 0, -10.f), FVector(260.f, 210.f, 10.f));
 			for (int32 c = 0; c < 4; ++c) B.K.Rod(SkCedar(0.8f), St + FVector(-150.f + (c % 2 ? 250.f : -250.f), (c / 2 ? 200.f : -200.f), -10.f), St + FVector(-150.f + (c % 2 ? 250.f : -250.f), (c / 2 ? 200.f : -200.f), -350.f), 14.f);
@@ -466,17 +558,18 @@ void AWRSkyLift::BuildLook()
 			B.Box(Top + Y + FVector(0, 0, 450.f), FVector(30.f, 20.f, 450.f));
 		}
 		B.K.Rod(SkCedar(0.9f), Top + FVector(0, -260.f, 900.f), Top + FVector(0, 260.f, 900.f), 34.f, true);
+		if (bLip) LiftGangway(B, Rise, GetActorTransform().InverseTransformPosition(FVector(Lip)));
 		// The winch beside the frame: drum, spokes, a crank handle, the pawl on its ratchet.
-		const FVector Wn = Top + FVector(-420.f, 300.f, 0.f);
+		const FVector Wn = Top + WinchAt();
 		B.K.Add(SkCedar(0.85f), FVector(120.f, 120.f, 160.f), Wn + FVector(0, 0, 90.f), FRotator(0.f, 0.f, 90.f), EWRLookMesh::Cylinder);
 		for (int32 e = -1; e <= 1; e += 2) B.K.Add(SkCedar(0.75f), FVector(30.f, 160.f, 140.f), Wn + FVector(0, 90.f * e, 70.f), FRotator::ZeroRotator);
 		B.K.Disc(SkRustIron(), Wn + FVector(0, 96.f, 90.f), FVector(0, 1, 0), 140.f, 10.f);
 		B.Box(Wn + FVector(0, 0, 80.f), FVector(70.f, 100.f, 80.f));
-		const FVector WnF = FVector(-420.f, 300.f, 0.f);
+		const FVector WnF = WinchAt();
 		B.K.Add(SkCedar(0.85f), FVector(120.f, 120.f, 160.f), WnF + FVector(0, 0, 90.f), FRotator(0.f, 0.f, 90.f), EWRLookMesh::Cylinder);
 		B.Box(WnF + FVector(0, 0, 80.f), FVector(70.f, 100.f, 80.f));
 		// The brazier on the headframe's top (L6's night read).
-		SkBrazier(B, Top + FVector(-200.f, -320.f, 0.f), 3200.f);
+		SkBrazier(B, Top + (bLip ? FVector(-600.f, -170.f, 0.f) : FVector(-200.f, -320.f, 0.f)), 3200.f);
 		B.Finish();
 		Frame->SetOwner(this);
 	}
@@ -486,7 +579,7 @@ void AWRSkyLift::BuildLook()
 	Cage = Part(FVector::ZeroVector);
 	Weight = Part(FVector(260.f, 0, Rise));
 	Sheave = Part(FVector(0, 0, Rise + 900.f));
-	Crank = Part(FVector(-420.f, 400.f, Rise + 90.f));
+	Crank = Part(WinchAt() + FVector(0.f, 100.f, Rise + 90.f));
 	auto Blocks = [this, bServer](USceneComponent* Under, TFunctionRef<void(WRLookKit::FKit&)> Fill)
 	{
 		if (bServer || !Under) return;
@@ -608,14 +701,17 @@ void AWRSkyLift::Tick(float DeltaSeconds)
 		Cranker = nullptr;
 		return;
 	}
-	// The pawl holds it the moment nobody is cranking: the cranker left the winch and the cage.
+	// The pawl holds it the moment nobody is cranking: the cranker left the winch and the cage. (Standing on the cage counts
+	// wherever the server last placed you: a client's survivor moves here only when its moves arrive, so through a hitch on
+	// that machine it trails the rising cage by metres, and the pawl caught a rider who never left it, 12-02.)
+	const auto OnCage = [this](const AWRCharacterBase* Who) { const UPrimitiveComponent* B = Who ? Who->GetMovementBase() : nullptr; return B && B->GetOwner() == this; };
 	AWRCharacterBase* C = Cranker.Get();
-	if (!C || !C->IsAlive() || !Near(C->GetActorLocation()))
+	if (!C || !C->IsAlive() || !(Near(C->GetActorLocation()) || OnCage(C)))
 	{
 		bool bRider = false;
 		for (TActorIterator<AWRCharacter> It(GetWorld()); It; ++It)
 		{
-			if (It->IsAlive() && FVector::Dist2D(It->GetActorLocation(), GetActorLocation()) < 160.f && FMath::Abs(It->GetActorLocation().Z - (GetActorLocation().Z + Rise * Pos + 90.f)) < 200.f)
+			if (It->IsAlive() && (OnCage(*It) || (FVector::Dist2D(It->GetActorLocation(), GetActorLocation()) < 160.f && FMath::Abs(It->GetActorLocation().Z - (GetActorLocation().Z + Rise * Pos + 90.f)) < 200.f)))
 			{
 				bRider = true;
 				Cranker = *It;
@@ -1107,9 +1203,77 @@ void UWRSkyWorld::OnWorldBeginPlay(UWorld& InWorld)
 	Super::OnWorldBeginPlay(InWorld);
 	FString Map = UWorld::RemovePIEPrefix(InWorld.GetMapName());
 	Map.RemoveFromStart(InWorld.StreamingLevelsPrefix);
-	if (!Map.EndsWith(FWRTuning::Get().Str(TEXT("skyWorld.map"), TEXT("L_Island"))) || !WRSkyIsles::Live()) return;
+	// The island's map, or a map that brings the Sky by its own file (the round island: WRBiome::LandHere).
+	const bool bHere = Map.EndsWith(FWRTuning::Get().Str(TEXT("skyWorld.map"), TEXT("L_Island")))
+		|| (WRBiome::FromMapFile(WRSkyIsles::Biome()) && WRBiome::LandHere(WRSkyIsles::Biome(), Map, TEXT("skyWorld.map")));
+	if (!bHere || !WRSkyIsles::Live()) return;
 	bActive = true;
-	UE_LOG(LogWildreach, Log, TEXT("SKY live on %s: waiting for the cape's ground"), *Map);
+	const FWRSkyIsleData& D = FWRSkyIsleData::Get();
+	if (!D.bMapFile)
+	{
+		UE_LOG(LogWildreach, Log, TEXT("SKY live on %s: waiting for the cape's ground"), *Map);
+		return;
+	}
+	if (!D.GroundLand())
+	{
+		bActive = false;
+		UE_LOG(LogWildreach, Warning, TEXT("SKY is live on %s but the map has no land of its own to stand on: nothing of the Sky is built"), *Map);
+		return;
+	}
+	// A map file's start: the Wind path wakes on an island (the waking isle: its camp, a PlayerStart at its top, is the
+	// map's land's, WRLand::SpawnCamps). Those islands are built now, their collision cooked at once, on every machine
+	// before anyone's pawn is placed (the game mode places them after the world's systems begin play; a client builds its
+	// own before its pawn arrives), so nobody wakes over 400 m of air. The rest come a few a frame once the ground is in.
+	BuildFirst();
+	UE_LOG(LogWildreach, Log, TEXT("SKY live on %s (Data/%s): %d first island(s) built at once, waiting for the map's ground"), *Map, *D.File, IslandActors.Num());
+}
+
+void UWRSkyWorld::BuildFirst()
+{
+	// The islands a camp of the Sky stands on (the map's land's camps tagged with the biome: their PlayerStarts), and the
+	// steps off them (ids "waking_..."): the waking isle and its two steps on the round island.
+	UWorld* World = GetWorld();
+	const FWRSkyIsleData& D = FWRSkyIsleData::Get();
+	const FWRLandDef* Land = D.GroundLand();
+	TArray<FVector> Camps;
+	if (const TSharedPtr<FJsonObject> Top = Land ? Land->Section(TEXT("camps")) : nullptr)
+	{
+		TArray<TSharedPtr<FJsonObject>> Groups = { Top };
+		const TArray<TSharedPtr<FJsonValue>>* More = nullptr;
+		if (Top->TryGetArrayField(TEXT("groups"), More)) for (const TSharedPtr<FJsonValue>& G : *More) if (G->AsObject().IsValid()) Groups.Add(G->AsObject());
+		for (const TSharedPtr<FJsonObject>& G : Groups)
+		{
+			FString Tag;
+			const TArray<TSharedPtr<FJsonValue>>* List = nullptr;
+			if (!G->TryGetStringField(TEXT("tag"), Tag) || FName(*Tag) != WRSkyIsles::Biome() || !G->TryGetArrayField(TEXT("list"), List)) continue;
+			for (const TSharedPtr<FJsonValue>& R : *List)
+			{
+				const TArray<TSharedPtr<FJsonValue>>* Row = nullptr;
+				if (R->TryGetArray(Row) && Row->Num() >= 2) Camps.Add(Land->ToWorld(FVector2D((*Row)[0]->AsNumber(), (*Row)[1]->AsNumber()), Row->Num() >= 4 ? float((*Row)[3]->AsNumber()) : 0.f));
+			}
+		}
+	}
+	FActorSpawnParameters P;
+	P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	for (const FWRSkyIsleData::FIsland& I : D.Islands)
+	{
+		bool bFirst = I.Id.ToString().StartsWith(TEXT("waking_"));
+		for (const FVector& C : Camps) bFirst |= D.IslandAt(C, 300.f, 20000.f, 20000.f) == &I;
+		if (!bFirst || IslandActors.Contains(I.Id)) continue;
+		AWRSkyScenery* A = World->SpawnActor<AWRSkyScenery>(AWRSkyScenery::StaticClass(), FTransform(FRotator(0.f, I.Yaw, 0.f), I.Centre), P);
+		if (!A) continue;
+		A->Kind = TEXT("island");
+		A->SiteId = I.Id;
+		A->Island = I.Id;
+		A->Index = I.Index;
+		A->Home = I.Centre;
+		A->bCookNow = true;
+		A->BuildSky();
+		CullLamps(A);
+		Scenery.Add(A);
+		IslandActors.Add(I.Id, A);
+	}
+	if (Camps.Num() == 0) UE_LOG(LogWildreach, Warning, TEXT("SKY: the map's land has no camp tagged %s (the Wind path's waking camp)"), *WRSkyIsles::Biome().ToString());
 }
 
 void UWRSkyWorld::BuildScenery()
@@ -1117,7 +1281,8 @@ void UWRSkyWorld::BuildScenery()
 	// Every place, in a fixed order (the same on every machine, so each builds the same collision): the islands, the
 	// Flue, the bank, the sites, the kit, the bridges, the poles, the falls.
 	const FWRSkyIsleData& D = FWRSkyIsleData::Get();
-	for (const FWRSkyIsleData::FIsland& I : D.Islands) Pieces.Add({ TEXT("island"), I.Id, I.Id, I.Centre, I.Yaw, I.Index, 0 });
+	// (a map file's waking islands are already up: BuildFirst)
+	for (const FWRSkyIsleData::FIsland& I : D.Islands) if (!IslandActors.Contains(I.Id)) Pieces.Add({ TEXT("island"), I.Id, I.Id, I.Centre, I.Yaw, I.Index, 0 });
 	Pieces.Add({ TEXT("flue"), TEXT("flue"), NAME_None, FVector(D.FlueAt, D.FlueFloor), 0.f, 0, 0 });
 	Pieces.Add({ TEXT("bank"), TEXT("bank"), NAME_None, D.UnderAt, 0.f, 0, 0 });
 	for (const FWRSkyIsleData::FSite& S : D.Sites) Pieces.Add({ S.Kind, S.Id, S.Island, S.At, S.Yaw, -1, S.Variant });
@@ -1146,45 +1311,63 @@ void UWRSkyWorld::StepBuild()
 	if (!bQueued)
 	{
 		WaitClock += World->GetDeltaSeconds();
-		const FWRLandDef* Def = nullptr;
-		for (const FWRLandDef& L : WRLand::All()) if (L.Biome == WRSkyIsles::Biome()) Def = &L;
+		// The cape's ground (Data/lands/sky.json) on the Old Island; a map file's, the map's own land (no cape there).
+		const bool bMapFile = FWRSkyIsleData::Get().bMapFile;
+		const FWRLandDef* Def = bMapFile ? FWRSkyIsleData::Get().GroundLand() : nullptr;
+		if (!bMapFile) for (const FWRLandDef& L : WRLand::All()) if (L.Biome == WRSkyIsles::Biome()) Def = &L;
 		AWRLand* Land = Def ? UWRLandSubsystem::FindLand(World, Def->Id) : nullptr;
 		if (!Land || !Land->IsGroundReady())
 		{
-			if (WaitClock > 60.f) { WaitClock = 0.f; UE_LOG(LogWildreach, Warning, TEXT("SKY still waiting for the cape's ground (Data/lands/sky.json)")); }
+			if (WaitClock > 60.f) { WaitClock = 0.f; UE_LOG(LogWildreach, Warning, TEXT("SKY still waiting for %s"), bMapFile ? TEXT("the map's own ground") : TEXT("the cape's ground (Data/lands/sky.json)")); }
 			return;
 		}
 		BuildScenery();
 		bQueued = true;
+		BuildStartedAt = FPlatformTime::Seconds();
 	}
 	if (!bSceneryDone)
 	{
 		const int32 PerFrame = FMath::Max(1, int32(Tn(TEXT("skyWorld.buildPerFrame"), 3.f)));
 		FActorSpawnParameters P;
 		P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-		for (int32 n = 0; n < PerFrame && PiecesBuilt < Pieces.Num(); ++n, ++PiecesBuilt)
 		{
-			const FPiece& Pc = Pieces[PiecesBuilt];
-			AWRSkyScenery* A = World->SpawnActor<AWRSkyScenery>(AWRSkyScenery::StaticClass(), FTransform(FRotator(0.f, Pc.Yaw, 0.f), Pc.At), P);
-			if (!A) continue;
-			A->Kind = Pc.Kind;
-			A->SiteId = Pc.Id;
-			A->Island = Pc.Island;
-			A->Variant = Pc.Variant;
-			A->Index = Pc.Index;
-			A->Home = Pc.At;
-			A->BuildSky();
-			Scenery.Add(A);
-			if (Pc.Kind == TEXT("island")) IslandActors.Add(Pc.Id, A);
-			// Pieces standing on a drifting island ride its actor.
-			else if (!Pc.Island.IsNone())
+			// (what this frame's pieces cost: their builders' time and the memory taken while they ran, the rest of the
+			// frame's work left out)
+			const double FrameT0 = FPlatformTime::Seconds();
+			const uint64 FrameMem0 = FPlatformMemory::GetStats().UsedPhysical;
+			ON_SCOPE_EXIT
 			{
-				if (const TWeakObjectPtr<AWRSkyScenery>* Isl = IslandActors.Find(Pc.Island); Isl && Isl->IsValid())
+				const double Dt = FPlatformTime::Seconds() - FrameT0;
+				BuildSecs += Dt;
+				BuildWorst = FMath::Max(BuildWorst, Dt);
+				BuildMb += (double(FPlatformMemory::GetStats().UsedPhysical) - double(FrameMem0)) / 1048576.0;
+			};
+			for (int32 n = 0; n < PerFrame && PiecesBuilt < Pieces.Num(); ++n, ++PiecesBuilt)
+			{
+				const FPiece& Pc = Pieces[PiecesBuilt];
+				AWRSkyScenery* A = World->SpawnActor<AWRSkyScenery>(AWRSkyScenery::StaticClass(), FTransform(FRotator(0.f, Pc.Yaw, 0.f), Pc.At), P);
+				if (!A) continue;
+				A->Kind = Pc.Kind;
+				A->SiteId = Pc.Id;
+				A->Island = Pc.Island;
+				A->Variant = Pc.Variant;
+				A->Index = Pc.Index;
+				A->Home = Pc.At;
+				A->BuildSky();
+				CullLamps(A);
+				Scenery.Add(A);
+				if (Pc.Kind == TEXT("island")) IslandActors.Add(Pc.Id, A);
+				// Pieces standing on a drifting island ride its actor.
+				else if (!Pc.Island.IsNone())
 				{
-					A->AttachToActor(Isl->Get(), FAttachmentTransformRules::KeepWorldTransform);
+					if (const TWeakObjectPtr<AWRSkyScenery>* Isl = IslandActors.Find(Pc.Island); Isl && Isl->IsValid())
+					{
+						A->AttachToActor(Isl->Get(), FAttachmentTransformRules::KeepWorldTransform);
+					}
 				}
 			}
 		}
+		++BuildFrames;
 		if (PiecesBuilt < Pieces.Num()) return;
 		bSceneryDone = true;
 		Pieces.Empty();
@@ -1207,11 +1390,22 @@ void UWRSkyWorld::StepBuild()
 		}
 		EventLook = World->SpawnActor<AWRSkyEventLook>(AWRSkyEventLook::StaticClass(), FTransform::Identity, SP);
 		UE_LOG(LogWildreach, Log, TEXT("SKY scenery built: %d places"), Scenery.Num());
+		if (D.bMapFile)
+		{
+			// What it cost (a map file has nearly three times the Old Island's islands): the time from the ground being in,
+			// the frames, its builders' own time (all and the worst frame), the night lights and how far they reach, the
+			// memory taken while its builders ran (the process's working set: a measure, not an account).
+			int32 Lamps = 0, Islands = 0;
+			for (const TWeakObjectPtr<AWRSkyScenery>& W : Scenery) if (const AWRSkyScenery* S = W.Get()) { Lamps += S->NightLights.Num(); Islands += S->Kind == TEXT("island") ? 1 : 0; }
+			UE_LOG(LogWildreach, Log, TEXT("SKY build: %d islands, %d places in %.1f s over %d frames (builders %.2f s, worst frame %.0f ms); %d night lights (drawn within %.0f m); memory about %+.0f MB"),
+				Islands, Scenery.Num(), FPlatformTime::Seconds() - BuildStartedAt, BuildFrames, BuildSecs, BuildWorst * 1000.0, Lamps, Tn(TEXT("skyWorld.lampCull"), 150000.f) / 100.f, BuildMb);
+		}
 	}
 	if (!bServerDone)
 	{
 		bServerDone = true;
 		if (World->GetNetMode() != NM_Client) SpawnServerActors();
+		if (FParse::Param(FCommandLine::Get(), TEXT("wrskysum"))) LogSum();
 	}
 }
 
@@ -1226,7 +1420,48 @@ AWRResourceNode* UWRSkyWorld::SpawnNode(FName Item, const FVector& At, int32 Hit
 	N->PerHit = FMath::Max(1, FMath::RoundToInt(PerHit));
 	N->RespawnSeconds = RespawnSeconds;
 	N->FinishSpawning(Tr);
+	NodeSum = FCrc::StrCrc32(*FString::Printf(TEXT("%s|%.0f,%.0f,%.0f|%d"), *Item.ToString(), At.X, At.Y, At.Z, Hits), NodeSum);
+	++NodeCount;
 	return N;
+}
+
+void UWRSkyWorld::LogSum() const
+{
+	// Each place's kind, id, island, spot and turn; its collision boxes and code meshes (where, how big, how many
+	// vertices); then the server's lifts, stone lines, caches, spots and gathering nodes (where, not their random loot).
+	uint32 Places = 0, Bodies = 0, Server = NodeSum;
+	int32 Boxes = 0, Verts = 0;
+	for (const TWeakObjectPtr<AWRSkyScenery>& W : Scenery)
+	{
+		const AWRSkyScenery* S = W.Get();
+		if (!S) continue;
+		const FVector L = S->GetActorLocation();
+		Places = FCrc::StrCrc32(*FString::Printf(TEXT("%s|%s|%s|%.0f,%.0f,%.0f|%.1f|%d"), *S->Kind.ToString(), *S->SiteId.ToString(), *S->Island.ToString(), L.X, L.Y, L.Z, S->GetActorRotation().Yaw, S->NightLights.Num()), Places);
+		TArray<UActorComponent*> Comps;
+		S->GetComponents(Comps);
+		for (UActorComponent* C : Comps)
+		{
+			if (const UBoxComponent* B = Cast<UBoxComponent>(C))
+			{
+				const FVector P = B->GetComponentLocation(), E = B->GetScaledBoxExtent();
+				Bodies = FCrc::StrCrc32(*FString::Printf(TEXT("b%.0f,%.0f,%.0f|%.0f,%.0f,%.0f"), P.X, P.Y, P.Z, E.X, E.Y, E.Z), Bodies);
+				++Boxes;
+			}
+			else if (UProceduralMeshComponent* M = Cast<UProceduralMeshComponent>(C))
+			{
+				int32 N = 0;
+				for (int32 i = 0; i < M->GetNumSections(); ++i) if (const FProcMeshSection* Sec = M->GetProcMeshSection(i)) N += Sec->ProcVertexBuffer.Num();
+				const FBox Bx = M->Bounds.GetBox();
+				Bodies = FCrc::StrCrc32(*FString::Printf(TEXT("m%d|%.0f,%.0f,%.0f|%.0f,%.0f,%.0f|%d"), N, Bx.Min.X, Bx.Min.Y, Bx.Min.Z, Bx.Max.X, Bx.Max.Y, Bx.Max.Z, M->GetCollisionEnabled()), Bodies);
+				Verts += N;
+			}
+		}
+	}
+	for (const TWeakObjectPtr<AWRSkyLift>& W : Lifts) if (const AWRSkyLift* L = W.Get()) Server = FCrc::StrCrc32(*FString::Printf(TEXT("l%s|%.0f,%.0f,%.0f|%.0f|%.1f"), *L->LiftId.ToString(), L->GetActorLocation().X, L->GetActorLocation().Y, L->GetActorLocation().Z, L->Rise, L->FaceYaw), Server);
+	for (const TWeakObjectPtr<AWRWorldCache>& W : Caches) if (const AWRWorldCache* C = W.Get()) Server = FCrc::StrCrc32(*FString::Printf(TEXT("c%s|%.0f,%.0f,%.0f"), *C->Title, C->GetActorLocation().X, C->GetActorLocation().Y, C->GetActorLocation().Z), Server);
+	for (const TWeakObjectPtr<AWRSkySpot>& W : Spots) if (const AWRSkySpot* S = W.Get()) Server = FCrc::StrCrc32(*FString::Printf(TEXT("s%s|%s|%.0f,%.0f,%.0f"), *S->Kind.ToString(), *S->SpotId.ToString(), S->GetActorLocation().X, S->GetActorLocation().Y, S->GetActorLocation().Z), Server);
+	UE_LOG(LogWildreach, Log, TEXT("SKY sum: %d places %08x, %d boxes and %d code-mesh vertices %08x; server %d lifts, %d stone lines, %d caches, %d spots, %d nodes %08x"),
+		Scenery.Num(), Places, Boxes, Verts, Bodies, Lifts.Num(), StoneLines.Num(), Caches.Num(), Spots.Num(), NodeCount, Server);
 }
 
 AWRWorldCache* UWRSkyWorld::SpawnCache(const FVector& At, float Yaw, const FString& Title, const TMap<FName, int32>& Items, const FString& Lore, float RefillHours)
@@ -1292,13 +1527,17 @@ void UWRSkyWorld::SpawnServerActors()
 		const FWRSkyIsleData::FIsland* I = D.FindIsland(L.Island);
 		if (!I) continue;
 		const FVector Foot = L.Foot;
-		const float Top = I->TopZ(FVector(Foot.X, Foot.Y, 0.f));
-		const FVector Out = (FVector(Foot.X, Foot.Y, 0.f) - FVector(I->Centre.X, I->Centre.Y, 0.f)).GetSafeNormal2D();
+		// (a shaft off the island climbs to its gangway's landing: the top there; it faces away from it, opening onto it)
+		const float Top = L.bLip ? float(L.Lip.Z) : I->TopZ(FVector(Foot.X, Foot.Y, 0.f));
+		const FVector Out = L.bLip ? (FVector(Foot.X, Foot.Y, 0.f) - FVector(L.Lip.X, L.Lip.Y, 0.f)).GetSafeNormal2D()
+			: (FVector(Foot.X, Foot.Y, 0.f) - FVector(I->Centre.X, I->Centre.Y, 0.f)).GetSafeNormal2D();
 		const FTransform Tr(FRotator::ZeroRotator, FVector(Foot.X, Foot.Y, Foot.Z + 10.f));
 		AWRSkyLift* Lf = World->SpawnActorDeferred<AWRSkyLift>(AWRSkyLift::StaticClass(), Tr, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
 		if (!Lf) continue;
 		Lf->Rise = FMath::Max(1000.f, Top - Foot.Z - 10.f);
-		Lf->FaceYaw = FMath::RadiansToDegrees(FMath::Atan2(Out.Y, Out.X)) + 180.f;
+		Lf->FaceYaw = FMath::RadiansToDegrees(FMath::Atan2(Out.Y, Out.X)) + (L.bLip ? 0.f : 180.f);
+		Lf->bLip = L.bLip;
+		Lf->Lip = L.Lip;
 		Lf->LiftId = L.Id;
 		Lf->FinishSpawning(Tr);
 		Lifts.Add(Lf);
@@ -1781,5 +2020,30 @@ FString UWRSkyWorld::Command(AWRPlayerController* PC, const TArray<FString>& Arg
 		if (AWRSkySpot* S = W->SpotNear(P)) return S->Start(PC);
 		return TEXT("Nothing here");
 	}
-	return TEXT("world sky shard | lift | line | spot");
+	if (Verb == TEXT("where") || Verb == TEXT("at"))
+	{
+		// What the Sky makes of a point (yours, or "at x y z" in cm): its air or not, the zone, the biome the game answers
+		// there, the island under it, the ground's height, the updraft (checks of a map file's area: no cheat in it).
+		const FVector At = Verb == TEXT("at") && Args.Num() >= 6 ? FVector(FCString::Atof(*Args[3]), FCString::Atof(*Args[4]), FCString::Atof(*Args[5])) : P;
+		const FWRSkyIsleData& D = FWRSkyIsleData::Get();
+		const FWRSkyIsleData::FIsland* I = D.IslandAt(At, 0.f, 3000.f, 3000.f);
+		float Gz = 0.f;
+		const bool bGround = WRSkyIsles::GroundUnder(At, Gz);
+		const TCHAR Zone = WRSkyIsles::ZoneAt(At);
+		const FString Z = Zone ? FString::Chr(Zone) : FString(TEXT("-"));
+		// (yours: a Kitewright lift's cage within 30 m, where it is and where you stand on it, and what you stand on)
+		FString Cage;
+		for (TActorIterator<AWRSkyLift> It(W->GetWorld()); It && Verb == TEXT("where"); ++It)
+		{
+			if (FVector::Dist2D(It->GetActorLocation(), P) > 3000.f) continue;
+			const float Pos = It->CurrentPosition();
+			Cage = FString::Printf(TEXT("; %s's cage at %.2f (floor %.1f m), moving %d, you %.0f cm over its floor"), *It->LiftId.ToString(), Pos, (It->GetActorLocation().Z + It->Rise * Pos) / 100.f,
+				It->bMoving ? 1 : 0, P.Z - (It->GetActorLocation().Z + It->Rise * Pos));
+		}
+		if (Verb == TEXT("where")) Cage += FString::Printf(TEXT("; on %s"), Me->GetMovementBase() ? *Me->GetMovementBase()->GetName() : TEXT("nothing"));
+		return FString::Printf(TEXT("sky at %s: in the Sky %d, zone %s, biome %s, island %s, ground %s, in the Flue %d, lift %.0f%s"), *At.ToCompactString(), WRSkyIsles::Contains(At) ? 1 : 0,
+			*Z, *WRBiome::At(PC, At).ToString(), I ? *I->Id.ToString() : TEXT("-"), bGround ? *FString::Printf(TEXT("%.0f m"), Gz / 100.f) : TEXT("-"),
+			WRSkyIsles::InFlue(At) ? 1 : 0, WRSkyIsles::LiftAt(PC, At), *Cage);
+	}
+	return TEXT("world sky shard | lift | line | spot | where | at x y z");
 }

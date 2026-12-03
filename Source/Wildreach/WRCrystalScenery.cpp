@@ -173,7 +173,8 @@ namespace WRCrystalSurf
 		{
 			const FVector Base = B.Local(Sp.At);
 			const float Gz = B.G(Base.X, Base.Y, Base.Z);
-			const FVector Lean = FRotator(0.f, Sp.Yaw, 0.f).RotateVector(FVector(1.f, 0.f, 0.f));
+			// (its lean is a world yaw; the piece stands at the site's yaw, so in its own frame it is the difference)
+			const FVector Lean = FRotator(0.f, Sp.Yaw - S->Yaw, 0.f).RotateVector(FVector(1.f, 0.f, 0.f));
 			const FVector Up = (FVector::UpVector * FMath::Cos(FMath::DegreesToRadians(Sp.Tilt)) + Lean * FMath::Sin(FMath::DegreesToRadians(Sp.Tilt))).GetSafeNormal();
 			// Stacked prisms: each narrower, the last a pointed cap; each section a little turned (growth twins).
 			float R = 340.f, Z = 0.f;

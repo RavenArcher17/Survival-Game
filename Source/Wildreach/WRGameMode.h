@@ -65,6 +65,12 @@ protected:
 private:
 	/** Puts anyone who fell through the island back on top of it (checked once a second). */
 	void RescueUnderground();
+	/** Players given the map's own start before the land's camps stood (a listen host logs in while the map loads, before
+	 *  WRLand spawns the camps' starts): moved to the start that is theirs once the camps are up (once a second, a while). */
+	TArray<TWeakObjectPtr<AController>> EarlyStarts;
+	FTimerHandle EarlyStartTimer;
+	double EarlyStartsUntil = 0.0;
+	void StepEarlyStarts();
 
 	FTimerHandle AutosaveTimer;
 	FTimerHandle WorldSaveTimer;

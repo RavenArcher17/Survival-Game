@@ -530,7 +530,8 @@ namespace WRFungalSurf
 		// boulders, salt-grass tufts, shelf-fungus deadwood; none on the paths, the camps, the sites or a doline's throat.
 		const FWRLandDef* L = FData::Land();
 		const FData& D = FData::Get();
-		if (!L) return;
+		// (The Fungal land's own heightfield and zone letters: never a map file's, whose ground is the map's land.)
+		if (!L || D.bMapFile) return;
 		const int32 Sd = A->Index * 7 + 3;
 		const FVector C0 = A->GetActorLocation();
 		int32 Made = 0;

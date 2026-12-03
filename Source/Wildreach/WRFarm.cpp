@@ -171,7 +171,8 @@ bool WRBiome::FromMapFile(FName Biome)
 {
 	// The lands whose every system picks the map's own data file (WRBiome::DataFile): the rest still read only the Old
 	// Island's file, so a map file of theirs would place the Old Island's spots on this map's ground.
-	static const FName Brought[] = { FName(TEXT("forest")), FName(TEXT("swamp")), FName(TEXT("storm_peaks")), FName(TEXT("desert")), FName(TEXT("graveyard")), FName(TEXT("wasteland")), FName(TEXT("ocean")) };
+	// (12-02: the layers too, the Crystal caves and the Fungal caverns under the round island's lands, the Sky islands over them)
+	static const FName Brought[] = { FName(TEXT("forest")), FName(TEXT("swamp")), FName(TEXT("storm_peaks")), FName(TEXT("desert")), FName(TEXT("graveyard")), FName(TEXT("wasteland")), FName(TEXT("ocean")), FName(TEXT("crystal")), FName(TEXT("fungal")), FName(TEXT("sky_islands")) };
 	bool bCan = false;
 	for (const FName& B : Brought) bCan |= B == Biome;
 	if (!bCan || !WRLand::OwnLandMap()) return false;

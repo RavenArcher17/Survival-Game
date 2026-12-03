@@ -65,6 +65,17 @@ FName WRBiome::At(const UObject* WorldContext, const FVector& Pos)
 	// A war-hall is both its lands: the west half the first's, the east half the second's (WRWarHall).
 	const FName Hall = WRWarHall::BiomeAt(WorldContext, Pos);
 	if (!Hall.IsNone()) return Hall;
+	// The round island's layers (12-02): inside the Crystal caves' or the Fungal caverns' rock the air is the layer's,
+	// whatever land's ground is overhead (the Forest's, the Tundra's, the Graveyard's...). On the Old Island their own
+	// lands answer below.
+	// And the air over its north (the Sky islands' band, the Flue's Floating Shrines: WRSkyIsles::Contains, from a little
+	// over the ground up) is the Sky's, over whatever land lies under it.
+	if (WRLand::OwnLandMap())
+	{
+		if (WRCrystal::InCave(Pos)) return WRCrystal::Biome();
+		if (WRFungal::InCave(Pos)) return WRFungal::Biome();
+		if (WRSkyIsles::Contains(Pos)) return WRSkyIsles::Biome();
+	}
 	// The Sky islands over the Fungal caverns' plateau (the Spore Scar hangs over the Great Doline): the air 300 m over
 	// the cape's ground is the Sky's, not the land's under it (WRFungal::SkyAbove).
 	if (WRFungal::SkyAbove(Pos)) return WRSkyIsles::Biome();

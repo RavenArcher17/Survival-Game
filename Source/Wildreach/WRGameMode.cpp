@@ -961,7 +961,45 @@ AActor* AWRGameMode::ChoosePlayerStart_Implementation(AController* Player)
 	{
 		return CityStarts[FMath::RandRange(0, CityStarts.Num() - 1)];
 	}
+	// Nothing of a land's here yet: on a map with a land of its own its camps aren't up (a listen host logs in during the
+	// map's load). The map's own start for now, then the right one once they stand (StepEarlyStarts).
+	if (Player && WRLand::OwnLandMap() && GetWorld())
+	{
+		EarlyStarts.AddUnique(Player);
+		if (!GetWorldTimerManager().IsTimerActive(EarlyStartTimer))
+		{
+			EarlyStartsUntil = GetWorld()->GetTimeSeconds() + WRTune(TEXT("world.earlyStartWait"), 120.f);
+			GetWorldTimerManager().SetTimer(EarlyStartTimer, FTimerDelegate::CreateWeakLambda(this, [this]() { StepEarlyStarts(); }), 1.f, true);
+		}
+	}
 	return Super::ChoosePlayerStart_Implementation(Player);
+}
+
+void AWRGameMode::StepEarlyStarts()
+{
+	// Not until the land's camps stand (any start with a tag), or the wait is over.
+	bool bCamps = false;
+	for (TActorIterator<APlayerStart> It(GetWorld()); It; ++It) if (!It->PlayerStartTag.IsNone()) { bCamps = true; break; }
+	if (!bCamps && GetWorld()->GetTimeSeconds() < EarlyStartsUntil) return;
+	const TArray<TWeakObjectPtr<AController>> Waiting = MoveTemp(EarlyStarts);
+	EarlyStarts.Reset();
+	GetWorldTimerManager().ClearTimer(EarlyStartTimer);
+	for (const TWeakObjectPtr<AController>& W : Waiting)
+	{
+		AController* C = W.Get();
+		APawn* P = C ? C->GetPawn() : nullptr;
+		if (!P) continue;
+		AActor* Start = ChoosePlayerStart(C);
+		const APlayerStart* Tagged = Cast<APlayerStart>(Start);
+		// (still only the map's own: nothing better to go to)
+		if (!Start || (Tagged && Tagged->PlayerStartTag.IsNone())) continue;
+		P->TeleportTo(Start->GetActorLocation(), Start->GetActorRotation(), false, true);
+		C->SetControlRotation(Start->GetActorRotation());
+		UE_LOG(LogWildreach, Log, TEXT("START %s came in before the land's camps stood: moved to %s"), *C->GetName(), *Start->GetName());
+	}
+	// (asking again above put anyone still without a start of their own back on the list: not again)
+	EarlyStarts.Reset();
+	GetWorldTimerManager().ClearTimer(EarlyStartTimer);
 }
 
 void AWRGameMode::RequestRespawn(AController* Controller)

@@ -1,5 +1,6 @@
-// The Crystal caves' content (cooks/build-biome-crystal.md 2.0-2.13): Data/crystal.json parsed once, the caves' air
-// shapes as one signed distance, and the calls the Crystal caves' parts share. See WRCrystalTypes.h.
+// The Crystal caves' content (cooks/build-biome-crystal.md 2.0-2.13): Data/crystal.json (or a map's own
+// wildreach_crystal.json) parsed once, the caves' air shapes as one signed distance, and the calls the Crystal caves'
+// parts share. See WRCrystalTypes.h.
 
 #include "WRCrystalTypes.h"
 #include "Wildreach.h"
@@ -37,16 +38,16 @@ namespace WRCrystalTypesImpl
 		if (O.IsValid()) O->TryGetStringField(K, S);
 		return S;
 	}
-	/** [x, y, z] (map metres) -> world cm. */
-	FVector CPoint(const TSharedPtr<FJsonValue>& V)
+	/** [x, y, z] (map metres) -> world cm, on the content's own frame. */
+	FVector CPoint(const FWRCrystalData& D, const TSharedPtr<FJsonValue>& V)
 	{
 		const TArray<TSharedPtr<FJsonValue>>* A = nullptr;
 		if (!V.IsValid() || !V->TryGetArray(A) || A->Num() < 2) return FVector::ZeroVector;
-		return FWRCrystalData::ToWorld((*A)[0]->AsNumber(), (*A)[1]->AsNumber(), A->Num() > 2 ? (*A)[2]->AsNumber() : 0.0);
+		return D.MapToWorld((*A)[0]->AsNumber(), (*A)[1]->AsNumber(), A->Num() > 2 ? (*A)[2]->AsNumber() : 0.0);
 	}
-	FVector CAt(const TSharedPtr<FJsonObject>& O, const TCHAR* ZKey = TEXT("z"))
+	FVector CAt(const FWRCrystalData& D, const TSharedPtr<FJsonObject>& O, const TCHAR* ZKey = TEXT("z"))
 	{
-		return FWRCrystalData::ToWorld(CNum(O, TEXT("x")), CNum(O, TEXT("y")), CNum(O, ZKey));
+		return D.MapToWorld(CNum(O, TEXT("x")), CNum(O, TEXT("y")), CNum(O, ZKey));
 	}
 	TArray<TSharedPtr<FJsonValue>> CArr(const TSharedPtr<FJsonObject>& O, const TCHAR* K)
 	{
@@ -103,21 +104,25 @@ namespace WRCrystalTypesImpl
 		}
 		return L;
 	}
-	/** Pools of each hall (their basins are part of the hall's air). */
-	TMap<int32, TArray<int32>>& HallPools()
-	{
-		static TMap<int32, TArray<int32>> M;
-		return M;
-	}
 }
 
-const FWRLandDef* FWRCrystalData::Land() { return WRCrystalTypesImpl::CLand(); }
+const FWRLandDef* FWRCrystalData::Land() { return Get().LandDef; }
 
-FVector FWRCrystalData::ToWorld(double X, double Y, double Z)
+FVector FWRCrystalData::ToWorld(double X, double Y, double Z) { return Get().MapToWorld(X, Y, Z); }
+
+FVector FWRCrystalData::MapToWorld(double X, double Y, double Z) const
 {
-	if (const FWRLandDef* L = Land()) return L->ToWorld(FVector2D(X, Y), float(Z));
+	if (LandDef) return LandDef->ToWorld(FVector2D(X, Y), float(Z));
+	// A map file whose land isn't read (no such land): that map's metres are the game's (the round island's frame).
+	if (bMapFile) return FVector(X * 100.0, Y * 100.0, Z * 100.0);
 	// No land file: the Wasteland's frame (origin (0, 9000 m), mapCentre (-850, +5,300)).
 	return FVector((X + 850.0) * 100.0, (Y - 5300.0) * 100.0 + 900000.0, Z * 100.0);
+}
+
+float FWRCrystalData::TurnAt(FName HallId) const
+{
+	const FHall* H = HallId.IsNone() ? nullptr : FindHall(HallId);
+	return H ? H->Turn : Turn;
 }
 
 FVector2D FWRCrystalData::FHall::Local(const FVector& P) const
@@ -176,16 +181,43 @@ float FWRCrystalData::FTube::Nearest(const FVector& P, float& OutFloor, int32& O
 const FWRCrystalData& FWRCrystalData::Get()
 {
 	using namespace WRCrystalTypesImpl;
-	static FWRCrystalData D;
-	static bool bTried = false;
-	if (bTried) return D;
-	bTried = true;
-	const TSharedPtr<FJsonObject> J = FWRTuning::LoadDataFile(TEXT("crystal.json"));
+	// One parse per file: the Old Island's crystal.json, or the map's own (WRBiome::DataFile) where a map brings the
+	// caves (the round island's wildreach_crystal.json, Tools/terrain/crystal_content.mjs). Asked very often (every
+	// InCave, every noise), so the map's answer is kept until the map changes. Never freed: callers keep pointers into it
+	// (a hall, a tube; the caves' workers read it the whole time they build).
+	static TMap<FString, FWRCrystalData*> ByFile;
+	static FString ForMap;
+	static FWRCrystalData* Cur = nullptr;
+	if (Cur && ForMap == WRLand::CurrentMap()) return *Cur;
+	ForMap = WRLand::CurrentMap();
+	const FString File = WRBiome::DataFile(CBiome, TEXT("crystal.json"));
+	if (FWRCrystalData** Found = ByFile.Find(File)) { Cur = *Found; return *Cur; }
+	FWRCrystalData& D = *ByFile.Add(File, new FWRCrystalData());
+	Cur = &D;
+	D.File = File;
+	D.bMapFile = File != TEXT("crystal.json");
+	// Its frame and ground: the map's own land on a map file (its metres, its heights over the caves), else the Crystal
+	// land (Data/lands/crystal.json).
+	D.LandDef = D.bMapFile ? WRLand::MapLand() : CLand();
+	const TSharedPtr<FJsonObject> J = FWRTuning::LoadDataFile(File);
 	if (!J.IsValid())
 	{
-		UE_LOG(LogWildreach, Error, TEXT("CRYSTAL: Data/crystal.json is missing (node Tools/terrain/crystal.mjs)"));
+		UE_LOG(LogWildreach, Error, TEXT("CRYSTAL: Data/%s is missing (node Tools/terrain/%s)"), *File, D.bMapFile ? TEXT("crystal_content.mjs") : TEXT("crystal.mjs"));
 		return D;
 	}
+	D.Parse(J);
+	D.bLoaded = D.Halls.Num() > 0;
+	UE_LOG(LogWildreach, Log, TEXT("CRYSTAL content: %d halls, %d tubes, %d shafts, %d sites, %d kit, %d wards, %d chimes (Data/%s%s)"), D.Halls.Num(), D.Tubes.Num(), D.Shafts.Num(), D.Sites.Num(), D.Kit.Num(), D.Wards.Num(), D.Chimes.Num(),
+		*File, D.bMapFile ? *FString::Printf(TEXT(", turned %.1f degrees"), D.Turn) : TEXT(""));
+	return D;
+}
+
+void FWRCrystalData::Parse(const TSharedPtr<FJsonObject>& J)
+{
+	using namespace WRCrystalTypesImpl;
+	FWRCrystalData& D = *this;
+	// How far a map file turned the network (its halls may carry their own, where it bent).
+	D.Turn = float(CNum(J, TEXT("turn")));
 	for (const TSharedPtr<FJsonValue>& V : CArr(J, TEXT("halls")))
 	{
 		const TSharedPtr<FJsonObject> O = V->AsObject();
@@ -194,7 +226,7 @@ const FWRCrystalData& FWRCrystalData::Get()
 		H.Kind = CName(O, TEXT("kind"));
 		H.Zone = CName(O, TEXT("zone"));
 		H.Name = CStr(O, TEXT("name"));
-		H.At = CAt(O, TEXT("floor"));
+		H.At = CAt(D, O, TEXT("floor"));
 		H.Rx = float(CNum(O, TEXT("rx"), 10.0)) * 100.f;
 		H.Ry = float(CNum(O, TEXT("ry"), 10.0)) * 100.f;
 		H.H = float(CNum(O, TEXT("h"), 10.0)) * 100.f;
@@ -209,7 +241,8 @@ const FWRCrystalData& FWRCrystalData::Get()
 		H.Gallery = CName(O, TEXT("gallery"));
 		H.Landmark = CName(O, TEXT("landmark"));
 		const TSharedPtr<FJsonValue> K = O->TryGetField(TEXT("keystone"));
-		if (K.IsValid() && !K->IsNull()) { H.bKeystone = true; H.Keystone = CPoint(K); }
+		if (K.IsValid() && !K->IsNull()) { H.bKeystone = true; H.Keystone = CPoint(D, K); }
+		H.Turn = float(CNum(O, TEXT("turn"), D.Turn));
 	}
 	for (const TSharedPtr<FJsonValue>& V : CArr(J, TEXT("tubes")))
 	{
@@ -226,7 +259,7 @@ const FWRCrystalData& FWRCrystalData::Get()
 		T.W = float(CNum(O, TEXT("w"))) * 100.f;
 		T.H = float(CNum(O, TEXT("h"))) * 100.f;
 		T.bBenches = CBool(O, TEXT("benches"));
-		for (const TSharedPtr<FJsonValue>& P : CArr(O, TEXT("pts"))) T.Pts.Add(CPoint(P));
+		for (const TSharedPtr<FJsonValue>& P : CArr(O, TEXT("pts"))) T.Pts.Add(CPoint(D, P));
 		const float Grow = T.Kind == TEXT("passage") ? FMath::Max(T.W, T.H) : T.R * 1.7f;
 		for (const FVector& P : T.Pts) T.Bounds += FBox(P - FVector(Grow, Grow, Grow), P + FVector(Grow, Grow, Grow * 1.6f));
 	}
@@ -238,10 +271,10 @@ const FWRCrystalData& FWRCrystalData::Get()
 		S.Kind = CName(O, TEXT("kind"));
 		S.Hall = CName(O, TEXT("hall"));
 		S.How = CName(O, TEXT("how"));
-		S.At = CAt(O, TEXT("z0"));
+		S.At = CAt(D, O, TEXT("z0"));
 		S.R = float(CNum(O, TEXT("r"))) * 100.f;
 		S.Z0 = float(S.At.Z);
-		S.Z1 = float(ToWorld(0.0, 0.0, CNum(O, TEXT("z1"))).Z);
+		S.Z1 = float(D.MapToWorld(0.0, 0.0, CNum(O, TEXT("z1"))).Z);
 		if (S.Kind == TEXT("vent")) D.Vents.Add(S);
 	}
 	for (const TSharedPtr<FJsonValue>& V : CArr(J, TEXT("descents")))
@@ -252,7 +285,7 @@ const FWRCrystalData& FWRCrystalData::Get()
 		S.Hall = CName(O, TEXT("hall"));
 		S.How = CName(O, TEXT("how"));
 		S.Name = CStr(O, TEXT("name"));
-		S.At = CAt(O);
+		S.At = CAt(D, O);
 		S.R = float(CNum(O, TEXT("r"))) * 100.f;
 	}
 	for (const TSharedPtr<FJsonValue>& V : CArr(J, TEXT("domes")))
@@ -261,10 +294,10 @@ const FWRCrystalData& FWRCrystalData::Get()
 		FDome& S = D.Domes.AddDefaulted_GetRef();
 		S.Id = CName(O, TEXT("id"));
 		S.Site = CName(O, TEXT("site"));
-		S.At = CAt(O);
+		S.At = CAt(D, O);
 		S.R = float(CNum(O, TEXT("r"))) * 100.f;
 		S.Depth = float(CNum(O, TEXT("d"))) * 100.f;
-		S.Rim = float(ToWorld(0.0, 0.0, CNum(O, TEXT("rim"))).Z);
+		S.Rim = float(D.MapToWorld(0.0, 0.0, CNum(O, TEXT("rim"))).Z);
 	}
 	for (const TSharedPtr<FJsonValue>& V : CArr(J, TEXT("sites")))
 	{
@@ -276,7 +309,7 @@ const FWRCrystalData& FWRCrystalData::Get()
 		S.Tube = CName(O, TEXT("tube"));
 		S.How = CName(O, TEXT("how"));
 		S.Name = CStr(O, TEXT("name"));
-		S.At = CAt(O);
+		S.At = CAt(D, O);
 		S.Yaw = float(CNum(O, TEXT("yaw")));
 		S.R = float(CNum(O, TEXT("r"))) * 100.f;
 		S.bLandmark = CBool(O, TEXT("landmark"));
@@ -285,12 +318,12 @@ const FWRCrystalData& FWRCrystalData::Get()
 		S.bCave = CBool(O, TEXT("cave"));
 		S.bVault = CBool(O, TEXT("vault"));
 		const TSharedPtr<FJsonValue> Cove = O->TryGetField(TEXT("cove"));
-		if (Cove.IsValid() && !Cove->IsNull()) S.Cove = CPoint(Cove);
+		if (Cove.IsValid() && !Cove->IsNull()) S.Cove = CPoint(D, Cove);
 		for (const TSharedPtr<FJsonValue>& P : CArr(O, TEXT("spires")))
 		{
 			const TSharedPtr<FJsonObject> Q = P->AsObject();
 			FSpire& Sp = S.Spires.AddDefaulted_GetRef();
-			Sp.At = CAt(Q);
+			Sp.At = CAt(D, Q);
 			Sp.H = float(CNum(Q, TEXT("h"), 50.0)) * 100.f;
 			Sp.Tilt = float(CNum(Q, TEXT("tilt"), 4.0));
 			Sp.Yaw = float(CNum(Q, TEXT("yaw")));
@@ -299,7 +332,7 @@ const FWRCrystalData& FWRCrystalData::Get()
 		{
 			const TSharedPtr<FJsonObject> Q = P->AsObject();
 			FCairn& C = S.Cairns.AddDefaulted_GetRef();
-			C.At = CAt(Q);
+			C.At = CAt(D, Q);
 			C.bTorn = CBool(Q, TEXT("torn"));
 			C.Yaw = float(CNum(Q, TEXT("yaw")));
 		}
@@ -311,7 +344,7 @@ const FWRCrystalData& FWRCrystalData::Get()
 		S.Id = CName(O, TEXT("id"));
 		S.Hall = CName(O, TEXT("hall"));
 		S.Name = CStr(O, TEXT("name"));
-		S.At = CAt(O);
+		S.At = CAt(D, O);
 		S.bGreat = CBool(O, TEXT("great"));
 		S.bBeam = CBool(O, TEXT("beam"));
 		S.Cage = CName(O, TEXT("cage"));
@@ -322,7 +355,7 @@ const FWRCrystalData& FWRCrystalData::Get()
 		FRunback& R = D.Runback.AddDefaulted_GetRef();
 		R.Boss = CName(O, TEXT("boss"));
 		R.Door = CName(O, TEXT("door"));
-		R.At = CAt(O);
+		R.At = CAt(D, O);
 	}
 	for (const TSharedPtr<FJsonValue>& V : CArr(J, TEXT("kit")))
 	{
@@ -332,7 +365,7 @@ const FWRCrystalData& FWRCrystalData::Get()
 		K.Kind = CName(O, TEXT("kind"));
 		K.Hall = CName(O, TEXT("hall"));
 		K.Dome = CName(O, TEXT("dome"));
-		K.At = CAt(O);
+		K.At = CAt(D, O);
 		K.bSurface = CBool(O, TEXT("surface"));
 		K.bCave = CBool(O, TEXT("cave"));
 		K.Rx = float(CNum(O, TEXT("rx"))) * 100.f;
@@ -345,13 +378,13 @@ const FWRCrystalData& FWRCrystalData::Get()
 		FRoad& R = D.Roads.AddDefaulted_GetRef();
 		R.Id = CName(O, TEXT("id"));
 		R.Name = CStr(O, TEXT("name"));
-		for (const TSharedPtr<FJsonValue>& P : CArr(O, TEXT("pts"))) R.Pts.Add(CPoint(P));
+		for (const TSharedPtr<FJsonValue>& P : CArr(O, TEXT("pts"))) R.Pts.Add(CPoint(D, P));
 	}
 	for (const TSharedPtr<FJsonValue>& V : CArr(J, TEXT("chimes")))
 	{
 		const TSharedPtr<FJsonObject> O = V->AsObject();
 		FChime& C = D.Chimes.AddDefaulted_GetRef();
-		C.At = CAt(O);
+		C.At = CAt(D, O);
 		C.Yaw = float(CNum(O, TEXT("yaw")));
 		C.bSurface = CBool(O, TEXT("surface"));
 		C.Tube = CName(O, TEXT("tube"));
@@ -362,8 +395,8 @@ const FWRCrystalData& FWRCrystalData::Get()
 		FChandelier& C = D.Chandeliers.AddDefaulted_GetRef();
 		C.Id = CName(O, TEXT("id"));
 		C.Hall = CName(O, TEXT("hall"));
-		C.Top = CAt(O, TEXT("top"));
-		C.Floor = float(ToWorld(0.0, 0.0, CNum(O, TEXT("floor"))).Z);
+		C.Top = CAt(D, O, TEXT("top"));
+		C.Floor = float(D.MapToWorld(0.0, 0.0, CNum(O, TEXT("floor"))).Z);
 		C.bFallen = CBool(O, TEXT("fallen"));
 	}
 	for (const TSharedPtr<FJsonValue>& V : CArr(J, TEXT("pools")))
@@ -372,18 +405,22 @@ const FWRCrystalData& FWRCrystalData::Get()
 		FPool& P = D.Pools.AddDefaulted_GetRef();
 		P.Hall = CName(O, TEXT("hall"));
 		P.Kind = CName(O, TEXT("kind"));
-		P.At = CAt(O);
+		P.At = CAt(D, O);
 		P.Rx = float(CNum(O, TEXT("rx"), 5.0)) * 100.f;
 		P.Ry = float(CNum(O, TEXT("ry"), 5.0)) * 100.f;
 		P.Depth = float(CNum(O, TEXT("depth"), 1.3)) * 100.f;
+		// Its axes turn with its hall on a map file (its own "turn" if it has one), so it lies in its hall as it did.
+		P.Turn = float(CNum(O, TEXT("turn"), D.TurnAt(P.Hall)));
+		P.TurnCos = FMath::Cos(FMath::DegreesToRadians(P.Turn));
+		P.TurnSin = FMath::Sin(FMath::DegreesToRadians(P.Turn));
 	}
 	for (const TSharedPtr<FJsonValue>& V : CArr(J, TEXT("beams")))
 	{
 		const TSharedPtr<FJsonObject> O = V->AsObject();
 		FBeam& B = D.Beams.AddDefaulted_GetRef();
 		B.Hall = CName(O, TEXT("hall"));
-		B.A = CPoint(O->TryGetField(TEXT("a")));
-		B.B = CPoint(O->TryGetField(TEXT("b")));
+		B.A = CPoint(D, O->TryGetField(TEXT("a")));
+		B.B = CPoint(D, O->TryGetField(TEXT("b")));
 		B.Thick = float(CNum(O, TEXT("thick"), 1.4)) * 100.f;
 		B.bWalk = CBool(O, TEXT("walk"));
 	}
@@ -394,7 +431,7 @@ const FWRCrystalData& FWRCrystalData::Get()
 		T.Id = CName(O, TEXT("id"));
 		T.Hall = CName(O, TEXT("hall"));
 		T.Cup = CName(O, TEXT("cup"));
-		T.At = CAt(O);
+		T.At = CAt(D, O);
 		T.R = float(CNum(O, TEXT("r"), 4.0)) * 100.f;
 		T.Drop = float(CNum(O, TEXT("drop"), 10.0)) * 100.f;
 	}
@@ -406,11 +443,11 @@ const FWRCrystalData& FWRCrystalData::Get()
 		W.Tube = CName(O, TEXT("tube"));
 		W.Door = CName(O, TEXT("door"));
 		W.Cache = CName(O, TEXT("cache"));
-		W.At = CAt(O);
+		W.At = CAt(D, O);
 		W.Yaw = float(CNum(O, TEXT("yaw")));
 		W.W = float(CNum(O, TEXT("w"), 6.0)) * 100.f;
 		W.H = float(CNum(O, TEXT("h"), 7.0)) * 100.f;
-		W.Key = CPoint(O->TryGetField(TEXT("key")));
+		W.Key = CPoint(D, O->TryGetField(TEXT("key")));
 		const FString Pat = CStr(O, TEXT("pattern"));
 		W.bA = Pat.Contains(TEXT("A"));
 		W.bB = Pat.Contains(TEXT("B"));
@@ -429,7 +466,7 @@ const FWRCrystalData& FWRCrystalData::Get()
 				const TArray<TSharedPtr<FJsonValue>>* Row = nullptr;
 				if (!P->TryGetArray(Row) || Row->Num() < 3) continue;
 				FNode& N = L.AddDefaulted_GetRef();
-				N.At = ToWorld((*Row)[0]->AsNumber(), (*Row)[1]->AsNumber(), (*Row)[2]->AsNumber());
+				N.At = D.MapToWorld((*Row)[0]->AsNumber(), (*Row)[1]->AsNumber(), (*Row)[2]->AsNumber());
 				if (Row->Num() > 3) N.Of = FName(*(*Row)[3]->AsString());
 			}
 		}
@@ -441,25 +478,22 @@ const FWRCrystalData& FWRCrystalData::Get()
 	}
 	if (const TSharedPtr<FJsonObject>* P = nullptr; J->TryGetObjectField(TEXT("pool"), P))
 	{
-		D.PoolAt = CAt(*P);
+		D.PoolAt = CAt(D, *P);
 		D.PoolR = FVector2D(CNum(*P, TEXT("rx"), 18.0), CNum(*P, TEXT("ry"), 12.0)) * 100.f;
 	}
-	if (const TSharedPtr<FJsonObject>* P = nullptr; J->TryGetObjectField(TEXT("vista"), P)) D.VistaAt = ToWorld(CNum(*P, TEXT("x")), CNum(*P, TEXT("y")), CNum(*P, TEXT("top")));
+	if (const TSharedPtr<FJsonObject>* P = nullptr; J->TryGetObjectField(TEXT("vista"), P)) D.VistaAt = D.MapToWorld(CNum(*P, TEXT("x")), CNum(*P, TEXT("y")), CNum(*P, TEXT("top")));
 	if (const TSharedPtr<FJsonObject>* G = nullptr; J->TryGetObjectField(TEXT("gorge"), G))
 	{
-		D.GorgeX0 = float(ToWorld(CNum(*G, TEXT("x0")), 0.0, 0.0).X);
-		D.GorgeX1 = float(ToWorld(CNum(*G, TEXT("x1")), 0.0, 0.0).X);
-		D.GorgeTop = float(ToWorld(CNum(*G, TEXT("xTop")), 0.0, 0.0).X);
+		D.GorgeX0 = float(D.MapToWorld(CNum(*G, TEXT("x0")), 0.0, 0.0).X);
+		D.GorgeX1 = float(D.MapToWorld(CNum(*G, TEXT("x1")), 0.0, 0.0).X);
+		D.GorgeTop = float(D.MapToWorld(CNum(*G, TEXT("xTop")), 0.0, 0.0).X);
 	}
 	// Each pool's basin belongs to its hall's air.
 	for (int32 p = 0; p < D.Pools.Num(); ++p)
 	{
-		for (int32 h = 0; h < D.Halls.Num(); ++h) if (D.Halls[h].Id == D.Pools[p].Hall) HallPools().FindOrAdd(h).Add(p);
+		for (int32 h = 0; h < D.Halls.Num(); ++h) if (D.Halls[h].Id == D.Pools[p].Hall) D.HallPools.FindOrAdd(h).Add(p);
 	}
 	D.Index();
-	D.bLoaded = D.Halls.Num() > 0;
-	UE_LOG(LogWildreach, Log, TEXT("CRYSTAL content: %d halls, %d tubes, %d shafts, %d sites, %d kit, %d wards, %d chimes"), D.Halls.Num(), D.Tubes.Num(), D.Shafts.Num(), D.Sites.Num(), D.Kit.Num(), D.Wards.Num(), D.Chimes.Num());
-	return D;
 }
 
 void FWRCrystalData::Index()
@@ -546,12 +580,13 @@ float FWRCrystalData::ShapeAir(int32 Shape, const FVector& P) const
 		const float Floor = H.At.Z + CNoise3(P / 300.f + FVector(3.f)) * 8.f;
 		D = FMath::Max(D, Floor - float(P.Z));
 		// Its pools' basins (scalding pools, the wallow, a lake): flattened bowls under the floor.
-		if (const TArray<int32>* Pl = HallPools().Find(Shape))
+		if (const TArray<int32>* Pl = HallPools.Find(Shape))
 		{
 			for (int32 p : *Pl)
 			{
 				const FPool& Q = Pools[p];
-				const FVector L(P.X - Q.At.X, P.Y - Q.At.Y, P.Z - (H.At.Z + 20.f));
+				FVector L(P.X - Q.At.X, P.Y - Q.At.Y, P.Z - (H.At.Z + 20.f));
+				if (Q.Turn != 0.f) { const FVector2D T = Q.Local(P); L.X = T.X; L.Y = T.Y; }
 				const float B = FMath::Max(Ellipsoid(L, FVector(Q.Rx, Q.Ry, Q.Depth + 55.f)), float(P.Z) - (H.At.Z + 60.f));
 				D = FMath::Min(D, B);
 			}
@@ -633,8 +668,9 @@ bool WRCrystal::InCave(const FVector& Pos)
 	const FWRCrystalData& D = FWRCrystalData::Get();
 	if (!D.bLoaded || !D.CaveBounds.IsInsideOrOn(Pos)) return false;
 	if (D.Air(Pos) > 60.f) return false;
-	// Under the ground (a descent's open mouth is still the sky's).
-	if (const FWRLandDef* L = FWRCrystalData::Land())
+	// Under the ground (a descent's open mouth is still the sky's): the Crystal land's, or on a map file the map's own land
+	// over the caves (where its samples are hidden, a content land's hole, the air is the caves').
+	if (const FWRLandDef* L = D.GroundLand())
 	{
 		const FVector2D M = L->ToMap(Pos);
 		if (Pos.Z > L->ToWorld(M, L->Height(M)).Z - 150.f && !L->HfHiddenAt(M)) return false;

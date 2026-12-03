@@ -639,7 +639,7 @@ void AWRSky::ApplyAtmosphere(float DeltaSeconds, float Daylight)
 	// procedural mesh, which the sky light's occlusion can't see).
 	// (and in the Graveyard's catacombs, on either island: their rooms drew lit as by day)
 	const bool bCatacombs = WRGrave::InCatacombs(View);
-	CrystalCave = FMath::FInterpTo(CrystalCave, (!bRoundIsland && (WRCrystal::InCave(View) || WRFungal::UnderRock(View))) || (bRoundIsland && WRLand::InLandCave(View)) || bCatacombs ? 1.f : 0.f, DeltaSeconds, T.Num(TEXT("crystalWorld.sky.caveFadeSpeed"), 1.5f));
+	CrystalCave = FMath::FInterpTo(CrystalCave, WRCrystal::InCave(View) || WRFungal::UnderRock(View) || (bRoundIsland && WRLand::InLandCave(View)) || bCatacombs ? 1.f : 0.f, DeltaSeconds, T.Num(TEXT("crystalWorld.sky.caveFadeSpeed"), 1.5f));
 	// (look round 4, the catacombs: their own air below, GraveUnder; the fog's part is with the Graveyard's haze)
 	GraveUnder = FMath::FInterpTo(GraveUnder, bCatacombs ? 1.f : 0.f, DeltaSeconds, T.Num(TEXT("crystalWorld.sky.caveFadeSpeed"), 1.5f));
 	// The Graveyard's air west of the Spine (cooks/biome-graveyard.md 2.7): a bruise-violet haze by day that never quite
