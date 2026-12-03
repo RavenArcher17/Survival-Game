@@ -21,7 +21,9 @@
   trenches. **The Flue**: the shaft up from the caverns' floor through the ground at [-834, 1928], 266 m across, its
   Fall Field, shrine, fallen champion and breath vents, its wall lining the hole up to the ground at every bearing, a
   collar of the ground's own look over the hole's edge (the ground ended there in 4 m steps, a saw-tooth ring with the
-  shaft showing between the teeth). The Great Doline's uphill side eases down over 80 m (over 40 it drew as a stair-stepped cliff).
+  shaft showing between the teeth). The Great Doline's floor is flat over its radius, its spiral's mouth on it (dished, the mouth opened in the slope over
+  nothing), its sides eased over 80 m (over 40 the uphill side drew as a stair-stepped cliff); the spore clouds that hung
+  down its spiral from under the old floor stay under the new one.
 - **The Sky islands over the north** (303-43 degrees, 1.9-3.9 km out): the Old Island's sky moved as one piece over the
   Desert and the Forest at 1.3 times its size (every bridge, stepping-stone line, cloud bridge, the Undercloud's bank
   and Kyrra's loop as they were), the Floating Shrines round the Flue at their old size ~800 m over it (Aeolith's ring

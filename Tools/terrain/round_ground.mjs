@@ -3083,10 +3083,11 @@ for (const layer of ["crystal", "fungal"]) {
 		// floor), a trench to it, the rest under the ground; its sides in scree (no wall grown out of them)
 		for (const [x, y, z, open] of CC.ramp || []) { const k0 = at(x, y); if (k0 < 0 || z < H[k0] - (open ?? 3)) continue; around(x, y, 7, (k, d) => { if (H[k] > z) { H[k] = lerp(z, H[k], smooth(5, 7, d)); if (SURF.p_scree && S[k] !== 255) S[k] = SURF.p_scree; } if (d < 5) { S[k] = 255; hidden++; } }); }
 		if (Array.isArray(CC.mouth)) around(CC.mouth[0], CC.mouth[1], 4.5, (k) => { S[k] = 255; hidden++; });
-		// a bowl: the ground dished down to its floor over its radius (a doline's soft-sided hollow), eased back out over 80 m
-		// (over 40 the Great Doline's uphill side, 120 m higher than its floor, drew as a stair-stepped cliff)
+		// a bowl: the ground down to its floor, flat over its radius (the Great Doline's floor, where its Ancestor Cap, its
+		// spiral's mouth and its kit stand: dished, the spiral's mouth 85 m out opened in its slope over nothing), its sides
+		// eased back out over 80 m (over 40 the uphill side, 120 m over the floor, drew as a stair-stepped cliff)
 		let bowled = 0;
-		for (const [x, y, r, fl] of CC.bowls || []) around(x, y, r + 80, (k, d) => { const want = d < r ? fl + (d / r) ** 2 * 0.6 * Math.max(0, H[k] - fl) : H[k]; const t = smooth(r, r + 80, d); const z = lerp(want, H[k], t); if (z < H[k]) { H[k] = z; bowled++; } });
+		for (const [x, y, r, fl] of CC.bowls || []) around(x, y, r + 80, (k, d) => { const z = d < r ? fl : lerp(fl, H[k], smooth(r, r + 80, d)); if (z < H[k]) { H[k] = z; bowled++; } });
 		for (const w of CC.ways || []) CR_UNDER.push(w);
 		log(`the ${layer} layer's cuts: ${g ? `its gorge ${gorgeCut} samples cut (${deepest.toFixed(0)} m at the most), ` : ""}${hidden} samples hidden (${(CC.holes || []).length} holes${(CC.ramp || []).length ? ", the ramp" : ""}, the waking hall's mouth)${bowled ? `, ${bowled} samples bowled` : ""}, ${CR_UNDER.length - before} underground ways`);
 	} else log(`the ${layer} layer's cuts: none yet (run Tools/terrain/${layer}_content.mjs, then this again)`);

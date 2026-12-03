@@ -819,7 +819,8 @@ where the map brings it (WRFarm's brought list: `crystal`, `fungal`, `sky_island
   through trenches. **The Flue**: the shaft up from the caverns' floor (-70 m) through the ground at [-834, 1928], 266 m
   across (the ground hidden within 141 m), its Fall Field, shrine, fallen champion and breath vents; its wall rises to the
   ground at each bearing and a collar in the land's own material covers the hole's stepped edge (WRSkyScenery2). The
-  Great Doline's bowl eases back out over 80 m (its rim measured 90 m out).
+  Great Doline's floor is flat over its radius (130 m; its spiral's mouth stands on it), its sides eased back out over
+  80 m (its rim measured 90 m out).
 - **The Sky islands** (`sky_content.mjs` -> `Data/wildreach_sky_islands.json`): the Old Island's W1, W2, W3 and W5 as
   one piece over the Desert and the Forest (bearing 0, 2.8 km out, ×1.3 in spacing, size and height spread: every glide
   line keeps its ratio, every bridge, stepping-stone line, cloud bridge, the Undercloud's bank and Kyrra's loop as they

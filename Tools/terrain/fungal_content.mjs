@@ -131,8 +131,8 @@ function build() {
 	const keptOf = (of) => !of || HALL.has(of) || keptKit.has(of) || keptSites.has(of);
 	out.resources = Object.fromEntries(Object.entries(C.resources).map(([k, rows]) => [k, rows.filter(([x, y, z, of]) => keptOf(of) && (!surfaceOld(x, y, z) || nearKeptSurface(x, y))).map(([x, y, z, of]) => { const r = placeRow({ x, y, z, hall: HALL.has(of) ? of : undefined }); return [r.x, r.y, r.z, of]; })]));
 	// (a cloud that was under the old ground stays under the new: the Great Doline's spiral ledges hung theirs down its shaft
-	// from under its old floor, and with the floor 100 m lower the top one floated 45 m over it)
-	out.clouds = C.clouds.filter((c) => keptOf(c.of) && (!surfaceOld(c.x, c.y, c.z) || nearKeptSurface(c.x, c.y))).map((c) => ({ c, r: placeRow(c) })).filter(({ c, r }) => surfaceOld(c.x, c.y, c.z) || r.z < groundAt(r.x, r.y) - 2).map(({ r }) => r);
+	// from under its old floor, and with the floor 100 m lower the top one floated 45 m over it: all of it, its radius too)
+	out.clouds = C.clouds.filter((c) => keptOf(c.of) && (!surfaceOld(c.x, c.y, c.z) || nearKeptSurface(c.x, c.y))).map((c) => ({ c, r: placeRow(c) })).filter(({ c, r }) => surfaceOld(c.x, c.y, c.z) || r.z < groundAt(r.x, r.y) - 2 - (r.r || 0)).map(({ r }) => r);
 	out.lines = C.lines.map((l) => placeRow(l, "floor")).map((l, i) => ({ ...l, roof: r2(l.floor + (C.lines[i].roof - C.lines[i].floor)) }));
 	out.springcaps = C.springcaps.map((s) => placeRow(s));
 	out.capfalls = C.capfalls.map((c, i) => { const r = placeRow(c); r.roof = r2(r.z + (c.roof - c.z)); return r; });

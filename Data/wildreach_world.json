@@ -1892,12 +1892,12 @@
     "leader": "gravedigger",
     "mouths": {
      "graveyard": [
-      -547,
-      1613
+      -694,
+      2612
      ],
      "wasteland": [
-      -836,
-      1638
+      -868,
+      2490
      ]
     },
     "passName": "south marches",
@@ -1925,12 +1925,12 @@
     "leader": "echo",
     "mouths": {
      "wasteland": [
-      -836,
-      1638
+      -868,
+      2490
      ],
      "graveyard": [
-      -547,
-      1613
+      -694,
+      2612
      ]
     },
     "passName": "south marches",
