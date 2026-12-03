@@ -25,6 +25,9 @@ class UPointLightComponent;
 class UMaterialInstanceDynamic;
 class UBoxComponent;
 class UProceduralMeshComponent;
+class UInstancedStaticMeshComponent;
+class UStaticMesh;
+class UMaterialInterface;
 
 DECLARE_MULTICAST_DELEGATE_OneParam(FWRSkyWho, AWRCharacterBase*);
 
@@ -187,6 +190,7 @@ public:
 	AWRSkyLift();
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 	virtual void Tick(float DeltaSeconds) override;
 
 	/** The cage floor's rise (cm, foot stage to the top stage). The actor stands at the foot stage's cage spot. */
@@ -225,6 +229,9 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UProceduralMeshComponent> CageChains;
 	UPROPERTY(Transient) TObjectPtr<UProceduralMeshComponent> WeightChains;
 	UPROPERTY(Transient) TObjectPtr<class UAudioComponent> Rattle;
+	/** Its stages, headframe, winches and gangway (a scenery actor of their own): gone with it (a client that loses the lift
+	 *  from relevance and gets it back builds them again; the old ones stayed, each winch stacked on the last one's box). */
+	UPROPERTY(Transient) TObjectPtr<AWRSkyScenery> Frame;
 	float LastPos = -1.f;
 	bool bBuilt = false;
 };
@@ -364,6 +371,13 @@ public:
 	AWRSkyShard* SpawnShard(const FVector& At, FName Item, int32 Count, AActor* Striker);
 	/** The scenery piece built for an island (its actor: drifting islands move it). */
 	AWRSkyScenery* IslandActor(FName Island) const;
+	/** The MW pack's four grass clumps (empty without the pack), and their look in a zone's tint: bNear fades out at the
+	 *  edge of the grass grown round the view (WRSkyCover); else it holds to its part's cull (the lips' fringes). */
+	TArray<UStaticMesh*> SkyGrass();
+	UMaterialInterface* SkyGrassLook(TCHAR Zone, bool bNear);
+	/** A look the islands' dressing shares (a zone's rock, its shrubs' coat), made once from Base under Key: bOutNew when
+	 *  it was just made (set its parameters then). */
+	UMaterialInstanceDynamic* SkyDecorLook(FName Key, UMaterialInterface* Base, bool& bOutNew);
 	/** Server: the Toll Shrine was kindled (its lanterns on the Fallen Span). */
 	void SetTollLit();
 	/** Server: the Bonebell was struck by Who. */
@@ -396,6 +410,15 @@ private:
 	void StepLights(float Dt);
 	void StepServer(float Dt);
 	void StepDrift();
+	/** Clients: the grass, wildflowers and the beds' crops on the island tops near the view, in cells built as it comes
+	 *  near and dropped as it goes (WRSkyCover.cpp; skyWorld.cover). */
+	void StepCover();
+	struct FCoverCell { TArray<TWeakObjectPtr<UInstancedStaticMeshComponent>> Parts; };
+	TMap<FIntVector, FCoverCell> CoverCells;
+	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMesh>> GrassMeshes;
+	UPROPERTY(Transient) TMap<int32, TObjectPtr<UMaterialInstanceDynamic>> GrassLooks;
+	UPROPERTY(Transient) TMap<FName, TObjectPtr<UMaterialInstanceDynamic>> DecorLooks;
+	bool bGrassLoaded = false;
 	/** -wrskysum: a fingerprint of everything the Sky built here, logged once (two builds of one map compared). */
 	void LogSum() const;
 	uint32 NodeSum = 0;

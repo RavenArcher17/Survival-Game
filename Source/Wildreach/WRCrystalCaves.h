@@ -5,8 +5,11 @@
 // every machine with no network cost (the server needs the collision, clients the look), a few cubes a frame. Where a
 // cave opens to the sky (a descent, a vent, the Severance Gate, the Sinking Geode's ramp) the open air above the ground
 // is part of the union, so the rock rolls over the lip into the ground with no crack; the part of that skin that lies on
-// the ground the land already draws is dropped. The rock's colour is in its vertex colours (agate bands, quartz,
-// amethyst, lava glaze, guano, hewn basalt courses, crystal dust), its gloss in their alpha (M_HeldTool).
+// the ground the land already draws is dropped, and round the hole it is drawn as the land's own ground (the lip,
+// WRCaveSkin.h: no slivers along the land's stepped edge). The rock is drawn in M_CrystalRock: its colour (quartz sand,
+// agate, quartz, amethyst, lava glaze, guano, hewn basalt, crystal dust) in its vertex colours, its roughness in their
+// alpha, and in UV1-3 what the material draws per pixel (a geode's crystal points, the agate's bands, the courses'
+// joints, the gypsum's bands, glitter). Its normals are the field's own, smooth across the cubes.
 //
 // Each hall's crystal lining (amethyst points in clusters off the walls and ceiling, selenite in the Crystal Forests, the
 // Prism Hall's violet) is one mesh in M_CrystalGlow with its own material instance: the hall's glow (rest, lit, the four
@@ -26,6 +29,7 @@
 
 class UProceduralMeshComponent;
 class UMaterialInstanceDynamic;
+class UMaterialInterface;
 struct FWRCrystalData;
 struct FWRLandDef;
 
@@ -78,6 +82,9 @@ private:
 	const FWRLandDef* GroundL = nullptr;
 	const FWRLandDef* WasteL = nullptr;
 	UPROPERTY() TArray<TObjectPtr<UProceduralMeshComponent>> Rock;
+	/** The rock's material (M_CrystalRock) and the lip's (the ground land's own look, found when the first lip is built). */
+	UPROPERTY() TObjectPtr<UMaterialInterface> RockMat;
+	UPROPERTY() TObjectPtr<UMaterialInterface> LipMat;
 	/** Each hall's lining, by hall index. */
 	UPROPERTY() TMap<int32, TObjectPtr<UProceduralMeshComponent>> Linings;
 	UPROPERTY() TMap<int32, TObjectPtr<UMaterialInstanceDynamic>> Glows;

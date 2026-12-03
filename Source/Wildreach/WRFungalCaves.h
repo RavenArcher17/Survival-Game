@@ -5,13 +5,15 @@
 // cubes, built on every machine with no network cost (the server needs the collision, clients the look), a few cubes a
 // frame, nearest the descents first. Where a cavern opens to the sky (a doline, a descent, the Sieves, the Sea Cave) the
 // open air above the ground is part of the union, so the rock rolls over the lip into the ground with no crack; the part
-// of that skin that lies on ground the land already draws is dropped. A cube whose centre is further from the boundary
+// of that skin that lies on ground the land already draws is dropped, and round the hole it is drawn as the land's own
+// ground (the lip, WRCaveSkin.h: no slivers along the land's stepped edge). A cube whose centre is further from the boundary
 // than its half-diagonal holds no surface and is skipped without sampling it.
 //
-// The caverns light themselves (fungal 2.1 read rules): the rock is drawn in M_FungalGlow, its colour in the vertex rgb
-// (limestone, flowstone, rimstone, rhizomorph black, mycelium white) and how much of it glows in the vertex alpha (the
-// Halls' moss carpets cyan, the ceilings' starthread white, the Webs' amber fissures, the Grottos' teal waterline, the
-// Heart Grotto's warm membrane). Its one material instance is driven by UWRFungalWorld (the circadian curve, the beat).
+// The caverns light themselves (fungal 2.1 read rules): the rock is drawn in M_FungalRock, its colour in the vertex rgb
+// (limestone, flowstone, rimstone, rhizomorph black, mycelium white), its roughness in the alpha, and in UV1-3 what
+// glows and how, drawn per pixel (the glow-moss in clumps, cyan; the ceilings' starthread in white specks; the Webs'
+// amber fissures; the Grottos' teal waterline; the Heart Grotto's warm membrane). Its one material instance is driven
+// by UWRFungalWorld (the circadian curve, the beat). Its normals are the field's own, smooth across the cubes.
 //
 // Where a map brings the caverns by its own file (the round island) the rock streams instead of being built whole (its
 // memory: that map holds every land's at once): a cube is built while a player is within fungalCaves.streamIn of its box
@@ -26,6 +28,7 @@
 
 class UProceduralMeshComponent;
 class UMaterialInstanceDynamic;
+class UMaterialInterface;
 struct FWRFungalData;
 struct FWRLandDef;
 
@@ -69,6 +72,8 @@ private:
 	int32 Skipped = 0;
 	UPROPERTY() TArray<TObjectPtr<UProceduralMeshComponent>> Rock;
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> RockMID;
+	/** The lip's material (the ground land's own look, found when the first lip is built; WRCaveSkin.h). */
+	UPROPERTY() TObjectPtr<UMaterialInterface> LipMat;
 
 	// ---- streaming (a map file's rock)
 	bool bStream = false;

@@ -562,7 +562,7 @@ void FWRFungalData::Index()
 		else
 		{
 			const FShaft& S = Shafts[s - Halls.Num() - Tubes.Num()];
-			B = FBox(FVector(S.At.X - S.R - 200.f, S.At.Y - S.R - 200.f, S.Z0 - 100.f), FVector(S.At.X + S.R + 200.f, S.At.Y + S.R + 200.f, S.Z1 + 100.f));
+			B = FBox(FVector(S.At.X - S.R - 200.f, S.At.Y - S.R - 200.f, S.Z0 - 100.f), FVector(S.At.X + S.R + 200.f, S.At.Y + S.R + 200.f, S.Z1 + (bMapFile ? 400.f : 100.f)));   // (its air 3 m over its top on a map file: ShapeAir)
 		}
 		Bounds.Add(B);
 		CaveBounds += B;
@@ -613,7 +613,10 @@ float FWRFungalData::ShapeAir(int32 Shape, const FVector& P) const
 			// A doline: a round shaft from its floor up through the ground, its wall undercut 4% at the foot (the water
 			// that dissolved it worked hardest at the bottom), knobbled by noise; the floor nearly flat (fallen soil).
 			const float Up = FMath::Clamp((float(P.Z) - H.At.Z) / FMath::Max(100.f, H.Top - H.At.Z), 0.f, 1.f);
-			const float R = H.Rx * (1.f + 0.04f * (1.f - FgSmooth(0.f, 0.45f, Up))) * (1.f + 0.05f * FgNoise3(P / 700.f)) + FgNoise3(P / 160.f + FVector(5.f)) * 35.f;
+			float R = H.Rx * (1.f + 0.04f * (1.f - FgSmooth(0.f, 0.45f, Up))) * (1.f + 0.05f * FgNoise3(P / 700.f)) + FgNoise3(P / 160.f + FVector(5.f)) * 35.f;
+			// Its top fifth drawn in inside the ground's hole (Rx: round_ground.mjs hides the samples within it): bulging out
+			// past it, the land's squares there overhung the shaft and their skirts hung down the wall in pale teeth.
+			R = FMath::Lerp(R, FMath::Min(R, H.Rx - 60.f), FgSmooth(0.75f, 0.92f, Up));
 			const float Dist = FVector2D(L2).Size() - R;
 			const float Floor = H.At.Z + FgNoise3(P / 400.f + FVector(2.f)) * 25.f;
 			return FMath::Max3(Dist, Floor - float(P.Z), float(P.Z) - H.Top);
@@ -656,7 +659,13 @@ float FWRFungalData::ShapeAir(int32 Shape, const FVector& P) const
 	const FShaft& S = Shafts[Shape - Halls.Num() - Tubes.Num()];
 	const float Dist = FVector2D::Distance(FVector2D(P), FVector2D(S.At));
 	const float Wobble = FgNoise3(P / 280.f) * (S.Kind == TEXT("stair") ? 6.f : 26.f);
-	return FMath::Max3(Dist - S.R - Wobble, S.Z0 - float(P.Z), float(P.Z) - S.Z1);
+	// Its top drawn in inside the ground's hole (its R: round_ground.mjs hides the samples within it), as a doline's.
+	const float Edge = FMath::Lerp(S.R + Wobble, FMath::Min(S.R + Wobble, S.R - FMath::Min(60.f, S.R * 0.15f)), FgSmooth(S.Z1 - 800.f, S.Z1 - 250.f, float(P.Z)));
+	// (On a map file every shaft is a hole in the ground, round_ground.mjs: its air goes on 3 m over its top, which lies at
+	// the ground's height on the low side of its rim; stopped there, a lid of rock lay under the ground on the high side
+	// and showed through the hole's edge in dark scallops.)
+	const float Top = S.Z1 + (bMapFile ? 300.f : 0.f);
+	return FMath::Max3(Dist - Edge, S.Z0 - float(P.Z), float(P.Z) - Top);
 }
 
 float FWRFungalData::Air(const FVector& P, int32* OutNearest) const

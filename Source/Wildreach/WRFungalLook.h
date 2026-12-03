@@ -140,8 +140,12 @@ namespace WRFungalLook
 		const float StemR = Kind == ECap::Ink ? CapR * 0.16f : Kind == ECap::Honey ? CapR * 0.18f : Kind == ECap::Spring ? CapR * 0.34f : Kind == ECap::Puff ? CapR * 0.5f : CapR * 0.13f;
 		const float Bend = (FgH(Seed, 1) - 0.5f) * (Kind == ECap::Honey ? 0.35f : 0.12f);
 		const FLinearColor Stipe = Kind == ECap::Deep ? Rgb(236, 244, 248) * 0.6f : StipeC();
+		// (lit as the shapes they are, and rounder the bigger they are: the giant parasols' caps were cones of flat facets)
+		const bool bWasM = F.B.M.bProfileNormals, bWasG = F.Glow.bProfileNormals;
+		F.B.M.bProfileNormals = F.Glow.bProfileNormals = true;
+		const int32 StemSides = FMath::Clamp(FMath::RoundToInt(StemR / 4.f), 14, 28), CapSides = FMath::Clamp(FMath::RoundToInt(CapR / 12.f), 20, 48);
 		// The stipe: a bulb at its foot, a long gentle taper, a little flare under the cap.
-		F.B.M.Lathe(Base - U * 10.f, U, H + 10.f, { FVector(0.f, StemR * 1.55f, StemR * 1.5f), FVector(0.08f, StemR * 1.2f, StemR * 1.2f), FVector(0.5f, StemR, StemR), FVector(0.9f, StemR * 0.92f, StemR * 0.92f), FVector(1.f, StemR * 1.18f, StemR * 1.18f) }, 14, Stipe, 0.8f, Bend, float(Seed % 37 + 1));
+		F.B.M.Lathe(Base - U * 10.f, U, H + 10.f, { FVector(0.f, StemR * 1.55f, StemR * 1.5f), FVector(0.08f, StemR * 1.2f, StemR * 1.2f), FVector(0.5f, StemR, StemR), FVector(0.9f, StemR * 0.92f, StemR * 0.92f), FVector(1.f, StemR * 1.18f, StemR * 1.18f) }, StemSides, Stipe, 0.8f, Bend, float(Seed % 37 + 1));
 		const FVector Top = Base + U * H + FVector(Bend * H * 0.25f, 0.f, 0.f);
 		FLinearColor CapC = Kind == ECap::Parasol ? TanC() : Kind == ECap::Ink ? IvoryC() : Kind == ECap::Honey ? HoneyC() : Kind == ECap::Umbrella ? UmberC() : Kind == ECap::Spring ? Rgb(196, 184, 160) * 0.62f : Kind == ECap::Puff ? Rgb(237, 230, 214) * 0.62f : IvoryC();
 		if (CapTint) CapC = *CapTint;
@@ -174,19 +178,19 @@ namespace WRFungalLook
 		if (bTranslucent)
 		{
 			// A deepcap's / glow-cap's cap is translucent and lit from within: drawn in the glow mesh, its colour the light.
-			F.Glow.Lathe(CapBase, U, CapH, Prof, 16, Kind == ECap::Deep ? Rgb(200, 236, 255) : CyanC(), FMath::Clamp(0.45f + Glow * 0.5f, 0.f, 1.f), 0.f, float(Seed % 41 + 2));
+			F.Glow.Lathe(CapBase, U, CapH, Prof, FMath::Max(16, CapSides - 4), Kind == ECap::Deep ? Rgb(200, 236, 255) : CyanC(), FMath::Clamp(0.45f + Glow * 0.5f, 0.f, 1.f), 0.f, float(Seed % 41 + 2));
 		}
 		else
 		{
-			F.B.M.Lathe(CapBase, U, CapH, Prof, 20, CapC, 0.72f, 0.f, float(Seed % 41 + 2));
+			F.B.M.Lathe(CapBase, U, CapH, Prof, CapSides, CapC, 0.72f, 0.f, float(Seed % 41 + 2));
 		}
 		// The gills: a shallow cone under the cap from the stem to just inside the rim, glowing; the ink cap's are black.
 		if (Kind != ECap::Puff)
 		{
 			const float GillDrop = FMath::Max(4.f, CapR * 0.1f);
 			const FVector GillTop = CapBase + U * 2.f;
-			if (Glow > 0.f) F.Glow.Lathe(GillTop - U * GillDrop, U, GillDrop, { FVector(0.f, StemR * 1.05f, StemR * 1.05f), FVector(0.5f, CapR * 0.6f, CapR * 0.6f), FVector(1.f, CapR * 0.94f, CapR * 0.94f) }, 20, Kind == ECap::Honey ? AmberC() : CyanC(), FMath::Clamp(Glow, 0.f, 1.f));
-			else F.B.M.Lathe(GillTop - U * GillDrop, U, GillDrop, { FVector(0.f, StemR * 1.05f, StemR * 1.05f), FVector(0.5f, CapR * 0.6f, CapR * 0.6f), FVector(1.f, CapR * 0.94f, CapR * 0.94f) }, 20, Kind == ECap::Ink ? Rgb(30, 28, 30) * 0.6f : GillC(), 0.9f);
+			if (Glow > 0.f) F.Glow.Lathe(GillTop - U * GillDrop, U, GillDrop, { FVector(0.f, StemR * 1.05f, StemR * 1.05f), FVector(0.5f, CapR * 0.6f, CapR * 0.6f), FVector(1.f, CapR * 0.94f, CapR * 0.94f) }, CapSides, Kind == ECap::Honey ? AmberC() : CyanC(), FMath::Clamp(Glow, 0.f, 1.f));
+			else F.B.M.Lathe(GillTop - U * GillDrop, U, GillDrop, { FVector(0.f, StemR * 1.05f, StemR * 1.05f), FVector(0.5f, CapR * 0.6f, CapR * 0.6f), FVector(1.f, CapR * 0.94f, CapR * 0.94f) }, CapSides, Kind == ECap::Ink ? Rgb(30, 28, 30) * 0.6f : GillC(), 0.9f);
 		}
 		// A parasol's ring on the stem; scales on its cap (small dark flecks: blocks).
 		if (Kind == ECap::Parasol)
@@ -214,6 +218,8 @@ namespace WRFungalLook
 			F.B.Box(C, FVector(CapR * 0.7f, CapR * 0.7f, 12.f));
 			F.B.Box(C, FVector(CapR * 0.7f, CapR * 0.7f, 12.f), FRotator(0.f, 45.f, 0.f));
 		}
+		F.B.M.bProfileNormals = bWasM;
+		F.Glow.bProfileNormals = bWasG;
 	}
 
 	/** A bracket fungus out of a wall at At (its face along Out): a half-disc shelf R deep. Step: box collision on top,

@@ -2,6 +2,7 @@
 
 #include "WRFungalCaves.h"
 #include "Wildreach.h"
+#include "WRCaveSkin.h"
 #include "WRFungalTypes.h"
 #include "WRLand.h"
 #include "WRToolMesh.h"
@@ -31,9 +32,8 @@ namespace WRFungalCavesImpl
 
 	float FcGroundZ(const FWRLandDef* L, float X, float Y)
 	{
-		if (!L) return -1.0e7f;
-		const FVector2D M = L->ToMap(FVector(X, Y, 0.f));
-		return L->ToWorld(M, L->Height(M)).Z;
+		// (on the land's own triangles, WRCaveSkin: the skin round a mouth lies exactly on its ground)
+		return L ? WRCaveSkin::GroundZ(L, X, Y) : -1.0e7f;
 	}
 	bool FcLandDraws(const FWRLandDef* L, float X, float Y)
 	{
@@ -50,18 +50,37 @@ namespace WRFungalCavesImpl
 		return true;
 	}
 
-	/** The rock's colour (linear) and how much of it glows at a point of the skin, from the shape it belongs to. */
-	FLinearColor FcRock(const FWRFungalData& D, int32 Shape, const FVector& P, const FVector& N, float GroundZw, float& OutGlow)
+	/** What the rock's material draws per pixel at a vertex (M_FungalRock's UV1-3): the height over the floor (m), how much
+	 *  flowstone banding, glow-moss, starthread, amber fissures, and a smooth glow (teal over 0, amber under it). */
+	struct FFcLook
 	{
-		const float Patch = FcN2(P.X / 430.f, P.Y / 430.f) * 0.6f + FcN2(P.X / 93.f + 3.f, P.Y / 93.f) * 0.4f;
-		const float Fine = FcN3(P / 60.f);
+		float Up = 0.f, Bands = 0.f, Moss = 0.f, Star = 0.f, Vein = 0.f, Smooth = 0.f;
+		FFcLook Lerp(const FFcLook& B, float T) const
+		{
+			FFcLook O;
+			O.Up = FMath::Lerp(Up, B.Up, T); O.Bands = FMath::Lerp(Bands, B.Bands, T); O.Moss = FMath::Lerp(Moss, B.Moss, T);
+			O.Star = FMath::Lerp(Star, B.Star, T); O.Vein = FMath::Lerp(Vein, B.Vein, T); O.Smooth = FMath::Lerp(Smooth, B.Smooth, T);
+			return O;
+		}
+	};
+
+	/** The rock's colour (linear), roughness and look at a point of the skin, from the shape it belongs to. Only smooth
+	 *  values (patches of 4 m and up): the moss's clumps, the starthread, the fissures and the flowstone's bands are the
+	 *  material's, per pixel (worked out per vertex on 1.5 m cells, the fine noise and the specks broke into flat-shaded
+	 *  triangles, and the glow mixed into the colour washed whole ceilings out to white). */
+	FLinearColor FcRock(const FWRFungalData& D, int32 Shape, const FVector& P, const FVector& N, float GroundZw, float& OutRough, FFcLook& Look)
+	{
+		const float Patch = FcN2(P.X / 430.f, P.Y / 430.f) * 0.7f + FcN2(P.X / 1250.f + 3.f, P.Y / 1250.f) * 0.3f;
 		const bool bFloor = N.Z > 0.6f, bCeil = N.Z < -0.55f;
-		OutGlow = 0.f;
-		// The skin that rolls over a mouth's lip is the plateau's limestone, mossed at the lip.
+		const FLinearColor Lime = FMath::Lerp(FcLin(167, 164, 152), FcLin(142, 139, 128), FcSm(-0.3f, 0.5f, Patch)) * 0.8f;
+		OutRough = 0.85f;
+		Look = FFcLook();
+		// The skin that rolls over a mouth's lip is the plateau's limestone, mossed at the lip (its first 90 cm the land's
+		// own ground: the lip).
 		if (P.Z > GroundZw - 400.f)
 		{
 			const float Lip = FcSm(GroundZw - 400.f, GroundZw - 50.f, P.Z);
-			return FMath::Lerp(FcLin(167, 164, 152), FcLin(94, 122, 58), Lip * FcSm(-0.2f, 0.4f, Patch)) * (0.9f + 0.2f * Fine);
+			return FMath::Lerp(Lime, FcLin(94, 122, 58) * 0.8f, Lip * FcSm(-0.2f, 0.4f, Patch));
 		}
 		FName Zone = D.ShapeZone(Shape);
 		float Floor = P.Z, H = 1000.f, Blend = 0.f;
@@ -88,77 +107,84 @@ namespace WRFungalCavesImpl
 		}
 		const float Up = FMath::Max(0.f, float(P.Z) - Floor);
 		const float Rel = Up / FMath::Max(100.f, H);
-		const auto ZoneColour = [&](FName Z, float& G) -> FLinearColor
+		const auto ZoneColour = [&](FName Z, float& R, FFcLook& L) -> FLinearColor
 		{
+			L.Up = Up / 100.f;
 			if (Z == TEXT("F2"))
 			{
-				// The Gardens: loam and moss on the floor where the daylight lands; limestone walls going from fern-green
-				// moss at the foot to cyan glow-moss in the shade higher up (a doline's walls) or cream flowstone (a hall).
-				if (bFloor) { G = 0.04f * FcSm(0.3f, 0.8f, Patch); return FMath::Lerp(FcLin(70, 56, 40), FcLin(94, 122, 58), FcSm(-0.4f, 0.3f, Patch)); }
-				if (bCeil) { G = 0.18f + 0.2f * FcSm(0.2f, 0.7f, Fine); return FMath::Lerp(FcLin(196, 188, 170), FcLin(57, 230, 194), 0.35f); }
+				// The Gardens: loam and moss on the floor where the daylight lands; limestone walls, fern-green moss at their
+				// foot, clumps of cyan glow-moss here and there (a hall) and on the ceilings. A doline's moss (open to the sky)
+				// is moss: its cushions drawn, unlit (a negative Moss, M_FungalRock: its light in full sun read as cyan paint
+				// splashed down the Garden Doline's walls).
+				const float MossSign = bDoline ? -1.f : 1.f;
+				if (bFloor) { L.Moss = MossSign * 0.15f * FcSm(0.3f, 0.8f, Patch); R = 0.95f; return FMath::Lerp(FcLin(70, 56, 40), FcLin(94, 122, 58), FcSm(-0.4f, 0.3f, Patch)) * 0.8f; }
+				if (bCeil) { L.Moss = 0.3f + 0.3f * FcSm(0.f, 0.7f, Patch); return Lime * 0.75f; }
 				const float Moss = FcSm(0.25f, -0.15f, Rel - 0.3f * Patch);
-				const float Glow = bDoline ? FcSm(0.35f, 0.7f, Rel) * FcSm(-0.2f, 0.4f, Patch) : FcSm(0.0f, 0.6f, Patch) * 0.6f;
-				G = 0.45f * Glow;
-				FLinearColor C = FMath::Lerp(FcLin(196, 190, 172), FcLin(94, 122, 58), Moss * 0.8f);
-				return FMath::Lerp(C, FcLin(57, 230, 194), Glow * 0.7f);
+				L.Moss = bDoline ? -FcSm(0.35f, 0.7f, Rel) * FcSm(-0.2f, 0.4f, Patch) : 0.12f + 0.4f * FcSm(0.0f, 0.6f, Patch);
+				return FMath::Lerp(Lime, FcLin(94, 122, 58) * 0.75f, Moss * 0.8f);
 			}
 			if (Z == TEXT("F3"))
 			{
-				// The Halls: floors carpeted in cyan glow-moss, flowstone cream walls in bands, cave black ceilings with
-				// white starthread specks (every ceiling glows a little: its height must read).
+				// The Halls: floors carpeted in glow-moss, flowstone cream walls in bands, cave black ceilings with white
+				// starthread specks (every ceiling glows a little: its height must read).
 				if (bFloor)
 				{
-					const float Carpet = FcSm(-0.35f, 0.15f, Patch + 0.3f * Fine);
-					G = 0.6f * Carpet;
-					return FMath::Lerp(FcLin(70, 66, 58), FcLin(57, 230, 194), Carpet);
+					const float Carpet = FcSm(-0.35f, 0.15f, Patch);
+					L.Moss = 0.35f + 0.6f * Carpet;
+					R = 0.92f;
+					return FMath::Lerp(FcLin(70, 66, 58), FcLin(86, 92, 70), Carpet) * 0.8f;
 				}
 				if (bCeil || Rel > 0.7f)
 				{
-					const float Star = FcSm(0.55f, 0.75f, FcN3(P / 35.f));
-					G = 0.12f + 0.8f * Star;
-					return FMath::Lerp(FcLin(18, 20, 22), FcLin(242, 246, 240), Star);
+					L.Star = 1.f;
+					R = 0.7f;
+					return FcLin(18, 20, 22);
 				}
-				const float Band = FMath::Frac(Up / (90.f + 30.f * FcN2(P.X / 600.f, P.Y / 600.f)) + 0.12f * FcN3(P / 280.f));
-				G = 0.08f * FcSm(0.5f, 0.9f, Patch);
-				return (Band < 0.55f ? FcLin(216, 203, 176) : FcLin(176, 160, 132)) * (0.9f + 0.15f * Fine);
+				L.Bands = 1.f;
+				L.Moss = 0.1f * FcSm(0.5f, 0.9f, Patch);
+				R = 0.6f;
+				return FMath::Lerp(FcLin(216, 203, 176), FcLin(190, 176, 150), FcSm(-0.3f, 0.5f, Patch)) * 0.72f;
 			}
 			if (Z == TEXT("F4"))
 			{
 				// The Webs: black rhizomorph-veined rock, mycelium sheets in white patches, amber light leaking from fissures.
 				const float Sheet = FcSm(0.25f, 0.55f, Patch);
-				const float Fissure = FcSm(0.82f, 0.92f, FMath::Abs(FcN3(P / 140.f)) * 2.f);
-				G = 0.7f * Fissure + 0.05f * Sheet;
-				FLinearColor C = FMath::Lerp(FcLin(26, 23, 20), FcLin(232, 228, 218), Sheet * 0.85f);
+				L.Vein = 1.f;
+				FLinearColor C = FMath::Lerp(FcLin(26, 23, 20), FcLin(232, 228, 218) * 0.8f, Sheet * 0.85f);
 				if (bFloor && bChasm) C = FMath::Lerp(FcLin(46, 40, 34), FcLin(184, 184, 176), Sheet * 0.5f);   // talus, silk-strewn
-				return FMath::Lerp(C, FcLin(232, 160, 64), Fissure);
+				return C;
 			}
 			if (Z == TEXT("F5"))
 			{
 				// The Grottos: rimstone cream floors and dams, teal-tinted walls, a glowing teal band at the waterline.
-				if (bFloor) { G = bRiver ? 0.06f : 0.02f; return bRiver ? FMath::Lerp(FcLin(224, 212, 188), FcLin(120, 112, 98), FcSm(0.f, 0.6f, Patch)) : FcLin(224, 212, 188) * (0.9f + 0.1f * Fine); }
+				if (bFloor) { R = 0.55f; return bRiver ? FMath::Lerp(FcLin(224, 212, 188), FcLin(120, 112, 98), FcSm(0.f, 0.6f, Patch)) * 0.78f : FcLin(224, 212, 188) * 0.78f; }
 				const float Line = FcSm(300.f, 60.f, FMath::Abs(Up - 150.f));
-				G = 0.4f * Line + (bCeil ? 0.12f : 0.f);
-				return FMath::Lerp(FMath::Lerp(FcLin(150, 170, 160), FcLin(200, 196, 180), FcSm(-0.3f, 0.5f, Patch)), FcLin(30, 140, 134), Line * 0.7f);
+				L.Smooth = 0.45f * Line;
+				L.Moss = bCeil ? 0.25f : 0.f;
+				R = 0.6f;
+				return FMath::Lerp(FMath::Lerp(FcLin(150, 170, 160), FcLin(200, 196, 180), FcSm(-0.3f, 0.5f, Patch)) * 0.75f, FcLin(30, 140, 134) * 0.7f, Line * 0.6f);
 			}
 			if (Z == TEXT("HG"))
 			{
 				// The Heart Grotto: a grown city: a living mycelium membrane, warm amber veins, honey light everywhere.
-				if (bFloor) { G = 0.18f * FcSm(0.2f, 0.7f, Fine); return FMath::Lerp(FcLin(196, 186, 160), FcLin(232, 160, 64), 0.25f + 0.2f * Fine); }
-				const float Vein = FcSm(0.75f, 0.9f, FMath::Abs(FcN3(P / 110.f)) * 2.f);
-				G = 0.2f + 0.6f * Vein;
-				return FMath::Lerp(FcLin(214, 196, 160), FcLin(232, 160, 64), 0.3f + 0.6f * Vein);
+				L.Vein = bFloor ? 0.4f : 1.f;
+				L.Smooth = -0.22f;
+				R = 0.6f;
+				if (bFloor) return FMath::Lerp(FcLin(196, 186, 160), FcLin(232, 160, 64), 0.25f) * 0.75f;
+				return FMath::Lerp(FcLin(214, 196, 160), FcLin(232, 160, 64), 0.3f) * 0.75f;
 			}
-			G = 0.f;
-			return FcLin(167, 164, 152);
+			return Lime;
 		};
-		FLinearColor C = ZoneColour(Zone, OutGlow);
+		FLinearColor C = ZoneColour(Zone, OutRough, Look);
 		if (Blend > 0.f && !BlendZone.IsNone())
 		{
-			float G2 = 0.f;
-			C = FMath::Lerp(C, ZoneColour(BlendZone, G2), Blend);
-			OutGlow = FMath::Lerp(OutGlow, G2, Blend);
+			float R2 = 0.85f;
+			FFcLook L2;
+			C = FMath::Lerp(C, ZoneColour(BlendZone, R2, L2), Blend);
+			OutRough = FMath::Lerp(OutRough, R2, Blend);
+			Look = Look.Lerp(L2, Blend);
 		}
-		return C * 0.95f;
+		return C;
 	}
 }
 
@@ -179,18 +205,21 @@ void AWRFungalCaves::BeginPlay()
 	Super::BeginPlay();
 	Cell = FMath::Max(80.f, WRTune(TEXT("fungalWorld.caves.cell"), 150.f));
 	Cells = FMath::Max(8, int32(WRTune(TEXT("fungalWorld.caves.cells"), 20.f)));
+	WRCaveSkin::Prepare();
 	// A map's own file: the rock streams round the players (see the header); the Old Island's is built whole (tuning
 	// fungalCaves.stream 1 streams it there too: a test of the streaming where the caverns already stand).
 	bStream = FWRFungalData::Get().bMapFile || WRTune(TEXT("fungalCaves.stream"), 0.f) > 0.f;
 	if (GetNetMode() != NM_DedicatedServer)
 	{
-		if (UMaterialInterface* M = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Terrain/M_FungalGlow.M_FungalGlow")))
+		// The rock's own material (its glow driven by the fungal world's clock through GlowScale).
+		if (UMaterialInterface* M = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Terrain/M_FungalRock.M_FungalRock")))
 		{
 			RockMID = UMaterialInstanceDynamic::Create(M, this);
 			RockMID->SetVectorParameterValue(TEXT("GlowColor"), FLinearColor::White);
 			RockMID->SetScalarParameterValue(TEXT("GlowScale"), WRTune(TEXT("fungalWorld.glow.rock"), 3.f));
 			RockMID->SetScalarParameterValue(TEXT("Shimmer"), 0.2f);
 		}
+		else UE_LOG(LogWildreach, Warning, TEXT("FUNGAL caverns: /Game/Terrain/M_FungalRock is missing (Tools/terrain/build_cave_rock_materials.py): the rock draws in M_HeldTool"));
 	}
 	QueueCubes();
 }
@@ -480,6 +509,7 @@ void AWRFungalCaves::ComputeCube(const FWRFungalData* InD, const FWRLandDef* L, 
 		MinGround = FMath::Min(MinGround, G);
 	}
 	const bool bNearGround = O.Z + S + Cell * 2.f > MinGround - 500.f;
+	const bool bLip = bNearGround && WRCaveSkin::HasLip(L);
 	// The Flue (the Sky lane's shaft) is air too where a cube reaches it, so the river's mouth chamber opens into it; the
 	// skin its cylinder would make is the Sky lane's wall and floor, dropped below. (From the file's flue row, on any map.)
 	const FVector2D FlueXY(D.FlueAt);
@@ -492,6 +522,15 @@ void AWRFungalCaves::ComputeCube(const FWRFungalData* InD, const FWRLandDef* L, 
 		for (int32 s : Shapes) Centre = FMath::Min(Centre, D.ShapeAir(s, Mid));
 		if (FMath::Abs(Centre) > HalfDiag * 1.6f) { Out.bSkipped = true; return; }
 	}
+	// The field at any point (the grid's samples, and the normals' differences round each vertex).
+	const auto Field = [&](const FVector& P, float GroundAt)
+	{
+		float V = 1.0e6f;
+		for (int32 s : Shapes) V = FMath::Min(V, D.ShapeAir(s, P));
+		if (bNearGround) V = FMath::Min(V, GroundAt - float(P.Z));
+		if (bFlue) V = FMath::Min(V, FMath::Max(FVector2D::Distance(FVector2D(P), FlueXY) - FlueR, FlueFloor - float(P.Z)));
+		return V;
+	};
 	TArray<float> F;
 	F.SetNumUninitialized(NS * NS * NS);
 	ParallelFor(NS, [&](int32 k)
@@ -499,11 +538,7 @@ void AWRFungalCaves::ComputeCube(const FWRFungalData* InD, const FWRLandDef* L, 
 		for (int32 j = 0; j < NS; ++j) for (int32 i = 0; i < NS; ++i)
 		{
 			const FVector P = O + FVector((i - 1) * Cell, (j - 1) * Cell, (k - 1) * Cell);
-			float V = 1.0e6f;
-			for (int32 s : Shapes) V = FMath::Min(V, D.ShapeAir(s, P));
-			if (bNearGround) V = FMath::Min(V, Ground[j * NS + i] - float(P.Z));
-			if (bFlue) V = FMath::Min(V, FMath::Max(FVector2D::Distance(FVector2D(P), FlueXY) - FlueR, FlueFloor - float(P.Z)));
-			F[(k * NS + j) * NS + i] = V;
+			F[(k * NS + j) * NS + i] = Field(P, Ground[j * NS + i]);
 		}
 	});
 	const auto Fv = [&](int32 i, int32 j, int32 k) { return F[((k + 1) * NS + (j + 1)) * NS + (i + 1)]; };
@@ -511,7 +546,9 @@ void AWRFungalCaves::ComputeCube(const FWRFungalData* InD, const FWRLandDef* L, 
 	CellVert.Init(INDEX_NONE, NC * NC * NC);
 	TArray<FVector> Verts, Normals;
 	TArray<FColor> Colours;
-	TArray<FVector2D> UVs;
+	TArray<FVector2D> UVs, UV1, UV2, UV3;
+	TArray<float> Depth;
+	TArray<bool> LandAll;   // the land draws all round this vertex: a quad with all four such is the land's
 	static const int32 Corner[8][3] = { {0,0,0},{1,0,0},{0,1,0},{1,1,0},{0,0,1},{1,0,1},{0,1,1},{1,1,1} };
 	static const int32 Edge[12][2] = { {0,1},{2,3},{4,5},{6,7},{0,2},{1,3},{4,6},{5,7},{0,4},{1,5},{2,6},{3,7} };
 	for (int32 k = -1; k <= Cells; ++k) for (int32 j = -1; j <= Cells; ++j) for (int32 i = -1; i <= Cells; ++i)
@@ -533,22 +570,53 @@ void AWRFungalCaves::ComputeCube(const FWRFungalData* InD, const FWRLandDef* L, 
 			++Cnt;
 		}
 		const FVector Local = FVector(i, j, k) + Sum / FMath::Max(1, Cnt);
-		const FVector P = O + Local * Cell;
-		const FVector G(
-			(Cv[1] - Cv[0]) + (Cv[3] - Cv[2]) + (Cv[5] - Cv[4]) + (Cv[7] - Cv[6]),
-			(Cv[2] - Cv[0]) + (Cv[3] - Cv[1]) + (Cv[6] - Cv[4]) + (Cv[7] - Cv[5]),
-			(Cv[4] - Cv[0]) + (Cv[5] - Cv[1]) + (Cv[6] - Cv[2]) + (Cv[7] - Cv[3]));
-		const FVector Nrm = (-G).GetSafeNormal();
+		FVector P = O + Local * Cell;
+		const float Gz = FcGroundZ(L, P.X, P.Y);
+		// The normal points into the air: the field's own differences half a cell either side of the vertex, the same for a
+		// vertex its neighbour cube makes (the cell's corner differences changed from cell to cell: flat-shaded facets).
+		const float H = Cell * 0.5f;
+		const auto Gnd = [&](float X, float Y) { return bNearGround ? FcGroundZ(L, X, Y) : 0.f; };
+		FVector Nrm = -FVector(
+			Field(P + FVector(H, 0, 0), Gnd(P.X + H, P.Y)) - Field(P - FVector(H, 0, 0), Gnd(P.X - H, P.Y)),
+			Field(P + FVector(0, H, 0), Gnd(P.X, P.Y + H)) - Field(P - FVector(0, H, 0), Gnd(P.X, P.Y - H)),
+			Field(P + FVector(0, 0, H), Gz) - Field(P - FVector(0, 0, H), Gz));
+		if (!Nrm.Normalize())
+		{
+			const FVector G(
+				(Cv[1] - Cv[0]) + (Cv[3] - Cv[2]) + (Cv[5] - Cv[4]) + (Cv[7] - Cv[6]),
+				(Cv[2] - Cv[0]) + (Cv[3] - Cv[1]) + (Cv[6] - Cv[4]) + (Cv[7] - Cv[5]),
+				(Cv[4] - Cv[0]) + (Cv[5] - Cv[1]) + (Cv[6] - Cv[2]) + (Cv[7] - Cv[3]));
+			Nrm = (-G).GetSafeNormal();
+		}
+		// (a vertex where both are flat had no normal at all: its triangles drew as white flakes; up, and counted)
+		if (Nrm.IsNearlyZero() || Nrm.ContainsNaN()) { Nrm = FVector::UpVector; ++GWRCaveZeroNormals; if (GWRCaveZeroNormals <= 12) UE_LOG(LogWildreach, Log, TEXT("CAVE zero normal at %s"), *P.ToString()); }
+		int32 Near = INDEX_NONE;
+		float Best = 1.0e9f;
+		for (int32 s : Shapes) { const float A = D.ShapeAir(s, P); if (A < Best) { Best = A; Near = s; } }
+		const float GroundTerm = Gz - float(P.Z);
+		// The ground's skin lying on ground the land draws itself is the land's: sunk a little under it (the land wins
+		// where both are), kept unless the land draws all round it as far as a quad reaches (WRCaveSkin.h).
+		bool bAll = false;
+		if (bNearGround)
+		{
+			const bool bGroundSkin = Best > GroundTerm + 5.f || (Nrm.Z > 0.7f && FMath::Abs(GroundTerm) < 30.f);
+			const bool bUnderLand = bGroundSkin && FMath::Abs(GroundTerm) < GroundSkin && FcLandDraws(L, P.X, P.Y);
+			bAll = bUnderLand && (!bLip || WRCaveSkin::LandAround(L, P.X, P.Y, Cell * 2.f));
+			if (bUnderLand && bLip) P.Z -= 4.f / FMath::Max(0.3f, float(Nrm.Z));
+		}
 		CellVert[((k + 1) * NC + (j + 1)) * NC + (i + 1)] = Verts.Num();
 		Verts.Add(P - ActorLoc);
 		Normals.Add(Nrm);
 		UVs.Add(FVector2D(P.X / 400.f, P.Y / 400.f));
-		int32 Near = INDEX_NONE;
-		float Best = 1.0e9f;
-		for (int32 s : Shapes) { const float A = D.ShapeAir(s, P); if (A < Best) { Best = A; Near = s; } }
-		float Glow = 0.f;
-		const FLinearColor C = FcRock(D, Near, P, Nrm, FcGroundZ(L, P.X, P.Y), Glow);
-		Colours.Add(FWRToolMesh::Pack(C, FMath::Clamp(Glow, 0.f, 1.f)));
+		Depth.Add(GroundTerm);
+		LandAll.Add(bAll);
+		float Rough = 0.85f;
+		FFcLook Look;
+		const FLinearColor C = FcRock(D, Near, P, Nrm, Gz, Rough, Look);
+		Colours.Add(FWRToolMesh::Pack(C, Rough));
+		UV1.Add(FVector2D(Look.Up, Look.Bands));
+		UV2.Add(FVector2D(Look.Moss, Look.Star));
+		UV3.Add(FVector2D(Look.Vein, Look.Smooth));
 	}
 	const auto CV = [&](int32 i, int32 j, int32 k) { return CellVert[((k + 1) * NC + (j + 1)) * NC + (i + 1)]; };
 	TArray<int32> Tris;
@@ -556,16 +624,26 @@ void AWRFungalCaves::ComputeCube(const FWRFungalData* InD, const FWRLandDef* L, 
 	{
 		if (A < 0 || B < 0 || C < 0 || E < 0) return;
 		const FVector QM = (Verts[A] + Verts[B] + Verts[C] + Verts[E]) * 0.25f + ActorLoc;
-		if (bNearGround && FMath::Abs(QM.Z - FcGroundZ(L, QM.X, QM.Y)) < GroundSkin && FcLandDraws(L, QM.X, QM.Y)) return;
+		if (bLip) { if (LandAll[A] && LandAll[B] && LandAll[C] && LandAll[E]) return; }
+		else if (bNearGround && FMath::Abs(QM.Z - FcGroundZ(L, QM.X, QM.Y)) < GroundSkin && FcLandDraws(L, QM.X, QM.Y)) return;
 		if (bFlue)
 		{
 			const float Rq = FVector2D::Distance(FVector2D(QM), FlueXY);
 			if (Rq > FlueR - 450.f && Rq < FlueR + 300.f && QM.Z > FlueFloor - 200.f) return;   // the shaft's wall: the Sky's
 			if (Rq < FlueR && QM.Z < FlueFloor + 300.f) return;                                // its floor: the Sky's slab
 		}
-		const FVector Cr = FVector::CrossProduct(Verts[B] - Verts[A], Verts[C] - Verts[A]);
-		if (FVector::DotProduct(Cr, RockDir) >= 0.f) Tris.Append({ A, B, C, A, C, E });
-		else Tris.Append({ A, C, B, A, E, C });
+		// Each triangle faces the air on its own, judged by the surface's own normal at its corners (toward the air), as the
+		// island's caves (WRLandCaves): judged by the quad's first triangle against its edge's axis, a folded quad's turned
+		// whole or half, and showed as a white flake of sky through the wall.
+		const auto Tri = [&](int32 X, int32 Y, int32 Z)
+		{
+			const FVector Air = Normals[X] + Normals[Y] + Normals[Z];
+			const FVector Toward = Air.IsNearlyZero() ? -RockDir : Air;
+			if (FVector::DotProduct(FVector::CrossProduct(Verts[Y] - Verts[X], Verts[Z] - Verts[X]), -Toward) >= 0.f) Tris.Append({ X, Y, Z });
+			else Tris.Append({ X, Z, Y });
+		};
+		Tri(A, B, C);
+		Tri(A, C, E);
 	};
 	for (int32 k = 0; k < Cells; ++k) for (int32 j = 0; j < Cells; ++j) for (int32 i = 0; i < Cells; ++i)
 	{
@@ -577,16 +655,20 @@ void AWRFungalCaves::ComputeCube(const FWRFungalData* InD, const FWRLandDef* L, 
 	}
 	if (Tris.Num() == 0) return;
 	Out.Verts = MoveTemp(Verts);
-	Out.Tris = MoveTemp(Tris);
 	Out.Normals = MoveTemp(Normals);
 	Out.UVs = MoveTemp(UVs);
 	Out.Colours = MoveTemp(Colours);
+	Out.UV1 = MoveTemp(UV1);
+	Out.UV2 = MoveTemp(UV2);
+	Out.UV3 = MoveTemp(UV3);
+	// The rock, and round a hole in the ground the lip in the land's look (WRCaveSkin.h).
+	WRCaveSkin::SplitLip(bLip ? L : nullptr, Out, Depth, Tris, ActorLoc);
 }
 
 UProceduralMeshComponent* AWRFungalCaves::FinishCube(const FWRCaveMesh& M)
 {
 	if (M.bSkipped) ++Skipped;
-	if (M.Tris.Num() == 0) return nullptr;
+	if (M.Tris.Num() == 0 && M.LipTris.Num() == 0) return nullptr;
 	UProceduralMeshComponent* Mesh = NewObject<UProceduralMeshComponent>(this);
 	Mesh->SetupAttachment(RootComponent);
 	// (Streamed rock a body already stands in cooks its collision at once: a frame or two of async cooking could drop it.)
@@ -594,8 +676,29 @@ UProceduralMeshComponent* AWRFungalCaves::FinishCube(const FWRCaveMesh& M)
 	Mesh->SetCollisionProfileName(TEXT("BlockAll"));
 	Mesh->SetCollisionObjectType(ECC_WorldStatic);
 	Mesh->SetCanEverAffectNavigation(false);
-	Mesh->CreateMeshSection(0, M.Verts, M.Tris, M.Normals, M.UVs, M.Colours, TArray<FProcMeshTangent>(), true);
-	Mesh->SetMaterial(0, RockMID ? static_cast<UMaterialInterface*>(RockMID) : FWRToolMesh::Material());
+	int32 Section = 0;
+	if (M.Tris.Num() > 0)
+	{
+		// The rock in its own material (M_FungalRock: its look in the vertex colour and UV1-3; M_HeldTool if it isn't built).
+		if (RockMID && M.UV1.Num() == M.Verts.Num()) Mesh->CreateMeshSection(Section, M.Verts, M.Tris, M.Normals, M.UVs, M.UV1, M.UV2, M.UV3, M.Colours, TArray<FProcMeshTangent>(), true);
+		else Mesh->CreateMeshSection(Section, M.Verts, M.Tris, M.Normals, M.UVs, M.Colours, TArray<FProcMeshTangent>(), true);
+		Mesh->SetMaterial(Section++, RockMID ? static_cast<UMaterialInterface*>(RockMID) : FWRToolMesh::Material());
+	}
+	if (M.LipTris.Num() > 0)
+	{
+		// The lip as the land draws its ground: its material and vertex data (WRCaveSkin.h, WRLand BuildChunk).
+		const FWRLandDef* L = FWRFungalData::Land();
+		if (!LipMat && L)
+		{
+			for (TActorIterator<AWRLand> It(GetWorld()); It; ++It) if (It->LandId == L->Id) { LipMat = It->GroundLook(); break; }
+		}
+		TArray<FProcMeshTangent> Tangents;
+		Tangents.Reserve(M.LipTangentX.Num());
+		for (const FVector& T : M.LipTangentX) Tangents.Add(FProcMeshTangent(T, false));
+		if (L && L->bLayered) Mesh->CreateMeshSection_LinearColor(Section, M.LipVerts, M.LipTris, M.LipNormals, M.LipUV0, M.LipUV1, M.LipUV2, M.LipUV3, M.LipColours, Tangents, true);
+		else Mesh->CreateMeshSection_LinearColor(Section, M.LipVerts, M.LipTris, M.LipNormals, M.LipUV0, M.LipColours, Tangents, true);
+		Mesh->SetMaterial(Section, LipMat ? LipMat.Get() : FWRToolMesh::Material());
+	}
 	Mesh->SetCullDistance(WRTune(TEXT("fungalWorld.caves.cullDistance"), 40000.f));
 	Mesh->RegisterComponent();
 	Rock.Add(Mesh);

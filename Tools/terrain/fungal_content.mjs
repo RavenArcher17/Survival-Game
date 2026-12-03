@@ -89,17 +89,24 @@ function build() {
 	out.tubes = C.tubes.map((t) => ({ ...t, ...(OPEN_TUBES.has(t.id) ? { open: true } : {}), pts: limitGrade(t.pts.map(([x, y, z]) => T(x, y, z)), t.kind === "stair" ? 40 : 22).map(([X, Y, Z]) => [r1(X), r1(Y), r2(Z)]) }));
 	// The Sea Cave's and the Long Stair's mouths at the ground: on the old map the Sea Cave opened at the sea, here the
 	// ground is ~80 m over its cave, so its tube carries on out from the cave at 16 degrees until it comes up to the ground
-	// (pinning its end there made 68 degrees); the Long Stair (a stair) has its top end set on the ground.
+	// (pinning its end there made 68 degrees); the Long Stair (a stair) likewise, from where it is 3 m under the ground, at 35.
 	for (const id of OPEN_TUBES) {
 		const t = out.tubes.find((q) => q.id === id), o = C.tubes.find((q) => q.id === id);
 		if (!t) continue;
 		const depthOld = (p) => Go(p[0], p[1]) - p[2];
-		const end = depthOld(o.pts[0]) < depthOld(o.pts.at(-1)) ? 0 : t.pts.length - 1;
-		if (t.kind === "stair") { const p = t.pts[end], kept = keptGrowth(LM.PREV, id, [p[0], p[1], 0]); p[2] = kept ? kept.z : r2(groundAt(p[0], p[1]) - 0.4); GROWN[id] = { anchor: [p[0], p[1], 0], z: p[2] }; t.pts = limitGrade(t.pts, 40).map(([X, Y, Z]) => [r1(X), r1(Y), r2(Z)]); t.mouthEnd = end; continue; }
+		// (the mouth is the end by its descent's own place: the Sea Cave's mouth was in the sea cliff's face, under its top, and
+		// by depth under the old ground the Cloud Room's end looked the shallower: grown from there, its way out climbed through
+		// the Cloud Room's air and dropped whoever walked in 24 m to its floor)
+		const dsc = C.descents.find((d) => d.id === id), dd = (p) => Math.hypot(p[0] - dsc.x, p[1] - dsc.y);
+		const end = (dsc ? dd(o.pts[0]) <= dd(o.pts.at(-1)) : depthOld(o.pts[0]) < depthOld(o.pts.at(-1))) ? 0 : t.pts.length - 1;
+		// (from the mouth's end back, the part not 3 m under the ground goes: the Long Stair's top climbed 15 m over the
+		// ground, its treads in the air, the old plateau's height over this lower ground)
 		const pts = end === 0 ? [...t.pts].reverse() : [...t.pts];
+		while (pts.length > 4 && pts.at(-1)[2] > groundAt(pts.at(-1)[0], pts.at(-1)[1]) - 3) pts.pop();
 		const a = pts.at(-2), b = pts.at(-1), L0 = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
 		let dx = (b[0] - a[0]) / L0, dy = (b[1] - a[1]) / L0, [x, y, z] = b;
-		const rise = 3 * Math.tan(16 * DEG), kept = keptGrowth(LM.PREV, id, b), from = pts.length;
+		// (a stair climbs at a stair's pitch, 35 degrees)
+		const rise = 3 * Math.tan((t.kind === "stair" ? 35 : 16) * DEG), kept = keptGrowth(LM.PREV, id, b), from = pts.length;
 		if (kept) pts.push(...kept.add.map((q) => [...q]));
 		else for (let k = 0; k < 140 && z < groundAt(x, y) - 0.4; k++) { x += dx * 3; y += dy * 3; z += rise; pts.push([r1(x), r1(y), r2(Math.min(z, groundAt(x, y) - 0.4))]); }
 		GROWN[id] = { anchor: [...b], add: pts.slice(from) };
@@ -205,7 +212,7 @@ fs.writeFileSync(path.join(root, "Data/wildreach_fungal.json"), JSON.stringify(o
 	const holes = [];
 	for (const h of out.halls) if (h.open) holes.push([h.x, h.y, Math.max(h.rx, h.ry), "doline " + h.id]);
 	for (const s of out.shafts) holes.push([s.x, s.y, s.r || 3, s.kind + " " + s.id]);
-	for (const id of OPEN_TUBES) { const t = out.tubes.find((q) => q.id === id); if (t) { const p = t.pts[t.mouthEnd]; holes.push([p[0], p[1], (t.r || 3) + 1, "mouth " + id]); } }
+	// (the Sea Cave's and the Long Stair's mouths: their trenches open them, round_ground.mjs's ramp; nothing hidden there)
 	// the Flue's throat (the old land hid its samples 8 m past the wall too: the wall stands in the hole's edge)
 	holes.push([out.flue.x, out.flue.y, out.flue.r + 8, "flue"]);
 	const ways = [];

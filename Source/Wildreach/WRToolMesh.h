@@ -22,6 +22,9 @@ struct WILDREACH_API FWRToolMesh
 	TArray<FVector> Normals;
 	TArray<FVector2D> UVs;
 	TArray<FColor> Colors;
+	/** Lathe's normals lean with the profile's slope (a dome's, a cap's, a bulb's: lit as the surface they are). Off, they
+	 *  lie square to the axis (every turned part lit as a cylinder: the tools and props drawn so far). */
+	bool bProfileNormals = false;
 
 	/** What to build: "hatchet" / "pick" / "rod" (Kind), crude or stone (bCrude), its head colour (linear). */
 	static FWRToolMesh Tool(FName Kind, bool bCrude, const FLinearColor& Head, float Length, float Back, float Thick, float HeadScale);

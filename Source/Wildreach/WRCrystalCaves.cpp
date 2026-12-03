@@ -2,6 +2,7 @@
 
 #include "WRCrystalCaves.h"
 #include "Wildreach.h"
+#include "WRCaveSkin.h"
 #include "WRCrystalTypes.h"
 #include "WRLand.h"
 #include "WRToolMesh.h"
@@ -40,7 +41,8 @@ namespace WRCrystalCavesImpl
 	float GroundZ(const FWRLandDef* L, const FWRLandDef* W, float X, float Y)
 	{
 		float Z = -1.0e7f;
-		if (L) { const FVector2D M = L->ToMap(FVector(X, Y, 0.f)); Z = L->ToWorld(M, L->Height(M)).Z; }
+		// (on the land's own triangles, WRCaveSkin: the skin round a mouth lies exactly on its ground)
+		if (L) Z = WRCaveSkin::GroundZ(L, X, Y);
 		if (W)
 		{
 			const FVector2D M = W->ToMap(FVector(X, Y, 0.f));
@@ -69,12 +71,29 @@ namespace WRCrystalCavesImpl
 		return false;
 	}
 
-	/** The rock's colour (linear) and gloss at a point of the cave's skin, from the shape it belongs to. */
-	FLinearColor RockColour(const FWRCrystalData& D, int32 Shape, const FVector& P, const FVector& N, float GroundZw, float& OutGloss)
+	/** What the rock's material draws per pixel at a vertex (M_CrystalRock's UV1-3): the height over the floor (m), how
+	 *  much of it is druse (crystal points), agate, hewn courses, gypsum bands, glitter. */
+	struct FCrLook
 	{
-		const float Patch = N2(P.X / 410.f, P.Y / 410.f) * 0.6f + N2(P.X / 97.f + 3.f, P.Y / 97.f) * 0.4f;
+		float Up = 0.f, Druse = 0.f, Agate = 0.f, Courses = 0.f, Bands = 0.f, Glitter = 0.f;
+		FCrLook Lerp(const FCrLook& B, float T) const
+		{
+			FCrLook O;
+			O.Up = FMath::Lerp(Up, B.Up, T); O.Druse = FMath::Lerp(Druse, B.Druse, T); O.Agate = FMath::Lerp(Agate, B.Agate, T);
+			O.Courses = FMath::Lerp(Courses, B.Courses, T); O.Bands = FMath::Lerp(Bands, B.Bands, T); O.Glitter = FMath::Lerp(Glitter, B.Glitter, T);
+			return O;
+		}
+	};
+
+	/** The rock's colour (linear), gloss and look at a point of the cave's skin, from the shape it belongs to. Only smooth
+	 *  values (patches of 4 m and up): the agate's bands, the courses' joints, the crystal points and the specks are the
+	 *  material's, per pixel (worked out per vertex on 1.25 m cells they broke into stripes and sharp triangles). */
+	FLinearColor RockColour(const FWRCrystalData& D, int32 Shape, const FVector& P, const FVector& N, float GroundZw, float& OutGloss, FCrLook& Look)
+	{
+		const float Patch = N2(P.X / 410.f, P.Y / 410.f) * 0.7f + N2(P.X / 1300.f + 3.f, P.Y / 1300.f) * 0.3f;
 		const bool bFloor = N.Z > 0.62f;
-		// The skin that rolls over a mouth's lip is the plateau's basalt.
+		Look = FCrLook();
+		// The skin that rolls over a mouth's lip is the plateau's basalt (its first 90 cm the land's own ground: the lip).
 		if (P.Z > GroundZw - 300.f)
 		{
 			OutGloss = 0.15f;
@@ -104,64 +123,69 @@ namespace WRCrystalCavesImpl
 		}
 		const float Up = FMath::Max(0.f, float(P.Z) - Floor);
 		const float Rel = Up / FMath::Max(100.f, H);
-		const auto Geode = [&](float& G) -> FLinearColor
+		Look.Up = Up / 100.f;
+		const auto Geode = [&](float& G, FCrLook& L) -> FLinearColor
 		{
 			if (bFloor)
 			{
-				// Quartz sand worn level, crystal dust drifted into lilac-white patches.
-				G = 0.62f;
-				return FMath::Lerp(Lin(196, 188, 180), Lin(216, 208, 255), Sm(0.15f, 0.55f, Patch)) * 0.62f;
+				// Quartz sand worn level, crystal dust drifted into lilac-white patches, its specks glittering. (Dry and
+				// rough: at 0.45 gloss the sand mirrored the dark dome and every geode's floor read as wet navy slate.)
+				G = 0.12f;
+				L.Glitter = 1.f;
+				return FMath::Lerp(Lin(186, 178, 172), Lin(214, 204, 244), Sm(0.15f, 0.55f, Patch)) * 0.9f;
 			}
-			if (Rel < 0.3f)
-			{
-				// Agate bands round the lower walls (the real cross-section): cream, rust, blue-grey in 30-80 cm bands.
-				const float Band = FMath::Frac(Up / (52.f + 18.f * N2(P.X / 700.f, P.Y / 700.f)) + 0.15f * N3(P / 300.f));
-				const FLinearColor C = Band < 0.4f ? Lin(230, 216, 192) : Band < 0.72f ? Lin(168, 90, 58) : Lin(142, 138, 154);
-				G = 0.35f;
-				return FMath::Lerp(C, Lin(237, 234, 244), Sm(0.22f, 0.3f, Rel)) * 0.6f;
-			}
-			// Quartz white giving way to amethyst violet up the dome.
-			G = 0.5f;
-			return FMath::Lerp(Lin(237, 234, 244) * 0.55f, FMath::Lerp(Lin(107, 63, 160), Lin(78, 46, 122), Sm(-0.3f, 0.5f, Patch)) * 0.7f, Sm(0.3f, 0.45f, Rel));
+			// The geode's lining: agate bands round the lower walls (the real cross-section, cream, rust and blue-grey),
+			// then the crystal: quartz points white giving way to amethyst violet up the dome.
+			L.Agate = 1.f - Sm(0.2f, 0.3f, Rel);
+			L.Druse = Sm(0.22f, 0.32f, Rel);
+			G = FMath::Lerp(0.65f, 0.86f, L.Druse);
+			return FMath::Lerp(Lin(226, 222, 236) * 0.5f, FMath::Lerp(Lin(107, 63, 160), Lin(78, 46, 122), Sm(-0.3f, 0.5f, Patch)) * 0.72f, Sm(0.3f, 0.5f, Rel));
 		};
-		const auto Tubes = [&](float& G) -> FLinearColor
+		const auto Tubes = [&](float& G, FCrLook& L) -> FLinearColor
 		{
 			if (bFloor)
 			{
 				// Old lava shelf; guano grey drifted in patches under the roosts.
-				G = 0.7f;
+				G = 0.3f;
 				return FMath::Lerp(Lin(30, 28, 32), Lin(140, 134, 120), Sm(0.25f, 0.6f, Patch)) * 0.62f;
 			}
 			// Lava glaze: black with a glassy sheen.
-			G = 0.22f;
+			G = 0.6f;
 			return Lin(18, 18, 22) * (0.9f + 0.25f * Patch);
 		};
-		const auto Hewn = [&](float& G) -> FLinearColor
+		const auto Hewn = [&](float& G, FCrLook& L) -> FLinearColor
 		{
 			if (bFloor)
 			{
 				// Polished black basalt, the Chladni dust lying lilac-white on it.
-				G = 0.2f;
+				G = 0.7f;
+				L.Glitter = 0.4f;
 				return FMath::Lerp(Lin(20, 20, 24), Lin(216, 208, 255) * 0.7f, Sm(0.35f, 0.75f, Patch) * 0.6f) * 0.7f;
 			}
-			// Dressed basalt in courses (a darker joint every 60 cm).
-			G = 0.82f;
-			const float Course = FMath::Frac(P.Z / 60.f);
-			return Lin(42, 42, 48) * (Course < 0.06f ? 0.55f : 0.9f + 0.15f * Patch);
+			// Dressed basalt in courses (a darker joint every 60 cm: the material's).
+			G = 0.25f;
+			L.Courses = 1.f;
+			return Lin(42, 42, 48) * (0.9f + 0.15f * Patch);
 		};
 		FLinearColor C;
 		if (Zone == TEXT("V"))
 		{
-			C = Hewn(OutGloss) * 0.8f;
+			C = Hewn(OutGloss, Look) * 0.8f;
 		}
 		else if (Kind == TEXT("chamber") || Kind == TEXT("passage"))
 		{
-			C = Hewn(OutGloss);
+			C = Hewn(OutGloss, Look);
 		}
 		else if (Kind == TEXT("prism"))
 		{
-			if (bFloor) { OutGloss = 0.15f; C = Lin(22, 22, 26) * (0.8f + 0.2f * Patch); }
-			else { OutGloss = 0.45f; C = FMath::Lerp(Lin(107, 63, 160), Lin(60, 34, 98), Sm(-0.2f, 0.6f, Patch)) * 0.7f; }
+			if (bFloor) { OutGloss = 0.6f; C = Lin(22, 22, 26) * (0.8f + 0.2f * Patch); }
+			else
+			{
+				// The Prism Hall's walls: violet points all over.
+				OutGloss = 0.86f;
+				Look.Druse = 1.f;
+				C = FMath::Lerp(Lin(107, 63, 160), Lin(60, 34, 98), Sm(-0.2f, 0.6f, Patch)) * 0.7f;
+			}
 		}
 		else if (Zone == TEXT("C3"))
 		{
@@ -169,29 +193,33 @@ namespace WRCrystalCavesImpl
 			{
 				// Mineral crust: pale, with gold where the hot water stood.
 				OutGloss = 0.5f;
-				C = FMath::Lerp(Lin(214, 205, 176), Lin(200, 160, 72), Sm(0.3f, 0.7f, Patch)) * 0.6f;
+				Look.Glitter = 0.5f;
+				C = FMath::Lerp(Lin(214, 205, 176), Lin(200, 160, 72), Sm(0.3f, 0.7f, Patch)) * 0.5f;
 			}
 			else
 			{
-				// Gypsum walls: mist grey with white growth bands.
+				// Gypsum walls: mist grey with white growth bands (the material's).
 				OutGloss = 0.55f;
-				const float Band = FMath::Frac(Up / 140.f + 0.2f * Patch);
-				C = (Band < 0.3f ? Lin(242, 240, 232) : Lin(184, 188, 192)) * 0.62f;
+				Look.Bands = 1.f;
+				C = Lin(184, 188, 192) * 0.56f;
 			}
 		}
 		else if (Zone == TEXT("C4"))
 		{
-			C = Tubes(OutGloss);
+			C = Tubes(OutGloss, Look);
 			if (Blend > 0.f)
 			{
 				float G2 = 0.5f;
-				C = FMath::Lerp(C, Geode(G2), Blend);
+				FCrLook L2;
+				L2.Up = Look.Up;
+				C = FMath::Lerp(C, Geode(G2, L2), Blend);
 				OutGloss = FMath::Lerp(OutGloss, G2, Blend);
+				Look = Look.Lerp(L2, Blend);
 			}
 		}
 		else
 		{
-			C = Geode(OutGloss);
+			C = Geode(OutGloss, Look);
 		}
 		return C;
 	}
@@ -263,6 +291,12 @@ void AWRCrystalCaves::BeginPlay()
 	Super::BeginPlay();
 	Cell = FMath::Max(50.f, WRTune(TEXT("crystalWorld.caves.cell"), 125.f));
 	Cells = FMath::Max(8, int32(WRTune(TEXT("crystalWorld.caves.cells"), 25.f)));
+	WRCaveSkin::Prepare();
+	if (GetNetMode() != NM_DedicatedServer)
+	{
+		RockMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Terrain/M_CrystalRock.M_CrystalRock"));
+		if (!RockMat) UE_LOG(LogWildreach, Warning, TEXT("CRYSTAL caves: /Game/Terrain/M_CrystalRock is missing (Tools/terrain/build_cave_rock_materials.py): the rock draws in M_HeldTool"));
+	}
 	QueueCubes();
 }
 
@@ -620,15 +654,35 @@ void AWRCrystalCaves::DropLining(int32 Hall)
 
 UProceduralMeshComponent* AWRCrystalCaves::FinishCube(const FWRCaveMesh& M, bool bNow)
 {
-	if (M.Tris.Num() == 0) return nullptr;
+	if (M.Tris.Num() == 0 && M.LipTris.Num() == 0) return nullptr;
 	UProceduralMeshComponent* Mesh = NewObject<UProceduralMeshComponent>(this);
 	Mesh->SetupAttachment(RootComponent);
 	Mesh->bUseAsyncCooking = !bNow;
 	Mesh->SetCollisionProfileName(TEXT("BlockAll"));
 	Mesh->SetCollisionObjectType(ECC_WorldStatic);
 	Mesh->SetCanEverAffectNavigation(false);
-	Mesh->CreateMeshSection(0, M.Verts, M.Tris, M.Normals, M.UVs, M.Colours, TArray<FProcMeshTangent>(), true);
-	Mesh->SetMaterial(0, FWRToolMesh::Material());
+	int32 Section = 0;
+	if (M.Tris.Num() > 0)
+	{
+		// The rock in its own material (M_CrystalRock: its look in the vertex colour and UV1-3; M_HeldTool if it isn't built).
+		if (RockMat && M.UV1.Num() == M.Verts.Num()) Mesh->CreateMeshSection(Section, M.Verts, M.Tris, M.Normals, M.UVs, M.UV1, M.UV2, M.UV3, M.Colours, TArray<FProcMeshTangent>(), true);
+		else Mesh->CreateMeshSection(Section, M.Verts, M.Tris, M.Normals, M.UVs, M.Colours, TArray<FProcMeshTangent>(), true);
+		Mesh->SetMaterial(Section++, RockMat ? RockMat.Get() : FWRToolMesh::Material());
+	}
+	if (M.LipTris.Num() > 0)
+	{
+		// The lip as the land draws its ground: its material and vertex data (WRCaveSkin.h, WRLand BuildChunk).
+		if (!LipMat && GroundL)
+		{
+			for (TActorIterator<AWRLand> It(GetWorld()); It; ++It) if (It->LandId == GroundL->Id) { LipMat = It->GroundLook(); break; }
+		}
+		TArray<FProcMeshTangent> Tangents;
+		Tangents.Reserve(M.LipTangentX.Num());
+		for (const FVector& T : M.LipTangentX) Tangents.Add(FProcMeshTangent(T, false));
+		if (GroundL && GroundL->bLayered) Mesh->CreateMeshSection_LinearColor(Section, M.LipVerts, M.LipTris, M.LipNormals, M.LipUV0, M.LipUV1, M.LipUV2, M.LipUV3, M.LipColours, Tangents, true);
+		else Mesh->CreateMeshSection_LinearColor(Section, M.LipVerts, M.LipTris, M.LipNormals, M.LipUV0, M.LipColours, Tangents, true);
+		Mesh->SetMaterial(Section, LipMat ? LipMat.Get() : FWRToolMesh::Material());
+	}
 	Mesh->SetCullDistance(WRTune(TEXT("crystalWorld.caves.cullDistance"), 30000.f));
 	Mesh->RegisterComponent();
 	Rock.Add(Mesh);
@@ -655,6 +709,16 @@ void AWRCrystalCaves::ComputeCube(const FWRCrystalData& D, const FWRLandDef* L, 
 		MinGround = FMath::Min(MinGround, G);
 	}
 	const bool bNearGround = O.Z + S + Cell * 2.f > MinGround - 400.f;
+	const bool bLip = bNearGround && W == nullptr && WRCaveSkin::HasLip(L);
+	// The field at any point (the grid's samples, and the normals' differences round each vertex).
+	const auto Field = [&](const FVector& P, float GroundAt)
+	{
+		float V = 1.0e6f;
+		for (int32 s : Shapes) V = FMath::Min(V, D.ShapeAir(s, P));
+		// The open air over the ground is air too (negative above it), so a mouth's rock rolls into the ground.
+		if (bNearGround) V = FMath::Min(V, GroundAt - float(P.Z));
+		return V;
+	};
 	TArray<float> F;
 	F.SetNumUninitialized(NS * NS * NS);
 	ParallelFor(NS, [&](int32 k)
@@ -662,11 +726,7 @@ void AWRCrystalCaves::ComputeCube(const FWRCrystalData& D, const FWRLandDef* L, 
 		for (int32 j = 0; j < NS; ++j) for (int32 i = 0; i < NS; ++i)
 		{
 			const FVector P = O + FVector((i - 1) * Cell, (j - 1) * Cell, (k - 1) * Cell);
-			float V = 1.0e6f;
-			for (int32 s : Shapes) V = FMath::Min(V, D.ShapeAir(s, P));
-			// The open air over the ground is air too (negative above it), so a mouth's rock rolls into the ground.
-			if (bNearGround) V = FMath::Min(V, Ground[j * NS + i] - float(P.Z));
-			F[(k * NS + j) * NS + i] = V;
+			F[(k * NS + j) * NS + i] = Field(P, Ground[j * NS + i]);
 		}
 	});
 	const auto Fv = [&](int32 i, int32 j, int32 k) { return F[((k + 1) * NS + (j + 1)) * NS + (i + 1)]; };
@@ -675,7 +735,9 @@ void AWRCrystalCaves::ComputeCube(const FWRCrystalData& D, const FWRLandDef* L, 
 	CellVert.Init(INDEX_NONE, NC * NC * NC);
 	TArray<FVector> Verts, Normals;
 	TArray<FColor> Colours;
-	TArray<FVector2D> UVs;
+	TArray<FVector2D> UVs, UV1, UV2, UV3;
+	TArray<float> Depth;
+	TArray<bool> LandAll;   // the land draws all round this vertex: a quad with all four such is the land's
 	static const int32 Corner[8][3] = { {0,0,0},{1,0,0},{0,1,0},{1,1,0},{0,0,1},{1,0,1},{0,1,1},{1,1,1} };
 	static const int32 Edge[12][2] = { {0,1},{2,3},{4,5},{6,7},{0,2},{1,3},{4,6},{5,7},{0,4},{1,5},{2,6},{3,7} };
 	for (int32 k = -1; k <= Cells; ++k) for (int32 j = -1; j <= Cells; ++j) for (int32 i = -1; i <= Cells; ++i)
@@ -697,37 +759,81 @@ void AWRCrystalCaves::ComputeCube(const FWRCrystalData& D, const FWRLandDef* L, 
 			++Cnt;
 		}
 		const FVector Local = FVector(i, j, k) + Sum / FMath::Max(1, Cnt);
-		const FVector P = O + Local * Cell;
-		// The normal points into the air (down the field's slope), from the cell's corner differences.
-		const FVector G(
-			(Cv[1] - Cv[0]) + (Cv[3] - Cv[2]) + (Cv[5] - Cv[4]) + (Cv[7] - Cv[6]),
-			(Cv[2] - Cv[0]) + (Cv[3] - Cv[1]) + (Cv[6] - Cv[4]) + (Cv[7] - Cv[5]),
-			(Cv[4] - Cv[0]) + (Cv[5] - Cv[1]) + (Cv[6] - Cv[2]) + (Cv[7] - Cv[3]));
-		const FVector Nrm = (-G).GetSafeNormal();
+		FVector P = O + Local * Cell;
+		const float Gz = GroundZ(L, W, P.X, P.Y);
+		// The normal points into the air (down the field's slope): the field's own differences half a cell either side of
+		// the vertex, the same for a vertex its neighbour cube makes (the cell's corner differences changed from cell to
+		// cell, and the rock read as flat facets).
+		const float H = Cell * 0.5f;
+		const auto Gnd = [&](float X, float Y) { return bNearGround ? GroundZ(L, W, X, Y) : 0.f; };
+		FVector Nrm = -FVector(
+			Field(P + FVector(H, 0, 0), Gnd(P.X + H, P.Y)) - Field(P - FVector(H, 0, 0), Gnd(P.X - H, P.Y)),
+			Field(P + FVector(0, H, 0), Gnd(P.X, P.Y + H)) - Field(P - FVector(0, H, 0), Gnd(P.X, P.Y - H)),
+			Field(P + FVector(0, 0, H), Gz) - Field(P - FVector(0, 0, H), Gz));
+		if (!Nrm.Normalize())
+		{
+			const FVector G(
+				(Cv[1] - Cv[0]) + (Cv[3] - Cv[2]) + (Cv[5] - Cv[4]) + (Cv[7] - Cv[6]),
+				(Cv[2] - Cv[0]) + (Cv[3] - Cv[1]) + (Cv[6] - Cv[4]) + (Cv[7] - Cv[5]),
+				(Cv[4] - Cv[0]) + (Cv[5] - Cv[1]) + (Cv[6] - Cv[2]) + (Cv[7] - Cv[3]));
+			Nrm = (-G).GetSafeNormal();
+		}
+		// (a vertex where both are flat had no normal at all: its triangles drew as white flakes; up, and counted)
+		if (Nrm.IsNearlyZero() || Nrm.ContainsNaN()) { Nrm = FVector::UpVector; ++GWRCaveZeroNormals; if (GWRCaveZeroNormals <= 12) UE_LOG(LogWildreach, Log, TEXT("CAVE zero normal at %s"), *P.ToString()); }
+		int32 Near = INDEX_NONE;
+		float Best = 1.0e9f;
+		for (int32 s : Shapes) { const float A = D.ShapeAir(s, P); if (A < Best) { Best = A; Near = s; } }
+		const float GroundTerm = Gz - float(P.Z);
+		// The ground's skin (its term the nearer to zero, not a cave's wall) lying on ground the land draws itself is the
+		// land's: sunk a little under it (the land wins where both are); kept unless the land draws all round it as far as
+		// a quad of the skin reaches, so the land's stepped edge round a hole always lies over skin.
+		bool bAll = false;
+		if (bNearGround)
+		{
+			const bool bGroundSkin = Best > GroundTerm + 5.f || (Nrm.Z > 0.7f && FMath::Abs(GroundTerm) < 30.f);
+			const bool bUnderLand = bGroundSkin && FMath::Abs(GroundTerm) < GroundSkin && LandDraws(L, W, P.X, P.Y);
+			bAll = bUnderLand && (!bLip || WRCaveSkin::LandAround(L, P.X, P.Y, Cell * 2.f));
+			if (bUnderLand && bLip) P.Z -= 4.f / FMath::Max(0.3f, float(Nrm.Z));
+		}
 		CellVert[((k + 1) * NC + (j + 1)) * NC + (i + 1)] = Verts.Num();
 		Verts.Add(P - ActorLoc);
 		Normals.Add(Nrm);
 		UVs.Add(FVector2D(P.X / 400.f, P.Y / 400.f));
-		int32 Near = INDEX_NONE;
-		float Best = 1.0e9f;
-		for (int32 s : Shapes) { const float A = D.ShapeAir(s, P); if (A < Best) { Best = A; Near = s; } }
-		const float Gz = GroundZ(L, W, P.X, P.Y);
+		Depth.Add(GroundTerm);
+		LandAll.Add(bAll);
 		float Gloss = 0.5f;
-		const FLinearColor C = RockColour(D, Near, P, Nrm, Gz, Gloss);
+		FCrLook Look;
+		const FLinearColor C = RockColour(D, Near, P, Nrm, Gz, Gloss, Look);
 		Colours.Add(FWRToolMesh::Pack(C, 1.f - Gloss));
+		UV1.Add(FVector2D(Look.Up, Look.Druse));
+		UV2.Add(FVector2D(Look.Agate, Look.Courses));
+		UV3.Add(FVector2D(Look.Bands, Look.Glitter));
 	}
 	const auto CV = [&](int32 i, int32 j, int32 k) { return CellVert[((k + 1) * NC + (j + 1)) * NC + (i + 1)]; };
 	TArray<int32> Tris;
 	const auto Quad = [&](int32 A, int32 B, int32 C, int32 E, const FVector& RockDir)
 	{
 		if (A < 0 || B < 0 || C < 0 || E < 0) return;
-		// The skin that lies on ground a land already draws is that land's (dropped here, so nothing doubles up).
-		const FVector Mid = (Verts[A] + Verts[B] + Verts[C] + Verts[E]) * 0.25f + ActorLoc;
-		if (bNearGround && FMath::Abs(Mid.Z - GroundZ(L, W, Mid.X, Mid.Y)) < GroundSkin && LandDraws(L, W, Mid.X, Mid.Y)) return;
+		// The skin that lies on ground a land draws all round is that land's (dropped here, so nothing doubles up).
+		if (bLip) { if (LandAll[A] && LandAll[B] && LandAll[C] && LandAll[E]) return; }
+		else
+		{
+			const FVector Mid = (Verts[A] + Verts[B] + Verts[C] + Verts[E]) * 0.25f + ActorLoc;
+			if (bNearGround && FMath::Abs(Mid.Z - GroundZ(L, W, Mid.X, Mid.Y)) < GroundSkin && LandDraws(L, W, Mid.X, Mid.Y)) return;
+		}
 		// Unreal draws the side where the stored order's cross points away from the viewer (who is in the air).
-		const FVector Cr = FVector::CrossProduct(Verts[B] - Verts[A], Verts[C] - Verts[A]);
-		if (FVector::DotProduct(Cr, RockDir) >= 0.f) Tris.Append({ A, B, C, A, C, E });
-		else Tris.Append({ A, C, B, A, E, C });
+		// Each triangle faces the air on its own, judged by the surface's own normal at its corners (toward the air), as the
+		// island's caves (WRLandCaves): judged by the quad's first triangle against its edge's axis, a folded quad's turned
+		// whole or half, and showed as a white flake of sky through the wall.
+		const auto Tri = [&](int32 X, int32 Y, int32 Z)
+		{
+			const FVector Air = Normals[X] + Normals[Y] + Normals[Z];
+			const FVector Toward = Air.IsNearlyZero() ? -RockDir : Air;
+			if (FVector::DotProduct(FVector::CrossProduct(Verts[Y] - Verts[X], Verts[Z] - Verts[X]), -Toward) >= 0.f) Tris.Append({ X, Y, Z });
+			else Tris.Append({ X, Z, Y });
+		};
+		Tri(A, B, C);
+		Tri(A, C, E);
 	};
 	for (int32 k = 0; k < Cells; ++k) for (int32 j = 0; j < Cells; ++j) for (int32 i = 0; i < Cells; ++i)
 	{
@@ -739,10 +845,14 @@ void AWRCrystalCaves::ComputeCube(const FWRCrystalData& D, const FWRLandDef* L, 
 	}
 	if (Tris.Num() == 0) return;
 	Out.Verts = MoveTemp(Verts);
-	Out.Tris = MoveTemp(Tris);
 	Out.Normals = MoveTemp(Normals);
 	Out.UVs = MoveTemp(UVs);
 	Out.Colours = MoveTemp(Colours);
+	Out.UV1 = MoveTemp(UV1);
+	Out.UV2 = MoveTemp(UV2);
+	Out.UV3 = MoveTemp(UV3);
+	// The rock, and round a hole in the ground the lip in the land's look (WRCaveSkin.h).
+	WRCaveSkin::SplitLip(bLip ? L : nullptr, Out, Depth, Tris, ActorLoc);
 }
 
 void AWRCrystalCaves::BuildLining(int32 Hall)
@@ -757,9 +867,12 @@ void AWRCrystalCaves::BuildLining(int32 Hall)
 	// Clusters by wall area (crystal 2.2: points 0.5-2 m long, clusters of 3-9 round a common root).
 	const float A = 4.f * PI * FMath::Pow((FMath::Pow(Rad.X * Rad.Y, 1.6f) + FMath::Pow(Rad.X * Rad.Z, 1.6f) + FMath::Pow(Rad.Y * Rad.Z, 1.6f)) / 3.f, 1.f / 1.6f) / 10000.f;
 	const bool bSelenite = H.Zone == TEXT("C3");
-	const float PerM2 = WRTune(bSelenite ? TEXT("crystalWorld.lining.selenitePerM2") : TEXT("crystalWorld.lining.clustersPerM2"), bSelenite ? 0.012f : 0.03f);
+	// (a geode's walls are crystal all over now, M_CrystalRock's druse: its clusters twice as many and never small, the big
+	// points standing out of the carpet of small ones)
+	const bool bGeode = H.Kind == TEXT("geode");
+	const float PerM2 = WRTune(bSelenite ? TEXT("crystalWorld.lining.selenitePerM2") : TEXT("crystalWorld.lining.clustersPerM2"), bSelenite ? 0.012f : 0.03f) * (bGeode && !bSelenite ? 2.f : 1.f);
 	const int32 Want = FMath::Clamp(int32(A * 0.7f * PerM2), 6, int32(WRTune(TEXT("crystalWorld.lining.maxClusters"), 260.f)));
-	const float Size = FMath::Clamp(FMath::Min(H.Rx, H.Ry) / 2500.f, 0.45f, 1.6f);
+	const float Size = FMath::Clamp(FMath::Min(H.Rx, H.Ry) / 2500.f, bGeode ? 0.85f : 0.45f, 1.6f);
 	FLinearColor Base = Lin(62, 34, 102), Mid = Lin(107, 63, 160), Tip = Lin(205, 184, 242);
 	FLinearColor GlowCol = Lin(158, 108, 255);
 	if (bSelenite) { Base = Lin(196, 192, 182); Mid = Lin(232, 228, 216); Tip = Lin(246, 244, 238); GlowCol = Lin(255, 236, 196); }
@@ -805,7 +918,9 @@ void AWRCrystalCaves::BuildLining(int32 Hall)
 			const float Th = Len * R.FRandRange(bSelenite ? 0.12f : 0.18f, bSelenite ? 0.2f : 0.3f);
 			M.Point(Root - GetActorLocation(), Dir, Len, Th, Base, Mid, Tip, R.FRandRange(0.f, 60.f));
 		}
-		Big.Add(TPair<float, FVector>(L0 * K * (W.Z > H.At.Z + H.H * 0.4f ? 1.5f : 1.f), W));
+		// (where the hall's lights stand, UWRCrystalWorld: 2.2 m out from the wall into the hall; at the wall itself each lit
+		// the nearest face of its cluster white-hot, a glowing white flake on the wall)
+		Big.Add(TPair<float, FVector>(L0 * K * (W.Z > H.At.Z + H.H * 0.4f ? 1.5f : 1.f), W + Nrm * 220.f));
 		++Made;
 	}
 	if (M.V.Num() == 0) { NoLining.Add(Hall); return; }

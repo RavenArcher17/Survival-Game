@@ -2,6 +2,63 @@
 
 ## Unreleased
 
+### The layers' look round (12-03, Raven: "Yes, look round")
+
+- **The Crystal caves' rock** is drawn in its own material (new M_CrystalRock, Tools/terrain/build_cave_rock_materials.py):
+  crystal points, agate bands, courses and glitter per pixel in the biome's palette, smooth normals across cubes. Before,
+  the generic tool material's top-down texture smeared down every wall and striped the floors (the Waking Geode was a
+  pale smeared dome). The geodes' linings carry twice the clusters, none small.
+- **The Hall of Beams' selenite beams** are hexagonal prisms with uneven faces, a faint band every few metres and
+  pointed or splintered ends, lit by sound like the hall's crystal (they were segmented white boxes).
+- **The Fungal caverns' rock** (new M_FungalRock): limestone grey with its glow-moss in clumps, starthread specks and amber
+  cracks per pixel, smooth normals; the ceilings no longer a cyan-white wash of flat triangles.
+- **Where a layer's hole meets the island's ground** (the dolines' rims, the shafts, the vents, the gate's notch, the
+  portals): a lip in the ground's own look, material, colours and layers covers the ground's stepped edge (new
+  WRCaveSkin, as the island's own caves have): no saw-tooth, no slivers of sky.
+- **The Great Doline's steep sides** wear a limestone wall (new M_LayerWall) where the ground's texture had stretched into
+  stripes.
+- **The ways out are cut in the island's own ground**: the waking halls' tunnels, the rind ramp, the Sea Cave and the Long
+  Stair come up through dips of the land's own ground (scree on the Forest's steep sides), only their portals open (their
+  trenches had been sheets of cave rock with stepped edges). The Long Stair runs under the ground all the way to its
+  mouth (its top had climbed 15 m over the ground, its treads in the air). The rind ramp's white blocks are rock boulders,
+  none in the open trench.
+- **The sky islands' tops** (new WRSkyTop, WRSkyDecor, WRSkyCover): the round island's textured ground with worn paths
+  between each top's places, terraces and beds gone wild on the gardens, lichened granite on the rock islands, paved
+  courts on the temples, a bone-white lagoon shore; cloudpine groves leaning downwind, shrubs, ferns, outcrops, retaining
+  walls, reeds; wind-combed grass, wildflowers, flax and cloudberry near the camera. The lip: grass clumps hanging over,
+  vine curtains and roots down the face. (Memory: the sky's build ~+415-485 MB, from ~+250; skyWorld.topStep 500 brings
+  it back to ~+230 with softer paths.)
+- **The Flue's rim**: a dark wedge where the wall's lip ring crossed a hollow in the rim is gone (192 columns, the lip
+  in four eased rings).
+- **The lifts**: the gangways rest on a stone sill just inside the lip (they hung 1 m over the turf), the foot winch on
+  the ground; a client no longer stacks a new frame each time a lift comes back into view.
+- **Old Island**: the same rock materials, beams, island tops and lifts (its counts unchanged but the decoration).
+- **Round 2**: nothing of any land's dressing stands in a way out's trench or over a layer's hole (round_pois.mjs, last
+  writer of the dressing file: a snow pine stood in front of the Waking Geode's portal; 54 pieces cleared). A deep
+  trench's sides are eased over twice its depth (the Long Stair's 10 m trench drew the ground's texture in streaks down
+  8 m sides); ahead of a portal, over the tube going on underground, the old 8 m. The Severance's cut sides grow the
+  land's rock walls (wall_rock), scree only on its floor and within 24 m of the gate (all scree, its 75-degree sides were
+  the ground's texture stretched). The Garden Doline's spiral path, the Brood Doline's rope stair and the shafts' ledges
+  and shelves follow the rock's real wall (its treads were swallowed by the wall's bulges in places, hung 2 m off it in
+  others, its top a slab sticking out over the drop). A doline's moss is moss in the daylight, unlit (its glow-moss read
+  as cyan paint down the Garden Doline's walls; M_FungalRock: a negative Moss). The fungal mushrooms are lit as the
+  shapes they are (FWRToolMesh::bProfileNormals: every turned part was lit as a cylinder) and the big ones rounder (the
+  giant parasols' caps were cones of flat facets). The Long Stair's old lip slabs left off the round island (they poked
+  out of its trench's wall).
+- **Round 3**: the Crystal halls' lights stand 2.2 m out from the wall (at the wall each lit the nearest face of its
+  cluster white-hot: glowing white flakes on every geode's wall); the geodes' quartz sand is dry and paler (at 0.45 gloss
+  it mirrored the dark dome: wet navy slate). The sky islands' levistone beards and crowns are six-sided crystals with
+  points, pale glass barely lit by day (glowing cones: white paper teeth under every island); the terraces' dry-stone
+  walls are field stone half as bright, lichened (white dotted lines round the gardens from the air). The Sea Cave's
+  river glow stays underground (a teal disc lay on its trench's floor).
+- **No white flakes in the cave layers' walls**: each triangle of the Crystal caves' and the Fungal caverns' rock faces
+  the air on its own, judged by the surface's normal at its corners, as the island's caves already did (judged per quad
+  by its first triangle against its edge's axis, a folded quad turned whole or half: the sky showed through the wall as
+  white flakes, dozens in every geode and doline). A vertex with no normal at all is given up (none found). New look-check
+  commands: `wr.Pick FracX FracY` logs what lies along the view's ray through that point of the screen (the trace's hit,
+  then every visible code mesh, instance or component it crosses, nearest first); `wr.HideClass Name [1]` hides (or shows)
+  everything drawn by a class whose name holds Name.
+
 ### The three layers on the round island: the Crystal caves, the Fungal caverns, the Sky islands (12-02, Raven: "Build the sky islands, Crystal caves and Fungal caverns next")
 
 - **The Crystal caves under the Forest and the Tundra** (22.6-108.4 degrees, 1.75-3.6 km out): the Old Island's whole

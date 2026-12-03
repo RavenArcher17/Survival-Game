@@ -21,20 +21,38 @@ namespace WRFungalSurf
 	/** A helical way down a round shaft's wall (D1's path cut in the doline, D3's rope-and-plank stair hung on bronze pins,
 	 *  D6's ledge, D4's shelves): from local height Z1 at angle A0 down to Z0, R from the axis, Width wide, Slope (rise
 	 *  over run). Every segment is walkable collision; the look by Style (0 carved ledge, 1 planks on pins, 2 shelf fungus
-	 *  steps). Returns the angle it ends at. */
-	float Helix(FFg& F, const FVector& Axis, float R, float Z0, float Z1, float A0, float Width, float Slope, int32 Style, int32 Seed, TArray<FVector>* OutTurns = nullptr)
+	 *  steps). Returns the angle it ends at.
+	 *  Embed >= 0: R is only where to look; each point's distance from the axis is the rock's own wall there (where the
+	 *  caverns' Air crosses 0, out along that angle at that height) plus Embed (how far its outer edge goes into the rock).
+	 *  On a circle of the nominal radius, the doline's wall (its 5% bulges and 35 cm knobbling) swallowed the Garden
+	 *  Doline's treads in some places and left them hanging 2 m off it in others: white slabs dotted over the wall, the
+	 *  path's top a slab sticking out over the drop. */
+	float Helix(FFg& F, const FVector& Axis, float R, float Z0, float Z1, float A0, float Width, float Slope, int32 Style, int32 Seed, TArray<FVector>* OutTurns = nullptr, float Embed = -1.f)
 	{
 		const float Seg = Style == 2 ? 360.f : 300.f;
 		const float Drop = Style == 2 ? 140.f : Seg * Slope;
+		const FData& D = FData::Get();
+		const auto RAt = [&](float Ang, float Zl) -> float
+		{
+			if (Embed < 0.f) return R;
+			const FVector Dir(FMath::Cos(Ang), FMath::Sin(Ang), 0.f);
+			const auto AirAt = [&](float r) { return D.Air(F.B.T.TransformPosition(Axis + Dir * r + FVector(0.f, 0.f, Zl))); };
+			float Lo = FMath::Max(50.f, R - 800.f), Hi = R + 800.f;
+			if (AirAt(Lo) >= 0.f || AirAt(Hi) <= 0.f) return R;
+			for (int32 k = 0; k < 14; ++k) { const float M = 0.5f * (Lo + Hi); (AirAt(M) < 0.f ? Lo : Hi) = M; }
+			return 0.5f * (Lo + Hi) + Embed;
+		};
 		float A = A0, Z = Z1;
 		int32 i = 0;
 		float Turned = 0.f;
+		float Ra = RAt(A, Z);
 		while (Z > Z0 + 1.f && i < 2000)
 		{
-			const float DA = Seg / R;
+			const float DA = Seg / Ra;
 			const float Zn = FMath::Max(Z0, Z - Drop);
-			const FVector P0 = Axis + FVector(FMath::Cos(A) * R, FMath::Sin(A) * R, Z);
-			const FVector P1 = Axis + FVector(FMath::Cos(A + DA) * R, FMath::Sin(A + DA) * R, Zn);
+			const float Rb = RAt(A + DA, Zn);
+			const FVector P0 = Axis + FVector(FMath::Cos(A) * Ra, FMath::Sin(A) * Ra, Z);
+			const FVector P1 = Axis + FVector(FMath::Cos(A + DA) * Rb, FMath::Sin(A + DA) * Rb, Zn);
 			const FVector In0 = FVector(-FMath::Cos(A), -FMath::Sin(A), 0.f);
 			if (Style == 2)
 			{
@@ -69,6 +87,7 @@ namespace WRFungalSurf
 			if (OutTurns && Turned > 2.f * PI) { OutTurns->Add(P1); Turned = 0.f; }
 			A += DA;
 			Z = Zn;
+			Ra = Rb;
 			++i;
 		}
 		return A;
@@ -172,6 +191,120 @@ namespace WRFungalSurf
 		}
 	}
 
+	/** The Great Doline's wall (the round island): its sides are the island's ground eased up 80 m from the floor's edge
+	 *  (round_ground.mjs), up to 280 m on the Spine's side at 70-80 degrees, and there the ground's own material drew its
+	 *  rock in long vertical streaks. Where the ground is steep (from 40 degrees, whole by 50) it is lined with bedded
+	 *  limestone (M_LayerWall): the ground's own triangles (its 4 m samples, each square split on the diagonal the land
+	 *  splits it on) lifted 6 cm along their normals, its UVs round the doline and up it in metres (no stretch), no
+	 *  collision (the ground collides). Its edges fade (dithered) and tuck under the ground where the slope eases. */
+	void DolineWall(FFg& F, AWRFungalScenery* A)
+	{
+		const FData& D = FData::Get();
+		const FWRLandDef* L = FData::Land();
+		UMaterialInterface* Mat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Terrain/M_LayerWall.M_LayerWall"));
+		if (F.B.bServer || !D.bMapFile || !L || !L->bHeightfield || !Mat || D.GreatAt.IsZero()) return;
+		const FVector2D Mc = L->ToMap(D.GreatAt);
+		const float Rm = D.GreatR / 100.f, Reach = Rm + 100.f, Step = L->HfStep;
+		const int32 I0 = FMath::FloorToInt((Mc.X - Reach - L->HfOrigin.X) / Step), J0 = FMath::FloorToInt((Mc.Y - Reach - L->HfOrigin.Y) / Step);
+		const int32 N = FMath::CeilToInt(2.f * Reach / Step) + 1;
+		const auto Hs = [&](int32 i, int32 j) { return L->HfSample(I0 + i, J0 + j); };
+		const auto MapAt = [&](int32 i, int32 j) { return L->HfOrigin + FVector2D(float(I0 + i), float(J0 + j)) * Step; };
+		// How steep at each sample (0 under 40 degrees, 1 over 50), on the ring round the floor only, softened twice so the
+		// edge wanders over a few samples rather than following the grid.
+		TArray<float> W, W2;
+		TArray<FVector> Nrm;
+		W.SetNumZeroed(N * N);
+		Nrm.SetNum(N * N);
+		for (int32 j = 0; j < N; ++j) for (int32 i = 0; i < N; ++i)
+		{
+			const FVector Nv = FVector(-(Hs(i + 1, j) - Hs(i - 1, j)), -(Hs(i, j + 1) - Hs(i, j - 1)), 2.f * Step).GetSafeNormal();
+			Nrm[j * N + i] = Nv;
+			const float Dm = float(FVector2D::Distance(MapAt(i, j), Mc));
+			if (Dm < Rm - 4.f || Dm > Reach - 4.f) continue;
+			W[j * N + i] = (1.f - FMath::SmoothStep(0.643f, 0.766f, float(Nv.Z))) * (1.f - FMath::SmoothStep(Reach - 24.f, Reach - 4.f, Dm));
+		}
+		for (int32 Pass = 0; Pass < 2; ++Pass)
+		{
+			W2 = W;
+			for (int32 j = 1; j + 1 < N; ++j) for (int32 i = 1; i + 1 < N; ++i)
+			{
+				float S = 0.f;
+				for (int32 dj = -1; dj <= 1; ++dj) for (int32 di = -1; di <= 1; ++di) S += W[(j + dj) * N + i + di] * (di == 0 && dj == 0 ? 4.f : 1.f);
+				W2[j * N + i] = S / 12.f;
+			}
+			W = W2;
+		}
+		const float Lift = 6.f, Tuck = 30.f;
+		const float Ur = Rm + 40.f;   // (U round the wall: metres along a circle 40 m out from the floor's edge)
+		const auto Lin = [](uint8 R, uint8 G, uint8 B) { return FLinearColor(FColor(R, G, B)); };
+		const float Floor = D.GreatAt.Z / 100.f;
+		TArray<FVector> V, Nm;
+		TArray<int32> T;
+		TArray<FVector2D> UV;
+		TArray<FColor> Col;
+		const auto Vert = [&](int32 i, int32 j, float URef)
+		{
+			const int32 k = j * N + i;
+			const FVector2D M = MapAt(i, j);
+			const float H = Hs(i, j);
+			const float Wk = W[k];
+			// Lifted where it shows, tucked under the ground where it has faded out.
+			const float Off = FMath::Lerp(-Tuck, Lift, FMath::SmoothStep(0.f, 0.35f, Wk));
+			const FVector P = L->ToWorld(M, H) + Nrm[k] * Off;
+			V.Add(F.B.Local(P));
+			Nm.Add(F.B.T.InverseTransformVectorNoScale(Nrm[k]));
+			float Ang = FMath::Atan2(M.Y - Mc.Y, M.X - Mc.X);
+			float U = Ang * Ur;
+			// (one triangle's corners unwrapped together: no seam smeared across the beds)
+			while (U - URef > PI * Ur) U -= 2.f * PI * Ur;
+			while (U - URef < -PI * Ur) U += 2.f * PI * Ur;
+			UV.Add(FVector2D(U, H));
+			// Limestone, greyer and paler up the wall (weathered), a little green damp at its foot, in broad patches.
+			const float Up = FMath::Clamp((H - Floor) / 200.f, 0.f, 1.f);
+			const float Patch = 0.5f + 0.25f * FMath::Sin(Ang * 7.f + H * 0.05f) + 0.25f * FMath::Sin(Ang * 23.f - H * 0.11f + 1.7f);
+			FLinearColor C = FMath::Lerp(Lin(150, 146, 134), Lin(176, 172, 160), Up * 0.7f + Patch * 0.3f) * 0.78f;
+			C = FMath::Lerp(C, Lin(96, 108, 78) * 0.7f, (1.f - FMath::SmoothStep(2.f, 14.f, H - Floor)) * 0.6f);
+			Col.Add(FColor(uint8(FMath::Clamp(C.R, 0.f, 1.f) * 255.f), uint8(FMath::Clamp(C.G, 0.f, 1.f) * 255.f), uint8(FMath::Clamp(C.B, 0.f, 1.f) * 255.f),
+				uint8(FMath::Clamp(Wk * 1.6f, 0.f, 1.f) * 255.f)));
+			return U;
+		};
+		const bool bFlat = L->bLod && WRTune(TEXT("land.flatDiagonal"), 1.f) > 0.f;
+		for (int32 j = 1; j + 2 < N; ++j) for (int32 i = 1; i + 2 < N; ++i)
+		{
+			const int32 A0 = j * N + i, B0 = A0 + 1, C0 = A0 + N, E0 = C0 + 1;
+			if (FMath::Max(FMath::Max(W[A0], W[B0]), FMath::Max(W[C0], W[E0])) < 0.02f) continue;
+			// The square's two triangles in the land's own order and diagonal (WRLand BuildLodChunk), each with its own
+			// corners. (A, B, C, E: (i, j), (i+1, j), (i, j+1), (i+1, j+1).)
+			const int32 Ci[4][2] = { { i, j }, { i + 1, j }, { i, j + 1 }, { i + 1, j + 1 } };
+			const bool bAE = !bFlat || FMath::Abs(Hs(i, j) - Hs(i + 1, j + 1)) <= FMath::Abs(Hs(i + 1, j) - Hs(i, j + 1));
+			static const int32 OrderAE[6] = { 0, 2, 3, 0, 3, 1 }, OrderBC[6] = { 0, 2, 1, 2, 3, 1 };
+			const int32* Order = bAE ? OrderAE : OrderBC;
+			for (int32 t = 0; t < 2; ++t)
+			{
+				float URef = 0.f;
+				for (int32 c = 0; c < 3; ++c)
+				{
+					const int32* Cc = Ci[Order[t * 3 + c]];
+					T.Add(V.Num());
+					const float U = Vert(Cc[0], Cc[1], c == 0 ? FMath::Atan2(MapAt(Cc[0], Cc[1]).Y - Mc.Y, MapAt(Cc[0], Cc[1]).X - Mc.X) * Ur : URef);
+					if (c == 0) URef = U;
+				}
+			}
+		}
+		if (T.Num() == 0) return;
+		UProceduralMeshComponent* P = NewObject<UProceduralMeshComponent>(A);
+		P->SetupAttachment(A->GetRootComponent());
+		P->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		P->SetCanEverAffectNavigation(false);
+		P->RegisterComponent();
+		P->CreateMeshSection(0, V, T, Nm, UV, Col, TArray<FProcMeshTangent>(), false);
+		P->SetMaterial(0, Mat);
+		// (the ground under it casts the cliff's shadow)
+		P->SetCastShadow(false);
+		P->SetCullDistance(WRTune(TEXT("fungalWorld.dolineWallCull"), 65000.f));
+		UE_LOG(LogWildreach, Log, TEXT("FUNGAL the Great Doline's wall: %d triangles over its steep ground"), T.Num() / 3);
+	}
+
 	void AncestorCap(FFg& F, AWRFungalScenery* A)
 	{
 		// L1 (fungal 2.3): a single honey-gold mushroom 90 m tall out of the Great Doline's floor, its 60 m cap glowing
@@ -227,6 +360,7 @@ namespace WRFungalSurf
 			const FVector P = F.B.At(FMath::Cos(Ang) * D.GreatR * 0.72f, FMath::Sin(Ang) * D.GreatR * 0.72f);
 			LogBed(F, P, FMath::RadiansToDegrees(Ang) + 90.f, t + 30);
 		}
+		DolineWall(F, A);
 	}
 
 	void KneelingTitan(FFg& F, AWRFungalScenery* A)
@@ -328,7 +462,7 @@ namespace WRFungalSurf
 			// D1 the Garden Doline: a spiral path cut into the wall, cap-terraces on every turn (fungal 2.4).
 			const float Top = F.B.G(H->Rx + 400.f, 0.f) - 60.f;
 			TArray<FVector> Turns;
-			Helix(F, FVector::ZeroVector, H->Rx - 30.f, H->At.Z - S->At.Z, Top, 0.f, 260.f, 0.42f, 0, Sd, &Turns);
+			Helix(F, FVector::ZeroVector, H->Rx - 30.f, H->At.Z - S->At.Z, Top, 0.f, 260.f, 0.42f, 0, Sd, &Turns, 30.f);
 			for (int32 t = 0; t < Turns.Num(); ++t) LogBed(F, Turns[t] + (FVector(0, 0, 0) - Turns[t]).GetSafeNormal2D() * 130.f + FVector(0, 0, 4.f), FMath::RadiansToDegrees(FMath::Atan2(Turns[t].Y, Turns[t].X)) + 90.f, Sd + t);
 			RingAt(H->Rx + 600.f);
 			F.B.Lamp(FVector(0.f, 0.f, (H->At.Z - S->At.Z) + 900.f), CyanC(), 3000.f, H->Rx * 2.2f);
@@ -337,28 +471,33 @@ namespace WRFungalSurf
 		{
 			// D3 the Brood Doline: a rope-and-plank stair hung on bronze pins spiralling down its wall.
 			const float Top = F.B.G(H->Rx + 400.f, 0.f) - 40.f;
-			Helix(F, FVector::ZeroVector, H->Rx - 20.f, H->At.Z - S->At.Z, Top, PI * 0.5f, 160.f, 0.45f, 1, Sd);
+			Helix(F, FVector::ZeroVector, H->Rx - 20.f, H->At.Z - S->At.Z, Top, PI * 0.5f, 160.f, 0.45f, 1, Sd, nullptr, 10.f);
 			RingAt(H->Rx + 500.f);
 		}
 		else if (How == TEXT("shelf_shaft"))
 		{
 			// D4 the Springcap Shaft: shelf fungus down the shaft's wall, shelf to shelf; springcaps ride you up.
 			const FData::FShaft* Sh = D.Shafts.FindByPredicate([](const FData::FShaft& Q) { return Q.Id == TEXT("D4"); });
-			if (Sh) Helix(F, FVector::ZeroVector, Sh->R - 10.f, Sh->Z0 - S->At.Z + 60.f, -200.f, 0.f, 150.f, 0.f, 2, Sd);
+			if (Sh) Helix(F, FVector::ZeroVector, Sh->R - 10.f, Sh->Z0 - S->At.Z + 60.f, -200.f, 0.f, 150.f, 0.f, 2, Sd, nullptr, 10.f);
 			RingAt(1500.f);
 		}
 		else if (How == TEXT("great_spiral"))
 		{
 			// D6 the Great Doline's shaft: a carved ledge spiralling down to the Webs at -80 (a spore cloud every third ledge).
 			const FData::FShaft* Sh = D.Shafts.FindByPredicate([](const FData::FShaft& Q) { return Q.Id == TEXT("D6"); });
-			if (Sh) Helix(F, FVector::ZeroVector, Sh->R - 25.f, Sh->Z0 - S->At.Z + 40.f, -120.f, PI, 220.f, 0.4f, 0, Sd);
+			if (Sh) Helix(F, FVector::ZeroVector, Sh->R - 25.f, Sh->Z0 - S->At.Z + 40.f, -120.f, PI, 220.f, 0.4f, 0, Sd, nullptr, 30.f);
 			RingAt(2200.f);
 		}
 		else if (How == TEXT("long_stair"))
 		{
-			// D2 the Long Stair's mouth: the fissure's lip, its first treads; the treads down are the tube's furniture.
-			F.B.K.Add(Limestone(0.8f), FVector(140.f, 600.f, 80.f), F.B.At(-60.f, -420.f, -20.f), FRotator(0.f, 0.f, 0.f));
-			F.B.K.Add(Limestone(0.8f), FVector(140.f, 600.f, 80.f), F.B.At(60.f, -420.f, -20.f), FRotator(0.f, 0.f, 0.f));
+			// D2 the Long Stair's mouth: the fissure's lip, its first treads; the treads down are the tube's furniture. (On a
+			// map file its mouth is a trench cut in the island's ground, round_ground.mjs: the old lip's slabs poked out of
+			// its wall.)
+			if (!D.bMapFile)
+			{
+				F.B.K.Add(Limestone(0.8f), FVector(140.f, 600.f, 80.f), F.B.At(-60.f, -420.f, -20.f), FRotator(0.f, 0.f, 0.f));
+				F.B.K.Add(Limestone(0.8f), FVector(140.f, 600.f, 80.f), F.B.At(60.f, -420.f, -20.f), FRotator(0.f, 0.f, 0.f));
+			}
 			RingAt(700.f);
 		}
 		else if (How == TEXT("sea_cave"))

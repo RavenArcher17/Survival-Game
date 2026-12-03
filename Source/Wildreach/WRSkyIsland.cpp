@@ -9,15 +9,18 @@
 // granite, grey and sandstone darkening toward the keel, its lower third bearded with pale crystal and a crown of big ones
 // at the keel's tip that glow cyan at night (the islands read as floating shapes in the dark). Islands nearest the Flue
 // have their undersides crusted with the Deepfarmers' mycelium and a cyan spore glow. The top, the rim and the root are
-// one ground-material mesh with collision (walking off the lip is a real fall); the grass, roots, vines and crystals are
-// look blocks (day: pale glass; night: lit cores).
+// ground meshes with collision (walking off the lip is a real fall); the top's ground (its paths, beds, patches and
+// flowers) is WRSkyTop's, drawn in the map land's own textured ground where it has one; the grass over the lip is the MW
+// pack's clumps; the roots, vines and crystals are look blocks (day: pale glass; night: lit cores).
 
 #include "WRSkyWorld.h"
 #include "WRSkyIsleTypes.h"
 #include "WRSkyLook.h"
+#include "WRSkyTop.h"
 #include "WRForestHazards.h"
 #include "WRLand.h"
 #include "WRTuning.h"
+#include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Engine/World.h"
 #include "Materials/MaterialInterface.h"
@@ -44,6 +47,8 @@ namespace WRSkyIslandImpl
 		TArray<int32> T;
 		TArray<FVector> N;
 		TArray<FVector2D> UV;
+		/** The top on the island ground: its six layers (WRSkyTop::FSample::Layers) in pairs. */
+		TArray<FVector2D> UV1, UV2, UV3;
 		TArray<FLinearColor> C;
 		TArray<FProcMeshTangent> Tan;
 		int32 Add(const FVector& P, const FVector& Nrm, const FLinearColor& Col, const FVector& World)
@@ -55,54 +60,26 @@ namespace WRSkyIslandImpl
 			Tan.Add(FProcMeshTangent(FVector(1.f, 0.f, 0.f), false));
 			return V.Num() - 1;
 		}
+		/** A vertex of the top: its ground from the top's model; on the island ground the first UV is its wetness (the
+		 *  material reads it so: world/400 there read as soaked wherever x > 0). */
+		int32 AddTop(const FVector& P, const FVector& Nrm, const WRSkyTop::FSample& S, const FVector& World, bool bLayered)
+		{
+			const int32 Ix = Add(P, Nrm, S.Col, World);
+			if (bLayered) UV[Ix] = FVector2D(S.Wet, 0.f);
+			UV1.Add(FVector2D(S.Layers[0], S.Layers[1]));
+			UV2.Add(FVector2D(S.Layers[2], S.Layers[3]));
+			UV3.Add(FVector2D(S.Layers[4], S.Layers[5]));
+			return Ix;
+		}
 		void Quad(int32 A, int32 B, int32 C2, int32 D) { T.Append({ A, B, C2, A, C2, D }); }
 	};
 
-	/** The top's colour at a world point: the zone's turf, the kind's dressing (beds, paving, bone-white shore, wet grey),
-	 *  rock showing at the lip, spore crust near the Flue. Alpha carries 1 - roughness for M_LandGround. */
-	FLinearColor TopColour(const FWRSkyIsleData::FIsland& I, const FVector& W, float Rho, float Slope, bool bNearFlue)
+	/** The rim's face radius toward A at local height Z (BuildIsland's rows: each course juts or steps back a little):
+	 *  what the lip's roots and vines hang against. */
+	float RimOut(const FWRSkyIsleData::FIsland& I, float A, float Z, float RimH, int32 RimRows)
 	{
-		const float Nz = N2(W.X / 900.f, W.Y / 900.f, I.Seed) * 0.5f + 0.5f;
-		const float Fine = N2(W.X / 140.f, W.Y / 140.f, I.Seed + 7) * 0.5f + 0.5f;
-		FLinearColor Turf = FMath::Lerp(SkSRGB(0x8F, 0xA7, 0x7A), SkSRGB(0x9D, 0xB5, 0x9A), Nz);     // wind-combed silver-green
-		float Rough = 0.9f;
-		switch (I.Zone)
-		{
-		case '2': Turf = FMath::Lerp(SkSRGB(0x86, 0xA8, 0x6A), SkSRGB(0xB9, 0xA5, 0x5A), Nz * 0.45f); break;   // moss gold
-		case '3': Turf = FMath::Lerp(SkSRGB(0x8E, 0x9A, 0x78), SkSRGB(0xB7, 0xB3, 0xAA), 0.35f + 0.4f * Nz); break;  // thin grass on granite
-		case '4': Turf = FMath::Lerp(SkSRGB(0x9A, 0xAE, 0x8A), SkSRGB(0xD8, 0xD6, 0xCC), 0.25f * Nz); break;   // cold, short
-		case '5': Turf = FMath::Lerp(SkSRGB(0x6E, 0x7A, 0x66), SkSRGB(0x7E, 0x86, 0x7E), Nz); Rough = 0.6f; break; // wet grey
-		default: break;
-		}
-		FLinearColor Col = Turf;
-		if (I.Kind == TEXT("rock")) Col = FMath::Lerp(SkSRGB(0xB7, 0xB3, 0xAA), Turf, 0.35f * Fine);
-		if (I.Kind == TEXT("temple"))
-		{
-			// White paving in 1.8 m slabs with dark joints, grass in the cracks toward the rim.
-			const float Jx = FMath::Abs(FMath::Fmod(W.X + 100000.f, 180.f) - 90.f), Jy = FMath::Abs(FMath::Fmod(W.Y + 100000.f, 180.f) - 90.f);
-			const bool bJoint = Jx > 85.f || Jy > 85.f;
-			Col = Rho < 0.82f ? (bJoint ? SkSRGB(0x8E, 0x8A, 0x80) : FMath::Lerp(SkSRGB(0xF0, 0xED, 0xE6), SkSRGB(0xD8, 0xD3, 0xC8), Fine)) : FMath::Lerp(Turf, SkSRGB(0xE9, 0xE4, 0xD8), 0.4f * Fine);
-			Rough = 0.75f;
-		}
-		if (I.Kind == TEXT("garden") || I.Terraces > 0)
-		{
-			// Old beds gone wild: flax-blue drifts and cloudberry amber in rows along the terraces.
-			const float Row = FMath::Abs(FMath::Sin(Rho * 40.f));
-			if (Row > 0.86f) Col = FMath::Lerp(Col, SkSRGB(0x6F, 0x8F, 0xC9), 0.55f * Nz);
-			else if (Row < 0.12f && Fine > 0.6f) Col = FMath::Lerp(Col, SkSRGB(0xE0, 0xA0, 0x40), 0.45f);
-		}
-		if (I.bLagoon && Rho > 0.62f && Rho < 0.8f) Col = FMath::Lerp(Col, SkSRGB(0xE8, 0xE2, 0xD8), 0.75f);   // the bone-white ring
-		// Bare granite through the turf where it's steep and at the lip (the turf overhangs it).
-		const float Rock = FMath::Clamp((Slope - 0.45f) * 2.5f, 0.f, 1.f) + FMath::Clamp((Rho - 0.95f) * 12.f, 0.f, 0.6f);
-		Col = FMath::Lerp(Col, SkRimColour(I.Zone, Fine), FMath::Clamp(Rock, 0.f, 1.f));
-		if (bNearFlue || I.bSpore)
-		{
-			// The spore crust: grey over everything nearest the Flue, cyan specks.
-			Col = FMath::Lerp(Col, SkSRGB(0x8A, 0x8A, 0x80), I.bSpore ? 0.7f : 0.3f);
-			if (Fine > 0.93f) Col = SkSRGB(0x39, 0xE6, 0xC2) * 0.6f;
-		}
-		Col.A = 1.f - Rough;
-		return Col;
+		const float Row = FMath::Clamp(-Z / FMath::Max(1.f, RimH), 0.f, 1.f) * RimRows;
+		return I.EdgeRadius(A) * (0.995f + 0.012f * N2(A * 6.f, Row * 0.9f, I.Seed + 11));
 	}
 }
 
@@ -118,46 +95,76 @@ void AWRSkyScenery::BuildIsland()
 	const bool bNearFlue = FVector2D::Distance(FVector2D(C0), D.FlueAt) < 60000.f;
 	const float R = I.R();
 
-	FMeshOut Top, Rim;
-	// ---- the top: a polar grid out to the outline (rings close in at the lip, where the roll-over is) ----
-	const int32 NR = FMath::Clamp(int32(R / 500.f), 10, 44);
+	FMeshOut Top, TopSolid, Rim;
+	// The ground the top is drawn in: on a map with its own layered land (the round island) that land's own look, so the
+	// turf is textured grass, moss, earth and stone as the ground under it is (look round 12-03: on M_LandGround the tops
+	// read as flat green discs); elsewhere M_LandGround on the top's colours.
+	const FWRLandDef* MapLand = D.bMapFile ? D.GroundLand() : nullptr;
+	const AWRLand* LandActor = !bServer && MapLand && MapLand->bLayered ? UWRLandSubsystem::FindLand(GetWorld(), MapLand->Id) : nullptr;
+	UMaterialInterface* TopLook = LandActor ? LandActor->GroundLook() : nullptr;
+	const bool bLayered = TopLook != nullptr;
+	// ---- the top: a polar grid out to the outline (rings close in at the lip, where the roll-over is). Drawn about 3 m
+	// apart (skyWorld.topStep) so its paths, beds and patches (WRSkyTop) have the vertices to show on; it collides on the
+	// old 5 m grid, every machine alike (cooked at 3 m its collision cost about 0.7 KB a vertex, 300 MB over the 124
+	// islands; the two lie within a centimetre or two of each other but on a terrace's banks) ----
+	const float TopStep = FMath::Max(200.f, WRTune(TEXT("skyWorld.topStep"), 300.f));
 	const int32 NS = FMath::Clamp(int32(2.f * PI * R / 450.f), 40, 180);
-	auto RhoAt = [NR](int32 k) { const float t = float(k) / NR; return 1.f - FMath::Square(1.f - t) * 0.6f - (1.f - t) * 0.4f; };
 	auto LocalAt = [&](float A, float Rho) { return FVector2D(FMath::Cos(A), FMath::Sin(A)) * I.EdgeRadius(A) * Rho; };
 	auto WorldOf = [&](const FVector2D& L) { const FVector2D W = I.World2D(L) - FVector2D(WRSkyIsles::DriftOf(I.Index)); return FVector(W.X, W.Y, 0.f); };
 	auto TopAt = [&](const FVector2D& L) { const FVector W = WorldOf(L); return I.TopZ(W + WRSkyIsles::DriftOf(I.Index)) - WRSkyIsles::DriftOf(I.Index).Z - C0.Z; };
+	const auto Grid = [&](FMeshOut& Out, int32 NRg, int32 NSg, bool bLook)
 	{
-		const FVector2D L0(0, 0);
-		const FVector W = WorldOf(L0);
-		Top.Add(FVector(0, 0, TopAt(L0)), FVector::UpVector, TopColour(I, W, 0.f, 0.f, bNearFlue), W + FVector(0, 0, C0.Z));
-	}
-	TArray<TArray<int32>> TopRings;
-	for (int32 k = 1; k <= NR; ++k)
-	{
-		TArray<int32>& Row = TopRings.AddDefaulted_GetRef();
-		const float Rho = RhoAt(k);
-		for (int32 s = 0; s < NS; ++s)
+		const auto RhoAt = [NRg](int32 k) { const float t = float(k) / NRg; return 1.f - FMath::Square(1.f - t) * 0.6f - (1.f - t) * 0.4f; };
 		{
-			const float A = 2.f * PI * s / NS;
-			const FVector2D L = LocalAt(A, Rho);
-			const float Z = TopAt(L);
-			// Normal from the surface's slope (a cross of two small steps).
-			const FVector2D Dx(60.f, 0.f), Dy(0.f, 60.f);
-			const FVector Tx(120.f, 0.f, TopAt(L + Dx) - TopAt(L - Dx)), Ty(0.f, 120.f, TopAt(L + Dy) - TopAt(L - Dy));
-			const FVector Nrm = FVector::CrossProduct(Tx, Ty).GetSafeNormal();
-			const FVector W = WorldOf(L);
-			Row.Add(Top.Add(FVector(L.X, L.Y, Z), Nrm, TopColour(I, W, Rho, 1.f - Nrm.Z, bNearFlue), W + FVector(0, 0, C0.Z + Z)));
+			const FVector2D L0(0, 0);
+			const FVector W = WorldOf(L0);
+			Out.AddTop(FVector(0, 0, TopAt(L0)), FVector::UpVector, bLook ? WRSkyTop::At(I, L0, 0.f, bNearFlue) : WRSkyTop::FSample(), W + FVector(0, 0, C0.Z), bLayered);
 		}
-	}
-	for (int32 s = 0; s < NS; ++s) Top.T.Append({ 0, TopRings[0][(s + 1) % NS], TopRings[0][s] });
-	for (int32 k = 0; k + 1 < TopRings.Num(); ++k)
-	{
-		for (int32 s = 0; s < NS; ++s)
+		TArray<TArray<int32>> TopRings;
+		for (int32 k = 1; k <= NRg; ++k)
 		{
-			const int32 S1 = (s + 1) % NS;
-			Top.Quad(TopRings[k][s], TopRings[k][S1], TopRings[k + 1][S1], TopRings[k + 1][s]);
+			TArray<int32>& Row = TopRings.AddDefaulted_GetRef();
+			const float Rho = RhoAt(k);
+			// (the drawn grid: each ring as many vertices as its length wants, not the outline's count all the way in, where
+			// they were centimetres apart: four in ten fewer vertices for the same look)
+			const int32 NSk = bLook ? FMath::Clamp(FMath::RoundToInt(NSg * Rho), 12, NSg) : NSg;
+			for (int32 s = 0; s < NSk; ++s)
+			{
+				const float A = 2.f * PI * s / NSk;
+				const FVector2D L = LocalAt(A, Rho);
+				const float Z = TopAt(L);
+				const FVector W = WorldOf(L);
+				if (!bLook)
+				{
+					Row.Add(Out.AddTop(FVector(L.X, L.Y, Z), FVector::UpVector, WRSkyTop::FSample(), W + FVector(0, 0, C0.Z + Z), false));
+					continue;
+				}
+				// Normal from the surface's slope (a cross of two small steps).
+				const FVector2D Dx(60.f, 0.f), Dy(0.f, 60.f);
+				const FVector Tx(120.f, 0.f, TopAt(L + Dx) - TopAt(L - Dx)), Ty(0.f, 120.f, TopAt(L + Dy) - TopAt(L - Dy));
+				const FVector Nrm = FVector::CrossProduct(Tx, Ty).GetSafeNormal();
+				Row.Add(Out.AddTop(FVector(L.X, L.Y, Z), Nrm, WRSkyTop::At(I, L, 1.f - Nrm.Z, bNearFlue), W + FVector(0, 0, C0.Z + Z), bLayered));
+			}
 		}
-	}
+		const int32 N0 = TopRings[0].Num();
+		for (int32 s = 0; s < N0; ++s) Out.T.Append({ 0, TopRings[0][(s + 1) % N0], TopRings[0][s] });
+		for (int32 k = 0; k + 1 < TopRings.Num(); ++k)
+		{
+			// Ring to ring, zipped: whichever ring's next vertex comes first round the outline steps on (both start at angle
+			// 0), wound as the quads were.
+			const TArray<int32>& RA = TopRings[k];
+			const TArray<int32>& RB = TopRings[k + 1];
+			const int32 NA = RA.Num(), NB = RB.Num();
+			int32 i = 0, j = 0;
+			while (i < NA || j < NB)
+			{
+				if (j >= NB || (i < NA && float(i + 1) / NA <= float(j + 1) / NB)) { Out.T.Append({ RA[i], RA[(i + 1) % NA], RB[j % NB] }); ++i; }
+				else { Out.T.Append({ RA[i % NA], RB[(j + 1) % NB], RB[j] }); ++j; }
+			}
+		}
+	};
+	if (!bServer) Grid(Top, FMath::Clamp(int32(R / TopStep), 12, 76), FMath::Clamp(int32(2.f * PI * R / (TopStep * 1.07f)), 48, 340), true);
+	Grid(TopSolid, FMath::Clamp(int32(R / 500.f), 10, 44), NS, false);
 
 	// ---- the rim and the root: rings of the outline going down, sheer then tapering ----
 	const float RimH = FMath::Clamp(R * 0.12f, 800.f, 2500.f);
@@ -387,74 +394,202 @@ void AWRSkyScenery::BuildIsland()
 
 	UMaterialInterface* Ground = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Terrain/M_LandGround.M_LandGround"));
 	const float Cull = WRTune(TEXT("skyWorld.islandCull"), 0.f);
-	for (FMeshOut* Out : { &Top, &Rim })
+	for (FMeshOut* Out : { &Top, &TopSolid, &Rim })
 	{
+		if (Out->V.Num() == 0) continue;
+		const bool bSolid = Out != &Top, bDrawn = Out != &TopSolid;
 		UProceduralMeshComponent* P = NewObject<UProceduralMeshComponent>(this);
 		P->SetupAttachment(GetRootComponent());
 		// (an island someone wakes on is cooked at once: its collision is there before their pawn is)
 		P->bUseAsyncCooking = !bCookNow;
-		P->SetCollisionProfileName(TEXT("BlockAll"));
-		P->SetCollisionObjectType(ECC_WorldStatic);
+		if (bSolid)
+		{
+			P->SetCollisionProfileName(TEXT("BlockAll"));
+			P->SetCollisionObjectType(ECC_WorldStatic);
+		}
+		else
+		{
+			P->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		}
 		P->SetCanEverAffectNavigation(false);
-		P->CreateMeshSection_LinearColor(0, Out->V, Out->T, Out->N, Out->UV, Out->C, Out->Tan, true);
-		if (Ground && !bServer) P->SetMaterial(0, Ground);
+		if (!bDrawn)
+		{
+			P->SetVisibility(false);
+			P->SetCastShadow(false);
+		}
+		if (Out == &Top && bLayered)
+		{
+			P->CreateMeshSection_LinearColor(0, Out->V, Out->T, Out->N, Out->UV, Out->UV1, Out->UV2, Out->UV3, Out->C, Out->Tan, false);
+			P->SetMaterial(0, TopLook);
+		}
+		else
+		{
+			P->CreateMeshSection_LinearColor(0, Out->V, Out->T, Out->N, Out->UV, Out->C, Out->Tan, bSolid);
+			if (Ground && bDrawn && !bServer) P->SetMaterial(0, Ground);
+		}
 		if (Cull > 0.f) P->SetCullDistance(Cull);
 		P->RegisterComponent();
 	}
 
-	// ---- the lip: grass over the edge, roots and vines down the rim (looks, no collision) ----
+	// ---- the lip: the turf's grass rolling over the edge, roots and vines down the rim (looks, no collision) ----
 	WRForestLook::FBuild B(this, 0.f);
+	// (its own build, so its parts can be culled near: they're a few centimetres across)
+	WRForestLook::FBuild LipB(this, 0.f);
+	const float LipCull = WRTune(TEXT("skyWorld.decor.lipCull"), 20000.f);
+	if (!bServer)
 	{
-		FLinearColor Turf = SkSRGB(0x8F, 0xA7, 0x7A);
-		switch (I.Zone)
-		{
-		case '2': Turf = SkSRGB(0x86, 0xA8, 0x6A); break;
-		case '3': Turf = SkSRGB(0x8E, 0x9A, 0x78); break;
-		case '4': Turf = SkSRGB(0x9A, 0xAE, 0x8A); break;
-		case '5': Turf = SkSRGB(0x6E, 0x7A, 0x66); break;
-		default: break;
-		}
 		const bool bBare = I.Kind == TEXT("rock") || I.Kind == TEXT("temple");
 		const float Perim = 2.f * PI * R;
-		const int32 Tufts = FMath::Clamp(int32(Perim / (bBare ? 700.f : 320.f)), 12, 130);
-		for (int32 t = 0; t < Tufts; ++t)
+		// The turf's own grass over the edge: real clumps (the MW pack's, in the zone's tint), leaning out over the drop and
+		// hanging down the face's first metre, in runs with bare gaps. (Look round 12-03: three green spikes a tuft read as
+		// claw marks, and their shadows as scratches down the face; these cast none.)
+		UWRSkyWorld* SkyW = UWRSkyWorld::Get(this);
+		const TArray<UStaticMesh*> GrassM = SkyW ? SkyW->SkyGrass() : TArray<UStaticMesh*>();
+		UMaterialInterface* GrassLook = SkyW ? SkyW->SkyGrassLook(I.Zone, false) : nullptr;
+		if (GrassM.Num() == 4 && GrassLook)
 		{
-			const float A = 2.f * PI * (t + 0.6f * B.Rand(t * 5 + 700)) / Tufts;
-			const FVector2D Dir(FMath::Cos(A), FMath::Sin(A));
-			const float E = I.EdgeRadius(A);
-			const FVector At(Dir * (E + 10.f), TopAt(Dir * E) - 25.f);
-			for (int32 b = 0; b < 3; ++b)
+			TArray<FTransform> Fringe[4];
+			const int32 N = FMath::Clamp(int32(Perim / (bBare ? 200.f : 75.f)), 24, 2200);
+			for (int32 t = 0; t < N; ++t)
 			{
-				// Blades over the lip, combed down by their own weight and outward.
-				const FVector Hang = FVector(Dir * (0.5f + 0.3f * B.Rand(t * 7 + b)), -1.f).GetSafeNormal();
-				const FVector Side(-Dir.Y * (b - 1) * 14.f, Dir.X * (b - 1) * 14.f, 0.f);
-				B.K.Spike(FSurf::Cloth(Turf * (0.42f + 0.12f * B.Rand(t + b * 31))), At + Side, Hang, 10.f, 45.f + 75.f * B.Rand(t * 11 + b));
+				const float A = 2.f * PI * (t + 0.8f * B.Rand(t * 5 + 700)) / N;
+				const FVector2D Dir(FMath::Cos(A), FMath::Sin(A)), Side(-Dir.Y, Dir.X);
+				const float E = I.EdgeRadius(A);
+				if (N2(A * E / 900.f, 3.1f, I.Seed + 71) < (bBare ? 0.2f : -0.5f)) continue;
+				// (not where a temple's paving or a worn path comes out to the lip)
+				const WRSkyTop::FSample S = WRSkyTop::At(I, Dir * E * 0.95f);
+				if (S.Paved > 0.5f || S.Path > 0.5f) continue;
+				const int32 Mi = int32(B.Rand(t * 5 + 701) * 4.f) % 4;
+				const FBox Mb = GrassM[Mi]->GetBoundingBox();
+				const float MeshH = FMath::Max(10.f, float(Mb.Max.Z - Mb.Min.Z));
+				const int32 Row = t % 3;
+				const bool bHang = Row == 1, bInner = Row == 2 && ((t / 3) & 1);
+				// Over the edge: rooted on the roll-over, tipped 50-100 degrees out; hanging: rooted at the edge, pointing down
+				// the face and a little out; an inner row on the roll-over, leaning out (the turf thickens to the edge).
+				const float Tilt = FMath::DegreesToRadians(bHang ? 125.f + 40.f * B.Rand(t * 5 + 702) : bInner ? 15.f + 30.f * B.Rand(t * 5 + 702) : 50.f + 50.f * B.Rand(t * 5 + 702));
+				const float Rho = bHang ? 1.f : bInner ? 0.95f + 0.02f * B.Rand(t * 5 + 703) : 0.975f + 0.02f * B.Rand(t * 5 + 703);
+				const FVector2D L = Dir * E * Rho;
+				const float H = (bHang ? 70.f + 70.f * B.Rand(t * 5 + 704) : 70.f + 60.f * B.Rand(t * 5 + 704)) * (I.Zone == '5' ? 1.3f : 1.f);
+				const FQuat Q = FQuat(FVector(Side, 0.f), Tilt) * FQuat(FVector::UpVector, 2.f * PI * B.Rand(t * 5 + 705));
+				Fringe[Mi].Emplace(Q, FVector(L, TopAt(L) - (bHang ? 12.f : 4.f)), FVector(H / MeshH));
+			}
+			for (int32 m = 0; m < 4; ++m)
+			{
+				if (Fringe[m].Num() == 0) continue;
+				UHierarchicalInstancedStaticMeshComponent* Hm = NewObject<UHierarchicalInstancedStaticMeshComponent>(this);
+				Hm->SetStaticMesh(GrassM[m]);
+				Hm->SetMaterial(0, GrassLook);
+				Hm->SetupAttachment(GetRootComponent());
+				Hm->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+				Hm->SetCanEverAffectNavigation(false);
+				Hm->SetCastShadow(false);
+				Hm->SetCullDistances(0, int32(LipCull));
+				Hm->RegisterComponent();
+				Hm->AddInstances(Fringe[m], false, false, false);
 			}
 		}
-		const int32 Vines = FMath::Clamp(int32(Perim / (bBare ? 2400.f : 1100.f)), 4, 44);
-		for (int32 v = 0; v < Vines; ++v)
+		// Roots of the turf over the lip and down the face, and vines hanging in curtains, both against the rock (they
+		// stood a metre and more off the face, straight rods that read as wires, 12-03).
+		const FLinearColor Turf = WRSkyTop::At(I, FVector2D(0.f, 0.f)).Col;
+		const FSurf VineS = FSurf::Wood(FMath::Lerp(Turf, SkSRGB(0x4A, 0x52, 0x3A), 0.6f) * 0.4f);
+		const int32 Curtains = FMath::Clamp(int32(Perim / (bBare ? 8000.f : 4000.f)), 2, 36);
+		TArray<FTransform> VineLeaves[4];
+		for (int32 c = 0; c < Curtains; ++c)
 		{
-			const float A = 2.f * PI * (v + B.Rand(v * 3 + 800)) / Vines;
-			const FVector2D Dir(FMath::Cos(A), FMath::Sin(A)), Sd(-Dir.Y, Dir.X);
-			const float E = I.EdgeRadius(A) * 1.012f + 30.f;
-			// Roots of the turf (brown, thicker) or vines (grey-green), down the rim face and some on into the air.
-			const bool bRoot = B.Rand(v * 3 + 801) < 0.5f;
-			const FSurf S = bRoot ? SkCedar(0.55f + 0.2f * B.Rand(v)) : FSurf::Cloth(FMath::Lerp(Turf, SkSRGB(0x6B, 0x6E, 0x5E), 0.5f) * 0.42f);
-			const float Thick = bRoot ? 8.f + 8.f * B.Rand(v * 3 + 802) : 4.f + 3.f * B.Rand(v * 3 + 803);
-			const float Len = RimH * (0.6f + 1.1f * B.Rand(v * 3 + 804));
-			FVector P(Dir * E, TopAt(Dir * I.EdgeRadius(A)) - 40.f);
-			for (int32 g = 0; g < 3; ++g)
+			const float A0 = 2.f * PI * (c + B.Rand(c * 7 + 800)) / Curtains;
+			const float E0 = I.EdgeRadius(A0);
+			const int32 NV = 4 + int32(B.Rand(c * 7 + 801) * 5.f);
+			const bool bLeafy = B.Rand(c * 7 + 802) < 0.85f;
+			for (int32 v = 0; v < NV; ++v)
 			{
-				const FVector Q = P + FVector(Dir * (g == 0 ? 25.f : 8.f) + Sd * 60.f * (B.Rand(v * 9 + g) - 0.5f), -Len / 3.f);
-				B.K.Rod(S, P, Q, Thick * (1.f - 0.25f * g));
-				P = Q;
+				const float A = A0 + (v - NV * 0.5f) * (55.f + 45.f * B.Rand(c * 31 + v)) / E0;
+				const float Thick = 4.f + 3.f * B.Rand(c * 31 + v + 5);
+				const float Len = FMath::Min(RimH * 0.9f, 200.f + 450.f * B.Rand(c * 31 + v + 9));
+				const float Phase = 6.f * B.Rand(c * 31 + v + 13);
+				const float Z0 = TopAt(FVector2D(FMath::Cos(A), FMath::Sin(A)) * I.EdgeRadius(A)) - 6.f;
+				FVector Prev = FVector::ZeroVector;
+				const int32 Segs = FMath::Max(2, int32(Len / 80.f));
+				for (int32 k = 0; k <= Segs; ++k)
+				{
+					const float Z = Z0 - Len * k / Segs;
+					const float Ak = A + 12.f * FMath::Sin(k * 0.9f + Phase) / I.EdgeRadius(A);
+					const FVector2D Dk(FMath::Cos(Ak), FMath::Sin(Ak));
+					const FVector P(Dk * (RimOut(I, Ak, Z, RimH, RimRows) + Thick * 0.5f + 4.f), Z);
+					if (k > 0) LipB.K.Rod(VineS, Prev, P, Thick);
+					if (k > 0 && bLeafy && GrassM.Num() == 4)
+					{
+						// Its leaves: a small clump of the turf's own grass trailing down it (cube leaves read as beads).
+						const int32 Mi = (c + v + k) % 4;
+						const FBox Mb = GrassM[Mi]->GetBoundingBox();
+						const float Sc = (40.f + 30.f * B.Rand(c * 31 + v * 7 + k)) / FMath::Max(10.f, float(Mb.Max.Z - Mb.Min.Z));
+						const FQuat Q = FQuat(FVector(-Dk.Y, Dk.X, 0.f), FMath::DegreesToRadians(150.f + 25.f * B.Rand(c * 31 + v * 7 + k + 1))) * FQuat(FVector::UpVector, 6.f * B.Rand(c * 31 + v * 7 + k + 2));
+						VineLeaves[Mi].Emplace(Q, P + FVector(Dk * 4.f, 6.f), FVector(Sc));
+					}
+					Prev = P;
+				}
+			}
+		}
+		const int32 Roots = FMath::Clamp(int32(Perim / (bBare ? 6000.f : 3200.f)), 2, 40);
+		for (int32 r = 0; r < Roots; ++r)
+		{
+			const float A = 2.f * PI * (r + B.Rand(r * 7 + 900)) / Roots;
+			const FVector2D Dir(FMath::Cos(A), FMath::Sin(A));
+			const float E = I.EdgeRadius(A);
+			const float Thick = 7.f + 7.f * B.Rand(r * 7 + 901);
+			const FSurf S = SkCedar(0.5f + 0.25f * B.Rand(r * 7 + 902));
+			// From under the turf 60 cm in, over the lip, then down the face 1-3.5 m, thinning, one side root.
+			const float Ze = TopAt(Dir * E);
+			TArray<FVector> Pts;
+			Pts.Add(FVector(Dir * (E - 60.f), TopAt(Dir * (E - 60.f)) - 6.f));
+			Pts.Add(FVector(Dir * (E + 2.f), Ze - 4.f));
+			const float Down = 100.f + 250.f * B.Rand(r * 7 + 903);
+			for (int32 k = 1; k <= 3; ++k)
+			{
+				const float Z = Ze - Down * k / 3.f;
+				const float Ak = A + 20.f * (B.Rand(r * 7 + 903 + k) - 0.5f) / E;
+				Pts.Add(FVector(FVector2D(FMath::Cos(Ak), FMath::Sin(Ak)) * (RimOut(I, Ak, Z, RimH, RimRows) + Thick * 0.4f + 2.f), Z));
+			}
+			for (int32 k = 0; k + 1 < Pts.Num(); ++k) LipB.K.Rod(S, Pts[k], Pts[k + 1], Thick * (1.f - 0.18f * k));
+			const FVector Fork = Pts[2];
+			const float Af = A + 35.f / E * (B.Rand(r * 7 + 908) < 0.5f ? -1.f : 1.f);
+			const FVector ForkEnd(FVector2D(FMath::Cos(Af), FMath::Sin(Af)) * (RimOut(I, Af, Fork.Z - 90.f, RimH, RimRows) + 3.f), Fork.Z - 90.f);
+			LipB.K.Rod(S, Fork, ForkEnd, Thick * 0.45f);
+		}
+		for (int32 m = 0; m < 4 && GrassLook; ++m)
+		{
+			if (VineLeaves[m].Num() == 0) continue;
+			UHierarchicalInstancedStaticMeshComponent* Hm = NewObject<UHierarchicalInstancedStaticMeshComponent>(this);
+			Hm->SetStaticMesh(GrassM[m]);
+			Hm->SetMaterial(0, GrassLook);
+			Hm->SetupAttachment(GetRootComponent());
+			Hm->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			Hm->SetCanEverAffectNavigation(false);
+			Hm->SetCastShadow(false);
+			Hm->SetCullDistances(0, int32(LipCull));
+			Hm->RegisterComponent();
+			Hm->AddInstances(VineLeaves[m], false, false, false);
+		}
+	}
+	{
+		// (the lip's blocks, culled near)
+		TSet<UActorComponent*> Before(GetComponents());
+		LipB.Finish();
+		for (UActorComponent* Cmp : GetComponents())
+		{
+			if (Before.Contains(Cmp)) continue;
+			if (UInstancedStaticMeshComponent* Ism = Cast<UInstancedStaticMeshComponent>(Cmp))
+			{
+				Ism->SetCullDistances(0, int32(LipCull));
+				Ism->SetCastShadow(false);
 			}
 		}
 	}
 
 	// ---- the levistone keel: a beard of pale crystal on the root's lower third (the Weeping Isle's 60 m one), a crown of
 	// big ones at the keel's tip (or crowded onto a broken face) that reads from the ground, cyan at night ----
-	const FSurf Levi = FSurf::Glass(SkSRGB(0xC6, 0xE2, 0xF0) * 0.7f, 0.35f), LeviSmall = FSurf::Glass(SkSRGB(0xB8, 0xD8, 0xEA) * 0.64f, 0.3f);
+	// (by day pale glass, barely lit: six-sided crystals with points; glowing 0.35 as cones, every island hung white paper
+	// teeth over the land)
+	const FSurf Levi = FSurf::Glass(SkSRGB(0xB4, 0xD6, 0xE8) * 0.62f, 0.05f), LeviSmall = FSurf::Glass(SkSRGB(0xA8, 0xCC, 0xE0) * 0.58f, 0.04f);
 	const FSurf LeviNight = FSurf::Lit(SkSRGB(0x4F, 0xD4, 0xF0) * 0.6f, 4.f);
 	const int32 Crystals = FMath::Clamp(int32(R / 260.f) + int32(I.Beard / 300.f), 6, 70);
 	for (int32 k = 0; k < Crystals; ++k)
@@ -465,13 +600,13 @@ void AWRSkyScenery::BuildIsland()
 		const float Len = (I.Beard > 0.f ? 900.f + I.Beard * 0.45f * B.Rand(k * 5 + 4) : 450.f + 1150.f * B.Rand(k * 5 + 4)) * (0.6f + 0.4f * (1.f - Tr));
 		const FVector Dir = FVector(FMath::Cos(A) * 0.35f, FMath::Sin(A) * 0.35f, -1.f).GetSafeNormal();
 		const float Diam = Len * (0.16f + 0.08f * B.Rand(k * 7 + 5));
-		B.K.Spike(Levi, Base - Dir * Diam * 0.4f, Dir, Diam, Len);
+		B.K.Crystal(Levi, Base - Dir * Diam * 0.4f, Dir, Diam, Len, 360.f * B.Rand(k * 7 + 6));
 		B.N.Spike(LeviNight, Base - Dir * Diam * 0.2f, Dir, Diam * 0.55f, Len * 1.03f);
 		// Little ones round the big ones (a beard, not a spike).
 		for (int32 j = 0; j < 2; ++j)
 		{
 			const FVector Side = FVector(FMath::Cos(A + 1.7f * (j ? 1 : -1)), FMath::Sin(A + 1.7f * (j ? 1 : -1)), 0.f) * Diam * 0.6f;
-			B.K.Spike(LeviSmall, Base + Side, (Dir + Side.GetSafeNormal() * 0.3f).GetSafeNormal(), Diam * 0.45f, Len * 0.45f);
+			B.K.Crystal(LeviSmall, Base + Side, (Dir + Side.GetSafeNormal() * 0.3f).GetSafeNormal(), Diam * 0.45f, Len * 0.45f, 360.f * B.Rand(k * 7 + j + 8));
 		}
 	}
 	{
@@ -485,7 +620,7 @@ void AWRSkyScenery::BuildIsland()
 			const FVector Base = KeelTip + FVector(FMath::Cos(A) * Spread, FMath::Sin(A) * Spread, 150.f);
 			const FVector Dir = FVector(FMath::Cos(A) * (0.25f + 0.35f * B.Rand(c + 930)), FMath::Sin(A) * (0.25f + 0.35f * B.Rand(c + 930)), -1.f).GetSafeNormal();
 			const float Len = Big * (0.55f + 0.45f * B.Rand(c + 940));
-			B.K.Spike(Levi, Base, Dir, Len * 0.24f, Len);
+			B.K.Crystal(Levi, Base, Dir, Len * 0.24f, Len, 360.f * B.Rand(c + 945));
 			B.N.Spike(LeviNight, Base + Dir * 20.f, Dir, Len * 0.13f, Len * 1.02f);
 		}
 		if (bSecondKeel)
@@ -495,7 +630,7 @@ void AWRSkyScenery::BuildIsland()
 				const float A = 2.f * PI * c / 3.f + B.Rand(c + 950);
 				const FVector Dir = FVector(FMath::Cos(A) * 0.3f, FMath::Sin(A) * 0.3f, -1.f).GetSafeNormal();
 				const float Len = Big * 0.6f * (0.6f + 0.4f * B.Rand(c + 960));
-				B.K.Spike(Levi, SecondTip + FVector(0, 0, 160.f), Dir, Len * 0.24f, Len);
+				B.K.Crystal(Levi, SecondTip + FVector(0, 0, 160.f), Dir, Len * 0.24f, Len, 360.f * B.Rand(c + 965));
 				B.N.Spike(LeviNight, SecondTip + FVector(0, 0, 160.f) + Dir * 20.f, Dir, Len * 0.13f, Len * 1.02f);
 			}
 		}

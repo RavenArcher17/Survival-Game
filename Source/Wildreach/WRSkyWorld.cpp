@@ -7,6 +7,7 @@
 #include "WRSkyLook.h"
 #include "WRSkyAir.h"
 #include "WRSkySceneryParts.h"
+#include "WRSkyTop.h"
 #include "WRCharacter.h"
 #include "WRCharacterBase.h"
 #include "WRFarm.h"
@@ -89,8 +90,9 @@ namespace WRSkyWorldImpl
 	/** A gangway lift's top (AWRSkyLift::bLip; local to the shaft's foot, Rise up, the island toward -X): a timber stage
 	 *  beside the shaft, not over it (the cage comes up past its edge and opens onto it), hung on chains from the headframe
 	 *  whose legs stand on two runners either side of the shaft; then the gangway, a plank deck on chains with posts and
-	 *  chain handrails, level from the stage's far edge to its landing on the island's top (LipL). Collision: the stage, the
-	 *  runners, the deck and its side rails (a walkway 2.4 m wide, nobody steps off it by accident 500 m up). */
+	 *  chain handrails, from the stage's far edge to where it reaches the island's turf (LipL: just inside its lip), there
+	 *  set on a stone sill. Collision: the stage, the runners, the deck and its side rails (a walkway 2.4 m wide, nobody
+	 *  steps off it by accident 500 m up). */
 	void LiftGangway(WRForestLook::FBuild& B, float Rise, const FVector& LipL)
 	{
 		const FVector Top(0.f, 0.f, Rise);
@@ -110,9 +112,10 @@ namespace WRSkyWorldImpl
 			B.Line(Top + FVector(0.f, 250.f * e, 890.f), Top + FVector(-640.f, 228.f * e, 10.f), 3.f, 20.f, SkChainC(), 10);
 			B.Line(Top + FVector(0.f, 250.f * e, 890.f), Top + FVector(310.f, 220.f * e, 10.f), 3.f, 10.f, SkChainC(), 8);
 		}
-		// The gangway: from the stage's far edge to its landing, level (the stage stands at the landing's height).
+		// The gangway: from the stage's far edge down (or up) to the turf at the lip (the stage stands at the landing's
+		// height, further in: run on level to it, the deck hung a metre and more over the top, 12-03).
 		const FVector P0 = Top + FVector(-650.f, 0.f, 0.f);
-		const FVector P1(LipL.X, LipL.Y, Top.Z + FMath::Clamp(float(LipL.Z) - Rise, -150.f, 150.f));
+		const FVector P1(LipL.X, LipL.Y, Top.Z + FMath::Clamp(float(LipL.Z) - Rise, -260.f, 260.f));
 		const FVector Run = P1 - P0;
 		const float Len = float(Run.Size());
 		if (Len < 100.f) return;
@@ -149,6 +152,10 @@ namespace WRSkyWorldImpl
 				B.K.Rod(SkChainIron(), OnChain, P0 + Along * (Len * T) + Sd, 2.f);
 			}
 		}
+		// Its end on the turf: a stone sill the deck rests on and the end posts stand in, half sunk.
+		const FRotator Flat(0.f, Rot.Yaw, 0.f);
+		B.K.Add(SkRimStone('1', 0.9f), FVector(170.f, 340.f, 80.f), P1 + Along * 70.f - FVector(0.f, 0.f, 50.f), Flat);
+		B.Box(P1 + Along * 70.f - FVector(0.f, 0.f, 50.f), FVector(85.f, 170.f, 40.f), Flat);
 	}
 }
 
@@ -518,6 +525,13 @@ void AWRSkyLift::BeginPlay()
 	BuildLook();
 }
 
+void AWRSkyLift::EndPlay(const EEndPlayReason::Type Reason)
+{
+	if (Frame) Frame->Destroy();
+	Frame = nullptr;
+	Super::EndPlay(Reason);
+}
+
 void AWRSkyLift::BuildLook()
 {
 	if (bBuilt) return;
@@ -527,7 +541,7 @@ void AWRSkyLift::BuildLook()
 	SetActorRotation(Face);
 	// The headframe on the island's lip (Rise up): two timber A-frames 9 m, a cross-head, the 3.2 m iron sheave over the
 	// cage and the counterweight's falls; the winch (drum, crank, pawl) beside it. The foot stage on the cliff top.
-	AWRSkyScenery* Frame = nullptr;
+	Frame = nullptr;
 	{
 		FActorSpawnParameters SP;
 		SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
@@ -558,15 +572,35 @@ void AWRSkyLift::BuildLook()
 			B.Box(Top + Y + FVector(0, 0, 450.f), FVector(30.f, 20.f, 450.f));
 		}
 		B.K.Rod(SkCedar(0.9f), Top + FVector(0, -260.f, 900.f), Top + FVector(0, 260.f, 900.f), 34.f, true);
-		if (bLip) LiftGangway(B, Rise, GetActorTransform().InverseTransformPosition(FVector(Lip)));
+		if (bLip)
+		{
+			// The deck runs to where the island's turf begins, just inside its lip (WRSkyTop's paths lead on from there).
+			FVector End = FVector(Lip);
+			if (const FWRSkyIsleData::FIsland* I = FWRSkyIsleData::Get().IslandAt(FVector(Lip), 600.f, 6000.f, 6000.f))
+			{
+				FVector E;
+				if (WRSkyTop::GangwayEnd(*I, GetActorLocation(), FVector(Lip), E)) End = FVector(E.X, E.Y, I->TopZ(E));
+			}
+			LiftGangway(B, Rise, GetActorTransform().InverseTransformPosition(End));
+		}
 		// The winch beside the frame: drum, spokes, a crank handle, the pawl on its ratchet.
 		const FVector Wn = Top + WinchAt();
 		B.K.Add(SkCedar(0.85f), FVector(120.f, 120.f, 160.f), Wn + FVector(0, 0, 90.f), FRotator(0.f, 0.f, 90.f), EWRLookMesh::Cylinder);
 		for (int32 e = -1; e <= 1; e += 2) B.K.Add(SkCedar(0.75f), FVector(30.f, 160.f, 140.f), Wn + FVector(0, 90.f * e, 70.f), FRotator::ZeroRotator);
 		B.K.Disc(SkRustIron(), Wn + FVector(0, 96.f, 90.f), FVector(0, 1, 0), 140.f, 10.f);
 		B.Box(Wn + FVector(0, 0, 80.f), FVector(70.f, 100.f, 80.f));
-		const FVector WnF = WinchAt();
+		// The foot's winch on the land's own ground where it stands, on two sleepers between its cheeks (it hung in the air
+		// beside the stage wherever the cliff top sloped away, 12-03; the scenery's ground counts boxes too, and a winch
+		// built again stood on the last one's).
+		const FVector WnW = GetActorTransform().TransformPosition(WinchAt());
+		const FVector WnF(WinchAt().X, WinchAt().Y, FMath::Clamp(WRLand::GroundZAt(WnW, float(WnW.Z)) - float(GetActorLocation().Z), -300.f, 300.f) - 5.f);
 		B.K.Add(SkCedar(0.85f), FVector(120.f, 120.f, 160.f), WnF + FVector(0, 0, 90.f), FRotator(0.f, 0.f, 90.f), EWRLookMesh::Cylinder);
+		for (int32 e = -1; e <= 1; e += 2)
+		{
+			B.K.Add(SkCedar(0.75f), FVector(30.f, 160.f, 140.f), WnF + FVector(0, 90.f * e, 70.f), FRotator::ZeroRotator);
+			B.K.Add(SkCedar(0.7f), FVector(200.f, 26.f, 22.f), WnF + FVector(0, 70.f * e, 6.f), FRotator(0.f, 90.f, 0.f));
+		}
+		B.K.Disc(SkRustIron(), WnF + FVector(0, 96.f, 90.f), FVector(0, 1, 0), 140.f, 10.f);
 		B.Box(WnF + FVector(0, 0, 80.f), FVector(70.f, 100.f, 80.f));
 		// The brazier on the headframe's top (L6's night read).
 		SkBrazier(B, Top + (bLip ? FVector(-600.f, -170.f, 0.f) : FVector(-200.f, -320.f, 0.f)), 3200.f);
@@ -1342,8 +1376,11 @@ void UWRSkyWorld::StepBuild()
 				BuildWorst = FMath::Max(BuildWorst, Dt);
 				BuildMb += (double(FPlatformMemory::GetStats().UsedPhysical) - double(FrameMem0)) / 1048576.0;
 			};
+			// (and no more than skyWorld.buildFrameMs of them once one is built: a dressed island top costs tens of ms)
+			const double FrameBudget = Tn(TEXT("skyWorld.buildFrameMs"), 30.f) / 1000.0;
 			for (int32 n = 0; n < PerFrame && PiecesBuilt < Pieces.Num(); ++n, ++PiecesBuilt)
 			{
+				if (n > 0 && FPlatformTime::Seconds() - FrameT0 > FrameBudget) break;
 				const FPiece& Pc = Pieces[PiecesBuilt];
 				AWRSkyScenery* A = World->SpawnActor<AWRSkyScenery>(AWRSkyScenery::StaticClass(), FTransform(FRotator(0.f, Pc.Yaw, 0.f), Pc.At), P);
 				if (!A) continue;
@@ -1863,6 +1900,8 @@ void UWRSkyWorld::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
 	StepBuild();
+	// (the grass grows on whatever islands are up: the waking isles before the rest)
+	StepCover();
 	if (!bSceneryDone) return;
 	StepDrift();
 	StepLights(DeltaTime);

@@ -1,6 +1,6 @@
-// The Sky's scenery builders: island decoration, bridges and chain walks, wind-poles, waterfalls, the Flue's shaft, the
-// Undercloud's bank, the Paper Titan, the Great Kite, the Ring's cloud cap and spore column, the Chain Cliffs' head
-// (cooks/biome-sky.md 2.1-2.4, 2.7; cooks/build-biome-sky.md 2.2-2.5). See WRSkySceneryParts.h.
+// The Sky's scenery builders: bridges and chain walks, wind-poles, waterfalls, the Flue's shaft, the Undercloud's bank,
+// the Paper Titan, the Great Kite, the Ring's cloud cap and spore column, the Chain Cliffs' head (cooks/biome-sky.md
+// 2.1-2.4, 2.7; cooks/build-biome-sky.md 2.2-2.5). See WRSkySceneryParts.h; the islands' decoration is WRSkyDecor.cpp.
 
 #include "WRSkySceneryParts.h"
 #include "WRSkyWorld.h"
@@ -95,129 +95,7 @@ bool WRSkyParts::FCtx::OnTop(float X, float Y, float Margin) const
 	return L2.Size() + Margin <= I->EdgeRadius(FMath::Atan2(L2.Y, L2.X));
 }
 
-// ================================================================================================ decoration
-
-void WRSkyParts::Decorate(FCtx& C)
-{
-	// Every island (SKY 2.4 decoration rule, build 2.4): cloudpine cedars and junipers leaning 12-30 degrees downwind
-	// (west), wind-combed grass, boulders at the rim, wind-poles every 150 m round the lip, levistone glints in the rim.
-	// Nothing within 15 m of a site, a kit place or a bridge's end; nothing in the lagoon or the pool.
-	if (!C.I) return;
-	const FWRSkyIsleData::FIsland& I = *C.I;
-	AWRSkyScenery* A = C.A;
-	const bool bServer = A->GetNetMode() == NM_DedicatedServer;
-	TArray<FVector2D> Keep;
-	for (const FWRSkyIsleData::FSite& S : C.D.Sites) if (S.Island == I.Id) Keep.Add(FVector2D(C.L(S.At)));
-	for (const FWRSkyIsleData::FSite& S : C.D.Kit) if (S.Island == I.Id) Keep.Add(FVector2D(C.L(S.At)));
-	for (const FWRSkyIsleData::FBridge& Br : C.D.Bridges)
-	{
-		if (Br.From == I.Id) Keep.Add(FVector2D(C.L(Br.A)));
-		if (Br.To == I.Id) Keep.Add(FVector2D(C.L(Br.B)));
-	}
-	for (const FWRSkyIsleData::FLift& Lf : C.D.Lifts) if (Lf.Island == I.Id) Keep.Add(FVector2D(C.L(FVector(Lf.Foot.X, Lf.Foot.Y, 0.f))));
-	// (a gangway lift's landing on the top: kept clear for the gangway's end)
-	for (const FWRSkyIsleData::FLift& Lf : C.D.Lifts) if (Lf.Island == I.Id && Lf.bLip) Keep.Add(FVector2D(C.L(FVector(Lf.Lip.X, Lf.Lip.Y, 0.f))));
-	const float Clear = WRTune(TEXT("skyWorld.decor.clear"), 1500.f);
-	auto Free = [&](const FVector2D& P, float R) { for (const FVector2D& K : Keep) if (FVector2D::Distance(K, P) < R) return false; return true; };
-	const float Area = PI * I.R() * I.RMin() / 10000.f;   // m2
-	const float WindLocal = 180.f - I.Yaw;                 // the kit's +X lean, turned downwind (the wind blows west)
-
-	// ---- trees (instanced per species and variant; a trunk box each) ----
-	struct FTreeOut { FName Sp; int32 Var; FTransform Xf; };
-	TArray<FTreeOut> Trees;
-	const bool bTemple = I.Kind == TEXT("temple");
-	const int32 NTrees = bTemple ? 3 : FMath::Clamp(int32(Area / WRTune(TEXT("skyWorld.decor.treeArea"), 1600.f)), 1, 60);
-	for (int32 t = 0; t < NTrees * 3 && Trees.Num() < NTrees; ++t)
-	{
-		const float Rho = 0.25f + 0.62f * FMath::Sqrt(C.Rand(t * 13 + 1));
-		const float Ang = t * 2.39996f + C.Rand(t * 13 + 2);
-		const FVector2D P = FVector2D(FMath::Cos(Ang), FMath::Sin(Ang)) * I.EdgeRadius(Ang) * Rho;
-		if (!Free(P, Clear)) continue;
-		if (I.bLagoon && Rho < 0.82f) continue;
-		if (I.bPool && Rho < 0.32f) continue;
-		const bool bRocky = I.Kind == TEXT("rock") || I.Zone == '4' || bTemple;
-		const FName Sp = (bRocky ? C.Rand(t * 13 + 3) < 0.65f : C.Rand(t * 13 + 3) < 0.22f) ? FName(TEXT("juniper")) : FName(TEXT("cloud_cedar"));
-		const float H = Sp == TEXT("juniper") ? 250.f + 200.f * C.Rand(t * 13 + 4) : (I.Zone == '5' ? 700.f : 900.f) + 900.f * C.Rand(t * 13 + 4) * (1.f - 0.4f * Rho);
-		const int32 Var = int32(C.Rand(t * 13 + 5) * 4.f) % 4;
-		const FVector Base(P.X, P.Y, C.G(P.X, P.Y) - 15.f);
-		const float Sc = H / FMath::Max(1.f, WRTreeKit::ReferenceHeight(Sp));
-		Trees.Add({ Sp, Var, FTransform(FRotator(0.f, WindLocal + (C.Rand(t * 13 + 6) - 0.5f) * 30.f, 0.f), Base, FVector(Sc)) });
-		Keep.Add(P);
-		if (Sp == TEXT("cloud_cedar")) C.B.Box(Base + FVector(0, 0, H * 0.2f), FVector(WRTreeKit::ReferenceRadius(Sp) * Sc * 0.8f, WRTreeKit::ReferenceRadius(Sp) * Sc * 0.8f, H * 0.2f));
-	}
-	if (!bServer)
-	{
-		TMap<FString, UHierarchicalInstancedStaticMeshComponent*> Comps;
-		for (const FTreeOut& T : Trees)
-		{
-			const FString Key = FString::Printf(TEXT("%s_%d"), *T.Sp.ToString(), T.Var);
-			UHierarchicalInstancedStaticMeshComponent*& H = Comps.FindOrAdd(Key);
-			if (!H)
-			{
-				UStaticMesh* Mesh = WRTreeKit::Mesh(GetTransientPackage(), T.Sp, T.Var);
-				if (!Mesh) continue;
-				H = NewObject<UHierarchicalInstancedStaticMeshComponent>(A);
-				H->SetStaticMesh(Mesh);
-				H->SetupAttachment(A->GetRootComponent());
-				H->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-				H->SetCanEverAffectNavigation(false);
-				H->SetCullDistances(0, int32(WRTune(TEXT("skyWorld.decor.treeCull"), 90000.f)));
-				H->RegisterComponent();
-			}
-			H->AddInstance(T.Xf);
-		}
-	}
-	// ---- grass tufts combed downwind, and flax / cloudberry in the gardens ----
-	const int32 NTufts = FMath::Clamp(int32(Area / 120.f), 12, 260);
-	const FVector Down = FRotator(0.f, WindLocal, 0.f).Vector();
-	for (int32 t = 0; t < NTufts; ++t)
-	{
-		const float Rho = 0.1f + 0.85f * FMath::Sqrt(C.Rand(t * 7 + 300));
-		const float Ang = t * 2.39996f + 0.7f;
-		const FVector2D P = FVector2D(FMath::Cos(Ang), FMath::Sin(Ang)) * I.EdgeRadius(Ang) * Rho;
-		if (!Free(P, 300.f) || (I.bLagoon && Rho < 0.8f) || (bTemple && Rho < 0.82f)) continue;
-		const FVector Base(P.X, P.Y, C.G(P.X, P.Y));
-		const bool bFlax = (I.Kind == TEXT("garden")) && C.Rand(t * 7 + 301) < 0.35f;
-		const FSurf Blade = bFlax ? SkFlax() : I.Zone == '5' ? FSurf::Cloth(SkSRGB(0x6E, 0x7A, 0x66) * 0.5f) : FSurf::Cloth(FMath::Lerp(SkSRGB(0x9D, 0xB5, 0x9A), SkSRGB(0xC8, 0xCC, 0xB0), C.Rand(t)) * 0.5f);
-		for (int32 b = 0; b < 3; ++b)
-		{
-			const FVector Lean = (FVector::UpVector + Down * (0.7f + 0.3f * C.Rand(t * 3 + b))).GetSafeNormal();
-			C.B.K.Spike(Blade, Base + FVector((b - 1) * 9.f, (b % 2) * 7.f, -2.f), Lean, 7.f, 40.f + 25.f * C.Rand(t * 5 + b));
-		}
-		if (bFlax) C.B.K.Add(SkFlax(), FVector(10.f, 10.f, 6.f), Base + Down * 36.f + FVector(0, 0, 38.f), FRotator::ZeroRotator, EWRLookMesh::Cylinder);
-	}
-	// ---- boulders at the rim and levistone glints in it ----
-	const float Perim = 2.f * PI * I.R() * 0.8f;
-	const int32 NRocks = FMath::Clamp(int32(Perim / 3500.f), 2, 30);
-	for (int32 r = 0; r < NRocks; ++r)
-	{
-		const float Ang = 2.f * PI * (r + C.Rand(r + 900)) / NRocks;
-		const FVector2D P = FVector2D(FMath::Cos(Ang), FMath::Sin(Ang)) * I.EdgeRadius(Ang) * 0.9f;
-		if (!Free(P, 600.f)) continue;
-		const float S = 120.f + 220.f * C.Rand(r + 901);
-		C.B.Rock(r, FVector(S * 1.3f, S, S * 0.7f), FVector(P.X, P.Y, C.G(P.X, P.Y)), FRotator(0.f, C.Rand(r + 902) * 360.f, 0.f), SkRimColour(I.Zone, 0.3f) * 0.6f, true, 30.f);
-		if (r % 3 == 0)
-		{
-			const FVector Lip(FVector2D(FMath::Cos(Ang), FMath::Sin(Ang)) * I.EdgeRadius(Ang) * 1.0f, -300.f - 600.f * C.Rand(r + 903));
-			C.B.K.Spike(SkLevistone(1.f), Lip, FVector(FMath::Cos(Ang), FMath::Sin(Ang), -0.2f).GetSafeNormal(), 40.f, 110.f);
-			C.B.N.Spike(SkLiftGlow(5.f), Lip, FVector(FMath::Cos(Ang), FMath::Sin(Ang), -0.2f).GetSafeNormal(), 22.f, 116.f);
-		}
-	}
-	// ---- wind-poles every 150 m round the lip (at least one on any island over 60 m) ----
-	if (I.Size >= 6000.f && I.Zone != '5')
-	{
-		const int32 NPoles = FMath::Max(1, int32(Perim / WRTune(TEXT("skyWorld.decor.poleSpacing"), 15000.f)));
-		for (int32 p = 0; p < NPoles; ++p)
-		{
-			const float Ang = 2.f * PI * (p + 0.37f) / NPoles;
-			const FVector2D P = FVector2D(FMath::Cos(Ang), FMath::Sin(Ang)) * I.EdgeRadius(Ang) * 0.86f;
-			if (!Free(P, 800.f)) continue;
-			const FVector Base(P.X, P.Y, C.G(P.X, P.Y));
-			SkWindPole(C.B, Base, p + I.Seed, true);
-			AddStreamer(A, Base + FVector(0, 0, 455.f), p + I.Seed);
-		}
-	}
-}
+// (decoration: WRSkyDecor.cpp)
 
 // ================================================================================================ bridges
 
@@ -502,7 +380,7 @@ void WRSkyParts::Falls(FCtx& C)
 
 void WRSkyParts::Flue(FCtx& C)
 {
-	// The Flue (world-map SPEC: Þríhnúkagígur-style open volcanic throat): a 48-sided wall of dark rock from the rim at
+	// The Flue (world-map SPEC: Þríhnúkagígur-style open volcanic throat): a 48-sided wall (192 on a map file) of dark rock from the rim at
 	// 700 m down to the cavern floor at -40 m, its radius wavering; bird ledges and wind-scoured rock high up, fungus
 	// shelves and spore crust low down, a cyan glow from the floor; the floor itself a disc of mycelium and rock so a
 	// Featherfall drop lands alive. The actor stands on the throat's axis at the floor.
@@ -511,28 +389,74 @@ void WRSkyParts::Flue(FCtx& C)
 	// The wall's top sits 2 m under the rim's turf and flares out past the land's hidden throat (133 m), so the shaft
 	// and the ground overlap and there is no slit between them to fall through.
 	const float Rr = D.FlueThroat, Top = D.FlueRim - D.FlueFloor - 200.f;
-	const int32 Sides = 48, Rows = 40;
 	// A map file has no crown: the map's own ground round the hole its land hides (D.FlueHole) is uneven (33-88 m round
 	// the round island's), so each column of the wall flares up to this bearing's edge of the ground, half a metre under
 	// it, and a lip row runs on out under the ground two samples further (the ground's last quads end there in steps:
-	// a lip lower than the ground showed the sky through the slit under it on the uphill side).
-	TArray<float> ColTop, ColEdge, ColOut, ColLip;
+	// a lip lower than the ground showed the sky through the slit under it on the uphill side; the collar covers it now).
+	TArray<float> ColTop, ColEdge;
 	const FWRLandDef* Land = D.bMapFile ? D.GroundLand() : nullptr;
+	// (a map file: four columns to each of the Old Island's 48, and the lip in four rings 2 m apart, so the wall's top and
+	// its lip follow the ground: 7.5 degrees apart and 8 m out in one step, the lip ran straight across a hollow in the rim at
+	// bearing 28 and stood 2.6 m out of the ground there, a dark wedge on the rim seen from the south-east, 12-03)
+	const int32 Per = Land ? 4 : 1, LipRings = Land ? 4 : 0;
+	const int32 Sides = 48 * Per, Rows = 40;
+	// The ground's height (map m) as its seen part has it: in a square with a corner its land hides (the hole's edge) the
+	// hidden corners take their seen neighbours' mean (their own heights are the hidden throat's, metres lower in places, and
+	// pulled the wall's top and the collar down into a notch the ground itself doesn't have).
+	const auto SeenHeight = [Land](const FVector2D& M)
+	{
+		const float Fx = (M.X - Land->HfOrigin.X) / Land->HfStep, Fy = (M.Y - Land->HfOrigin.Y) / Land->HfStep;
+		const int32 I0 = FMath::FloorToInt(Fx), J0 = FMath::FloorToInt(Fy);
+		const float Tx = Fx - I0, Ty = Fy - J0;
+		float H[4], Sum = 0.f;
+		bool bHid[4];
+		int32 Seen = 0;
+		for (int32 c = 0; c < 4; ++c)
+		{
+			const int32 Si = I0 + (c & 1), Sj = J0 + (c >> 1);
+			H[c] = Land->HfSample(Si, Sj);
+			bHid[c] = Land->HfSurfaceAt(Si, Sj) == FWRLandDef::HfHidden;
+			if (!bHid[c]) { Sum += H[c]; ++Seen; }
+		}
+		if (Seen > 0 && Seen < 4) for (int32 c = 0; c < 4; ++c) if (bHid[c]) H[c] = Sum / Seen;
+		return FMath::Lerp(FMath::Lerp(H[0], H[1], Tx), FMath::Lerp(H[2], H[3], Tx), Ty);
+	};
+	TArray<float> LipOut, LipZ;   // per column, LipRings each: how far out, how high
 	if (Land)
 	{
 		const float Step = FMath::Max(100.f, Land->HfStep * 100.f);
+		// Each bearing's edge: the first ground out from the throat; then eased along the rim (the hidden throat ends in the
+		// ground's 4 m steps: followed column by column, the wall's top ran round the rim in saw teeth; the collar covers the
+		// metres either side).
+		TArray<float> RawEdge;
+		for (int32 s = 0; s < Sides; ++s)
+		{
+			const FVector2D Dir(FMath::Cos(2.f * PI * s / Sides), FMath::Sin(2.f * PI * s / Sides));
+			float Edge = Rr;
+			while (Edge < Rr * 3.f && Land->HfHiddenAt(Land->ToMap(FVector(D.FlueAt + Dir * Edge, 0.f)))) Edge += 50.f;
+			RawEdge.Add(Edge);
+		}
 		for (int32 s = 0; s <= Sides; ++s)
 		{
 			const float Ang = 2.f * PI * s / Sides;
 			const FVector2D Dir(FMath::Cos(Ang), FMath::Sin(Ang));
-			// This bearing's edge: the first ground out from the throat.
-			float Edge = Rr;
-			while (Edge < Rr * 3.f && Land->HfHiddenAt(Land->ToMap(FVector(D.FlueAt + Dir * Edge, 0.f)))) Edge += 50.f;
-			const auto GroundAt = [&](float R) { const FVector2D M = Land->ToMap(FVector(D.FlueAt + Dir * R, 0.f)); return float(Land->ToWorld(M, Land->Height(M)).Z) - D.FlueFloor; };
-			ColTop.Add(GroundAt(Edge) - 50.f);
+			float Edge = 0.f, Wsum = 0.f;
+			for (int32 k = -Per; k <= Per; ++k)
+			{
+				const float W = float(Per + 1 - FMath::Abs(k));
+				Edge += RawEdge[((s + k) % Sides + Sides) % Sides] * W;
+				Wsum += W;
+			}
+			Edge /= Wsum;
+			const auto GroundAt = [&](float R) { const FVector2D M = Land->ToMap(FVector(D.FlueAt + Dir * R, 0.f)); return float(Land->ToWorld(M, SeenHeight(M)).Z) - D.FlueFloor; };
+			ColTop.Add(GroundAt(Edge) - 60.f);
 			ColEdge.Add(Edge);
-			ColOut.Add(Edge + Step * 2.f);
-			ColLip.Add(GroundAt(Edge + Step * 2.f) - 50.f);
+			for (int32 k = 1; k <= LipRings; ++k)
+			{
+				const float R = Edge + Step * 2.f * k / LipRings;
+				LipOut.Add(R);
+				LipZ.Add(GroundAt(R) - 80.f);
+			}
 		}
 	}
 	TArray<FVector> V, N;
@@ -540,21 +464,21 @@ void WRSkyParts::Flue(FCtx& C)
 	TArray<FVector2D> UV;
 	TArray<FLinearColor> Col;
 	TArray<FProcMeshTangent> Tan;
-	// (a map file: one more ring, the lip under the ground)
-	const int32 Rings = Land ? Rows + 1 : Rows;
+	// (a map file: more rings, the lip under the ground)
+	const int32 Rings = Rows + LipRings;
 	for (int32 r = 0; r <= Rings; ++r)
 	{
 		for (int32 s = 0; s <= Sides; ++s)
 		{
 			const float ColH = Land ? ColTop[s] : Top;
-			const float Z = r > Rows ? ColLip[s] : ColH * float(r) / Rows;
-			const float Hn = float(r) / Rows;
+			const float Z = r > Rows ? LipZ[s * LipRings + (r - Rows - 1)] : ColH * float(r) / Rows;
+			const float Hn = float(FMath::Min(r, Rows)) / Rows;
 			const float Ang = 2.f * PI * s / Sides;
 			const float Wv = 1.f + 0.06f * FMath::Sin(Ang * 3.f + Hn * 9.f) + 0.04f * FMath::Sin(Ang * 7.f - Hn * 15.f) + 0.03f * FMath::Sin(Hn * 40.f + Ang);
 			const float Flare = FMath::Square(FMath::Clamp((Hn - 0.92f) / 0.08f, 0.f, 1.f));
 			float Rad = Rr * Wv * (1.08f - 0.08f * Hn) * (1.f + 0.3f * Flare);
-			// (a map file: the flare reaches this bearing's own edge of the ground; the lip ring two samples past it)
-			if (Land) Rad = r > Rows ? ColOut[s] : Rr * Wv * (1.08f - 0.08f * Hn) + (ColEdge[s] - Rr * Wv) * Flare;
+			// (a map file: the flare reaches this bearing's own edge of the ground; the lip's rings out past it)
+			if (Land) Rad = r > Rows ? LipOut[s * LipRings + (r - Rows - 1)] : Rr * Wv * (1.08f - 0.08f * Hn) + (ColEdge[s] - Rr * Wv) * Flare;
 			const FVector P(FMath::Cos(Ang) * Rad, FMath::Sin(Ang) * Rad, Z);
 			V.Add(P);
 			N.Add(-FVector(P.X, P.Y, 0.f).GetSafeNormal());
@@ -576,8 +500,9 @@ void WRSkyParts::Flue(FCtx& C)
 		{
 			if (bMouth && (Land ? ColTop[s] : Top) * float(r) / Rows < MouthTop)
 			{
-				const float Mid = 360.f * (s + 0.5f) / Sides;
-				if (FMath::Abs(FMath::FindDeltaAngleDegrees(Mid, MouthYaw)) <= MouthHalf + 180.f / Sides) continue;   // the one panel the mouth chamber covers
+				// (the old 48 panels' window: the mouth chamber is built to close round it)
+				const float Mid = 360.f * (s / Per + 0.5f) / 48.f;
+				if (FMath::Abs(FMath::FindDeltaAngleDegrees(Mid, MouthYaw)) <= MouthHalf + 180.f / 48.f) continue;   // the one panel the mouth chamber covers
 			}
 			const int32 A0 = r * (Sides + 1) + s, A1 = A0 + 1, B0 = A0 + Sides + 1, B1 = B0 + 1;
 			T.Append({ A0, A1, B1, A0, B1, B0 });
@@ -600,7 +525,7 @@ void WRSkyParts::Flue(FCtx& C)
 	if (Land)
 	{
 		const AWRLand* LandActor = UWRLandSubsystem::FindLand(A->GetWorld(), Land->Id);
-		const int32 Per = 4, Segs = Sides * Per, Bands = 8;
+		const int32 CPer = 2, Segs = Sides * CPer, Bands = 8;
 		const float Out = 1200.f, In = 100.f;
 		const FVector Base = A->GetActorLocation();
 		TArray<FVector> CV, CN;
@@ -610,8 +535,8 @@ void WRSkyParts::Flue(FCtx& C)
 		TArray<FProcMeshTangent> CTan;
 		for (int32 s = 0; s <= Segs; ++s)
 		{
-			const int32 S0 = FMath::Min(Sides - 1, s / Per);
-			const float Ft = float(s - S0 * Per) / Per;
+			const int32 S0 = FMath::Min(Sides - 1, s / CPer);
+			const float Ft = float(s - S0 * CPer) / CPer;
 			const float Edge = FMath::Lerp(ColEdge[S0], ColEdge[S0 + 1], Ft), WallTop = FMath::Lerp(ColTop[S0], ColTop[S0 + 1], Ft);
 			const float Ang = 2.f * PI * s / Segs;
 			const FVector2D Dir(FMath::Cos(Ang), FMath::Sin(Ang));
@@ -619,10 +544,12 @@ void WRSkyParts::Flue(FCtx& C)
 			{
 				const float R = Edge - In + (Out + In) * float(b) / Bands;
 				const FVector2D M = Land->ToMap(FVector(D.FlueAt + Dir * R, 0.f));
-				FVector P = Land->ToWorld(M, Land->Height(M)) - Base + FVector(0.f, 0.f, 10.f);
+				// (on the ground as its seen part has it: over the hidden throat's corners it sank into notches the wall's lip
+				// stood out of)
+				FVector P = Land->ToWorld(M, SeenHeight(M)) - Base + FVector(0.f, 0.f, 10.f);
 				// (its inner edge on the wall's top, which stands half a metre under the ground there)
-				if (b == 0) P.Z = WallTop + 60.f;
-				const float Dx = Land->Height(M + FVector2D(1.f, 0.f)) - Land->Height(M - FVector2D(1.f, 0.f)), Dy = Land->Height(M + FVector2D(0.f, 1.f)) - Land->Height(M - FVector2D(0.f, 1.f));
+				if (b == 0) P.Z = WallTop + 70.f;
+				const float Dx = SeenHeight(M + FVector2D(1.f, 0.f)) - SeenHeight(M - FVector2D(1.f, 0.f)), Dy = SeenHeight(M + FVector2D(0.f, 1.f)) - SeenHeight(M - FVector2D(0.f, 1.f));
 				const FVector Nrm = FVector(-Dx, -Dy, 2.f).GetSafeNormal();
 				const int32 SI = FMath::RoundToInt((M.X - Land->HfOrigin.X) / Land->HfStep), SJ = FMath::RoundToInt((M.Y - Land->HfOrigin.Y) / Land->HfStep);
 				float Rough = 0.9f;

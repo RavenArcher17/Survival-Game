@@ -87,6 +87,19 @@ namespace WRLookKit
 			const FVector D = Dir.GetSafeNormal();
 			Add(S, FVector(Diam, Diam, Length), Base + D * (Length * 0.5f), FRotationMatrix::MakeFromZ(D).Rotator(), EWRLookMesh::Cone);
 		}
+		/** A crystal from Base along Dir: a six-sided prism Diam across its corners (three boxes turned 60 degrees about its
+		 *  axis, as Hex) and its point (a cone, about a diameter long), Turn degrees about its axis. */
+		void Crystal(const FSurf& S, const FVector& Base, const FVector& Dir, float Diam, float Length, float Turn = 0.f)
+		{
+			const FVector D = Dir.GetSafeNormal();
+			const float Tip = FMath::Min(Length * 0.4f, Diam * 1.1f), Shaft = Length - Tip, R = Diam * 0.5f;
+			const FQuat Q(FRotationMatrix::MakeFromZ(D).ToQuat());
+			if (Shaft > 1.f)
+			{
+				for (int32 k = 0; k < 3; ++k) Add(S, FVector(R, R * 1.7320508f, Shaft), Base + D * (Shaft * 0.5f), (Q * FQuat(FVector::UpVector, FMath::DegreesToRadians(Turn + 60.f * k))).Rotator());
+			}
+			Add(S, FVector(Diam, Diam, Tip), Base + D * (Shaft + Tip * 0.5f), (Q * FQuat(FVector::UpVector, FMath::DegreesToRadians(Turn))).Rotator(), EWRLookMesh::Cone);
+		}
 		/** A regular hexagonal prism (three boxes, each R x R*sqrt3, turned 0 / 60 / 120 about Z): corners along X. */
 		void Hex(const FSurf& S, float X, float Y, float Z0, float Z1, float R, float Turn = 0.f)
 		{

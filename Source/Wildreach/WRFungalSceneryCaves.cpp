@@ -1032,7 +1032,14 @@ namespace WRFungalUnderImpl
 		else if (T.bRiver || T.Flooded > 0.f)
 		{
 			// Gravel bars and a teal glow along the water (Glowfin, the waterline).
-			for (int32 i = 6; i + 6 < T.Pts.Num(); i += 18) F.Glow.Lathe(F.B.Local(T.Pts[i]) + FVector(0, 0, 40.f), FVector::UpVector, 2.f, { FVector(0.f, 220.f, 100.f), FVector(1.f, 200.f, 90.f) }, 10, TealC(), 0.3f);
+			// (none out under the sky: the Sea Cave's mouth opens into a trench cut in the island's ground, round_ground.mjs,
+			// and a glowing teal disc lay on its floor in daylight)
+			for (int32 i = 6; i + 6 < T.Pts.Num(); i += 18)
+			{
+				const FVector P = F.B.Local(T.Pts[i]);
+				if (F.B.G(P.X, P.Y, P.Z + 1.0e6f) < P.Z + 300.f) continue;
+				F.Glow.Lathe(P + FVector(0, 0, 40.f), FVector::UpVector, 2.f, { FVector(0.f, 220.f, 100.f), FVector(1.f, 200.f, 90.f) }, 10, TealC(), 0.3f);
+			}
 		}
 		else
 		{

@@ -18,6 +18,10 @@
 #include "WRLand.h"
 #include "WRFarm.h"
 #include "Dom/JsonObject.h"
+#include "ProceduralMeshComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "Kismet/GameplayStatics.h"
+#include "UObject/UObjectIterator.h"
 #include "Camera/CameraActor.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Components/DirectionalLightComponent.h"
@@ -160,6 +164,101 @@ namespace WRSkyDetail
 		}
 	}
 
+	/** wr.Pick FracX FracY: what lies along the view's ray through that point of the screen (0..1 across, 0..1 down). */
+	static void Pick(const TArray<FString>& Args, UWorld* World)
+	{
+		APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr;
+		if (!PC || Args.Num() < 2) return;
+		int32 W = 0, H = 0;
+		PC->GetViewportSize(W, H);
+		const FVector2D Px(FCString::Atof(*Args[0]) * W, FCString::Atof(*Args[1]) * H);
+		FVector O, Dir;
+		if (!UGameplayStatics::DeprojectScreenToWorld(PC, Px, O, Dir)) return;
+		const float Reach = 12000.f;
+		const FVector E = O + Dir * Reach;
+		FHitResult Hit;
+		FCollisionQueryParams Q(SCENE_QUERY_STAT(WRPick), true);
+		if (PC->GetPawn()) Q.AddIgnoredActor(PC->GetPawn());
+		if (World->LineTraceSingleByChannel(Hit, O, E, ECC_Visibility, Q))
+		{
+			UE_LOG(LogWildreach, Log, TEXT("PICK %s %s: trace hit %s / %s at %.0f cm"), *Args[0], *Args[1], *GetNameSafe(Hit.GetActor()), *GetNameSafe(Hit.GetComponent()), Hit.Distance);
+		}
+		struct FFound { float D; FString What; };
+		TArray<FFound> Found;
+		const auto MatName = [](UPrimitiveComponent* P) { UMaterialInterface* M = P->GetMaterial(0); return M ? M->GetName() : FString(TEXT("-")); };
+		for (TObjectIterator<UPrimitiveComponent> It; It; ++It)
+		{
+			UPrimitiveComponent* P = *It;
+			if (!P || P->GetWorld() != World || !P->IsRegistered() || !P->IsVisible() || P->bHiddenInGame) continue;
+			FVector HitAt, HitN;
+			float T = 0.f;
+			if (!FMath::LineExtentBoxIntersection(P->Bounds.GetBox(), O, E, FVector::ZeroVector, HitAt, HitN, T)) continue;
+			if (UProceduralMeshComponent* PM = Cast<UProceduralMeshComponent>(P))
+			{
+				const FTransform Tr = PM->GetComponentTransform();
+				for (int32 Sec = 0; Sec < PM->GetNumSections(); ++Sec)
+				{
+					const FProcMeshSection* S = PM->GetProcMeshSection(Sec);
+					if (!S || !S->bSectionVisible) continue;
+					float Best = 1.0e9f;
+					FVector BestN = FVector::ZeroVector;
+					for (int32 t = 0; t + 2 < S->ProcIndexBuffer.Num(); t += 3)
+					{
+						const FVector A = Tr.TransformPosition(S->ProcVertexBuffer[S->ProcIndexBuffer[t]].Position);
+						const FVector B = Tr.TransformPosition(S->ProcVertexBuffer[S->ProcIndexBuffer[t + 1]].Position);
+						const FVector C = Tr.TransformPosition(S->ProcVertexBuffer[S->ProcIndexBuffer[t + 2]].Position);
+						FVector X, Nn;
+						if (FMath::SegmentTriangleIntersection(O, E, A, B, C, X, Nn))
+						{
+							const float D = FVector::Dist(O, X);
+							if (D < Best) { Best = D; BestN = S->ProcVertexBuffer[S->ProcIndexBuffer[t]].Normal; }
+						}
+					}
+					if (Best < 1.0e9f) Found.Add({ Best, FString::Printf(TEXT("procmesh %s / %s section %d mat %s (n %s)"), *GetNameSafe(P->GetOwner()), *P->GetName(), Sec, *GetNameSafe(PM->GetMaterial(Sec)), *BestN.ToCompactString()) });
+				}
+				continue;
+			}
+			if (UInstancedStaticMeshComponent* IS = Cast<UInstancedStaticMeshComponent>(P))
+			{
+				if (!IS->GetStaticMesh()) continue;
+				const FBox MB = IS->GetStaticMesh()->GetBoundingBox();
+				for (int32 i = 0; i < IS->GetInstanceCount(); ++i)
+				{
+					FTransform IT;
+					if (!IS->GetInstanceTransform(i, IT, true)) continue;
+					FVector Hi, Hn;
+					float Ti = 0.f;
+					if (FMath::LineExtentBoxIntersection(MB.TransformBy(IT), O, E, FVector::ZeroVector, Hi, Hn, Ti))
+					{
+						Found.Add({ float(FVector::Dist(O, Hi)), FString::Printf(TEXT("instance %d of %s / %s mesh %s mat %s"), i, *GetNameSafe(P->GetOwner()), *P->GetName(), *GetNameSafe(IS->GetStaticMesh()), *MatName(P)) });
+					}
+				}
+				continue;
+			}
+			Found.Add({ float(FVector::Dist(O, HitAt)), FString::Printf(TEXT("%s %s / %s mat %s (bounds)"), *P->GetClass()->GetName(), *GetNameSafe(P->GetOwner()), *P->GetName(), *MatName(P)) });
+		}
+		Found.Sort([](const FFound& A, const FFound& B) { return A.D < B.D; });
+		for (int32 i = 0; i < FMath::Min(14, Found.Num()); ++i) UE_LOG(LogWildreach, Log, TEXT("PICK %s %s: %.0f cm %s"), *Args[0], *Args[1], Found[i].D, *Found[i].What);
+	}
+
+	/** wr.HideClass Name [0|1]: hides (or shows again) every drawn thing whose class name holds Name (look checks). */
+	static void HideClass(const TArray<FString>& Args, UWorld* World)
+	{
+		if (!World || Args.Num() < 1) return;
+		const bool bShow = Args.Num() > 1 && Args[1] == TEXT("1");
+		int32 N = 0;
+		for (TObjectIterator<UPrimitiveComponent> It; It; ++It)
+		{
+			if (*It && It->GetWorld() == World && It->GetClass()->GetName().Contains(Args[0])) { It->SetVisibility(bShow, true); ++N; }
+		}
+		UE_LOG(LogWildreach, Log, TEXT("HIDECLASS %s: %d %s"), *Args[0], N, bShow ? TEXT("shown") : TEXT("hidden"));
+	}
+	static FAutoConsoleCommandWithWorldAndArgs HideClassCommand(TEXT("wr.HideClass"),
+		TEXT("wr.HideClass Name [0|1]: hides (or shows) every drawn thing whose class name holds Name (look checks)."),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&HideClass));
+	static FAutoConsoleCommandWithWorldAndArgs PickCommand(TEXT("wr.Pick"),
+		TEXT("wr.Pick FracX FracY: logs what lies along the view's ray through that point of the screen (look checks)."),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&Pick));
 	static FAutoConsoleCommandWithWorldAndArgs CamCommand(TEXT("wr.Cam"),
 		TEXT("Screenshot camera: wr.Cam X Y Z Yaw Pitch looks from that point; wr.Cam off goes back to the survivor."),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&Cam));

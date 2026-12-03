@@ -353,18 +353,26 @@ namespace WRCrystalSurf
 		const float Lip = B.G(Dn->R + 300.f, 0.f);
 		if (Dn->How == TEXT("rind_ramp"))
 		{
-			// Rind blocks along the ramp's edges: big slabs of the collapsed dome, agate-banded on their broken faces.
+			// Rind blocks along the ramp's edges under the ground: big slabs of the collapsed dome, basalt or agate-banded
+			// (the rock set, tinted), seated on the ramp's floor. None where the ramp runs open to the sky: there its way out
+			// is a trench cut in the ground, and plain boxes stood in it half floating, white as paper.
 			const FData::FTube* T = D.Tubes.FindByPredicate([](const FData::FTube& X) { return X.Descent == TEXT("D3"); });
 			if (!T) return;
+			const FWRLandDef* L = D.GroundLand();
 			for (int32 i = 0; i + 6 < T->Pts.Num(); i += 5)
 			{
-				const FVector P = B.Local(T->Pts[i]);
+				const FVector Pw = T->Pts[i];
+				if (L && L->ToWorld(L->ToMap(Pw), L->Height(L->ToMap(Pw))).Z < Pw.Z + T->R * 1.55f + 200.f) continue;
+				const FVector P = B.Local(Pw);
 				const FVector Dir = (T->Pts[i + 5] - T->Pts[i]).GetSafeNormal2D();
 				const FVector Side(-Dir.Y, Dir.X, 0.f);
 				for (const float S : { -1.f, 1.f })
 				{
-					const FVector Q = P + Side * S * (T->R * 0.72f) + FVector(0, 0, 60.f);
-					B.K.Add(Hash(Seed, i) > 0.5f ? AgateCream(0.8f) : Basalt(), FVector(260.f + 140.f * Hash(Seed, i + 3), 160.f, 120.f + 80.f * Hash(Seed, i + 7)), Q, FRotator(Hash(Seed, i + 11) * 25.f, FMath::RadiansToDegrees(FMath::Atan2(Dir.Y, Dir.X)) + 20.f * S, Hash(Seed, i + 13) * 30.f - 15.f));
+					const FVector Q = P + Side * S * (T->R * 0.72f);
+					const bool bAgate = Hash(Seed, i) > 0.5f;
+					B.Rock(i + (S > 0.f ? 1 : 0), FVector(260.f + 140.f * Hash(Seed, i + 3), 160.f + 60.f * Hash(Seed, i + 5), 120.f + 80.f * Hash(Seed, i + 7)), Q,
+						FRotator(Hash(Seed, i + 11) * 12.f, FMath::RadiansToDegrees(FMath::Atan2(Dir.Y, Dir.X)) + 20.f * S, Hash(Seed, i + 13) * 16.f - 8.f),
+						bAgate ? Rgb(200, 186, 164) * 0.75f : Rgb(42, 42, 48) * 0.8f, false, 30.f);
 				}
 			}
 			ChimeArch(B, FVector(-900.f, -600.f, B.G(-900.f, -600.f)), 70.f, 1.15f, Seed);

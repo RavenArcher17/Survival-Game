@@ -3073,16 +3073,54 @@ for (const layer of ["crystal", "fungal"]) {
 				if (best > g.half + g.wallOut) continue;
 				// (its ends close round: a wall there too, not a slot cut out of the ground's edge)
 				const wall = floor + Math.max(0, best - g.half) * tan75 + (endish ? 0 : 0);
-				if (wall < H[k]) { deepest = Math.max(deepest, H[k] - wall); H[k] = wall; gorgeCut++; if (SURF.p_scree) S[k] = SURF.p_scree; }
+				// its floor and round the gate's mouth scree (no wall grows there: one closed the gate's passage), its sides bare
+				// rock that grows the land's rock walls (all scree, its 75-degree sides drew the ground's texture in streaks)
+				const nearGate = g.gate && Math.hypot(x - g.gate[0], y - g.gate[1]) < 24;
+				if (wall < H[k]) { deepest = Math.max(deepest, H[k] - wall); H[k] = wall; gorgeCut++; if (SURF.p_scree) S[k] = best <= g.half + 2 || nearGate || !SURF.wall_rock ? SURF.p_scree : SURF.wall_rock; }
 			}
 			for (let q = 1; q < g.pts.length; q++) CR_UNDER.push([g.pts[q - 1][0], g.pts[q - 1][1], g.pts[q][0], g.pts[q][1], g.half + 4]);
 		}
 		for (const [x, y, r] of CC.holes || []) around(x, y, r, (k) => { if (S[k] !== 255) hidden++; S[k] = 255; });
-		// the ramp: open to the sky where its floor is within 3 m of the ground (a 4th number: within that many; the waking
-		// halls' tunnels open where they are within 9 m, so a body walks out under the sky and not under a ground 2 m over the
-		// floor), a trench to it, the rest under the ground; its sides in scree (no wall grown out of them)
-		for (const [x, y, z, open] of CC.ramp || []) { const k0 = at(x, y); if (k0 < 0 || z < H[k0] - (open ?? 3)) continue; around(x, y, 7, (k, d) => { if (H[k] > z) { H[k] = lerp(z, H[k], smooth(5, 7, d)); if (SURF.p_scree && S[k] !== 255) S[k] = SURF.p_scree; } if (d < 5) { S[k] = 255; hidden++; } }); }
-		if (Array.isArray(CC.mouth)) around(CC.mouth[0], CC.mouth[1], 4.5, (k) => { S[k] = 255; hidden++; });
+		// the ramp: [x, y, z] the rind ramp's points, open to the sky where its floor is within 3 m of the ground (hidden: its
+		// floor the caves' rock), a trench to it; [x, y, z, open] a way out's last stretch (layer_map exitTrench): where its
+		// floor is within open m of the ground the ground itself is cut down to it, flat 6 m either side, its sides eased up
+		// over 8 m, in the ground's own look (scree on the Forest's sides, where a steep side grows a rock wall; scree all
+		// over stained the Tundra's snow dark), and only its portal is hidden: round its innermost open point and on
+		// along the tube 14 m, 5.5 m either side (the trench's floor hidden drew as a sheet of cave rock with stepped edges).
+		// (Covers measured before any cut: cut first, the next point in looked shallower and the trench crept inward.)
+		{
+			const R = CC.ramp || [], openAt = R.map(([x, y, z, open]) => { const k0 = at(x, y); return k0 >= 0 && z >= H[k0] - (open ?? 3); });
+			// (how deep each point lay under the ground before any cut, and which way its way runs on: inward, to the next)
+			const depthAt = R.map(([x, y, z]) => { const k0 = at(x, y); return k0 >= 0 ? Math.max(0, H[k0] - z) : 0; });
+			const near12 = (a, b) => a && b && Math.hypot(a[0] - b[0], a[1] - b[1]) <= 12;
+			const dirAt = (q) => { const p = R[q], f = near12(R[q + 1], p) ? R[q + 1] : null, b = near12(R[q - 1], p) ? R[q - 1] : null; let ux = f ? f[0] - p[0] : b ? p[0] - b[0] : 1, uy = f ? f[1] - p[1] : b ? p[1] - b[1] : 0; const L = Math.hypot(ux, uy) || 1; return [ux / L, uy / L]; };
+			for (let q = 0; q < R.length; q++) {
+				if (!openAt[q]) continue;
+				const [x, y, z, open] = R[q];
+				if (open === undefined) { around(x, y, 7, (k, d) => { if (H[k] > z) { H[k] = lerp(z, H[k], smooth(5, 7, d)); if (SURF.p_scree && S[k] !== 255) S[k] = SURF.p_scree; } if (d < 5) { S[k] = 255; hidden++; } }); continue; }
+				// its sides eased over twice its depth (at least 8 m) behind and beside it, the old 8 m ahead of it (over the
+				// tube going on under the ground: eased wide there, its roof came up through the ground); a notch in a wall
+				// (the gate's, open 12) keeps its steep sides
+				const wide = open >= 12 ? 14 : 6 + Math.max(8, 2 * depthAt[q]), [ux, uy] = dirAt(q);
+				around(x, y, wide, (k, d, px, py) => {
+					const reach = lerp(wide, 14, smooth(-6, 6, (px - x) * ux + (py - y) * uy));
+					if (d > reach) return;
+					const want = d < 6 ? z : lerp(z, H[k], smooth(6, reach, d));
+					if (want < H[k]) { H[k] = want; if (SURF.p_scree && S[k] !== 255 && d >= 6 && OWN[k] === LAND_INDEX.forest) S[k] = SURF.p_scree; }
+				});
+			}
+			// the portals: the last open point of each way (the next point on, 12 m or less off, still under the ground)
+			for (let q = 0; q < R.length; q++) {
+				if (!openAt[q] || R[q][3] === undefined) continue;
+				const nx = R[q + 1], near = (p) => p && Math.hypot(p[0] - R[q][0], p[1] - R[q][1]) <= 12;
+				if (near(nx) && openAt[q + 1] && nx[3] !== undefined) continue;
+				const [x, y] = R[q], from = near(nx) ? nx : null, back = near(R[q - 1]) ? R[q - 1] : null;
+				let ux = from ? from[0] - x : back ? x - back[0] : 1, uy = from ? from[1] - y : back ? y - back[1] : 0;
+				const L = Math.hypot(ux, uy) || 1; ux /= L; uy /= L;
+				around(x, y, 16, (k, d, px, py) => { const along = (px - x) * ux + (py - y) * uy, side = Math.abs(-(px - x) * uy + (py - y) * ux); if ((d < 6 || (along > 0 && along < 14 && side < 5.5)) && S[k] !== 255) { S[k] = 255; hidden++; } });
+			}
+		}
+		// (the waking halls' mouths: their trenches open them now, nothing hidden there)
 		// a bowl: the ground down to its floor, flat over its radius (the Great Doline's floor, where its Ancestor Cap, its
 		// spiral's mouth and its kit stand: dished, the spiral's mouth 85 m out opened in its slope over nothing), its sides
 		// eased back out over 80 m (over 40 the uphill side, 120 m over the floor, drew as a stair-stepped cliff)
@@ -3407,7 +3445,7 @@ const land = {
 		// (the memory pass, 11-25: from 44 degrees the forest's steep banks and slopes took ~1,000 rock cubes, 1 GB on a
 		// client with the new caves; its cliffs are steeper)
 		rockWallFrom: 52,
-		// (12-02: no wall out of the Severance's cut walls nor the layers' trenches: one closed the gate's passage)
+		// (12-02: no wall out of the Severance's floor, round its gate nor the layers' trenches: one closed the gate's passage)
 		noWallClasses: [SURF.p_scree] },
 	// The Volcanic's lava river (WRRoundIsland draws it, molten): its points with the surface level (m), and its width.
 	lava: { width: FF.LAVA_WIDTH, river: lavaLine.filter((p) => Math.hypot(p[0], p[1]) < coastAt(bearingOf(p[0], p[1])) - 10).map((p) => [Math.round(p[0]), Math.round(p[1]), +p[2].toFixed(2)]) },

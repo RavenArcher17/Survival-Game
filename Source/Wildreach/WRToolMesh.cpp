@@ -72,7 +72,17 @@ void FWRToolMesh::Lathe(const FVector& Start, const FVector& Axis, float Length,
 			const float Wobble = Seed > 0.f ? 1.f + 0.035f * (Hash(Seed, r, s) - 0.5f) : 1.f;
 			const float RY = Profile[r].Y * Wobble, RZ = Profile[r].Z * Wobble;
 			Verts.Add(Centre + AY * FMath::Cos(A) * RY + AZ * FMath::Sin(A) * RZ);
-			Normals.Add((AY * FMath::Cos(A) / FMath::Max(RY, 0.01f) + AZ * FMath::Sin(A) / FMath::Max(RZ, 0.01f)).GetSafeNormal());
+			FVector Nrm = (AY * FMath::Cos(A) / FMath::Max(RY, 0.01f) + AZ * FMath::Sin(A) / FMath::Max(RZ, 0.01f)).GetSafeNormal();
+			if (bProfileNormals && Profile.Num() > 1)
+			{
+				// The radius's change along the axis at this ring (the rings either side of it; one side at the ends).
+				const int32 Ra = FMath::Max(0, r - 1), Rb = FMath::Min(Profile.Num() - 1, r + 1);
+				const float DL = (Profile[Rb].X - Profile[Ra].X) * Length;
+				const float DR = 0.5f * ((Profile[Rb].Y + Profile[Rb].Z) - (Profile[Ra].Y + Profile[Ra].Z));
+				if (FMath::Abs(DL) > 0.01f) Nrm = (Nrm - Axis.GetSafeNormal() * (DR / DL)).GetSafeNormal();
+				else if (FMath::Abs(DR) > 0.01f) Nrm = Axis.GetSafeNormal() * (DR < 0.f ? 1.f : -1.f);
+			}
+			Normals.Add(Nrm);
 			UVs.Add(FVector2D(T * Length / 12.f, s / static_cast<float>(Sides)));
 			Colors.Add(Col);
 		}

@@ -848,6 +848,16 @@ where the map brings it (WRFarm's brought list: `crystal`, `fungal`, `sky_island
 - **Checks**: the walks out of both waking halls and down the Severance through the gate, a listen host's first spawn
   (Wind on the waking isle, Arcane in its geode, Fire at a Volcanic camp), teleports onto islands, a ride up a lift and
   onto its island, a fall into the Flue ending on its floor; the Old Island's counts unchanged.
+- **The look round (12-03):** the cave layers' rock in their own materials (M_CrystalRock, M_FungalRock, built by
+  Tools/terrain/build_cave_rock_materials.py), smooth normals; a lip in the ground's look round every hole (WRCaveSkin);
+  the Great Doline's steep sides in a limestone wall (M_LayerWall); the Hall of Beams' selenite prisms. The ways out
+  (round_ground.mjs ramp entries with a 4th number) are cut in the island's own ground, flat 6 m either side and eased
+  up over twice their depth behind and beside each point (8 m at least, and ahead of a portal), only their portals
+  hidden; a way grown up to the ground first drops what isn't 3 m under it (the Long Stair). round_pois.mjs (the last
+  writer of the dressing file) clears the dressing out of the trenches and off the holes. The Severance's sides are
+  wall_rock (rock walls grow), scree only on its floor and within 24 m of the gate. The fungal ways down a doline or a
+  shaft (WRFungalScenery Helix, Embed) follow the rock's real wall (the caverns' Air). The sky islands' tops are one model (WRSkyTop: paths, terraces, beds, turf layers) that the ground, the
+  dressing (WRSkyDecor) and the near grass (WRSkyCover) read; skyWorld.topStep (3 m), decor.*, cover.* tune them.
 - **Run order now:** as above, with `crystal_content.mjs`, `fungal_content.mjs` and `sky_content.mjs` after
   `ocean_content.mjs` (the sky reads the Fungal caverns' flue); each cuts file is applied by the next `round_ground.mjs`.
 

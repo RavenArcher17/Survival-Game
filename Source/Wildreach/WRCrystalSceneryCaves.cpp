@@ -72,6 +72,91 @@ namespace WRCrystalUnder
 		for (float Z = 60.f; Z < H; Z += 180.f) for (const float S : { -1.f, 1.f }) B.K.Rod(Bronze(0.6f), Foot + Side * 25.f * S + FVector(0, 0, Z), Foot + Side * 25.f * S + Out * 18.f + FVector(0, 0, Z), 2.5f);
 	}
 
+	/** One selenite beam (a giant gypsum crystal, crystal 2.3 L4) in the crystal mesh (M_CrystalGlow: vertex rgb its colour,
+	 *  alpha how much of it glows): a six-sided prism from Root along Dir, R across its flats' half, Len long, its sides
+	 *  a little uneven (real blades grow wider one way), each face flat (a facet) but deeper in the middle than at its edges
+	 *  (you see into it), grey growth bands round it in the colour (the old boxes laid round it read as pipe joints). The
+	 *  free end (bFree) ends in a low six-faced point, or broken off in splinters (Broken); the other is in the rock. */
+	void SeleniteBeam(FWRToolMesh& M, const FVector& Root, const FVector& Dir, float R, float Len, float Turn, int32 Seed, bool bFree, bool bBroken)
+	{
+		const FVector Ax = Dir.GetSafeNormal();
+		// (AY x AZ = Ax: the corners run round Ax counter-clockwise, so each face is stored facing out)
+		FVector AY, AZ;
+		Ax.FindBestAxisVectors(AZ, AY);
+		// (the faces' middles cool and dark, as clear crystal is where you look into it; their edges pale where they catch
+		// the light; white all over with grey rings, the beams read as plastic pipes)
+		const FColor Edge = FWRToolMesh::Pack(Rgb(226, 224, 214) * 0.76f, 0.32f), Deep = FWRToolMesh::Pack(Rgb(150, 162, 178) * 0.5f, 0.6f);
+		const FColor BandEdge = FWRToolMesh::Pack(Rgb(196, 194, 188) * 0.72f, 0.12f), BandDeep = FWRToolMesh::Pack(Rgb(132, 140, 150) * 0.45f, 0.2f);
+		// The section: six corners, each a little in or out (a bladed crystal), the same all along.
+		FVector Corner[6];
+		const float Wide = 0.85f + 0.4f * Hash(Seed, 1);
+		for (int32 k = 0; k < 6; ++k)
+		{
+			const float A = FMath::DegreesToRadians(Turn + 60.f * k);
+			const float Rr = R * 1.1547f * (0.92f + 0.16f * Hash(Seed, 10 + k));
+			Corner[k] = AY * (FMath::Cos(A) * Rr * Wide) + AZ * (FMath::Sin(A) * Rr);
+		}
+		// The rings along it: a faint growth band every 3-7 m (a few cm of grey), the ends' rings jagged on a broken end.
+		struct FRing { float T; bool bBand; };
+		TArray<FRing> Rings;
+		Rings.Add({ 0.f, false });
+		for (float T = 150.f + 300.f * Hash(Seed, 2); T < Len - 40.f; T += 300.f + 400.f * Hash(Seed, int32(T)))
+		{
+			const float W = 3.f + 5.f * Hash(Seed, int32(T) + 7);
+			Rings.Add({ T, false });
+			Rings.Add({ FMath::Min(T + W, Len - 30.f), true });
+		}
+		Rings.Add({ Len, false });
+		const auto At = [&](int32 k, float T)
+		{
+			// A broken end: each edge stops short by its own splinter's length.
+			float Tk = T;
+			if (bFree && bBroken && T >= Len) Tk = Len - R * 0.9f * Hash(Seed, 40 + k);
+			return Root + Ax * Tk + Corner[k];
+		};
+		for (int32 r = 0; r + 1 < Rings.Num(); ++r)
+		{
+			const bool bBand = Rings[r + 1].bBand;
+			const FColor Ce = bBand ? BandEdge : Edge, Cd = bBand ? BandDeep : Deep;
+			for (int32 k = 0; k < 6; ++k)
+			{
+				const int32 k1 = (k + 1) % 6;
+				const FVector A0 = At(k, Rings[r].T), A1 = At(k1, Rings[r].T), B0 = At(k, Rings[r + 1].T), B1 = At(k1, Rings[r + 1].T);
+				const FVector Ma = (A0 + A1) * 0.5f, Mb = (B0 + B1) * 0.5f;
+				// (two strips: edge to the face's middle line and back, the middle deeper)
+				M.Tri(A0, Ma, Mb, Ce, FVector2D::ZeroVector, FVector2D::ZeroVector, FVector2D::ZeroVector);
+				M.Tri(A0, Mb, B0, Ce, FVector2D::ZeroVector, FVector2D::ZeroVector, FVector2D::ZeroVector);
+				M.Tri(Ma, A1, B1, Ce, FVector2D::ZeroVector, FVector2D::ZeroVector, FVector2D::ZeroVector);
+				M.Tri(Ma, B1, Mb, Ce, FVector2D::ZeroVector, FVector2D::ZeroVector, FVector2D::ZeroVector);
+				// the middle line's colour (FWRToolMesh::Tri stores A, C, B: the last six vertices are the two strips')
+				const int32 V0 = M.Colors.Num() - 12;
+				for (int32 v = V0; v < M.Colors.Num(); ++v)
+				{
+					const FVector& P = M.Verts[v];
+					if (P.Equals(Ma, 0.1f) || P.Equals(Mb, 0.1f)) M.Colors[v] = Cd;
+				}
+			}
+		}
+		if (!bFree) return;
+		const FVector End = Root + Ax * Len;
+		if (bBroken)
+		{
+			// Broken off: the splinters' ends fanned to a hollow a little back inside (a fresh break, its face paler).
+			const FVector Hollow = End - Ax * R * 0.5f + (AY * (Hash(Seed, 50) - 0.5f) + AZ * (Hash(Seed, 51) - 0.5f)) * R * 0.5f;
+			const FColor Break = FWRToolMesh::Pack(Rgb(246, 244, 238), 0.7f);
+			for (int32 k = 0; k < 6; ++k) M.Tri(At(k, Len), At((k + 1) % 6, Len), Hollow, Break, FVector2D::ZeroVector, FVector2D::ZeroVector, FVector2D::ZeroVector);
+			return;
+		}
+		// A low six-faced point (selenite ends in a blunt wedge), its tip the brightest.
+		const FVector Tip = End + Ax * R * (0.7f + 0.5f * Hash(Seed, 52));
+		const FColor TipC = FWRToolMesh::Pack(Rgb(246, 244, 238), 1.f);
+		for (int32 k = 0; k < 6; ++k)
+		{
+			M.Tri(At(k, Len), At((k + 1) % 6, Len), Tip, Edge, FVector2D::ZeroVector, FVector2D::ZeroVector, FVector2D::ZeroVector);
+			M.Colors.Last(1) = TipC;   // (stored A, C, B: the tip is the middle one)
+		}
+	}
+
 	/** The Hall of Beams' selenite (crystal 2.3 L4): a hundred beams up to 14 m crossing at angles from wall to wall,
 	 *  white with grey growth bands; the three great beams bridge the whole width 20 m over the pools and are walkable,
 	 *  each reached by a stair cut up the wall at its north end; the Beam Shrine's deck on the middle one. */
@@ -80,6 +165,8 @@ namespace WRCrystalUnder
 		const FData& D = FData::Get();
 		const FVector C = H.Centre();
 		FRandomStream R(4242);
+		// The beams are crystal: drawn in the caves' crystal material, lit by sound with the hall's lining (not blocks).
+		FWRToolMesh Sel;
 		for (int32 i = 0; i < 90; ++i)
 		{
 			// Two wall points: a random chord of the hall, kept off the floor's walking band and short of 16 m.
@@ -91,17 +178,15 @@ namespace WRCrystalUnder
 			if (W2.Z < H.At.Z + 450.f || W1.Z < H.At.Z + 250.f || D.Air(W2) > 0.f) continue;
 			const float Th = R.FRandRange(40.f, 140.f);
 			const FVector L1 = B.Local(W1 - U1 * 60.f), L2 = B.Local(W2);
-			HexAlong(B, Selenite(0.04f), L1, L2 - L1, Th * 0.5f, (L2 - L1).Size(), R.FRandRange(0.f, 60.f));
-			// Grey growth bands round it every metre or so.
-			for (float T = 100.f; T < (L2 - L1).Size() - 50.f; T += R.FRandRange(80.f, 160.f)) HexAlong(B, SeleniteBand(), L1 + (L2 - L1).GetSafeNormal() * T, L2 - L1, Th * 0.52f, 6.f, 0.f);
+			const float Turn = R.FRandRange(0.f, 60.f);
+			SeleniteBeam(Sel, L1, L2 - L1, Th * 0.5f, (L2 - L1).Size(), Turn, 4242 + i, true, R.FRandRange(0.f, 1.f) < 0.45f);
 		}
 		for (int32 b = 0; b < D.Beams.Num(); ++b)
 		{
 			const FData::FBeam& Bm = D.Beams[b];
 			if (Bm.Hall != H.Id) continue;
 			const FVector P0 = B.Local(Bm.A), P1 = B.Local(Bm.B);
-			HexAlong(B, Selenite(0.06f), P0 - (P1 - P0).GetSafeNormal() * 400.f, P1 - P0, Bm.Thick * 0.5f, (P1 - P0).Size() + 800.f, 30.f);
-			for (float T = 0.f; T < (P1 - P0).Size(); T += 140.f) HexAlong(B, SeleniteBand(), P0 + (P1 - P0).GetSafeNormal() * T, P1 - P0, Bm.Thick * 0.51f, 5.f, 30.f);
+			SeleniteBeam(Sel, P0 - (P1 - P0).GetSafeNormal() * 400.f, P1 - P0, Bm.Thick * 0.5f, (P1 - P0).Size() + 800.f, 30.f, 777 + b, false, false);
 			// The walking face: its top flat (a worn crest), the slope gentle enough to walk.
 			B.SegBox(P0 + FVector(0, 0, Bm.Thick * 0.42f), P1 + FVector(0, 0, Bm.Thick * 0.42f), Bm.Thick * 0.38f, 10.f);
 			// The stair up to it, cut into the north wall from the floor (it rests on the rock; 35 degrees). (North is the Old
@@ -127,6 +212,27 @@ namespace WRCrystalUnder
 				B.Box(Mid + FVector(0, 0, 6.f), FVector(190.f, 190.f, 6.f));
 				for (const float S : { -1.f, 1.f }) B.K.Rod(Rope(), Mid + FVector(-190.f, 190.f * S, 0.f), Mid + FVector(190.f, 190.f * S, 0.f) + FVector(0, 0, -Bm.Thick * 0.9f), 3.f);
 			}
+		}
+		if (B.bServer || Sel.Verts.Num() == 0) return;
+		UProceduralMeshComponent* P = NewObject<UProceduralMeshComponent>(A);
+		P->SetupAttachment(A->GetRootComponent());
+		P->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		P->SetCanEverAffectNavigation(false);
+		P->RegisterComponent();
+		Sel.ApplyTo(P);
+		P->SetCullDistance(B.Cull);
+		if (UMaterialInterface* Glow = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Terrain/M_CrystalGlow.M_CrystalGlow")))
+		{
+			// The selenite lining's warm white (WRCrystalCaves); the crystal world lights it with every noise in the hall.
+			UMaterialInstanceDynamic* MID = UMaterialInstanceDynamic::Create(Glow, A);
+			MID->SetVectorParameterValue(TEXT("GlowColor"), FLinearColor(FColor(255, 236, 196)));
+			// (half the points' glow: as bright as the linings they drew as white neon tubes; this low the hall's light shows
+			// on their faces, and a noise still lights them)
+			MID->SetScalarParameterValue(TEXT("GlowScale"), WRTune(TEXT("crystalWorld.glow.scale"), 6.f) * 0.5f);
+			MID->SetScalarParameterValue(TEXT("Rest"), WRTune(TEXT("crystalWorld.glow.rest"), 0.15f));
+			MID->SetScalarParameterValue(TEXT("Lit"), 0.f);
+			P->SetMaterial(0, MID);
+			if (UWRCrystalWorld* W = UWRCrystalWorld::Get(A)) W->RegisterGlow(MID, C);
 		}
 	}
 
