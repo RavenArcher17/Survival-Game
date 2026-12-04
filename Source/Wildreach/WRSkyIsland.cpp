@@ -163,7 +163,9 @@ void AWRSkyScenery::BuildIsland()
 			}
 		}
 	};
-	if (!bServer) Grid(Top, FMath::Clamp(int32(R / TopStep), 12, 76), FMath::Clamp(int32(2.f * PI * R / (TopStep * 1.07f)), 48, 340), true);
+	// (up to 120 rings and 560 round: the Drift's landmasses, 450-830 m since 12-03, kept their paths and beds at 3-5 m; at 76
+	// x 340 an 800 m top was 6-8 m a step)
+	if (!bServer) Grid(Top, FMath::Clamp(int32(R / TopStep), 12, 120), FMath::Clamp(int32(2.f * PI * R / (TopStep * 1.07f)), 48, 560), true);
 	Grid(TopSolid, FMath::Clamp(int32(R / 500.f), 10, 44), NS, false);
 
 	// ---- the rim and the root: rings of the outline going down, sheer then tapering ----

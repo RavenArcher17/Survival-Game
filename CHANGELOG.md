@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+### The sky's larger landmasses (12-03, Raven: "Can we make the sky islands have more larger land masses and less small ones")
+
+- **The Drift** (the wild islands between the named clusters) is 12 landmasses, 446-831 m long, where it was 77 islands
+  of 110-440 m: placed biggest first, each 70 m clear of every outline and within a glide (190 m between outlines) of
+  an island already placed, so the band fills outward from the clusters and every island has a neighbour to glide to.
+  59 islands in all (was 124), 3.3 km² of tops (was 2.8). The named islands (the Lift Steps, the Cloud Gardens, the
+  bridges, the Undercloud, the Floating Shrines, the Waking Isle) are as they were, with their bridges, lifts and lines.
+- **Gaps between islands** are measured between their outlines (each ellipse's radius toward the other), in the Drift's
+  placement and the island rules' check (the short radii made a long island's ends look too far from everything).
+- **A big plain top rolls** in low hills and hollows, up to 3% of its size over 300 m (15 m on an 800 m island), none at
+  the lip or round a pool, none on terraces, lagoons or tilted islands (a 12 m dome over 800 m read as a flat plate).
+- **Their trees, shrubs and outcrops** keep the small islands' density (caps 420 / 1,800 / 40, were 140 / 700 / 14), and
+  their tops are drawn up to 120 rings x 560 round (was 76 x 340: 6-8 m a step on an 800 m top).
+- **Cost**: the sky's build about +501 MB (was about +414), 16.6 s over 95 frames, its worst frame 103 ms (was 67).
+
 ### The layers' look round (12-03, Raven: "Yes, look round")
 
 - **The Crystal caves' rock** is drawn in its own material (new M_CrystalRock, Tools/terrain/build_cave_rock_materials.py):

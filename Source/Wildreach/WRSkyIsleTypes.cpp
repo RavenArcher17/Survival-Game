@@ -107,6 +107,15 @@ namespace WRSkyIsleImpl
 		const float T = FMath::Clamp((X - E0) / (E1 - E0), 0.f, 1.f);
 		return T * T * (3.f - 2.f * T);
 	}
+	/** Smooth value noise in -1..1 over a unit lattice (the same on every machine: an island's ground collides). */
+	float Noise2(float X, float Y)
+	{
+		const auto H = [](int32 A, int32 B) { uint32 V = uint32(A) * 374761393u + uint32(B) * 668265263u; V = (V ^ (V >> 13)) * 1274126177u; return float((V ^ (V >> 16)) & 0xffffu) / 65535.f; };
+		const int32 X0 = FMath::FloorToInt(X), Y0 = FMath::FloorToInt(Y);
+		const float Fx = X - X0, Fy = Y - Y0, Sx = Fx * Fx * (3.f - 2.f * Fx), Sy = Fy * Fy * (3.f - 2.f * Fy);
+		const float A = FMath::Lerp(H(X0, Y0), H(X0 + 1, Y0), Sx), B = FMath::Lerp(H(X0, Y0 + 1), H(X0 + 1, Y0 + 1), Sx);
+		return FMath::Lerp(A, B, Sy) * 2.f - 1.f;
+	}
 }
 
 // ================================================================================================ an island's shape
@@ -195,6 +204,19 @@ float FWRSkyIsleData::FIsland::TopZ(const FVector& P) const
 		const float Base = FMath::FloorToFloat(Lvl);
 		const float Fr = Lvl - Base;
 		H = (Base + Smooth(0.72f, 1.f, Fr)) * Step;
+	}
+	// Rolling ground on a big plain top (the Drift's landmasses, 300-830 m since 12-03): low hills and hollows up to 3% of
+	// its size over 300 m (15 m on an 800 m island), none at the lip (it rolls over as ever) nor round a pool; none on
+	// terraces, a lagoon, a hill, a tilt or a spire. (A 12 m dome over 800 m read as a flat green plate.)
+	if (Size > 30000.f && Terraces <= 0 && !bLagoon && !bHill && !bSpire && FMath::Abs(Tilt) <= 0.1f)
+	{
+		const FVector2D L = Local(P);
+		const float Amp = FMath::Min(2400.f, (Size - 30000.f) * 0.03f), Sc = Size * 0.16f;
+		const float Nz = WRSkyIsleImpl::Noise2(L.X / Sc + float(Seed % 97) * 0.37f, L.Y / Sc - float(Seed % 89) * 0.21f) * 0.65f
+			+ WRSkyIsleImpl::Noise2(L.X / (Sc * 0.45f) + 11.f, L.Y / (Sc * 0.45f) + float(Seed % 83) * 0.13f) * 0.35f;
+		float Fade = Smooth(1.f, 0.8f, Rh);
+		if (bPool) Fade *= Smooth(0.2f, 0.42f, Rh);
+		H += Amp * Nz * Fade;
 	}
 	// The Kitefield's hill, up which the death-kites stand.
 	if (bHill)

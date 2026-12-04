@@ -779,7 +779,7 @@ the Blue Wall (-35 to -70 m) and the abyss (-90 m) 2.55 km out; most of its plac
 - **Invasions into the Volcanic and the Tundra:** their creatures are the map's own (not WRBiome::IsLive), so the
   invasion check counts a land of the map's own world file whose creatures aren't held (WInvadable).
 - **The layers' creatures** (12-02): the Crystal caves' and the Fungal caverns' dens and bosses fill as their rock
-  streams in near players; the Sky islands' populations by zone over all 124 islands (the Drift's too).
+  streams in near players; the Sky islands' populations by zone over all their islands (the Drift's too).
 - **The war hall (12-02, Raven: "At Hearthmoot"):** the Fire and Frost hall's gate stood by the Old Island's North pass;
   here it is a door into the bank under Hearthmoot's hill by the south-west road (wildreach_world.json "warHalls",
   round_life.mjs; WRWarHall::Start), in a knoll of the cliffs' basalt panels. Its hall is in its own space, as before.
@@ -825,10 +825,15 @@ where the map brings it (WRFarm's brought list: `crystal`, `fungal`, `sky_island
   one piece over the Desert and the Forest (bearing 0, 2.8 km out, ×1.3 in spacing, size and height spread: every glide
   line keeps its ratio, every bridge, stepping-stone line, cloud bridge, the Undercloud's bank and Kyrra's loop as they
   were), its lowest island 330 m over the highest ground under it; the Floating Shrines round the Flue at their old
-  size, ~800 m over its rim (Aeolith's ring at 888 m, the Flue's updraft up to it). **The Drift**: 77 wild islands
-  (110-440 m) thrown over the rest of the band, off every bridge's and Kyrra's lines and the bank, each of its nearest
-  island's zone and kind, as high over its own ground as its neighbours (the highest over the Storm peaks): 124
-  islands, 2.8 km² of tops (the layout's 4 km² would roof 40% of the band's sky). **The Sky's air** on this map
+  size, ~800 m over its rim (Aeolith's ring at 888 m, the Flue's updraft up to it). **The Drift** (12-03, Raven: "more
+  larger land masses and less small ones"): 12 wild landmasses, 446-831 m long, the biggest placed first, each 70 m
+  clear of every outline and within a glide (190 m between outlines) of an island placed before it, so they grow out
+  from the clusters; off every bridge's and Kyrra's lines and the bank, each of its nearest island's zone and kind, as
+  high over its own ground as its neighbours. Gaps are measured between the ellipses (each one's radius toward the
+  other), not their short radii. A big plain top rolls in low hills (up to 3% of its size over 300 m, faded at the lip and
+  round a pool: `FIsland::TopZ`); its trees, shrubs and outcrops keep the small islands' density (caps 420 / 1800 / 40);
+  its top grid goes to 120 x 560. 59 islands, 3.3 km² of tops (it was 77 small ones, 124 in all, 2.8 km²); the sky's
+  build ~+500 MB (was ~+414). **The Sky's air** on this map
   (`area`): the band and a disc round each island outside it, from 250 m over the ground up; under it the land's own
   biome (`WRSkyIsles::Contains`, asked by `WRBiome::At` before the land). **The lifts**: the lift-keepers' camps and
   cages on the island's ground under the Lift Steps; each shaft stands off its island (1.2 × the outline + 3 m) with a

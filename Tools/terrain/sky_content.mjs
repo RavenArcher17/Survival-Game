@@ -162,12 +162,18 @@ const islands = OLD.map(I => {
 	});
 }
 // ---------------------------------------------------------------- the Drift: wild islands filling the band between the clusters
-// Darts thrown over the band (by area, 60 m in from its edges) until the band holds DRIFT.target m2 of island tops: each
-// 110-440 m (more small than big), DRIFT.gap m clear of every island's outline, off every bridge's, stepping-stone line's, cloud
-// bridge's and Kyrra's line (its own radius + 50 m) and out of the Undercloud's bank. Its zone and kind are its nearest
+// Darts thrown over the band (by area, its middle half at least 60 m in from its edges) until the band holds DRIFT.target
+// m2 of island tops: landmasses, the biggest first (DRIFT.max m long, falling to DRIFT.min as the band fills: 12-03, Raven:
+// "more larger land masses and less small ones"; they were 110-440 m, more small than big, 77 of them), DRIFT.gap m clear of
+// every island's outline, off every bridge's, stepping-stone line's, cloud bridge's and Kyrra's line (its own radius + 50 m)
+// and out of the Undercloud's bank. Its zone and kind are its nearest
 // cluster island's (the Lift Steps' turf, the Cloud Gardens' gardens, the bridges' rock); its height over its own ground
 // the average of its three nearest cluster islands' heights over theirs, +-40 m.
-const DRIFT = { target: 4.0e6, gap: 55, tries: 80000 };
+const DRIFT = { target: 3.2e6, gap: 70, reach: 190, tries: 200000, max: 680, min: 240 };
+// The gap between two islands' outlines along the line between them: each ellipse's own radius toward the other (k: a
+// margin on the radii, the outline's wobble), not the short radius (a long island's ends stood "too far" from everything).
+const radiusToward = (I, ang, k = 1) => { const t = ang - I.yaw * DEG, a = I.r * k, b = I.rMin * k; return (a * b) / Math.hypot(b * Math.cos(t), a * Math.sin(t)); };
+const edgeGap = (A, B, k = 1) => { const ang = Math.atan2(B.y - A.y, B.x - A.x); return Math.hypot(B.x - A.x, B.y - A.y) - radiusToward(A, ang, k) - radiusToward(B, ang + Math.PI, k); };
 {
 	const lines = [['tollgate', 'span_north'], ['span_south', 'mane_ledges'], ['long_deck', 'needle'], ['needle', 'last_toll'], ['last_toll', 'brink'], ['mane_ledges', 'long_deck'],
 		['eyrie_rock', 'tollgate'], ['span_north', 'span_south'], ['still_pool', 'gap_rock'], ['ewe_isle', 'larder_isle'], ['flax_isle', 'silk_isle'], ['twin_east', 'twin_west'],
@@ -188,11 +194,19 @@ const DRIFT = { target: 4.0e6, gap: 55, tries: 80000 };
 	const area = () => islands.reduce((t, I) => t + Math.PI * I.r * I.rMin, 0);
 	let total = area(), n = 0;
 	for (let k = 0; k < DRIFT.tries && total < DRIFT.target; k++) {
+		// (its size first: the biggest while the band is empty, smaller as the darts go on, each 0.68-1.28 of that; long and
+		// lobed, 1.15-1.8)
+		const size = Math.round((DRIFT.max - (DRIFT.max - DRIFT.min) * (k / DRIFT.tries) ** 0.5) * (0.68 + 0.6 * rnd())), aspect = +(1.15 + 0.65 * rnd()).toFixed(2), r = size / 2;
+		const yaw = Math.round(rnd() * 360 - 180);
 		const u = rnd(), th = (BAND.from + (((BAND.to - BAND.from) % 360) + 360) % 360 * rnd()) % 360;
-		const R = Math.sqrt((BAND.r1 + 60) ** 2 + u * ((BAND.r2 - 60) ** 2 - (BAND.r1 + 60) ** 2));
+		const in0 = BAND.r1 + 60 + r * 0.5, in1 = BAND.r2 - 60 - r * 0.5;
+		if (in1 <= in0) continue;
+		const R = Math.sqrt(in0 ** 2 + u * (in1 ** 2 - in0 ** 2));
 		const [x, y] = polar(th, R);
-		const size = Math.round(110 + 330 * rnd() ** 1.3), aspect = +(1.1 + 0.5 * rnd()).toFixed(2), r = size / 2;
-		if (islands.some(J => Math.hypot(J.x - x, J.y - y) < J.r + r + DRIFT.gap)) continue;
+		// DRIFT.gap clear of every outline (+5%: their wobble), and within a glide (DRIFT.reach) of one already there
+		const me = { x, y, r, rMin: r / aspect, yaw };
+		if (islands.some(J => edgeGap(me, J, 1.05) < DRIFT.gap)) continue;
+		if (!islands.some(J => J.zone !== 'W5' && edgeGap(me, J, 0.95) <= DRIFT.reach)) continue;
 		if (segs.some(([A, B]) => segDist(x, y, A, B) < r + 50)) continue;
 		if (Math.hypot(x - bank.x, y - bank.y) < bank.r + r) continue;
 		const near = cluster.map(I => [I, Math.hypot(I.x - x, I.y - y)]).sort((a, b) => a[1] - b[1]).slice(0, 3);
@@ -203,10 +217,10 @@ const DRIFT = { target: 4.0e6, gap: 55, tries: 80000 };
 		for (let t = 0; t < 30 && (!name || used.has(name)); t++) name = `${A1[Math.floor(rnd() * A1.length)]} ${N1[zone][Math.floor(rnd() * N1[zone].length)]}`;
 		used.add(name);
 		const ex = {};
-		if (kind === 'garden') ex.terraces = 2 + Math.floor(rnd() * 2);
-		if (kind === 'turf' && size <= 170 && rnd() < 0.2) ex.pool = 1;
+		if (kind === 'garden') ex.terraces = 3 + Math.floor(rnd() * 2);
+		if (kind === 'turf' && rnd() < 0.3) ex.pool = 1;
 		if (kind === 'rock' && rnd() < 0.2) ex.ledges = 1;
-		islands.push({ id: `drift_${++n}`, name, zone, x: r1(x), y: r1(y), z: r1(highUnder(x, y, r + 40) + over), size, aspect, yaw: Math.round(rnd() * 360 - 180), kind, seed: 101 + islands.length * 37,
+		islands.push({ id: `drift_${++n}`, name, zone, x: r1(x), y: r1(y), z: r1(highUnder(x, y, r + 40) + over), size, aspect, yaw, kind, seed: 101 + islands.length * 37,
 			r, rMin: r / aspect, claim: size >= 120, ...ex, group: 'drift' });
 		total = area();
 	}
@@ -440,7 +454,7 @@ for (const I of islands) {
 
 // ---------------------------------------------------------------- the island rules' check (printed, not enforced)
 const report = [];
-const gap = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) - a.rMin * 0.95 - b.rMin * 0.95;
+const gap = (a, b) => edgeGap(a, b, 0.95);
 for (const I of islands) if (I.size < 40) report.push(`${I.id} under 40 m`);
 for (const I of islands) {
 	const near = islands.filter(J => J !== I && J.zone !== 'W5' === (I.zone !== 'W5')).map(J => [J, gap(I, J)]).sort((a, b) => a[1] - b[1])[0];

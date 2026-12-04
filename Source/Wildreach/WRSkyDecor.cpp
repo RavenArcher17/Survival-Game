@@ -143,8 +143,9 @@ void WRSkyParts::Decorate(FCtx& C)
 	UStaticMesh* Pines[2] = { Load(Prop(TEXT("PineC"), TEXT("pine_c_textured"))), Load(Prop(TEXT("PineB"), TEXT("pine_b_textured"))) };
 	UStaticMesh* Dead[4] = { Load(Prop(TEXT("CharTreeA"), TEXT("char_tree_a_textured"))), Load(Prop(TEXT("CharTreeB"), TEXT("char_tree_b_textured"))),
 		Load(Prop(TEXT("CharTreeC"), TEXT("char_tree_c_textured"))), Load(Prop(TEXT("CharTreeD"), TEXT("char_tree_d_textured"))) };
-	int32 NTrees = FMath::Clamp(int32(Area / TreeArea), 2, 140);
-	if (bRock || Zn == '4' || bCrown) NTrees = FMath::Clamp(int32(Area / (TreeArea * 2.5f)), 1, 36);
+	// (up to 420: the Drift's landmasses, to 830 m since 12-03, kept the small islands' density; at 140 they stood bare)
+	int32 NTrees = FMath::Clamp(int32(Area / TreeArea), 2, 420);
+	if (bRock || Zn == '4' || bCrown) NTrees = FMath::Clamp(int32(Area / (TreeArea * 2.5f)), 1, 110);
 	if (bTemple) NTrees = 3 + Rs.RandHelper(3);
 	if (I.bSpore) NTrees = FMath::Clamp(int32(Area / (TreeArea * 3.f)), 1, 12);
 	TArray<FVector2D> Groves;
@@ -232,7 +233,7 @@ void WRSkyParts::Decorate(FCtx& C)
 		if (bTemple) K = 0.3f;
 		if (Zn == '4' || bCrown) K = FMath::Min(K, 0.6f);
 		if (bWet) K = 1.4f;
-		const int32 NShrubs = FMath::Clamp(int32(Area / ShrubArea * K), 4, 700);
+		const int32 NShrubs = FMath::Clamp(int32(Area / ShrubArea * K), 4, 1800);
 		int32 Placed = 0;
 		for (int32 c = 0; c < NShrubs && Placed < NShrubs; ++c)
 		{
@@ -302,8 +303,8 @@ void WRSkyParts::Decorate(FCtx& C)
 		const float RockCull = WRTune(TEXT("skyWorld.decor.rockCull"), 40000.f), StoneCull = WRTune(TEXT("skyWorld.decor.stoneCull"), 12000.f);
 		// (their own stream, each draw its own statement: the big ones collide, so every machine draws them alike)
 		Rs.Initialize(I.Seed * 7919 + 303);
-		int32 NOut = FMath::Clamp(int32(Area / 2500.f), 1, 14);
-		if (bRock) NOut = FMath::Clamp(int32(Area / 700.f), 3, 50);
+		int32 NOut = FMath::Clamp(int32(Area / 2500.f), 1, 40);
+		if (bRock) NOut = FMath::Clamp(int32(Area / 700.f), 3, 140);
 		if (bCrown) NOut = FMath::Clamp(int32(Area / 1500.f), 2, 20);
 		if (bTemple) NOut = FMath::Clamp(int32(Area / 4000.f), 0, 3);
 		if (bWet) NOut = FMath::Clamp(int32(Area / 1800.f), 1, 10);
