@@ -28,6 +28,7 @@
 #include "EngineUtils.h"
 #include "Engine/World.h"
 #include "GameFramework/GameStateBase.h"
+#include "GameFramework/PlayerStart.h"
 #include "GameFramework/PlayerState.h"
 #include "Misc/DateTime.h"
 #include "Net/UnrealNetwork.h"
@@ -210,6 +211,17 @@ bool WRBiome::CreaturesHeld(FName Biome)
 bool WRBiome::CreaturesLive(FName Biome)
 {
 	return IsLive(Biome) && !CreaturesHeld(Biome);
+}
+
+bool WRBiome::NearStart(const UWorld* World, const FVector& At)
+{
+	if (!World) return false;
+	const float R = WRTune(TEXT("world.startSafeRadius"), 5000.f);
+	for (TActorIterator<APlayerStart> It(World); It; ++It)
+	{
+		if (FVector::DistSquared(It->GetActorLocation(), At) < R * R) return true;
+	}
+	return false;
 }
 
 bool WRBiome::IsContentLive(FName Biome)

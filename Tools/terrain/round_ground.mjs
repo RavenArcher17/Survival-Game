@@ -3118,6 +3118,8 @@ for (const layer of ["crystal", "fungal"]) {
 				let ux = from ? from[0] - x : back ? x - back[0] : 1, uy = from ? from[1] - y : back ? y - back[1] : 0;
 				const L = Math.hypot(ux, uy) || 1; ux /= L; uy /= L;
 				around(x, y, 16, (k, d, px, py) => { const along = (px - x) * ux + (py - y) * uy, side = Math.abs(-(px - x) * uy + (py - y) * ux); if ((d < 6 || (along > 0 && along < 14 && side < 5.5)) && S[k] !== 255) { S[k] = 255; hidden++; } });
+				// (no rock walls grown on the face over a portal: even 8 m clear of the way, its walls spread into the Long Stair's
+				// and the Waking Geode's trenches and closed them)
 			}
 		}
 		// (the waking halls' mouths: their trenches open them now, nothing hidden there)

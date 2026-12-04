@@ -58,6 +58,14 @@
   commands: `wr.Pick FracX FracY` logs what lies along the view's ray through that point of the screen (the trace's hit,
   then every visible code mesh, instance or component it crosses, nearest first); `wr.HideClass Name [1]` hides (or shows)
   everything drawn by a class whose name holds Name.
+- **Round 4**: no creature den fills within 50 m of a path's start (WRBiome::NearStart, world.startSafeRadius; the
+  Crystal caves' and the Fungal caverns' dens): every crystal hall is a den, the Waking Geode's own too, and it filled
+  round a new Arcane player as they woke (4 to 14 creatures there after 40 s; once a Druseback killed them; now none).
+  The crystal halls' resting light share is tuning (crystalWorld.light.restShare, 0.3 as before). Tried and left off:
+  rock walls grown on the steep face over a way out's portal (even 8 m clear of the way they spread into the Long
+  Stair's and the Waking Geode's trenches and closed them); a rough rock material for the sky islands' roots (they
+  read pale only by the ground material's mirror gloss: rough, they drew near black, too high for the land's light);
+  a brighter resting light in the geodes (10x made no difference to their dark floors).
 
 ### The three layers on the round island: the Crystal caves, the Fungal caverns, the Sky islands (12-02, Raven: "Build the sky islands, Crystal caves and Fungal caverns next")
 

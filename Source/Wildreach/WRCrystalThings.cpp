@@ -506,7 +506,7 @@ void UWRCrystalWorld::StepLight(float Dt)
 				const float Dd = FVector::Dist(R.At, P->GetComponentLocation());
 				Ring = FMath::Max(Ring, R.Now() * FMath::Square(FMath::Clamp(1.f - Dd / FMath::Max(R.Radius, 1.f), 0.f, 1.f)));
 			}
-			const float Level = RestHere * 0.3f + HallLit[h] + Ring;
+			const float Level = RestHere * CtTn(TEXT("crystalWorld.light.restShare"), 0.3f) + HallLit[h] + Ring;
 			P->SetIntensity(Level * CtTn(TEXT("crystalWorld.light.power"), 900.f));
 			const bool bOn = Level > 0.03f;
 			if (P->IsVisible() != bOn) P->SetVisibility(bOn);

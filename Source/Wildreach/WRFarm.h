@@ -46,6 +46,9 @@ namespace WRBiome
 	WILDREACH_API bool CreaturesHeld(FName Biome);
 	/** The land's creature systems run here: IsLive and not CreaturesHeld. */
 	WILDREACH_API bool CreaturesLive(FName Biome);
+	/** At lies within world.startSafeRadius (cm) of a path's start (a PlayerStart): no den fills there, so a survivor who
+	 *  has just woken is never met by a den filling round them. */
+	WILDREACH_API bool NearStart(const UWorld* World, const FVector& At);
 	/** "the volcanic slopes", "the frozen tundra"... (farming.json biomeNames). */
 	WILDREACH_API FString Name(FName Biome);
 }

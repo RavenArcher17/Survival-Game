@@ -1459,6 +1459,8 @@ void UWRFungalWorld::StepDens(float Dt)
 			if (Closest > Far) continue;
 		}
 		if (Closest > Near || L.Alive.Num() > 0 || Now < L.NextAt) continue;
+		// (none by a start: a den filling round a survivor who has just woken, WRBiome::NearStart)
+		if (WRBiome::NearStart(World, Dn.At)) { L.NextAt = Now + 60.0; continue; }
 		L.NextAt = Now + FkT(TEXT("denRespawn"), 600.f);
 		const TMap<FName, float>* Own = bNight ? &Dn.Night : &Dn.Day;
 		const TPair<TMap<FName, float>, TMap<FName, float>>* Zone = D.DenTables.Find(Dn.Zone);

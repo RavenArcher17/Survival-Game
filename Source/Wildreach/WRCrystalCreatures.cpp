@@ -944,6 +944,8 @@ void UWRCrystalWorld::StepDens(float Dt)
 			if (Closest > Far) continue;
 		}
 		if (Closest > Near || Dn.Alive.Num() > 0 || Now < Dn.NextAt) continue;
+		// (none by a start: the Waking Geode's own den filled round a new Arcane player and its Druseback killed them)
+		if (WRBiome::NearStart(World, Dn.At)) { Dn.NextAt = Now + 60.0; continue; }
 		// (A map file's rock streams in round the players: a cave den waits for its own floor to stand, or it would roll
 		// nothing onto nothing and sit empty until its next respawn.)
 		if (D.bMapFile && Dn.bCave) if (const AWRCrystalCaves* Rock = Caves(); Rock && !Rock->IsBuiltAt(Dn.At)) continue;
