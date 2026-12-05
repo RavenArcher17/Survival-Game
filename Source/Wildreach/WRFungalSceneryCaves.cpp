@@ -62,13 +62,20 @@ namespace WRFungalUnderImpl
 	/** A mycelium sheet like a torn sail between points (fungal 2.2 F4): a see-through quad strip. */
 	void Sheet(FFg& F, const FVector& A, const FVector& B, const FVector& C, const FVector& E)
 	{
+		// (it sags with its span, 8-12%, and ripples: at 60-90 cm over 20-40 m the Silk Larders' sheets hung as flat panes)
 		TArray<TArray<FVector>> Rings;
-		for (int32 r = 0; r <= 4; ++r)
+		const float Span = FMath::Max(FVector::Dist(A, E), FVector::Dist(A, B)), SagA = FMath::Max(60.f, Span * 0.08f), SagB = FMath::Max(90.f, Span * 0.12f);
+		const float Ph = FMath::Frac(float(A.X + A.Y) * 0.00137f) * 6.2832f;
+		for (int32 r = 0; r <= 8; ++r)
 		{
-			const float T = r / 4.f;
+			const float T = r / 8.f;
 			TArray<FVector> Ring;
-			const FVector L = FMath::Lerp(A, E, T) - FVector(0, 0, 60.f * FMath::Sin(T * PI)), Rr = FMath::Lerp(B, C, T) - FVector(0, 0, 60.f * FMath::Sin(T * PI));
-			for (int32 s = 0; s <= 4; ++s) Ring.Add(FMath::Lerp(L, Rr, s / 4.f) - FVector(0, 0, 90.f * FMath::Sin(s / 4.f * PI) * FMath::Sin(T * PI)));
+			const FVector L = FMath::Lerp(A, E, T) - FVector(0, 0, SagA * FMath::Sin(T * PI)), Rr = FMath::Lerp(B, C, T) - FVector(0, 0, SagA * FMath::Sin(T * PI));
+			for (int32 s = 0; s <= 8; ++s)
+			{
+				const float U = s / 8.f;
+				Ring.Add(FMath::Lerp(L, Rr, U) - FVector(0, 0, SagB * FMath::Sin(U * PI) * FMath::Sin(T * PI) + Span * 0.012f * FMath::Sin(T * 9.f + U * 5.f + Ph) * FMath::Sin(U * PI)));
+			}
 			Rings.Add(Ring);
 		}
 		F.Veil.Loft(Rings, Rgb(232, 228, 218), 0.15f, false);

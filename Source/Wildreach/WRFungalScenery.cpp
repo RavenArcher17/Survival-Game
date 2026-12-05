@@ -371,11 +371,15 @@ namespace WRFungalSurf
 		// trunk, a cap head, gill-plate ribs).
 		const FLinearColor Stone = Rgb(120, 112, 100) * 0.55f, Dark = Rgb(80, 74, 66) * 0.55f;
 		const float S = 100.f;
-		const FVector Hip(-6.f * S, 0.f, 9.f * S), Chest(-2.f * S, 0.f, 20.f * S), Neck(1.f * S, 0.f, 27.f * S), Head(3.f * S, 0.f, 31.f * S);
-		F.B.M.Lathe(Hip, (Chest - Hip).GetSafeNormal(), (Chest - Hip).Size() + 200.f, { FVector(0.f, 3.f * S, 2.4f * S), FVector(0.5f, 4.2f * S, 3.f * S), FVector(1.f, 3.4f * S, 2.6f * S) }, 18, Stone, 0.92f, 0.f, 3.f);
-		F.B.Limb(Chest, Neck, 2.2f * S, 1.5f * S, Stone, 12);
+		// (12-05: its cap sat on its neck, not 3 m over it; its trunk and limbs a titan's girth, rounder, lit as their shapes)
+		const FVector Hip(-6.f * S, 0.f, 9.f * S), Chest(-2.f * S, 0.f, 20.f * S), Neck(1.5f * S, 0.f, 28.5f * S), Head(3.f * S, 0.f, 31.f * S);
+		const bool bWasPN = F.B.M.bProfileNormals;
+		F.B.M.bProfileNormals = true;
+		F.B.M.Lathe(Hip, (Chest - Hip).GetSafeNormal(), (Chest - Hip).Size() + 200.f, { FVector(0.f, 3.6f * S, 3.f * S), FVector(0.3f, 4.8f * S, 3.8f * S), FVector(0.6f, 5.2f * S, 4.1f * S), FVector(1.f, 4.f * S, 3.2f * S) }, 28, Stone, 0.92f, 0.f, 3.f);
+		F.B.M.bProfileNormals = bWasPN;
+		F.B.Limb(Chest, Neck, 2.8f * S, 2.f * S, Stone, 16);
 		// The cap head, split by the spear.
-		F.B.M.Lathe(Head - FVector(0, 0, 1.f * S), FVector::UpVector, 3.4f * S, { FVector(0.f, 4.6f * S, 4.6f * S), FVector(0.4f, 4.2f * S, 4.2f * S), FVector(0.8f, 2.4f * S, 2.4f * S), FVector(1.f, 20.f, 20.f) }, 22, Stone, 0.9f);
+		F.B.M.Lathe(Head - FVector(0, 0, 2.4f * S), FVector::UpVector, 4.4f * S, { FVector(0.f, 2.2f * S, 2.2f * S), FVector(0.25f, 4.8f * S, 4.8f * S), FVector(0.45f, 4.6f * S, 4.6f * S), FVector(0.8f, 2.6f * S, 2.6f * S), FVector(1.f, 20.f, 20.f) }, 28, Stone, 0.9f);
 		F.B.K.Add(FSurf::Stone(Rgb(20, 18, 16) * 0.6f, 0.95f), FVector(9.5f * S, 40.f, 3.f * S), Head + FVector(0, 0, 1.f * S), FRotator(0.f, 25.f, 8.f));
 		F.B.K.Rod(Bamboo(0.6f), Head + FVector(-2.f * S, -5.f * S, 6.f * S), Head + FVector(2.5f * S, 4.f * S, -1.f * S), 28.f);
 		F.B.K.Spike(Bronze(0.8f), Head + FVector(2.5f * S, 4.f * S, -1.f * S), FVector(0.45f, 0.9f, -0.7f), 60.f, 180.f);
@@ -387,23 +391,25 @@ namespace WRFungalSurf
 			{
 				if (FgH(4, r * 2 + int32(Sd > 0)) < 0.2f) continue;
 				TArray<FVector> Rib;
-				for (int32 k = 0; k <= 5; ++k) { const float T = k / 5.f; Rib.Add(FVector(-2.f * S + 4.f * S * FMath::Sin(T * 1.6f) + T * 2.f * S, Sd * (2.2f * S + 2.f * S * FMath::Sin(T * PI)), Z + T * 0.4f * S)); }
-				F.B.M.Tube(Rib, 18.f, 6, Dark, 0.9f);
+				for (int32 k = 0; k <= 5; ++k) { const float T = k / 5.f; Rib.Add(FVector(-2.f * S + 4.f * S * FMath::Sin(T * 1.6f) + T * 2.f * S, Sd * (3.7f * S + 2.2f * S * FMath::Sin(T * PI)), Z + T * 0.4f * S)); }   // (out past the thicker trunk)
+				F.B.M.Tube(Rib, 30.f, 8, Dark, 0.9f);
 			}
 		}
 		// Legs folded under it (kneeling): thighs forward, shins back along the ground.
 		for (const float Sd : { -1.f, 1.f })
 		{
 			const FVector Kn(2.f * S, Sd * 3.f * S, 1.2f * S), Ft(-7.f * S, Sd * 3.4f * S, 0.6f * S);
-			F.B.Limb(Hip + FVector(0, Sd * 2.f * S, 0.f), Kn, 2.f * S, 1.6f * S, Stone, 12);
-			F.B.Limb(Kn, Ft, 1.6f * S, 1.1f * S, Stone, 12);
+			F.B.Limb(Hip + FVector(0, Sd * 2.f * S, 0.f), Kn, 2.8f * S, 2.2f * S, Stone, 16);
+			F.B.Limb(Kn, Ft, 2.2f * S, 1.5f * S, Stone, 16);
 			F.B.SegBox(Kn, Ft, 1.2f * S, 1.2f * S);
 		}
 		// One arm resting on its knee, the other reaching forward into the doline to the shoulder.
-		F.B.Limb(Chest + FVector(0, -3.4f * S, 2.f * S), FVector(1.f * S, -4.f * S, 9.f * S), 1.4f * S, 1.1f * S, Stone, 10);
-		F.B.Limb(FVector(1.f * S, -4.f * S, 9.f * S), FVector(3.f * S, -3.5f * S, 2.f * S), 1.1f * S, 0.9f * S, Stone, 10);
-		const FVector Sh = Chest + FVector(1.f * S, 3.4f * S, 2.f * S);
-		F.B.Limb(Sh, FVector(14.f * S, 3.f * S, -10.f * S), 1.5f * S, 1.2f * S, Stone, 12);
+		F.B.Limb(Chest + FVector(0, -3.8f * S, 2.f * S), FVector(1.f * S, -4.6f * S, 9.f * S), 2.f * S, 1.6f * S, Stone, 14);
+		F.B.Limb(FVector(1.f * S, -4.6f * S, 9.f * S), FVector(3.f * S, -4.f * S, 2.f * S), 1.6f * S, 1.3f * S, Stone, 14);
+		const FVector Sh = Chest + FVector(1.f * S, 3.8f * S, 2.f * S);
+		F.B.Limb(Sh, FVector(14.f * S, 3.f * S, -10.f * S), 2.1f * S, 1.7f * S, Stone, 14);
+		// (shoulders: the arms grow out of mass, not a pole)
+		for (const float Sd : { -1.f, 1.f }) F.B.Ball(Chest + FVector(0.3f * S, Sd * 3.6f * S, 2.f * S), 2.4f * S, Stone, 0.92f);
 		F.B.SegBox(Hip, Chest, 3.f * S, 2.4f * S);
 		F.B.SegBox(Chest, Head, 2.f * S, 2.f * S);
 		F.B.SegBox(Sh, FVector(14.f * S, 3.f * S, -10.f * S), 1.2f * S, 1.2f * S);

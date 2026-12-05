@@ -118,9 +118,10 @@ namespace WRFungalCavesImpl
 				// splashed down the Garden Doline's walls).
 				const float MossSign = bDoline ? -1.f : 1.f;
 				if (bFloor) { L.Moss = MossSign * 0.15f * FcSm(0.3f, 0.8f, Patch); R = 0.95f; return FMath::Lerp(FcLin(70, 56, 40), FcLin(94, 122, 58), FcSm(-0.4f, 0.3f, Patch)) * 0.8f; }
-				if (bCeil) { L.Moss = 0.3f + 0.3f * FcSm(0.f, 0.7f, Patch); return Lime * 0.75f; }
+				// (less of it, 12-05: the Cloud Room's walls and roof were covered in cyan like camouflage paint)
+				if (bCeil) { L.Moss = 0.1f + 0.25f * FcSm(0.1f, 0.7f, Patch); return Lime * 0.75f; }
 				const float Moss = FcSm(0.25f, -0.15f, Rel - 0.3f * Patch);
-				L.Moss = bDoline ? -FcSm(0.35f, 0.7f, Rel) * FcSm(-0.2f, 0.4f, Patch) : 0.12f + 0.4f * FcSm(0.0f, 0.6f, Patch);
+				L.Moss = bDoline ? -FcSm(0.35f, 0.7f, Rel) * FcSm(-0.2f, 0.4f, Patch) : 0.03f + 0.27f * FcSm(0.15f, 0.7f, Patch);
 				return FMath::Lerp(Lime, FcLin(94, 122, 58) * 0.75f, Moss * 0.8f);
 			}
 			if (Z == TEXT("F3"))
@@ -130,7 +131,8 @@ namespace WRFungalCavesImpl
 				if (bFloor)
 				{
 					const float Carpet = FcSm(-0.35f, 0.15f, Patch);
-					L.Moss = 0.35f + 0.6f * Carpet;
+					// (a carpet in patches, 12-05: all of Starfall Hall's floor glowed in a cyan camouflage)
+					L.Moss = 0.1f + 0.42f * Carpet;
 					R = 0.92f;
 					return FMath::Lerp(FcLin(70, 66, 58), FcLin(86, 92, 70), Carpet) * 0.8f;
 				}
@@ -147,9 +149,10 @@ namespace WRFungalCavesImpl
 			}
 			if (Z == TEXT("F4"))
 			{
-				// The Webs: black rhizomorph-veined rock, mycelium sheets in white patches, amber light leaking from fissures.
+				// The Webs: black rhizomorph-veined rock, mycelium sheets in white patches, amber light leaking from fissures. (The
+				// fissures in patches, 12-05: everywhere, every wall and floor read as cracked glass.)
 				const float Sheet = FcSm(0.25f, 0.55f, Patch);
-				L.Vein = 1.f;
+				L.Vein = 0.35f + 0.65f * FcSm(-0.2f, 0.45f, Patch);
 				FLinearColor C = FMath::Lerp(FcLin(26, 23, 20), FcLin(232, 228, 218) * 0.8f, Sheet * 0.85f);
 				if (bFloor && bChasm) C = FMath::Lerp(FcLin(46, 40, 34), FcLin(184, 184, 176), Sheet * 0.5f);   // talus, silk-strewn
 				return C;
@@ -167,7 +170,7 @@ namespace WRFungalCavesImpl
 			if (Z == TEXT("HG"))
 			{
 				// The Heart Grotto: a grown city: a living mycelium membrane, warm amber veins, honey light everywhere.
-				L.Vein = bFloor ? 0.4f : 1.f;
+				L.Vein = bFloor ? 0.12f : 0.4f;   // (sparse, 12-05: the whole chamber was netted in amber cracks)
 				L.Smooth = -0.22f;
 				R = 0.6f;
 				if (bFloor) return FMath::Lerp(FcLin(196, 186, 160), FcLin(232, 160, 64), 0.25f) * 0.75f;

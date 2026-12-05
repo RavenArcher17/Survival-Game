@@ -590,7 +590,21 @@ void WRSkyParts::Flue(FCtx& C)
 	const float Low = Land ? FMath::Min(ColTop) : Top;
 	// (a map file's floor reaches the wall's widest foot, 1.22 x the throat: from the rim the sky showed through the ring
 	// between the two)
-	C.B.K.Disc(FSurf::Cloth(SkSRGB(0xB9, 0xB9, 0xAE) * 0.45f), FVector(0, 0, -10.f), FVector::UpVector, Rr * (Land ? 2.5f : 2.1f), 40.f);
+	// (dark rock under pale mycelium mats, fallen rock about: one pale disc in the woven cloth look read as a tiled floor
+	// under the Flue, 12-05)
+	C.B.K.Disc(FSurf::Rock(SkSRGB(0x6E, 0x69, 0x60) * 0.5f, 0.92f), FVector(0, 0, -10.f), FVector::UpVector, Rr * (Land ? 2.5f : 2.1f), 40.f);   // (rock: in the plain stone look it read as paving)
+	for (int32 m = 0; m < 46; ++m)
+	{
+		const float Ang = 2.f * PI * C.Rand(m + 300), Rad = Rr * 0.92f * FMath::Sqrt(C.Rand(m + 340));
+		const float Sz = 250.f + 700.f * C.Rand(m + 380) * C.Rand(m + 381);
+		C.B.K.Disc(FSurf::Cloth(SkSRGB(0xC8, 0xC4, 0xB6) * (0.42f + 0.1f * C.Rand(m + 420))), FVector(FMath::Cos(Ang) * Rad, FMath::Sin(Ang) * Rad, 12.f + m * 0.2f), FVector::UpVector, Sz, 4.f);
+	}
+	for (int32 r = 0; r < 30; ++r)
+	{
+		const float Ang = 2.f * PI * C.Rand(r + 500), Rad = Rr * (0.15f + 0.8f * C.Rand(r + 540));
+		const float Sz = 60.f + 260.f * C.Rand(r + 580) * C.Rand(r + 581);
+		C.B.Rock(r, FVector(Sz, Sz * 0.8f, Sz * 0.55f), FVector(FMath::Cos(Ang) * Rad, FMath::Sin(Ang) * Rad, 30.f), FRotator(0.f, 360.f * C.Rand(r + 620), 0.f), SkSRGB(0x7A, 0x75, 0x6C) * 0.55f, Sz > 160.f, 18.f);
+	}
 	C.B.Box(FVector(0, 0, -30.f), FVector(Rr * 1.05f, Rr * 1.05f, 30.f));
 	for (int32 s = 0; s < 36; ++s)
 	{

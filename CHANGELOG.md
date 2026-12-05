@@ -2,6 +2,27 @@
 
 ## Unreleased
 
+### The cave halls' look round (12-05, Raven: "Yes, fix them", after a tour of the Crystal caves and the Fungal caverns)
+
+- **The caves read in the dark**: both rock materials give a faint light of their own (CaveAmbient: M_CrystalRock 0.06,
+  M_FungalRock 0.018 x its glow), so a hall's floor and far walls show at rest. The Hall of Beams' selenite read as
+  sticks floating in black (its walls unseen); the geodes' floors were dark navy.
+- **The glow-moss** glows in specks, dimmer and less saturated, and there is less of it on the Gardens' hall walls and
+  roofs and on the Halls' floors (the Cloud Room and Starfall Hall were splashed in cyan like camouflage paint).
+- **The amber fissures** come in patches, thinner and dimmer, and only a share of the Webs' and the Heart Grotto's rock
+  carries them (every wall and floor of the Silk Larders and the Heart chamber read as cracked glass).
+- **The Prism Hall's walls**: violet points over agate bands, glossy no more, their colour even (smeared melted glass).
+- **The lava tubes' glaze** (the Guano Mines) is dark grey, not black (~2% back: the hall was black space round its
+  crystals); the Vault's dressed basalt a little lighter.
+- **The North Dome**: a paved collar over the hole's edge round every crystal descent's mouth (the ground is cut on its
+  4 m grid, and the dome's sunlight fell through the gaps in a saw-toothed patch).
+- **The Fall Field** under the Flue: dark rock under pale mycelium mats and fallen stones (one pale disc in a woven look
+  read as a tiled floor).
+- **The Silk Larders' sheets** sag with their span (8-12%) and ripple (they hung as flat panes).
+- **The Lantern Street's cap-houses**: lit as their shapes, rounder, their caps domed and spotted, a lantern by each door.
+- **The Kneeling Titan**: its cap head on its neck (it floated 3 m over it), its trunk and limbs a titan's girth,
+  shoulders, its gill-ribs out past its trunk.
+
 ### The sky's larger landmasses (12-03, Raven: "Can we make the sky islands have more larger land masses and less small ones")
 
 - **The Drift** (the wild islands between the named clusters) is 12 landmasses, 446-831 m long, where it was 77 islands

@@ -149,9 +149,10 @@ namespace WRCrystalCavesImpl
 				G = 0.3f;
 				return FMath::Lerp(Lin(30, 28, 32), Lin(140, 134, 120), Sm(0.25f, 0.6f, Patch)) * 0.62f;
 			}
-			// Lava glaze: black with a glassy sheen.
-			G = 0.6f;
-			return Lin(18, 18, 22) * (0.9f + 0.25f * Patch);
+			// Lava glaze: dark grey with a glassy sheen (12-05: black, ~2% back, the Guano Mines read as black space round their
+			// crystals; its glow and the halls' lights need some rock to land on).
+			G = 0.55f;
+			return Lin(118, 112, 120) * (0.8f + 0.35f * Patch);
 		};
 		const auto Hewn = [&](float& G, FCrLook& L) -> FLinearColor
 		{
@@ -165,7 +166,7 @@ namespace WRCrystalCavesImpl
 			// Dressed basalt in courses (a darker joint every 60 cm: the material's).
 			G = 0.25f;
 			L.Courses = 1.f;
-			return Lin(42, 42, 48) * (0.9f + 0.15f * Patch);
+			return Lin(74, 74, 80) * (0.9f + 0.15f * Patch);
 		};
 		FLinearColor C;
 		if (Zone == TEXT("V"))
@@ -181,10 +182,13 @@ namespace WRCrystalCavesImpl
 			if (bFloor) { OutGloss = 0.6f; C = Lin(22, 22, 26) * (0.8f + 0.2f * Patch); }
 			else
 			{
-				// The Prism Hall's walls: violet points all over.
-				OutGloss = 0.86f;
-				Look.Druse = 1.f;
-				C = FMath::Lerp(Lin(107, 63, 160), Lin(60, 34, 98), Sm(-0.2f, 0.6f, Patch)) * 0.7f;
+				// The Prism Hall's walls: violet points over agate bands. (Points all over, its 50 m walls' bulges read as smeared,
+				// melted violet glass, 12-05: the points too small to see at its size, the bulges glossy.)
+				OutGloss = 0.6f;
+				Look.Druse = 0.62f;
+				Look.Agate = 0.4f;
+				// (its colour even: dark violet patches 30 m across read as smears over the bands)
+				C = FMath::Lerp(Lin(104, 62, 156), Lin(86, 52, 132), Sm(-0.2f, 0.6f, Patch)) * 0.7f;
 			}
 		}
 		else if (Zone == TEXT("C3"))

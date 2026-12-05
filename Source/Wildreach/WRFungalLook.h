@@ -445,9 +445,20 @@ namespace WRFungalLook
 	{
 		const FRotator Rot(0.f, Yaw, 0.f);
 		const FVector Fw = Rot.Vector(), Rt = FVector::CrossProduct(FVector::UpVector, Fw);
-		F.B.M.Lathe(At - FVector(0, 0, 20.f), FVector::UpVector, H + 20.f, { FVector(0.f, R * 1.12f, R * 1.12f), FVector(0.15f, R, R), FVector(0.85f, R * 0.94f, R * 0.94f), FVector(1.f, R * 1.08f, R * 1.08f) }, 18, StipeC() * 0.95f, 0.85f, 0.f, float(Seed % 23 + 1));
+		// (lit as the shapes they are, rounder, the cap domed and spotted, a lantern at the door: 12-05, the Lantern Street's
+		// houses read as plain dark drums under flat cones)
+		const bool bWasM = F.B.M.bProfileNormals, bWasG = F.Glow.bProfileNormals;
+		F.B.M.bProfileNormals = F.Glow.bProfileNormals = true;
+		F.B.M.Lathe(At - FVector(0, 0, 20.f), FVector::UpVector, H + 20.f, { FVector(0.f, R * 1.12f, R * 1.12f), FVector(0.15f, R, R), FVector(0.5f, R * 0.96f, R * 0.96f), FVector(0.85f, R * 0.94f, R * 0.94f), FVector(1.f, R * 1.08f, R * 1.08f) }, 28, StipeC() * 1.05f, 0.85f, 0.f, float(Seed % 23 + 1));
 		const float CapR = R * 1.9f, CapH = R * 0.9f;
-		F.B.M.Lathe(At + FVector(0, 0, H - CapH * 0.15f), FVector::UpVector, CapH, { FVector(0.f, CapR, CapR), FVector(0.3f, CapR * 0.9f, CapR * 0.9f), FVector(0.7f, CapR * 0.55f, CapR * 0.55f), FVector(1.f, 1.f, 1.f) }, 22, FMath::Lerp(HoneyC(), UmberC(), FgH(Seed, 2) * 0.6f), 0.75f);
+		const FLinearColor CapC = FMath::Lerp(HoneyC(), UmberC(), FgH(Seed, 2) * 0.6f);
+		F.B.M.Lathe(At + FVector(0, 0, H - CapH * 0.15f), FVector::UpVector, CapH, { FVector(0.f, CapR, CapR), FVector(0.12f, CapR * 0.99f, CapR * 0.99f), FVector(0.3f, CapR * 0.92f, CapR * 0.92f), FVector(0.55f, CapR * 0.74f, CapR * 0.74f), FVector(0.78f, CapR * 0.46f, CapR * 0.46f), FVector(0.93f, CapR * 0.2f, CapR * 0.2f), FVector(1.f, 1.f, 1.f) }, 36, CapC, 0.75f);
+		for (int32 sp = 0; sp < 9; ++sp)
+		{
+			const float A = 2.f * PI * FgH(Seed, sp + 30), Rr = CapR * (0.3f + 0.55f * FgH(Seed, sp + 40));
+			const float Hz = CapH * (1.f - FMath::Square(Rr / CapR)) * 0.92f;
+			F.B.K.Add(FSurf::Cloth(CapC * 0.55f), FVector(CapR * 0.09f, CapR * 0.07f, 4.f), At + FVector(FMath::Cos(A) * Rr, FMath::Sin(A) * Rr, H - CapH * 0.15f + Hz), FRotator(0.f, FMath::RadiansToDegrees(A), 0.f));
+		}
 		F.Glow.Lathe(At + FVector(0, 0, H - CapH * 0.2f), FVector::UpVector, 6.f, { FVector(0.f, R * 1.05f, R * 1.05f), FVector(1.f, CapR * 0.92f, CapR * 0.92f) }, 22, bLit ? AmberC() : CyanC(), bLit ? 0.5f : 0.3f);
 		// The door: a dark arched opening in the wall facing Fw (a frame of carved wood); windows: gill-slots glowing.
 		const FVector Door = At + Fw * (R * 0.98f);
@@ -462,6 +473,14 @@ namespace WRFungalLook
 			F.Glow.Lathe(At + Dir * (R * 0.97f) + FVector(0, 0, H * 0.55f), Dir, 6.f, { FVector(0.f, 14.f, 40.f), FVector(1.f, 12.f, 36.f) }, 8, bLit ? AmberC() : Rgb(40, 60, 56), bLit ? 0.9f : 0.05f);
 		}
 		if (bLit) F.B.Lamp(At + Fw * (R * 1.3f) + FVector(0, 0, H * 0.5f), AmberC(), 1800.f, R * 5.f);
+		// A lantern on a bracket by the door: a glow-cap in a little cage.
+		{
+			const FVector Ln = Door + Rt * 75.f + Fw * 30.f + FVector(0, 0, 230.f);
+			F.B.K.Rod(Timber(), Door + Rt * 56.f + FVector(0, 0, 230.f), Ln, 6.f, true);
+			F.Glow.Lathe(Ln - FVector(0, 0, 30.f), FVector::UpVector, 30.f, { FVector(0.f, 4.f, 4.f), FVector(0.5f, 13.f, 13.f), FVector(1.f, 4.f, 4.f) }, 10, bLit ? AmberC() : CyanC(), bLit ? 1.f : 0.5f);
+		}
+		F.B.M.bProfileNormals = bWasM;
+		F.Glow.bProfileNormals = bWasG;
 		// Collision: the wall ring (14 boxes, the door's gap left open), the roof.
 		for (int32 s = 0; s < 14; ++s)
 		{

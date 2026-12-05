@@ -379,6 +379,9 @@ namespace WRCrystalSurf
 			return;
 		}
 		Kerb(B, FVector(0.f, 0.f, Lip), Dn->R - 160.f, 120.f, Seed);
+		// A paved collar over the hole's edge, from inside the kerb to 3.3 m out: the island's ground is cut on its 4 m grid,
+		// and the North Dome's sunlight fell through the gaps in a saw-toothed patch (12-05).
+		Kerb(B, FVector(0.f, 0.f, Lip), Dn->R - 40.f, 460.f, Seed + 7);
 		ChimeArch(B, FVector(Dn->R + 420.f, 0.f, B.G(Dn->R + 420.f, 0.f)), 0.f, 1.f, Seed);
 		const FData::FShaft* Sh = D.Shafts.FindByPredicate([A](const FData::FShaft& X) { return X.Id == A->SiteId; });
 		const float ZTop = Lip - 80.f - A->GetActorLocation().Z;

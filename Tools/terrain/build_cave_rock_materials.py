@@ -253,7 +253,10 @@ return pow(saturate(dot(Rn, Vd)), 180.0) * Amt * saturate(2.0 - Dist / 750.0) * 
     # crystal's own colour, violet up the dome)
     mel.connect_material_property(mul(druse, k=0.35), "", unreal.MaterialProperty.MP_METALLIC)
     tip = expr(unreal.MaterialExpressionScalarParameter, parameter_name="TipGlow", default_value=0.35)
-    emissive = add(mul(mul(mul(rgb, power(dh, 4.0)), druse), tip), mul(const3((0.85, 0.8, 1.0)), glit))
+    # (CaveAmbient: the rock's own faint light, so a hall's floor and far walls read at rest; lit only by its points' glow
+    # and the halls' lights, the Guano Mines were black and a geode's floor dark navy)
+    amb = expr(unreal.MaterialExpressionScalarParameter, parameter_name="CaveAmbient", default_value=0.06)
+    emissive = add(add(mul(mul(mul(rgb, power(dh, 4.0)), druse), tip), mul(const3((0.85, 0.8, 1.0)), glit)), mul(rgb, amb))
     mel.connect_material_property(emissive, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     finish_n(base, rough, normal, specular=lerp(const(0.5), const(0.55), druse))
 
@@ -294,8 +297,8 @@ for (int z = -1; z <= 1; z++) for (int y = -1; y <= 1; y++) for (int x = -1; x <
     if (dv < V1) { V2 = V1; V1 = dv; } else if (dv < V2) { V2 = dv; }
 }
 float Ev = sqrt(V2) - sqrt(V1);
-float Wv = (2.5 + length(P - Cam) * 0.0012) / 220.0;
-float Crack = smoothstep(Wv, Wv * 0.3, Ev) * smoothstep(0.38, 0.62, Va * 0.6 + Vb * 0.4);
+float Wv = (1.5 + length(P - Cam) * 0.0008) / 220.0;
+float Crack = smoothstep(Wv, Wv * 0.3, Ev) * smoothstep(0.55, 0.74, Va * 0.6 + Vb * 0.4);
 """
     look_code = r"""
 float Moss = abs(MossIn);
@@ -332,7 +335,8 @@ if (Moss > 0.002)
     // (each cushion glows in specks, not a flat fill; far off the specks are their mean; each breathes on its own time)
     // (the middle distance's specks on a turned lattice and held near their mean: square blobs on the grid read as pixels)
     float Speck = lerp(lerp(smoothstep(0.42, 0.8, Mx), 0.45 + (smoothstep(0.3, 0.8, Ms * 0.7 + Mf * 0.3) - 0.45) * 0.6, saturate(Dist / 1500.0 - 0.5)), 0.45, saturate(Dist / 6000.0 - 0.5));
-    E += float3(0.045, 0.79, 0.54) * Cover * (0.2 + 0.8 * Speck) * saturate(0.4 + Moss) * 0.42 * (1.0 + Shimmer * sin(6.2832 * (Time * 0.07 + Mb * 3.0)));
+    // (specks, not a fill: at 0.2 + 0.8 a speck, saturated cyan, the cushions read as camouflage paint over every wall)
+    E += float3(0.07, 0.62, 0.5) * Cover * (0.04 + 0.96 * Speck * Speck) * saturate(0.3 + Moss) * 0.3 * (1.0 + Shimmer * sin(6.2832 * (Time * 0.07 + Mb * 3.0)));
 }
 if (Star > 0.002)
 {
@@ -356,19 +360,22 @@ if (Star > 0.002)
 if (Vein > 0.002)
 {
 """ + vein_pat + r"""
-    E += float3(0.8, 0.35, 0.05) * Crack * Vein * 1.4;
+    E += float3(0.8, 0.35, 0.05) * Crack * Vein * 0.8;
 }
 // The smooth glow: teal over 0 (the Grottos' waterline), amber under it (the Heart Grotto's honey light).
 E += Smooth > 0.0 ? float3(0.013, 0.26, 0.24) * Smooth : float3(0.8, 0.42, 0.08) * -Smooth;
-// The rock round the light catches a little of it (the cave's shape reads by its own glow, softly).
+// The rock round the light catches a little of it (the cave's shape reads by its own glow, softly), and every rock a
+// faint light of its own (Ambient: the halls between the glows were black).
 E += VC * 0.05 * saturate(Moss * 1.5 + Star + Vein + abs(Smooth) * 2.0);
+E += VC * Ambient;
 return E;
 """
     # (the shimmer per cushion, in the glow node: a sine over the world drew bright and dark stripes across every floor)
     shimmer_amt = expr(unreal.MaterialExpressionScalarParameter, parameter_name="Shimmer", default_value=0.2)
     t = expr(unreal.MaterialExpressionTime)
+    amb = expr(unreal.MaterialExpressionScalarParameter, parameter_name="CaveAmbient", default_value=0.018)
     glow = custom("FungalGlow", F3, glow_code, [("P", wp), ("N", n), ("Cam", cam), ("VC", rgb), ("MossIn", moss), ("Star", star), ("Vein", vein),
-                                                 ("Smooth", smooth_g), ("Time", t), ("Shimmer", shimmer_amt)])
+                                                 ("Smooth", smooth_g), ("Time", t), ("Shimmer", shimmer_amt), ("Ambient", amb)])
     scale = expr(unreal.MaterialExpressionScalarParameter, parameter_name="GlowScale", default_value=3.0)
     mel.connect_material_property(mul(glow, scale), "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     rock_bump = add(tri_bump("Ground/TEX_MWAM_Rock_nrm", big, w, 0.8), tri_bump("Ground/TEX_MWAM_Rock_nrm", small, w, 0.45))
