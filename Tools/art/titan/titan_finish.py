@@ -1,34 +1,57 @@
 # Blender (headless): ready the Kneeling Titan's image-to-3D model for the game and measure it for its code
 # (WRFungalScenery.cpp KneelingTitan).
-#   blender -b -P titan_finish.py -- <in_textured.glb> <out.glb> <out_tables.txt> [--yaw 180] [--height 3500]
-#     [--voxel 150] [--cracks 20] [--seed 5]
-# The model: turned to face +X, centred over the origin with its bottom at zero (normalize_prop's frame), its texture
-# turned to grey-brown stone (the painted shading kept as light and shade, the black the painter left in hollows lifted
-# to a dark stone) with dark cracks drawn into it along the same lines the foxfire glows at night.
+#   blender -b -P titan_finish.py -- <in_textured.glb> <out.glb> <out_tables.txt> [--spear qx,qy,qz,dx,dy,dz]
+#     [--body <body.glb>] [--cracks 20] [--seed 5] [--height 3500]
+# The model: turned to face +X, centred over the origin with its bottom at zero (normalize_prop's frame), then
+#   - its left arm thrust down into the ground ahead of its knee (titan_pose.py),
+#   - gill plates on its flanks where the painter gave it a man's ribs: thin stone fins following the ribs round from
+#     the back, peeled outward at their front ends like the bars of a broken birdcage, some snapped short,
+#   - its texture turned to grey-brown stone: the painted shading kept as light and shade, the black the painter left
+#     under the cap and in the hollows lifted so the face reads in the cap's shadow, the cap's pale patches (where two
+#     painted views met) evened out, a mottle laid over it in 3D (no seams at the texture's island edges),
+#   - dark cracks drawn into it along the same lines the foxfire glows at night,
+#   - welded and shaded smooth (the plates flat: cut stone).
 # The tables, in Unreal cm in the mesh's own frame at the game height (+X forward, Unreal Y = -Blender Y, bottom at 0):
-#   BOXES   the solid inside voxelised and merged into boxes (centre, half size): the collision.
-#   CRACKS  polylines over the surface (a point every ~60 cm), the foxfire strips.
-#   FEET    where it meets the ground (clusters of the points within 40 cm of its bottom).
-#   CAP     the cap: the centroid and box of its top part.
-import bpy, bmesh, sys, math, random
+#   SPEAR    where the spear goes in and comes out of the cap.   CRACK*  the cracks (a point every ~60 cm).
+#   RIM      a line just inside the cap's rim, round its front (the glow under it at night).
+#   REST     where it meets the ground (the lowest point in each 3.5 m cell, under 2.6 m).   ARMENTRY  where the arm goes in.
+# --body writes the body without its plates (for titan_boxes.py: the collision fits the body).
+# The titan as built (12-05; run in C:/Dev/WildreachArt: concept out/titan_b_6.png from batch_titan.json, build3d_batch.py):
+#   blender -b -P titan_finish.py -- out/titan_b_textured.glb out/titan/kneeling_titan.glb out/titan/tables.txt
+#     --spear 1250,-150,3150,0.3,0.92,-0.25 --body out/titan/kneeling_titan_body.glb
+#   blender -b -P titan_boxes.py -- out/titan/kneeling_titan_body.glb bones.json out/titan/bx
+# then import kneeling_titan.glb with Tools/import_prop.py (=KneelingTitan; move the old folder out first) and copy the
+# tables into KneelingTitan() (WRFungalScenery.cpp).
+import bpy, bmesh, sys, os, math, random
 import numpy as np
 from mathutils import Vector, Matrix
 from mathutils.bvhtree import BVHTree
 from mathutils.geometry import barycentric_transform
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import titan_pose
+
 argv = sys.argv[sys.argv.index("--") + 1:]
 src, out_glb, out_txt = argv[0], argv[1], argv[2]
-opts = {"--butt": "600", "--yaw": "180", "--height": "3500", "--voxel": "150", "--cracks": "20", "--seed": "5", "--cap-frac": "0.3"}
+opts = {"--height": "3500", "--cracks": "20", "--seed": "5"}
 for i in range(3, len(argv) - 1, 2):
     opts[argv[i]] = argv[i + 1]
-YAW, H, VOX, NCRACK, SEED, CAPF = float(opts["--yaw"]), float(opts["--height"]), float(opts["--voxel"]), int(opts["--cracks"]), int(opts["--seed"]), float(opts["--cap-frac"])
-random.seed(SEED)
+H, NCRACK = float(opts["--height"]), int(opts["--cracks"])
+random.seed(int(opts["--seed"]))
 lines = []
+
 
 def emit(s):
     print(s)
     lines.append(s)
 
+
+def smooth(e0, e1, x):
+    t = np.clip((x - e0) / (e1 - e0), 0.0, 1.0)
+    return t * t * (3 - 2 * t)
+
+
+# ---- load, face +X, centre
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=src)
 meshes = [o for o in bpy.context.scene.objects if o.type == "MESH"]
@@ -41,33 +64,100 @@ if len(meshes) > 1:
 obj = bpy.context.view_layer.objects.active
 bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
 me = obj.data
-if YAW:
-    me.transform(Matrix.Rotation(math.radians(YAW), 4, "Z"))
+me.transform(Matrix.Rotation(math.radians(180), 4, "Z"))
 co = np.empty(len(me.vertices) * 3)
 me.vertices.foreach_get("co", co)
 co = co.reshape(-1, 3)
 lo, hi = co.min(0), co.max(0)
 me.transform(Matrix.Translation(Vector((-(lo[0] + hi[0]) / 2, -(lo[1] + hi[1]) / 2, -lo[2]))))
 me.update()
-height_m = float(hi[2] - lo[2])
-s = H / height_m
-emit(f"MODEL size {hi[0]-lo[0]:.3f} x {hi[1]-lo[1]:.3f} x {height_m:.3f} m; game scale {s:.2f} cm per model metre")
+s = H / float(hi[2] - lo[2])
+emit(f"MODEL {hi[0]-lo[0]:.3f} x {hi[1]-lo[1]:.3f} x {hi[2]-lo[2]:.3f} m; {s:.2f} cm per model metre")
 
-# The game-frame copy for measuring: (x, -y, z) * s, triangulated, faces flipped back out after the mirror.
-bm = bmesh.new()
-bm.from_mesh(me)
-bmesh.ops.triangulate(bm, faces=bm.faces)
-uvl = bm.loops.layers.uv.active
-bm.transform(Matrix.Diagonal((s, -s, s, 1.0)))
-bmesh.ops.reverse_faces(bm, faces=bm.faces)
-bm.normal_update()
-bm.faces.ensure_lookup_table()
-tree = BVHTree.FromBMesh(bm)
-P = np.array([v.co[:] for v in bm.verts])
-glo, ghi = P.min(0), P.max(0)
-emit(f"BOUNDS lo {glo[0]:.0f} {glo[1]:.0f} {glo[2]:.0f} hi {ghi[0]:.0f} {ghi[1]:.0f} {ghi[2]:.0f}")
+# ---- the game-frame mesh everything is done on: (x, -y, z) * s, welded, faces turned back out after the mirror
+gb = bmesh.new()
+gb.from_mesh(me)
+bmesh.ops.remove_doubles(gb, verts=gb.verts, dist=1e-6)
+gb.transform(Matrix.Diagonal((s, -s, s, 1.0)))
+bmesh.ops.reverse_faces(gb, faces=gb.faces)
+part = gb.faces.layers.int.new("part")   # 0 body, 1 gill plate, 2 a patch over a hole the arm tore
+uvl = gb.loops.layers.uv.active
 
-# ---- the texture: grey-brown stone
+# ---- the arm
+patches, entry = titan_pose.pose_left_arm(gb, log=emit)
+for f in patches:
+    f[part] = 2
+emit(f"ARMENTRY {entry[0]:.0f} {entry[1]:.0f}")
+
+# ---- gill plates
+gb.normal_update()
+tree0 = BVHTree.FromBMesh(gb)
+P0, P1 = Vector((-1150, -150, 1050)), Vector((300, -150, 2300))
+AX = (P1 - P0).normalized()
+SPINE = (P1 - P0).length
+LAT = Vector((0, 1, 0))
+BACK = AX.cross(LAT)   # up and back, off the spine
+rng = random.Random(11)
+plate_faces = []
+for side in (-1, 1):
+    lat = LAT * side
+    for k in range(6):
+        sk = 0.30 + 0.078 * k + rng.uniform(-0.015, 0.015)
+        C = P0 + AX * (SPINE * sk)
+        broken = rng.random() < 0.4
+        th0 = 50.0
+        th_end = rng.uniform(92, 114) if broken else rng.uniform(138, 168)
+        th_peel = min(th_end - 18, rng.uniform(98, 116))
+        peel = rng.uniform(260, 460)
+        thick = rng.uniform(30, 40)
+        ring, prev = [], None
+        th = th0
+        while th <= th_end + 0.01:
+            t = math.radians(th)
+            D = BACK * math.cos(t) + lat * math.sin(t)
+            hit = tree0.ray_cast(C, D, 3000)
+            if hit[0] is None:
+                break
+            r = (hit[0] - C).length
+            if prev is not None and abs(r - prev) > 160:
+                break   # (an arm in the way: the plate stops there, snapped)
+            prev = r
+            f = (th - th0) / max(1.0, th_end - th0)
+            # Close along the flank (a rib standing 45-70 cm proud of it), then sprung off it at its front end.
+            h = 45 + 25 * math.sin(math.pi * min(1.0, f * 1.2))
+            g = max(0.0, (th - th_peel) / max(1.0, th_end - th_peel))
+            lift = peel * g ** 1.8
+            sag = -AX * (150 * f)   # (ribs run down toward the front)
+            inner = C + D * (r - 40 + lift) + lat * (0.45 * lift) + sag
+            outer = C + D * (r + h + 25 * g + 1.1 * lift) + lat * (0.55 * lift) + sag
+            ring.append((inner, outer))
+            th += 5.0
+        if len(ring) < 4:
+            continue
+        if broken:
+            # A snapped end: the last section's outer edge torn back toward the inner.
+            i0, o0 = ring[-1]
+            ring[-1] = (i0, i0 + (o0 - i0) * rng.uniform(0.3, 0.6))
+        vs = []
+        for inner, outer in ring:
+            vs.append([gb.verts.new(p) for p in (inner - AX * thick / 2, inner + AX * thick / 2, outer + AX * thick / 2, outer - AX * thick / 2)])
+        new = []
+        for a, b in zip(vs[:-1], vs[1:]):
+            for q in range(4):
+                new.append(gb.faces.new((a[q], a[(q + 1) % 4], b[(q + 1) % 4], b[q])))
+        new.append(gb.faces.new(vs[0][::-1]))
+        new.append(gb.faces.new(vs[-1]))
+        bmesh.ops.recalc_face_normals(gb, faces=new)
+        for fc in new:
+            fc[part] = 1
+        plate_faces += new
+emit(f"PLATES {len(plate_faces)} faces")
+
+bmesh.ops.triangulate(gb, faces=gb.faces[:], quad_method="BEAUTY", ngon_method="BEAUTY")
+gb.faces.ensure_lookup_table()
+gb.normal_update()
+
+# ---- the texture
 img = None
 for mat in me.materials:
     if mat and mat.use_nodes:
@@ -78,29 +168,125 @@ W, Hh = img.size
 px = np.empty(W * Hh * 4, dtype=np.float32)
 img.pixels.foreach_get(px)
 px = px.reshape(Hh, W, 4)
-rgb = px[:, :, :3]
-L = rgb @ np.array([0.299, 0.587, 0.114], dtype=np.float32)
-stone = np.array([142, 138, 131], dtype=np.float32) / 255.0
-shade = (0.46 + 0.7 * np.clip(L, 0, 1))[:, :, None]
-# A little of the painted hue stays (the cap a shade browner than the body), broad blotches of lighter and darker stone.
-yy, xx = np.mgrid[0:Hh, 0:W].astype(np.float32)
-blot = 1.0 + 0.06 * np.sin(xx * 0.011 + yy * 0.007) * np.sin(yy * 0.013 - xx * 0.005 + 1.3)
-new = (stone[None, None, :] * shade * 0.86 + rgb * 0.13 * (0.6 + 0.6 * shade)) * blot[:, :, None]
-px[:, :, :3] = np.clip(new, 0, 1)
+rgb = px[:, :, :3].copy()
+L = np.clip(rgb @ np.array([0.299, 0.587, 0.114], dtype=np.float32), 0, 1)
 
-# ---- cracks: walk over the surface from spread starts, painting dark into the texture and keeping the polyline
-def surf(p):
-    hit = tree.find_nearest(p)
-    return hit  # (location, normal, index, distance)
+# Where every texel is on the body (its position), rasterised from the body's triangles.
+pos = np.zeros((Hh, W, 3), np.float32)
+cov = np.zeros((Hh, W), bool)
+for f in gb.faces:
+    if f[part] != 0:
+        continue
+    ls = f.loops
+    uv = np.array([[l[uvl].uv.x * W, l[uvl].uv.y * Hh] for l in ls])
+    p3 = np.array([l.vert.co[:] for l in ls])
+    x0, y0 = np.floor(uv.min(0)).astype(int)
+    x1, y1 = np.ceil(uv.max(0)).astype(int)
+    x0, y0 = max(x0, 0), max(y0, 0)
+    x1, y1 = min(x1, W - 1), min(y1, Hh - 1)
+    if x1 < x0 or y1 < y0:
+        continue
+    gx, gy = np.meshgrid(np.arange(x0, x1 + 1) + 0.5, np.arange(y0, y1 + 1) + 0.5)
+    (ax_, ay_), (bx_, by_), (cx_, cy_) = uv
+    den = (by_ - cy_) * (ax_ - cx_) + (cx_ - bx_) * (ay_ - cy_)
+    if abs(den) < 1e-9:
+        continue
+    w0 = ((by_ - cy_) * (gx - cx_) + (cx_ - bx_) * (gy - cy_)) / den
+    w1 = ((cy_ - ay_) * (gx - cx_) + (ax_ - cx_) * (gy - cy_)) / den
+    w2 = 1 - w0 - w1
+    inside = (w0 >= -0.02) & (w1 >= -0.02) & (w2 >= -0.02)
+    if not inside.any():
+        continue
+    yy, xx = (gy[inside] - 0.5).astype(int), (gx[inside] - 0.5).astype(int)
+    pos[yy, xx] = w0[inside, None] * p3[0] + w1[inside, None] * p3[1] + w2[inside, None] * p3[2]
+    cov[yy, xx] = True
+emit(f"TEXELS on the body {int(cov.sum())} of {W * Hh}")
+
+
+def mottle(p):
+    """A stone mottle in 3D (cm): a few long waves in odd directions, about -1..1."""
+    out = np.zeros(p.shape[:-1], np.float32)
+    g = random.Random(3)
+    for k in range(7):
+        d = np.array([g.uniform(-1, 1) for _ in range(3)]); d /= np.linalg.norm(d)
+        out += np.sin(p @ d * (0.004 * (1.7 ** k)) + g.uniform(0, 6.3)) / (1.3 ** k)
+    return out / 2.6
+
+
+noise = np.where(cov, mottle(pos), 0.0).astype(np.float32)
+stone = np.array([118, 113, 107], np.float32) / 255.0
+# The cap's frame (fitted to its dome): its rim about 3.2 m down the axis from here, 18 m across.
+CAPC = np.array([1061.0, -150.0, 2797.0])
+CAPA = np.array([math.cos(math.radians(56)), 0.0, math.sin(math.radians(56))])
+rel = pos - CAPC
+along = rel @ CAPA
+dist = np.linalg.norm(rel, axis=-1)
+cap = cov & (along > -320) & (dist < 1150)
+under = cov & (along <= -320) & (dist < 1600)
+# The face, the head and the gills under the cap: the painter's black lifted to a shadowed stone (it still sits in the
+# cap's shadow in the game, so it reads as a face, not a hole).
+lift = (smooth(-260.0, -360.0, along) * smooth(1600.0, 1300.0, dist)).astype(np.float32) * under
+Lb = 0.55 + 0.6 * L
+Lb = Lb * (1 - lift) + (0.78 + 0.35 * L) * lift
+col = stone[None, None, :] * Lb[..., None] * (1 + 0.07 * noise[..., None]) * 0.92 + rgb * 0.08 * Lb[..., None]
+# The cap: its own luminance squeezed toward its middle (the pale patches go, the dome's painted shading stays faint).
+if cap.any():
+    med = float(np.median(L[cap]))
+    Lc = med + 0.3 * (L - med)
+    capstone = np.array([110, 104, 97], np.float32) / 255.0
+    capcol = capstone[None, None, :] * (0.55 + 0.6 * Lc)[..., None] * (1 + 0.09 * noise[..., None])
+    col = np.where(cap[..., None], capcol, col)
+px[:, :, :3] = np.clip(col, 0, 1)
+
+# A block of plain stone in an empty corner of the texture for the plates and the patches (the image model's islands
+# leave room): the first 64 px square with nothing of the body in it.
+sat = cov.astype(np.int32).cumsum(0).cumsum(1)
+BS = 64
+spot = None
+for y in range(0, Hh - BS, 8):
+    for x in range(0, W - BS, 8):
+        tot = sat[y + BS - 1, x + BS - 1] - (sat[y - 1, x + BS - 1] if y else 0) - (sat[y + BS - 1, x - 1] if x else 0) + (sat[y - 1, x - 1] if x and y else 0)
+        if tot == 0:
+            spot = (x, y)
+            break
+    if spot:
+        break
+if spot is None:
+    raise SystemExit("no empty corner in the texture for the plates")
+sx, sy = spot
+gy, gx = np.mgrid[0:BS, 0:BS].astype(np.float32)
+px[sy:sy + BS, sx:sx + BS, :3] = stone[None, None, :] * 0.74 * (1 + 0.05 * np.sin(gx * 0.35) * np.sin(gy * 0.27 + 1.0))[..., None]
+emit(f"STONE BLOCK at {sx},{sy} ({BS} px)")
+u0, v0 = (sx + BS * 0.3) / W, (sy + BS * 0.3) / Hh
+du, dv = BS * 0.4 / W, BS * 0.4 / Hh
+for f in gb.faces:
+    if f[part] == 0:
+        continue
+    for l in f.loops:
+        c = l.vert.co
+        l[uvl].uv = (u0 + du * (0.5 + 0.5 * math.sin(c.x * 0.003 + c.z * 0.002)), v0 + dv * (0.5 + 0.5 * math.sin(c.y * 0.003 - c.z * 0.0025)))
+
+# ---- cracks over the body (not the plates or patches), painted dark, each kept as a polyline
+body = gb.copy()
+bpart = body.faces.layers.int.get("part")
+bmesh.ops.delete(body, geom=[f for f in body.faces if f[bpart] == 1], context="FACES")
+body.faces.ensure_lookup_table()
+body.normal_update()
+buvl = body.loops.layers.uv.active
+tree = BVHTree.FromBMesh(body)
+
 
 def uv_at(loc, fi):
-    f = bm.faces[fi]
+    f = body.faces[fi]
     a, b, c = (l.vert.co for l in f.loops)
-    ua, ub, uc = (Vector((l[uvl].uv.x, l[uvl].uv.y, 0)) for l in f.loops)
+    ua, ub, uc = (Vector((l[buvl].uv.x, l[buvl].uv.y, 0)) for l in f.loops)
     u = barycentric_transform(loc, a, b, c, ua, ub, uc)
     return u.x, u.y
 
+
 def paint(loc, fi, radius_px, depth):
+    if body.faces[fi][bpart] != 0:
+        return
     u, v = uv_at(loc, fi)
     cx, cy = u * W, v * Hh
     r = int(math.ceil(radius_px)) + 1
@@ -109,25 +295,24 @@ def paint(loc, fi, radius_px, depth):
             if 0 <= x < W and 0 <= y < Hh:
                 d = math.hypot(x + 0.5 - cx, y + 0.5 - cy)
                 if d < radius_px:
-                    k = 1.0 - depth * (1.0 - d / radius_px) ** 0.7
-                    px[y, x, :3] *= k
+                    px[y, x, :3] *= 1.0 - depth * (1.0 - d / radius_px) ** 0.7
 
-def walk(p, fi, d, length, width=1.0):
+
+def walk(p, d, length, width=1.0):
     """A crack from p along d over the surface, painted dark; returns its polyline (a point every ~60 cm)."""
     pts, walked, step = [], 0.0, 6.0
-    loc, last_kept = p, None
+    loc, last = p, None
     while walked < length:
-        hit = surf(loc)
+        hit = tree.find_nearest(loc)
         if hit[0] is None:
             break
         loc, nrm, fi = hit[0], hit[1], hit[2]
-        # Wider and deeper in the middle of its run, tapering to hairlines at both ends.
         t = walked / length
         paint(loc, fi, (1.2 + 1.6 * math.sin(math.pi * t)) * width, min(0.9, (0.55 + 0.25 * math.sin(math.pi * t)) * (0.85 + 0.15 * width)))
-        if last_kept is None or (loc - last_kept).length >= 60 or walked + step >= length:
+        if last is None or (loc - last).length >= 60 or walked + step >= length:
             pts.append(loc.copy())
-            last_kept = loc.copy()
-        d = (d - nrm * d.dot(nrm))
+            last = loc.copy()
+        d = d - nrm * d.dot(nrm)
         if d.length < 1e-4:
             break
         d = (Matrix.Rotation(math.radians(random.uniform(-9, 9)), 3, nrm) @ d.normalized()).normalized()
@@ -135,29 +320,25 @@ def walk(p, fi, d, length, width=1.0):
         walked += step
     return pts
 
+
 cracks = []
-# The spear's split: cracks radiating from where it went in and where it came out, the widest on the cap.
 if "--spear" in opts:
     q = [float(v) for v in opts["--spear"].split(",")]
     Q, D = Vector(q[:3]), Vector(q[3:6]).normalized()
     hin, hout = tree.ray_cast(Q - D * 4000, D), tree.ray_cast(Q + D * 4000, -D)
-    for hit, k0 in ((hin, 0), (hout, 3)):
-        loc, nrm, fi = hit[0], hit[1], hit[2]
-        base = (D - nrm * D.dot(nrm)).normalized() if k0 == 0 else (-D - nrm * (-D).dot(nrm)).normalized()
-        for k, ang in enumerate((180, 115, 245, 0) if k0 == 0 else (180, 120, 240)):
+    for hit, first in ((hin, True), (hout, False)):
+        loc, nrm = hit[0], hit[1]
+        base = ((D if first else -D) - nrm * (D if first else -D).dot(nrm)).normalized()
+        for k, ang in enumerate((180, 115, 245, 0) if first else (180, 120, 240)):
             dd = (Matrix.Rotation(math.radians(ang + random.uniform(-15, 15)), 3, nrm) @ base).normalized()
-            pts = walk(loc + dd * 20, fi, dd, random.uniform(500, 900) if k == 0 else random.uniform(250, 500), 1.6 if k == 0 else 1.2)
+            pts = walk(loc + dd * 20, dd, random.uniform(500, 900) if k == 0 else random.uniform(250, 500), 1.6 if k == 0 else 1.2)
             if len(pts) >= 3:
                 cracks.append(pts)
-    butt = hin[0] - D * float(opts.get("--butt", "600"))
-    tip = hout[0] + D * 140
-    emit(f"SPEAR entry {hin[0].x:.0f} {hin[0].y:.0f} {hin[0].z:.0f} exit {hout[0].x:.0f} {hout[0].y:.0f} {hout[0].z:.0f} butt {butt.x:.0f} {butt.y:.0f} {butt.z:.0f} tip {tip.x:.0f} {tip.y:.0f} {tip.z:.0f}")
-
-faces = [f for f in bm.faces if f.calc_area() > 0]
+    emit(f"SPEAR entry {hin[0].x:.0f} {hin[0].y:.0f} {hin[0].z:.0f} exit {hout[0].x:.0f} {hout[0].y:.0f} {hout[0].z:.0f}")
+faces = [f for f in body.faces if f[bpart] == 0 and f.calc_area() > 0]
 areas = np.array([f.calc_area() for f in faces])
 cum = np.cumsum(areas) / areas.sum()
-starts = []
-tries = 0
+starts, tries = [], 0
 while len(cracks) < NCRACK and tries < 5000:
     tries += 1
     f = faces[int(np.searchsorted(cum, random.random()))]
@@ -171,105 +352,79 @@ while len(cracks) < NCRACK and tries < 5000:
     if p.z < 300 or n.z < -0.35 or any((p - q).length < 500 for q in starts):
         continue
     starts.append(p.copy())
-    down = Vector((0, 0, -1)) - n * (-n.z)
+    down = Vector((0, 0, -1)) + n * n.z
     if down.length < 0.25:
         down = n.orthogonal()
     d = (Matrix.Rotation(math.radians(random.uniform(-40, 40)), 3, n) @ down.normalized()).normalized()
-    pts = walk(p, f.index, d, random.uniform(350, 800))
+    pts = walk(p, d, random.uniform(350, 800))
     if len(pts) >= 3:
         cracks.append(pts)
 emit(f"CRACKS {len(cracks)} ({sum(len(c) for c in cracks)} points)")
 emit("CRACKLEN " + ", ".join(str(len(c)) for c in cracks))
-emit("CRACKPTS " + ", ".join(f"{{ {p.x:.0f}.f, {p.y:.0f}.f, {p.z:.0f}.f }}" for c in cracks for p in c))
+emit("CRACKPTS " + ", ".join(f"{{ {p.x:.0f}, {p.y:.0f}, {p.z:.0f} }}" for c in cracks for p in c))
 
 px = px.reshape(-1)
 img.pixels.foreach_set(px)
 img.update()
 img.pack()
 
-# ---- collision: voxel parity (three rays, two must agree), merged greedily into boxes
-def inside(p):
-    votes = 0
-    for d in (Vector((0, 0, 1)), Vector((1, 0.013, 0.007)), Vector((-0.011, 1, 0.017))):
-        n, q = 0, p.copy()
-        for _ in range(64):
-            hit = tree.ray_cast(q, d)
-            if hit[0] is None:
-                break
-            n += 1
-            q = hit[0] + d * 0.5
-        votes += n % 2
-    return votes >= 2
+# ---- the glow under the cap's rim: a line just inside the rim round its front (the side over the face)
+A3 = Vector(CAPA.tolist())
+EF = Vector((0, 1, 0)).cross(A3).normalized()   # forward and down, off the cap's axis
+EY = Vector((0, 1, 0))
+rim = []
+for k in range(15):
+    phi = math.radians(-105 + 15 * k)
+    dr = EF * math.cos(phi) + EY * math.sin(phi)
+    o = Vector(CAPC.tolist()) + A3 * -400 + dr * 450
+    hit = tree.ray_cast(o, dr, 1200)
+    if hit[0] is not None:
+        rim.append(hit[0] - dr * 12 - A3 * 10)
+emit("RIM " + ", ".join(f"{{ {p.x:.0f}, {p.y:.0f}, {p.z:.0f} }}" for p in rim))
 
-nx, ny, nz = (int(math.ceil((ghi[k] - glo[k]) / VOX)) for k in range(3))
-solid = np.zeros((nx, ny, nz), dtype=bool)
-for i in range(nx):
-    for j in range(ny):
-        for k in range(nz):
-            solid[i, j, k] = inside(Vector((glo[0] + (i + 0.5) * VOX, glo[1] + (j + 0.5) * VOX, glo[2] + (k + 0.5) * VOX)))
-emit(f"VOXELS {nx}x{ny}x{nz} at {VOX:.0f} cm: {int(solid.sum())} solid")
-used = np.zeros_like(solid)
-boxes = []
-for k in range(nz):
-    for j in range(ny):
-        for i in range(nx):
-            if not solid[i, j, k] or used[i, j, k]:
-                continue
-            i1 = i
-            while i1 + 1 < nx and solid[i1 + 1, j, k] and not used[i1 + 1, j, k]:
-                i1 += 1
-            j1 = j
-            while j1 + 1 < ny and solid[i:i1 + 1, j1 + 1, k].all() and not used[i:i1 + 1, j1 + 1, k].any():
-                j1 += 1
-            k1 = k
-            while k1 + 1 < nz and solid[i:i1 + 1, j:j1 + 1, k1 + 1].all() and not used[i:i1 + 1, j:j1 + 1, k1 + 1].any():
-                k1 += 1
-            used[i:i1 + 1, j:j1 + 1, k:k1 + 1] = True
-            boxes.append((i, j, k, i1, j1, k1))
-emit(f"BOXCOUNT {len(boxes)}")
-emit("BOXES " + ", ".join(
-    f"{{ {glo[0] + (i + i1 + 1) * 0.5 * VOX:.0f}.f, {glo[1] + (j + j1 + 1) * 0.5 * VOX:.0f}.f, {glo[2] + (k + k1 + 1) * 0.5 * VOX:.0f}.f, "
-    f"{(i1 - i + 1) * 0.5 * VOX:.0f}.f, {(j1 - j + 1) * 0.5 * VOX:.0f}.f, {(k1 - k + 1) * 0.5 * VOX:.0f}.f }}"
-    for (i, j, k, i1, j1, k1) in boxes))
-sv = np.argwhere(solid)
-if len(sv):
-    c = glo + (sv.mean(0) + 0.5) * VOX
-    emit(f"MASS centre {c[0]:.0f} {c[1]:.0f} {c[2]:.0f}")
-
-# ---- where it meets the ground: points within 40 cm of its bottom, clustered on a 3 m grid
-low = P[P[:, 2] < glo[2] + 40]
+# ---- where it meets the ground: the lowest point in each 3.5 m cell, under 2.6 m
 cells = {}
-for p in low:
-    key = (int(p[0] // 300), int(p[1] // 300))
-    cells.setdefault(key, []).append(p)
-feet = [np.mean(v, 0) for v in cells.values() if len(v) >= 3]
-emit("FEET " + ", ".join(f"{{ {p[0]:.0f}.f, {p[1]:.0f}.f }}" for p in feet))
+for v in body.verts:
+    p = v.co
+    if p.z < 260:
+        k = (int(math.floor(p.x / 350)), int(math.floor(p.y / 350)))
+        if k not in cells or p.z < cells[k].z:
+            cells[k] = p.copy()
+emit("REST " + ", ".join(f"{{ {p.x:.0f}.f, {p.y:.0f}.f, {p.z:.0f}.f }}" for p in sorted(cells.values(), key=lambda p: (p.x, p.y))))
 
-# ---- the cap: its top part
-top = P[P[:, 2] > ghi[2] - CAPF * (ghi[2] - glo[2])]
-tc = top.mean(0)
-emit(f"CAP centroid {tc[0]:.0f} {tc[1]:.0f} {tc[2]:.0f}; x {top[:, 0].min():.0f}..{top[:, 0].max():.0f} y {top[:, 1].min():.0f}..{top[:, 1].max():.0f} z {top[:, 2].min():.0f}..{top[:, 2].max():.0f}")
-for frac in np.linspace(0, 0.95, 20):
-    z0 = glo[2] + frac * (ghi[2] - glo[2])
-    band = P[(P[:, 2] >= z0) & (P[:, 2] < z0 + 0.05 * (ghi[2] - glo[2]))]
-    if len(band):
-        emit(f"BAND z {z0:.0f}: x {band[:, 0].min():.0f}..{band[:, 0].max():.0f} y {band[:, 1].min():.0f}..{band[:, 1].max():.0f}")
 
-bm.free()
-# Smooth: the image-to-3D mesh came in flat-shaded and split at its texture seams, and in the game every triangle showed
-# as a facet. Welded (the UVs are per corner, so the seams keep them) and shaded smooth, after the cracks are drawn so
-# they stay where the tables put them.
-wb = bmesh.new()
-wb.from_mesh(me)
-bmesh.ops.remove_doubles(wb, verts=wb.verts, dist=1e-6)
-wb.to_mesh(me)
-wb.free()
+def to_blender(b):
+    b.transform(Matrix.Diagonal((1 / s, -1 / s, 1 / s, 1.0)))
+    bmesh.ops.reverse_faces(b, faces=b.faces)
+
+
+if "--body" in opts:
+    to_blender(body)
+    bme = bpy.data.meshes.new("titan_body")
+    body.to_mesh(bme)
+    bo = bpy.data.objects.new("titan_body", bme)
+    bpy.context.scene.collection.objects.link(bo)
+    bpy.ops.object.select_all(action="DESELECT")
+    bo.select_set(True)
+    bpy.ops.export_scene.gltf(filepath=opts["--body"], export_format="GLB", use_selection=True, export_materials="NONE")
+    bpy.data.objects.remove(bo)
+body.free()
+
+# ---- back to the model's frame; smooth, the plates flat
+to_blender(gb)
+gb.faces.ensure_lookup_table()
+smooth_flags = [f[part] != 1 for f in gb.faces]
+gb.faces.layers.int.remove(part)
+gb.to_mesh(me)
+gb.free()
 if me.has_custom_normals:
     bpy.context.view_layer.objects.active = obj
     bpy.ops.mesh.customdata_custom_splitnormals_clear()
-for poly in me.polygons:
-    poly.use_smooth = True
+for poly, sm in zip(me.polygons, smooth_flags):
+    poly.use_smooth = sm
 me.update()
-bpy.ops.export_scene.gltf(filepath=out_glb, export_format="GLB", use_selection=False)
+bpy.ops.object.select_all(action="DESELECT")
+obj.select_set(True)
+bpy.ops.export_scene.gltf(filepath=out_glb, export_format="GLB", use_selection=True)
 open(out_txt, "w").write("\n".join(lines) + "\n")
 print("finished", out_glb, out_txt)

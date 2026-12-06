@@ -43,6 +43,14 @@ Each fix below came out of bot play tests: the three starts, the lifts, the brid
   and collision scripts). A mushroom-capped giant on its knees, head bowed under its split cap, the spear through it,
   foxfire in its cracks at night. Its 13 collision boxes let you climb its knees, hands and back. The limb build stays as
   the fallback.
+- **The Titan's polish** (Raven: "Polish the Titan"):
+  - Its left arm plunges straight into the ground beside its knee, in a pit of heaved slabs. The design's "to the
+    shoulder" would need a slumped torso, since its shoulder stands 21 m up.
+  - Six broken gill plates on each flank spring out like a broken birdcage, where a human ribcage was.
+  - Its face reads in the cap's shadow, no longer a painted-black hole. A foxfire line glows under the cap's rim at night.
+  - The cap's pale blotches are gone, and its stone is a greyer, darker shade that sits with the scorched slope.
+  - Its collision boxes are refitted to the new pose, about 1 m proud at most (the cap's corners stood 2-3 m out).
+  - Its LFS size went down from 4.3 to 3.8 MB. Tools/art/titan has titan_pose.py and bones.json.
 
 ### The cave halls' look round (12-05, Raven: "Yes, fix them", after a tour of the Crystal caves and the Fungal caverns)
 

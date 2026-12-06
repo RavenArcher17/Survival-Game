@@ -1,6 +1,7 @@
 # Blender (headless): fit the Kneeling Titan's collision boxes to its mesh, one box per "bone" given by hand (a segment
 # along a limb, the torso, the cap), and draw them over the mesh to check.
-#   blender -b -P titan_boxes.py -- <game.glb> <bones.json> <out dir> [--height 3500] [--lo 4] [--hi 96]
+#   blender -b -P titan_boxes.py -- <body.glb> <bones.json> <out dir> [--height 3500] [--lo 4] [--hi 96]
+# (the body without its gill plates: titan_finish.py --body; the plates get no collision)
 # Frame: Unreal cm in the mesh's own frame at the game height (x, -y, z of the model; bottom at 0), as titan_finish.py.
 # Each vertex goes to its nearest bone; a bone's box is the lo..hi percentile of its vertices in the bone's own frame
 # (X along the bone, Y level and across it, Z the third axis: Unreal's FRotator of the bone's direction, roll 0).
@@ -60,12 +61,16 @@ for k, b in enumerate(bones):
     plo, phi = b.get("lo", PLO), b.get("hi", PHI)
     lo = np.array([np.percentile(lx, plo), np.percentile(ly, plo), np.percentile(lz, plo)])
     hi = np.array([np.percentile(lx, phi), np.percentile(ly, phi), np.percentile(lz, phi)])
-    # (optional per-bone trims: "grow" adds cm to every half size, "floor" keeps the box's bottom off the ground plane)
+    # (optional per-bone trims: "grow" adds cm to every half size; "shrink" scales the half sizes across the bone (Y, Z)
+    # about the box's middle, for a round part whose square box stood out at its corners: the cap)
     g = b.get("grow", 0.0)
     lo -= g
     hi += g
     c_local = (lo + hi) / 2
     half = (hi - lo) / 2
+    sh = b.get("shrink", 1.0)
+    half[1] *= sh
+    half[2] *= sh
     c = X * c_local[0] + Y * c_local[1] + Z * c_local[2]
     print(f"BONE {b['name']}: {len(pts)} verts, centre {c[0]:.0f} {c[1]:.0f} {c[2]:.0f} half {half[0]:.0f} {half[1]:.0f} {half[2]:.0f} pitch {pitch:.1f} yaw {yaw:.1f}")
     rows.append(f"{{ {c[0]:.0f}.f, {c[1]:.0f}.f, {c[2]:.0f}.f, {half[0]:.0f}.f, {half[1]:.0f}.f, {half[2]:.0f}.f, {pitch:.1f}f, {yaw:.1f}f }}")

@@ -374,21 +374,26 @@ namespace WRFungalSurf
 		// Foxfire glows along its cracks at night.
 		// (12-05: a sculpted statue; built from limbs it read as a stick figure. A concept of a kneeling mushroom
 		// giant, its head bowed under its cap and its hands reaching into the ground ahead, made 3D by the art pipeline
-		// (Tools/art: concept_batch, build3d_batch) and turned to grey-brown stone with its cracks drawn into the texture
-		// (Tools/art/titan/titan_finish.py). Every number below was measured off that mesh at 35 m, in its own frame:
-		// +X the way it faces, its bottom at 0, its bounds centred on X and Y. The limb build further down is the fallback
-		// when the mesh is missing.)
+		// (Tools/art: concept_batch, build3d_batch) and finished in Blender (Tools/art/titan/titan_finish.py): grey-brown
+		// stone, its cracks drawn into the texture. Polished the same day: its left arm swung forward and thrust straight
+		// down into the ground ahead of its knee (titan_pose.py; the shoulder stands 21 m up, so the arm goes in at the
+		// forearm, the hand and wrist under), gill plates along its flanks sprung open like a broken birdcage, its face
+		// lifted out of the black the painter left under the cap, the cap's pale patches evened out, the stone darker to sit
+		// with the scorched slope. Every number below was measured off that mesh at 35 m in its own frame: +X the way it
+		// faces, its bottom at 0, the mesh's own origin (no longer the middle of its bounds: the arm and the plates reach
+		// out to its left). The limb build further down is the fallback when the mesh is missing.)
 		if (UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Props/KneelingTitan/kneeling_titan/StaticMeshes/kneeling_titan.kneeling_titan")))
 		{
 			const FBox Mb = Mesh->GetBoundingBox();
 			const float Sc = 3500.f / FMath::Max(1.f, float(Mb.Max.Z - Mb.Min.Z));
-			// Where it rests on the ground: its shins, knees, seat and the heels of its hands (x, y, and how high that part of
-			// it is over its own bottom). It goes down until the lowest of them is a metre under the ground, so it sits in
-			// the ground rather than on it: the hands sink past the wrists, and on a slope the uphill side goes deeper.
+			// Where it rests on the ground: its shins, knees, seat, its right hand and the cut end of its left arm (x, y, and how
+			// high that part of it is over its own bottom). It goes down until the lowest of them is a metre under the ground, so
+			// it sits in the ground rather than on it: the right hand sinks past the wrist, the arm's end stays buried, and on a
+			// slope the uphill side goes deeper.
 			static const float Rest[][3] = {
 				{ -1409.f, 23.f, 104.f }, { -1413.f, -351.f, 94.f }, { -1414.f, 382.f, 203.f }, { -1150.f, -462.f, 26.f }, { -1025.f, 348.f, 33.f },
 				{ -700.f, -457.f, 0.f }, { -694.f, 392.f, 75.f }, { -334.f, -494.f, 47.f }, { 2.f, 658.f, 102.f }, { 360.f, -396.f, 67.f },
-				{ 835.f, 381.f, 97.f }, { 753.f, -545.f, 104.f }, { 1119.f, -546.f, 138.f }, { 1089.f, 687.f, 161.f } };
+				{ 835.f, 381.f, 97.f }, { 1089.f, 687.f, 161.f }, { 698.f, -1127.f, 181.f }, { 929.f, -1049.f, 0.f }, { 1066.f, -1101.f, 0.f } };
 			float Base = TNumericLimits<float>::Max();
 			for (const auto& R : Rest) Base = FMath::Min(Base, F.B.G(R[0], R[1]) - R[2]);
 			const FTransform Xf(FRotator::ZeroRotator, FVector(0.f, 0.f, Base - 100.f));
@@ -399,27 +404,44 @@ namespace WRFungalSurf
 				C->SetStaticMesh(Mesh);
 				C->SetupAttachment(A->GetRootComponent());
 				C->SetRelativeScale3D(FVector(Sc));
-				C->SetRelativeLocation(Xf.GetLocation() - FVector(float(Mb.GetCenter().X), float(Mb.GetCenter().Y), float(Mb.Min.Z)) * Sc);
+				C->SetRelativeLocation(Xf.GetLocation() - FVector(0.f, 0.f, float(Mb.Min.Z) * Sc));
 				C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 				C->SetCanEverAffectNavigation(false);
 				C->RegisterComponent();
 			}
-			// Collision: a box round each part (legs, seat, belly, chest, neck, cap, each arm in two and each hand: the lo..hi
-			// of the mesh's own points nearest that part, Tools/art/titan/titan_boxes.py), so you can climb its hands, knees and back onto
-			// its shoulders, but not walk into it. The hollow under its bowed head, between its arms, is left open.
-			// (centre, half size, pitch, yaw)
+			// Collision: a box round each part (legs, seat, belly, chest, neck, the cap in two, each arm in two, the right hand:
+			// the lo..hi of the body's own points nearest that part, Tools/art/titan/titan_boxes.py), so you can climb its hand,
+			// knees and back onto its shoulders, but not walk into it. The cap's boxes are drawn in from its rim and crown (square
+			// round a dome, they stood out at the corners); the gill plates have none (thin, high on its flanks); the hollow under
+			// its bowed head is left open. (centre, half size, pitch, yaw)
 			static const float Parts[][8] = {
-				{ -556.f, 587.f, 492.f, 927.f, 363.f, 400.f, -1.2f, 4.9f }, { -684.f, -588.f, 546.f, 990.f, 387.f, 502.f, -1.2f, -4.9f },
-				{ -1410.f, -21.f, 739.f, 648.f, 438.f, 296.f, 90.f, 0.f }, { -560.f, -182.f, 1356.f, 610.f, 659.f, 455.f, 36.3f, 0.f },
-				{ -285.f, -138.f, 2210.f, 942.f, 679.f, 285.f, 43.3f, -1.3f }, { 899.f, -133.f, 1964.f, 491.f, 427.f, 386.f, -29.7f, -2.5f },
-				{ 1061.f, -150.f, 2797.f, 562.f, 643.f, 566.f, 56.f, 0.f },
-				{ 157.f, -793.f, 1897.f, 633.f, 271.f, 361.f, -69.8f, -151.1f }, { 339.f, -682.f, 695.f, 491.f, 202.f, 181.f, -53.3f, 31.5f },
-				{ 775.f, -405.f, 228.f, 379.f, 268.f, 156.f, -6.7f, 14.5f },
-				{ 192.f, 502.f, 1889.f, 712.f, 243.f, 246.f, -71.2f, -161.f }, { 286.f, 530.f, 652.f, 485.f, 161.f, 242.f, -57.4f, -5.8f },
+				{ -556.f, 587.f, 492.f, 927.f, 363.f, 400.f, -1.2f, 4.9f }, { -675.f, -581.f, 547.f, 999.f, 394.f, 503.f, -1.2f, -4.9f },
+				{ -1410.f, -21.f, 739.f, 648.f, 438.f, 296.f, 90.f, 0.f }, { -551.f, -189.f, 1345.f, 599.f, 659.f, 440.f, 36.3f, 0.f },
+				{ -283.f, -165.f, 2191.f, 934.f, 706.f, 301.f, 43.3f, -1.3f }, { 900.f, -152.f, 1971.f, 487.f, 457.f, 393.f, -29.7f, -2.5f },
+				{ 940.f, -161.f, 2626.f, 313.f, 625.f, 549.f, 55.9f, 0.f }, { 1298.f, -208.f, 3114.f, 208.f, 444.f, 409.f, 56.f, 0.f },
+				{ 284.f, -783.f, 1898.f, 494.f, 239.f, 323.f, -72.5f, -32.3f }, { 790.f, -1118.f, 552.f, 542.f, 153.f, 190.f, -72.5f, -32.3f },
+				{ 189.f, 500.f, 1865.f, 652.f, 228.f, 233.f, -71.2f, -161.f }, { 286.f, 530.f, 652.f, 485.f, 161.f, 242.f, -57.4f, -5.8f },
 				{ 858.f, 537.f, 238.f, 294.f, 265.f, 134.f, -6.8f, 6.9f } };
 			for (const auto& P : Parts)
 			{
 				F.B.Box(At(P[0], P[1], P[2]), FVector(P[3], P[4], P[5]), (Xf.GetRotation() * FRotator(P[6], P[7], 0.f).Quaternion()).Rotator());
+			}
+			// The doline its left arm went into: a dark mouth round the arm where the ground gave way, the broken ground heaved up
+			// round it in slabs, tipped up at their outer edges (laid to the slope there).
+			{
+				const FVector Arm = At(847.f, -1116.f, 0.f);
+				const float Gc = F.B.G(Arm.X, Arm.Y, Arm.Z);
+				const float Gx = F.B.G(Arm.X + 400.f, Arm.Y, Gc) - F.B.G(Arm.X - 400.f, Arm.Y, Gc), Gy = F.B.G(Arm.X, Arm.Y + 400.f, Gc) - F.B.G(Arm.X, Arm.Y - 400.f, Gc);
+				const FVector Up = FVector(-Gx / 800.f, -Gy / 800.f, 1.f).GetSafeNormal();
+				const FVector Mouth(Arm.X, Arm.Y, Gc);
+				F.B.K.Disc(FSurf::Stone(Rgb(14, 12, 10) * 0.6f, 0.98f), Mouth + Up * 3.f, Up, 1150.f, 8.f);
+				for (int32 r = 0; r < 9; ++r)
+				{
+					const float Ang = 2.f * PI * (r + 0.35f * FgH(41, r)) / 9.f;
+					const FVector P = Mouth + FVector(FMath::Cos(Ang), FMath::Sin(Ang), 0.f) * (560.f + 90.f * FgH(41, r + 10));
+					F.B.Rock(r, FVector(260.f + 160.f * FgH(41, r + 20), 180.f + 90.f * FgH(41, r + 30), 110.f + 80.f * FgH(41, r + 40)), FVector(P.X, P.Y, F.B.G(P.X, P.Y, Gc)),
+						FRotator(18.f + 16.f * FgH(41, r + 50), FMath::RadiansToDegrees(Ang), 0.f), Rgb(104, 96, 86) * 0.55f, true, 40.f);
+				}
 			}
 			// The Kitewright spear: driven in from above its left brow, out through the right side of the cap, its bronze
 			// head clear of it (the texture's split radiates from both holes). Longer than the design's 12 m: the cap is
@@ -434,7 +456,7 @@ namespace WRFungalSurf
 			for (int32 p = 0; p < 2; ++p) F.B.K.Add(PrayerCloth(p + 1), FVector(4.f, 40.f, 150.f - 40.f * p), Butt + Dir * (110.f + 40.f * p) - FVector(0.f, 0.f, 90.f - 20.f * p), FRotator(0.f, Dir.Rotation().Yaw + 90.f, 8.f - 14.f * p));
 			// Foxfire along its cracks at night: a thin glowing bar along each stretch of every crack drawn into the
 			// texture, half sunk in the stone (the spear's split first, then the cracks down its body).
-			static const uint8 CrackLen[] = { 13, 9, 6, 5, 14, 5, 9, 8, 12, 12, 12, 10, 11, 13, 7, 8, 9, 11, 7, 11 };
+			static const uint8 CrackLen[] = { 13, 9, 6, 5, 14, 5, 9, 13, 11, 13, 12, 9, 11, 7, 10, 7, 10, 10, 7, 7 };
 			static const int16 Crack[][3] = {
 				{ 1075, -675, 3277 }, { 1072, -723, 3232 }, { 1064, -769, 3186 }, { 1043, -809, 3139 }, { 1044, -847, 3086 }, { 1022, -881, 3034 }, { 994, -910, 2982 },
 				{ 961, -935, 2931 }, { 942, -961, 2874 }, { 917, -977, 2816 }, { 885, -990, 2760 }, { 856, -997, 2702 }, { 845, -1001, 2637 },
@@ -447,42 +469,48 @@ namespace WRFungalSurf
 				{ 1444, 409, 2982 }, { 1467, 422, 2922 }, { 1497, 421, 2864 }, { 1528, 410, 2807 }, { 1554, 393, 2757 },
 				{ 1418, 423, 3000 }, { 1385, 470, 2973 }, { 1373, 510, 2922 }, { 1362, 546, 2868 }, { 1355, 573, 2810 }, { 1381, 573, 2751 }, { 1414, 562, 2696 },
 				{ 1427, 562, 2632 }, { 1435, 558, 2617 },
-				{ 375, -495, 2015 }, { 385, -484, 1951 }, { 383, -477, 1886 }, { 360, -468, 1825 }, { 337, -474, 1764 }, { 315, -474, 1703 }, { 296, -472, 1640 },
-				{ 290, -476, 1587 },
-				{ -1358, -941, 957 }, { -1367, -950, 893 }, { -1366, -955, 828 }, { -1333, -953, 772 }, { -1297, -942, 718 }, { -1259, -941, 664 }, { -1216, -943, 615 },
-				{ -1179, -944, 561 }, { -1136, -945, 512 }, { -1096, -946, 462 }, { -1044, -947, 423 }, { -1011, -946, 388 },
-				{ 506, -568, 3180 }, { 465, -595, 3136 }, { 417, -606, 3094 }, { 367, -606, 3052 }, { 315, -583, 3019 }, { 271, -555, 2979 }, { 245, -541, 2922 },
-				{ 243, -540, 2857 }, { 258, -517, 2798 }, { 295, -491, 2750 }, { 342, -462, 2716 }, { 358, -455, 2712 },
-				{ 1061, 678, 2860 }, { 1110, 683, 2818 }, { 1161, 684, 2778 }, { 1199, 687, 2725 }, { 1245, 679, 2680 }, { 1294, 661, 2640 }, { 1344, 635, 2607 },
-				{ 1394, 599, 2584 }, { 1443, 556, 2576 }, { 1488, 509, 2574 }, { 1527, 461, 2596 }, { 1545, 435, 2613 },
-				{ 12, 753, 1403 }, { -2, 742, 1340 }, { -13, 716, 1281 }, { -26, 716, 1218 }, { -30, 721, 1153 }, { -22, 726, 1088 }, { -17, 728, 1022 },
-				{ -25, 731, 957 }, { -38, 730, 893 }, { -39, 730, 887 },
-				{ 218, 99, 2962 }, { 230, 142, 2914 }, { 253, 179, 2865 }, { 289, 204, 2816 }, { 341, 209, 2777 }, { 402, 211, 2753 }, { 463, 215, 2729 },
-				{ 523, 221, 2703 }, { 575, 250, 2675 }, { 629, 257, 2639 }, { 673, 292, 2608 },
-				{ 1609, -586, 2320 }, { 1613, -540, 2275 }, { 1616, -488, 2235 }, { 1601, -458, 2180 }, { 1576, -445, 2122 }, { 1546, -428, 2065 }, { 1508, -420, 2012 },
-				{ 1460, -410, 1968 }, { 1399, -422, 1952 }, { 1343, -456, 1956 }, { 1295, -497, 1972 }, { 1247, -537, 1993 }, { 1243, -541, 1995 },
-				{ -135, 455, 2231 }, { -162, 470, 2173 }, { -188, 494, 2119 }, { -232, 514, 2077 }, { -286, 522, 2040 }, { -338, 539, 2003 }, { -369, 550, 1989 },
-				{ 1071, 365, 3277 }, { 1095, 405, 3232 }, { 1126, 441, 3188 }, { 1160, 472, 3143 }, { 1197, 498, 3095 }, { 1248, 504, 3055 }, { 1299, 501, 3015 },
-				{ 1346, 495, 2978 },
-				{ 1207, -373, 3451 }, { 1210, -435, 3430 }, { 1196, -494, 3404 }, { 1193, -550, 3369 }, { 1211, -599, 3330 }, { 1238, -642, 3289 }, { 1287, -665, 3251 },
-				{ 1346, -656, 3224 }, { 1362, -649, 3220 },
-				{ -1614, -164, 987 }, { -1622, -164, 922 }, { -1633, -152, 860 }, { -1653, -120, 807 }, { -1683, -81, 763 }, { -1704, -44, 713 }, { -1712, -10, 658 },
-				{ -1712, 31, 606 }, { -1708, 83, 569 }, { -1698, 147, 559 }, { -1697, 153, 558 },
-				{ -925, -714, 1788 }, { -951, -726, 1730 }, { -947, -757, 1673 }, { -947, -794, 1620 }, { -943, -825, 1562 }, { -938, -842, 1500 }, { -932, -841, 1452 },
-				{ -274, 520, 1007 }, { -263, 539, 946 }, { -244, 562, 890 }, { -217, 600, 844 }, { -178, 624, 797 }, { -129, 642, 757 }, { -79, 639, 714 },
-				{ -31, 628, 671 }, { 18, 633, 632 }, { 70, 633, 594 }, { 86, 632, 576 },
+				{ 1599, -652, 2782 }, { 1605, -672, 2720 }, { 1604, -692, 2657 }, { 1607, -690, 2592 }, { 1602, -690, 2527 }, { 1592, -688, 2462 }, { 1576, -689, 2398 },
+				{ 1557, -689, 2336 }, { 1536, -686, 2276 }, { 1518, -674, 2214 }, { 1503, -649, 2156 }, { 1499, -603, 2110 }, { 1498, -599, 2105 },
+				{ -1301, -959, 907 }, { -1332, -961, 850 }, { -1358, -952, 790 }, { -1378, -922, 736 }, { -1407, -898, 684 }, { -1424, -874, 626 }, { -1443, -860, 568 },
+				{ -1464, -843, 508 }, { -1488, -821, 451 }, { -1504, -795, 393 }, { -1517, -765, 343 },
+				{ 124, 793, 616 }, { 170, 762, 583 }, { 195, 718, 540 }, { 212, 682, 489 }, { 247, 667, 436 }, { 283, 672, 382 }, { 297, 680, 319 },
+				{ 296, 698, 256 }, { 278, 722, 198 }, { 239, 752, 156 }, { 183, 770, 129 }, { 126, 799, 119 }, { 92, 823, 123 },
+				{ -1599, 412, 641 }, { -1599, 379, 584 }, { -1604, 367, 521 }, { -1598, 362, 456 }, { -1577, 361, 394 }, { -1547, 368, 336 }, { -1504, 394, 294 },
+				{ -1454, 413, 256 }, { -1399, 423, 221 }, { -1339, 424, 193 }, { -1281, 438, 169 }, { -1265, 441, 161 },
+				{ 235, 207, 1575 }, { 228, 214, 1510 }, { 213, 221, 1446 }, { 182, 235, 1390 }, { 137, 241, 1344 }, { 91, 223, 1301 }, { 55, 182, 1265 },
+				{ 9, 136, 1263 }, { -4, 125, 1266 },
+				{ 828, -1275, 701 }, { 847, -1285, 639 }, { 866, -1290, 576 }, { 883, -1290, 512 }, { 885, -1290, 447 }, { 883, -1291, 382 }, { 893, -1290, 318 },
+				{ 870, -1280, 257 }, { 853, -1277, 195 }, { 874, -1273, 133 }, { 884, -1270, 105 },
+				{ 468, 349, 2237 }, { 473, 327, 2177 }, { 466, 317, 2112 }, { 442, 318, 2052 }, { 423, 315, 1990 }, { 417, 287, 1931 }, { 399, 237, 1893 },
+				{ 1220, -239, 3482 }, { 1280, -255, 3460 }, { 1337, -269, 3431 }, { 1385, -293, 3394 }, { 1423, -335, 3360 }, { 1461, -367, 3318 }, { 1503, -372, 3267 },
+				{ 1538, -381, 3213 }, { 1568, -387, 3154 }, { 1577, -392, 3133 },
+				{ 819, 120, 1826 }, { 828, 84, 1774 }, { 855, 32, 1748 }, { 895, -15, 1728 }, { 929, -64, 1702 }, { 981, -91, 1674 }, { 1025, -107, 1678 },
+				{ -495, 346, 792 }, { -471, 311, 742 }, { -457, 278, 687 }, { -479, 242, 638 }, { -520, 208, 599 }, { -556, 175, 555 }, { -577, 148, 499 },
+				{ -590, 128, 438 }, { -581, 129, 373 }, { -555, 154, 320 },
+				{ -115, 679, 1419 }, { -85, 684, 1360 }, { -46, 701, 1311 }, { 6, 724, 1280 }, { 65, 713, 1258 }, { 100, 662, 1249 }, { 131, 605, 1250 },
+				{ 174, 557, 1255 }, { 199, 512, 1294 }, { 210, 489, 1328 },
+				{ -1348, -10, 1452 }, { -1387, -22, 1401 }, { -1422, -26, 1346 }, { -1458, -32, 1292 }, { -1503, -32, 1243 }, { -1547, -24, 1195 }, { -1577, -37, 1161 },
+				{ 1647, 189, 2867 }, { 1668, 174, 2806 }, { 1679, 171, 2742 }, { 1684, 169, 2676 }, { 1683, 179, 2612 }, { 1673, 198, 2550 }, { 1667, 205, 2521 },
+			};
+			const auto Bar = [&](const FVector& P0, const FVector& P1, float Glow, float Thick)
+			{
+				const float L = float(FVector::Dist(P0, P1));
+				if (L > 1.f) F.B.N.Add(FoxfireGlow(Glow), FVector(L + 8.f, Thick, Thick), (P0 + P1) * 0.5f, (P1 - P0).Rotation());
 			};
 			int32 First = 0;
 			for (const uint8 Len : CrackLen)
 			{
-				for (int32 i = First; i + 1 < First + Len; ++i)
-				{
-					const FVector P0 = At(Crack[i][0], Crack[i][1], Crack[i][2]), P1 = At(Crack[i + 1][0], Crack[i + 1][1], Crack[i + 1][2]);
-					const float L = float(FVector::Dist(P0, P1));
-					if (L > 1.f) F.B.N.Add(FoxfireGlow(1.6f), FVector(L + 8.f, 14.f, 14.f), (P0 + P1) * 0.5f, (P1 - P0).Rotation());
-				}
+				for (int32 i = First; i + 1 < First + Len; ++i) Bar(At(Crack[i][0], Crack[i][1], Crack[i][2]), At(Crack[i + 1][0], Crack[i + 1][1], Crack[i + 1][2]), 1.6f, 14.f);
 				First += Len;
 			}
+			// Foxfire under the cap's rim round its front (just inside the rim, over the gills), and a faint light on the face
+			// beneath it: at night the face shows in the cap's shadow.
+			static const int16 Rim[][3] = {
+				{ 657, -937, 2575 }, { 832, -965, 2457 }, { 1013, -964, 2335 }, { 1200, -920, 2209 }, { 1344, -768, 2112 }, { 1445, -577, 2043 }, { 1503, -367, 2004 },
+				{ 1515, -150, 1996 }, { 1500, 66, 2006 }, { 1455, 284, 2037 }, { 1340, 463, 2114 }, { 1183, 583, 2220 }, { 1007, 638, 2339 }, { 832, 581, 2457 },
+			};
+			for (int32 i = 0; i + 1 < int32(UE_ARRAY_COUNT(Rim)); ++i) Bar(At(Rim[i][0], Rim[i][1], Rim[i][2]), At(Rim[i + 1][0], Rim[i + 1][1], Rim[i + 1][2]), 1.2f, 18.f);
+			F.B.Lamp(At(1700.f, -150.f, 1750.f), FoxC(), 900.f, 1700.f);
 			// Its light at night: foxfire on its chest and back, and in the split cap.
 			F.B.Lamp(At(-285.f, -138.f, 2610.f), FoxC(), 2400.f, 3600.f);
 			F.B.Lamp(At(1250.f, -150.f, 3500.f), FoxC(), 1400.f, 2200.f);
