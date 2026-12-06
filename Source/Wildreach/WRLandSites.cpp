@@ -17,6 +17,8 @@
 #include "WRTuning.h"
 #include "WRVoidUnmade.h"
 #include "WRWorldDressing.h"
+#include "WRCrystalTypes.h"
+#include "WRFungalTypes.h"
 #include "Components/BoxComponent.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
@@ -1515,6 +1517,20 @@ namespace WRLandSitesImpl
 	}
 
 	// ---------------------------------------------------------------- decoration between the places
+	/** Where a layer's caves open to the sky (the Fungal caverns' dolines, the Crystal caves' mouths): their halls' air
+	 *  reaches up past the land's ground there, so none of the land's own pines or boulders stand in it (12-05: a dead pine
+	 *  grew out of the Garden Doline's wall across its spiral path and stopped a walker on it; more stood on its floor). */
+	bool InLayerOpening(const FVector& Ground)
+	{
+		for (const float Up : { 100.f, 450.f })
+		{
+			const FVector P = Ground + FVector(0.f, 0.f, Up);
+			if (WRFungal::Live()) { const FWRFungalData& F = FWRFungalData::Get(); if (F.bLoaded && F.CaveBounds.IsInsideOrOn(P) && F.Air(P) < 0.f) return true; }
+			if (WRCrystal::Live()) { const FWRCrystalData& C = FWRCrystalData::Get(); if (C.bLoaded && C.CaveBounds.IsInsideOrOn(P) && C.Air(P) < 0.f) return true; }
+		}
+		return false;
+	}
+
 	void Decorate(AWRLand* Land, FForest& Forest, UMaterialInterface* RockMat)
 	{
 		const FWRLandDef& D = *Land->Def();
@@ -1563,6 +1579,7 @@ namespace WRLandSitesImpl
 				const float RockD = Num(Z->Decor, TEXT("rocks"), 0.f);
 				const float Grass = Num(Z->Decor, TEXT("greyGrass"), 0.f);
 				const FVector W = D.GroundPoint(M);
+				if (InLayerOpening(W)) continue;
 				const float Slope = FMath::Abs(D.Height(M + FVector2D(2.f, 0.f)) - D.Height(M - FVector2D(2.f, 0.f))) + FMath::Abs(D.Height(M + FVector2D(0.f, 2.f)) - D.Height(M - FVector2D(0.f, 2.f)));
 				// The Withered Forest: dense standing dead pines in stands (noise-clustered), 12-22 m.
 				const float Stand = (D.Noise(M / 90.f + FVector2D(1.f, 1.f)) + 1.f) * 0.5f;
@@ -1797,7 +1814,7 @@ void WRLandSites::Build(AWRLand* Land)
 				{
 					const FVector2D M(FMath::Lerp(D.MapBox.Min.X, D.MapBox.Max.X, (D.Noise(FVector2D(Try * 0.61f, 3.3f)) + 1.f) * 0.5f),
 						FMath::Lerp(D.MapBox.Min.Y, D.MapBox.Max.Y, (D.Noise(FVector2D(7.7f, Try * 0.53f)) + 1.f) * 0.5f));
-					if (!Zone->Contains(M) || D.ZoneAt(M) != Zone || D.CoastDistance(M) < 25.f || D.HoleAt(M, 40.f) || OnKept(M) || OnSteep(M)) continue;
+					if (!Zone->Contains(M) || D.ZoneAt(M) != Zone || D.CoastDistance(M) < 25.f || D.HoleAt(M, 40.f) || OnKept(M) || OnSteep(M) || InLayerOpening(D.GroundPoint(M))) continue;
 					bool bClose = false;
 					for (const FVector2D& Q : Taken) if (FVector2D::DistSquared(Q, M) < MinGap * MinGap) { bClose = true; break; }
 					if (bClose) continue;

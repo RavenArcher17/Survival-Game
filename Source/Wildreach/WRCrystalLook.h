@@ -178,13 +178,14 @@ namespace WRCrystalLook
 		const int32 Steps = FMath::Max(4, int32(Turns * 24.f));
 		const bool bRope = Style == TEXT("rope");
 		const float StepRise = (ZTop - ZBottom) / Steps;
-		FVector Prev = FVector::ZeroVector;
+		FVector Prev = FVector::ZeroVector, PrevIn = FVector::ZeroVector;
 		for (int32 s = 0; s <= Steps; ++s)
 		{
 			const float A = FMath::DegreesToRadians(StartAngle) + 2.f * PI * Turns * s / Steps;
 			const FVector Dir(FMath::Cos(A), FMath::Sin(A), 0.f), Tan(-FMath::Sin(A), FMath::Cos(A), 0.f);
 			const float Z = ZTop - StepRise * s;
 			const FVector Mid = Centre + Dir * Rm + FVector(0.f, 0.f, Z - Centre.Z);
+			const FVector In = Mid - Dir * (Width * 0.5f - 6.f);
 			const float TreadLen = 2.f * PI * Rm / 24.f + 6.f;
 			if (bRope)
 			{
@@ -203,8 +204,21 @@ namespace WRCrystalLook
 			{
 				// Walkable: a slab along the flight's slope, under the treads' line.
 				B.SegBox(Prev - FVector(0, 0, 12.f), Mid - FVector(0, 0, 12.f), Width * 0.5f, 10.f);
+				// The open edge over the shaft: a rail a walk can't step through (the rope's own line; on a stone flight a
+				// low parapet of the same dressed stone). With nothing there a survivor walking the curve stepped off the
+				// inner edge and fell to the hall's floor, 12-05. The last metre and a half down are open: there you step off.
+				if (Z - ZBottom >= 150.f)
+				{
+					if (bRope) B.SegBox(PrevIn + FVector(0, 0, 50.f), In + FVector(0, 0, 50.f), 5.f, 50.f);
+					else
+					{
+						const FVector Dd = In - PrevIn;
+						B.K.Add(Dressed(0.8f + 0.2f * Hash(Seed, s + 500)), FVector(Dd.Size() + 12.f, 26.f, 80.f), (PrevIn + In) * 0.5f + FVector(0, 0, 26.f), Dd.Rotation());
+						B.SegBox(PrevIn + FVector(0, 0, 45.f), In + FVector(0, 0, 45.f), 13.f, 55.f);
+					}
+				}
 			}
-			if (s % 2 == 0) Prev = Mid;
+			if (s % 2 == 0) { Prev = Mid; PrevIn = In; }
 		}
 	}
 	/** A Wardcarver wind chime: a bronze ring on a post, crystal bars and bronze tubes hanging from it (S6, the vents). */

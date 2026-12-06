@@ -193,12 +193,18 @@ void WRSkyParts::Bridge(FCtx& C)
 			// Plank decks: a gap between boards, the cross-ties underneath on the chains.
 			if (!bStone && i % 3 == 0) C.B.K.Rod(SkCedar(0.8f), A0 - Side * W * 0.55f - FVector(0, 0, 14.f), A0 + Side * W * 0.55f - FVector(0, 0, 14.f), 8.f, true);
 			// Handrail posts every 4 m.
-			if (i % int32(400.f / Step + 0.5f) == 0)
+			const int32 PostEvery = FMath::Max(1, int32(400.f / Step + 0.5f));
+			if (i % PostEvery == 0)
 			{
+				// (the hand chains hold you: post to post a rail a gust can't throw you through. Drawn only, a lane's
+				// gust, 12 m/s for 0.8 s, put a survivor over the chains of a 2.5 m plank bridge even braced, 12-05)
+				const int32 Next = FMath::Min(i + PostEvery, bBroken ? i : N - (bStub ? 2 : 0));
+				const FVector An = WRForestLook::Sag(P0, P1, Reach * float(Next) / N, Sag);
 				for (int32 e = -1; e <= 1; e += 2)
 				{
 					const FVector Post = A0 + Side * (W * 0.5f - 15.f) * e;
 					C.B.K.Rod(bStone ? SkRustIron() : SkCedar(0.85f), Post, Post + FVector(0, 0, 110.f), bStone ? 7.f : 9.f);
+					if (Next > i) C.B.SegBox(Post + FVector(0, 0, 60.f), An + Side * (W * 0.5f - 15.f) * e + FVector(0, 0, 60.f), 6.f, 60.f);
 				}
 			}
 		}

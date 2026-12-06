@@ -202,7 +202,30 @@ namespace WRCrystalSurf
 			// The night column: a faint violet beam straight up out of the spire's tip.
 			B.N.Rod(HoleGlow(0.9f), P + Up * 600.f, P + Up * 600.f + FVector(0.f, 0.f, 18000.f), 140.f);
 			B.Lamp(FVector(Base.X, Base.Y, Gz + 400.f), VioletLight(), 1800.f, 2500.f);
+			// Twins grown off its foot, leaning out of the ring (eight lone poles read plain from the tundra, 12-05).
+			const FVector2D OutD = FVector2D(Base.X, Base.Y).GetSafeNormal();
+			for (int32 t = 0; t < 3; ++t)
+			{
+				const float Ang = FMath::DegreesToRadians(-50.f + 50.f * t + (Hash(i, t + 40) - 0.5f) * 30.f);
+				const FVector2D Dd(OutD.X * FMath::Cos(Ang) - OutD.Y * FMath::Sin(Ang), OutD.X * FMath::Sin(Ang) + OutD.Y * FMath::Cos(Ang));
+				const float Tl = 18.f + 22.f * Hash(i, t + 50);
+				const FVector Dir = (FVector::UpVector * FMath::Cos(FMath::DegreesToRadians(Tl)) + FVector(Dd, 0.f) * FMath::Sin(FMath::DegreesToRadians(Tl))).GetSafeNormal();
+				const float Tr = 130.f + 90.f * Hash(i, t + 60), Th = Sp.H * (0.22f + 0.2f * Hash(i, t + 70));
+				const FVector Root(Base.X + Dd.X * 260.f, Base.Y + Dd.Y * 260.f, Gz - 120.f);
+				HexAlong(B, t % 2 ? Amethyst(0.12f) : Amethyst(0.07f), Root, Dir, Tr, Th, i * 13.f + t * 17.f);
+				B.K.Spike(AmethystPale(0.18f), Root + Dir * (Th - 20.f), Dir, Tr * 2.f, Tr * 2.2f);
+			}
 			++i;
+		}
+		// Shards breaking the snow inside the ring and round it: the dome's crystal just under the turf.
+		float RingR = 0.f;
+		for (const FData::FSpire& Sp : S->Spires) RingR = FMath::Max(RingR, float(FVector2D(B.Local(Sp.At)).Size()));
+		for (int32 k = 0; k < 28; ++k)
+		{
+			const float Ang = 2.f * PI * Hash(k, 81), Rr = RingR * (0.15f + 1.05f * FMath::Sqrt(Hash(k, 82)));
+			const FVector At(FMath::Cos(Ang) * Rr, FMath::Sin(Ang) * Rr, 0.f);
+			const float Gz = B.G(At.X, At.Y, 0.f);
+			Cluster(B, FVector(At.X, At.Y, Gz - 30.f), FVector((Hash(k, 83) - 0.5f) * 0.8f, (Hash(k, 84) - 0.5f) * 0.8f, 1.f), 140.f + 220.f * Hash(k, 85), 900 + k, Amethyst(0.08f), AmethystPale(0.14f));
 		}
 	}
 
@@ -384,12 +407,16 @@ namespace WRCrystalSurf
 		Kerb(B, FVector(0.f, 0.f, Lip), Dn->R - 40.f, 460.f, Seed + 7);
 		ChimeArch(B, FVector(Dn->R + 420.f, 0.f, B.G(Dn->R + 420.f, 0.f)), 0.f, 1.f, Seed);
 		const FData::FShaft* Sh = D.Shafts.FindByPredicate([A](const FData::FShaft& X) { return X.Id == A->SiteId; });
-		const float ZTop = Lip - 80.f - A->GetActorLocation().Z;
+		// (Lip is already the piece's own height: B.G answers in its frame. Taken off the piece's height again, every stair on
+		// a map file, where a site stands at its old height over the ground, ran from under the sea up into its hall's floor,
+		// buried in rock: the North Dome, the Bell Throat and the South Steam Vent had no way down, 12-05.)
+		const float ZTop = Lip - 80.f;
 		const float ZFloor = (H ? H->At.Z : A->GetActorLocation().Z - 4000.f) - A->GetActorLocation().Z;
 		const float ZRoof = (Sh ? Sh->Z0 : H->At.Z + H->H * 0.6f) - A->GetActorLocation().Z;
 		const FName Style = Dn->How == TEXT("bell_stair") ? FName(TEXT("rope")) : FName(TEXT("stone"));
 		const float Width = Dn->How == TEXT("lip_stairs") ? 260.f : 200.f;
 		SpiralStair(B, FVector::ZeroVector, Dn->R, ZTop, ZFloor + 10.f, Width, Style, Seed, 0.f);
+		UE_LOG(LogWildreach, Log, TEXT("CRYSTAL descent %s: stair r %.0f from %.0f down to %.0f (lip %.0f, actor %s yaw %.0f, %s)"), *A->SiteId.ToString(), Dn->R, ZTop + A->GetActorLocation().Z, ZFloor + A->GetActorLocation().Z, Lip + A->GetActorLocation().Z, *A->GetActorLocation().ToCompactString(), A->GetActorRotation().Yaw, *Dn->How.ToString());
 		// Below the shaft the stair hangs in the hall's dome: bronze chains from the roof to every fourth tread.
 		{
 			const float Rm = FMath::Max(150.f, Dn->R - Width * 0.5f - 20.f);

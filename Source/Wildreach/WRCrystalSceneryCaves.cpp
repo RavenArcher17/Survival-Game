@@ -321,6 +321,14 @@ namespace WRCrystalUnder
 			B.K.Rod(Bronze(1.2f), FVector(-H.Rx + 160.f, 330.f, 94.f), FVector(-H.Rx + 180.f, 350.f, 96.f), 2.f);
 		}
 		if (H.IsHewn() && H.Zone == TEXT("C5")) B.Lamp(FVector(0, 0, H.H * 0.7f), LilacLight(), 180.f, FMath::Max(H.Rx, H.Ry) * 2.2f);
+		// The Silent Vault's rooms: the carvers' candles long out, a faint lilac glow off the dust on the basalt (with no
+		// light at all the Lake was black water under black walls, 12-05). The Lake (the piece stands at its hall's yaw)
+		// gets one over each end.
+		if (H.Zone == TEXT("V"))
+		{
+			if (H.bLake) for (const float S : { -1.f, 1.f }) B.Lamp(FVector(S * H.Rx * 0.45f, 0.f, H.H * 0.75f), LilacLight(), 4000.f, H.Rx * 1.8f);
+			else B.Lamp(FVector(0, 0, H.H * 0.7f), LilacLight(), 1800.f, FMath::Max(H.Rx, H.Ry) * 2.4f);
+		}
 	}
 
 	/** A Ward Chamber doorway at a passage's end (crystal 2.2 C5): dressed jambs and lintel, the hexafoil carved over it

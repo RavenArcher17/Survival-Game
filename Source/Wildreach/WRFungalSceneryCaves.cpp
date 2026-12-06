@@ -195,7 +195,9 @@ namespace WRFungalUnderImpl
 		{
 			const FVector A0 = FMath::Lerp(Spans[s].Key, Spans[s].Value, 0.3f), A1 = FMath::Lerp(Spans[s].Key, Spans[s].Value, 0.6f);
 			const FVector B0 = FMath::Lerp(Spans[s + 1].Key, Spans[s + 1].Value, 0.3f), B1 = FMath::Lerp(Spans[s + 1].Key, Spans[s + 1].Value, 0.6f);
-			if (FVector::Dist(A0, B0) < 4000.f) Sheet(F, A0, A1, B1, B0);
+			// (only between two cables that run close, 15 m or less apart at both ends: between any two, most were twisted
+			// planes 20-40 m across, white panels in the Silk Larders, 12-05)
+			if (FVector::Dist(A0, B0) < 1500.f && FVector::Dist(A1, B1) < 1500.f) Sheet(F, A0, A1, B1, B0);
 		}
 		// Hanging rhizomorphs from the ceiling (the Root Ceiling's forest is its own site; a few here). (Spread on the old
 		// map's axes: turned as the map turned the hall.)

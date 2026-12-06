@@ -621,7 +621,10 @@ float FWRCrystalData::ShapeAir(int32 Shape, const FVector& P) const
 	const FShaft& S = Shafts[Shape - Halls.Num() - Tubes.Num()];
 	const float Dist = FVector2D::Distance(FVector2D(P), FVector2D(S.At));
 	const float Wobble = S.Kind == TEXT("light") ? 0.f : CNoise3(P / 260.f) * 22.f;
-	return FMath::Max3(Dist - S.R - Wobble, S.Z0 - float(P.Z), float(P.Z) - S.Z1);
+	// (a way in from the sky runs on up past its top: the air over the ground is the caves' air anyway, and stopped flat at its
+	// top it left a slab of rock lidding half the North Dome's mouth where the ground round it stands higher, 12-05)
+	const float Top = S.Kind == TEXT("descent") ? S.Z1 + 1000.f : S.Z1;
+	return FMath::Max3(Dist - S.R - Wobble, S.Z0 - float(P.Z), float(P.Z) - Top);
 }
 
 float FWRCrystalData::Air(const FVector& P, int32* OutNearest) const

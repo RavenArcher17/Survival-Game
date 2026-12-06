@@ -87,8 +87,11 @@ namespace WRFungalBossImpl
 	{
 		FHitResult Hit;
 		FCollisionQueryParams Q(SCENE_QUERY_STAT(WRFungalBossGround), false);
-		if (World && World->LineTraceSingleByChannel(Hit, At + FVector(0.f, 0.f, Up), At - FVector(0.f, 0.f, Down), ECC_WorldStatic, Q) && !Cast<APawn>(Hit.GetActor()))
+		// (through anyone standing there: a survivor at an arena's centre held its boss off for good, 12-05)
+		for (int32 Tries = 0; World && Tries < 6; ++Tries)
 		{
+			if (!World->LineTraceSingleByChannel(Hit, At + FVector(0.f, 0.f, Up), At - FVector(0.f, 0.f, Down), ECC_WorldStatic, Q)) break;
+			if (APawn* P = Cast<APawn>(Hit.GetActor())) { Q.AddIgnoredActor(P); continue; }
 			Out = Hit.ImpactPoint;
 			return true;
 		}
@@ -1603,12 +1606,21 @@ bool UWRFungalArenas::Place(FName BossId)
 	FVector Centre;
 	float Radius = 0.f, Yaw = 0.f;
 	if (!FWRFungalBoss::ArenaOf(BossId, Centre, Radius, Yaw) || !FWRCreatureRegistry::Get().Find(BossId)) return true;
+	// Why it waits, once per boss and reason (the round island's arenas wait on the cave around them being built).
+	static TMap<FName, int32> LastWhy;
+	const auto Why = [&BossId](int32 Code, const TCHAR* Text, const FVector& At)
+	{
+		int32& Was = LastWhy.FindOrAdd(BossId, -1);
+		if (Was == Code) return;
+		Was = Code;
+		UE_LOG(LogWildreach, Log, TEXT("FUNGAL arena %s waits: %s (at %s)"), *BossId.ToString(), Text, *At.ToCompactString());
+	};
 	bool bNear = false;
 	for (TActorIterator<AWRCharacter> It(World); It && !bNear; ++It) bNear = It->IsAlive() && FVector::Dist2D(It->GetActorLocation(), Centre) < WRTune(TEXT("bosses.fungal.placeRadius"), 30000.f);
-	if (!bNear) return false;
-	for (TActorIterator<AWRCreatureSpawner> It(World); It; ++It) if (It->CreatureId == BossId) return true;
+	if (!bNear) { Why(1, TEXT("no player near"), Centre); return false; }
+	for (TActorIterator<AWRCreatureSpawner> It(World); It; ++It) if (It->CreatureId == BossId) { Why(2, TEXT("a spawner of it stands already"), It->GetActorLocation()); return true; }
 	FVector G;
-	if (!FbGround(World, Centre + FVector(0.f, 0.f, 100.f), G, 400.f, 2000.f)) return false;
+	if (!FbGround(World, Centre + FVector(0.f, 0.f, 100.f), G, 400.f, 2000.f)) { Why(3, TEXT("no floor under the arena's centre yet"), Centre); return false; }
 	const FWRFungalData& D = FWRFungalData::Get();
 	if (BossId == TEXT("sporemother"))
 	{

@@ -171,7 +171,9 @@ namespace WRCrystalCavesImpl
 		FLinearColor C;
 		if (Zone == TEXT("V"))
 		{
-			C = Hewn(OutGloss, Look) * 0.8f;
+			// (the Silent Vault's basalt a grey you can see by its lamps and the rock's own faint light: at 74 sRGB x 0.8,
+			// about 5% back, the Lake was black walls over black water, 12-05)
+			C = Hewn(OutGloss, Look) * 1.6f;
 		}
 		else if (Kind == TEXT("chamber") || Kind == TEXT("passage"))
 		{
@@ -179,14 +181,17 @@ namespace WRCrystalCavesImpl
 		}
 		else if (Kind == TEXT("prism"))
 		{
-			if (bFloor) { OutGloss = 0.6f; C = Lin(22, 22, 26) * (0.8f + 0.2f * Patch); }
+			// (its floor is the dark polished floor only down on it: a ledge up its walls faces up too, and they were painted the
+			// floor's near-black in jagged blots all over the violet, 12-05)
+			if (bFloor && Up < 250.f) { OutGloss = 0.6f; C = Lin(22, 22, 26) * (0.8f + 0.2f * Patch); }
 			else
 			{
-				// The Prism Hall's walls: violet points over agate bands. (Points all over, its 50 m walls' bulges read as smeared,
-				// melted violet glass, 12-05: the points too small to see at its size, the bulges glossy.)
+				// The Prism Hall's walls: violet points over pale gypsum growth bands. (Points all over, its 50 m walls' bulges read
+				// as smeared, melted violet glass, 12-05: the points too small to see at its size, the bulges glossy. Agate bands
+				// after that: their near-black band, bent by its noise, lay over the violet in dark worms metres long.)
 				OutGloss = 0.6f;
 				Look.Druse = 0.62f;
-				Look.Agate = 0.4f;
+				Look.Bands = 0.35f;
 				// (its colour even: dark violet patches 30 m across read as smears over the bands)
 				C = FMath::Lerp(Lin(104, 62, 156), Lin(86, 52, 132), Sm(-0.2f, 0.6f, Patch)) * 0.7f;
 			}

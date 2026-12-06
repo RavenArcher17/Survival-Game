@@ -161,7 +161,7 @@ function build() {
 		}
 		if (v && typeof v === "object") {
 			const o = {};
-			for (const [k, q] of Object.entries(v)) o[k] = k === "x" || k === "y" || k === "z" ? q : walk(q, hall);
+			for (const [k, q] of Object.entries(v)) o[k] = k === "x" || k === "y" || k === "z" || k === "edges" ? q : walk(q, hall);   // edges: index pairs, not points
 			if (typeof v.x === "number" && typeof v.y === "number") { const [X, Y, Z] = T(v.x, v.y, typeof v.z === "number" ? v.z : undefined, hall); o.x = r1(X); o.y = r1(Y); if (typeof v.z === "number") o.z = r2(Z); }
 			return o;
 		}

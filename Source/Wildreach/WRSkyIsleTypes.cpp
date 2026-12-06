@@ -194,17 +194,21 @@ float FWRSkyIsleData::FIsland::TopZ(const FVector& P) const
 	const float Rh = FMath::Min(Rho(P), 1.05f);
 	const float D = Dome();
 	float H = D * (1.f - Rh * Rh);
-	// The lip rolls over the last 6% (turf overhanging the rim, the Faroe cliffs' way).
-	H -= 60.f * Smooth(0.94f, 1.f, Rh);
 	// Terraces (the Kitewrights' farm steps): the dome cut into flats with 35-degree risers a walk can take.
 	if (Terraces > 0)
 	{
+		// (the dome's fall past the rim, Rho over 1, stays a smooth fall: not cut into a step down)
+		const float Below = FMath::Min(H, 0.f);
 		const float Step = D / float(Terraces + 1);
-		const float Lvl = H / Step;
+		const float Lvl = FMath::Max(H, 0.f) / Step;
 		const float Base = FMath::FloorToFloat(Lvl);
 		const float Fr = Lvl - Base;
-		H = (Base + Smooth(0.72f, 1.f, Fr)) * Step;
+		H = (Base + Smooth(0.72f, 1.f, Fr)) * Step + Below;
 	}
+	// The lip rolls over the last 6% (turf overhanging the rim, the Faroe cliffs' way). (After the terraces: cut into
+	// steps, its 60 cm roll became a whole step down, a 50-degree bank 2-2.7 m high round a terraced island's rim that a
+	// lift's gangway ran into and nobody could climb, 12-05.)
+	H -= 60.f * Smooth(0.94f, 1.f, Rh);
 	// Rolling ground on a big plain top (the Drift's landmasses, 300-830 m since 12-03): low hills and hollows up to 3% of
 	// its size over 300 m (15 m on an 800 m island), none at the lip (it rolls over as ever) nor round a pool; none on
 	// terraces, a lagoon, a hill, a tilt or a spire. (A 12 m dome over 800 m read as a flat green plate.)
@@ -474,6 +478,19 @@ void FWRSkyIsleData::Parse(const TSharedPtr<FJsonObject>& J)
 			FPole& Pl = D.Poles.AddDefaulted_GetRef();
 			Pl.At = Cm(P[0]->AsNumber(), P[1]->AsNumber(), P[2]->AsNumber());
 			Pl.Yaw = float(P[3]->AsNumber());
+			// A lane's pole at a bridge's end stands beside its head, outside the rail (12-05: the Needle's stood in the
+			// middle of the 2.5 m plank bridge's mouth, and a walker stepping round it went out past the rail's end).
+			for (const FBridge& B : D.Bridges)
+			{
+				for (int32 e = 0; e < 2; ++e)
+				{
+					const FVector End = e ? B.B : B.A, Other = e ? B.A : B.B;
+					if (FVector::Dist2D(Pl.At, End) > B.Width * 0.5f + 100.f) continue;
+					const FVector Along = (Other - End).GetSafeNormal2D();
+					const FVector Side(-Along.Y, Along.X, 0.f);
+					Pl.At = FVector(End.X, End.Y, Pl.At.Z) + Side * (B.Width * 0.5f + 160.f) - Along * 120.f;
+				}
+			}
 		}
 	}
 	if (J->TryGetArrayField(TEXT("updrafts"), A))

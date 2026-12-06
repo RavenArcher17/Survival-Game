@@ -2,6 +2,48 @@
 
 ## Unreleased
 
+### The layers made playable (12-05, Raven: "Make sure the underground and sky biomes are playable and look good"; "You can rebuild the titan")
+
+Each fix below came out of bot play tests: the three starts, the lifts, the bridge chain, the descents, every boss hall and the five layer walks.
+
+- **The Crystal caves' stairs**: every crystal descent's stair (the North Dome, the Bell Throat, the South Steam Vent) was
+  built from under the sea up into its hall's floor, buried in rock. The ground height under the piece was taken off the
+  piece's height twice. Each descent now has its stair, from its lip down into its hall.
+- **The North Dome's mouth**: half of it was lidded by a slab of cave rock. The shaft's air stopped flat at its recorded
+  top, and the ground round it stands higher on one side. A descent's shaft now runs on up past its top.
+- **Rails that hold**: the spiral stairs' open inner edge has a rail (rope flights) or a knee-high parapet (stone flights);
+  the last 1.5 m down stay open so you can step off. The Garden Doline's spiral path has a continuous parapet on its drop
+  side, where before a kerb was drawn every other step. The sky bridges' hand chains hold from post to post: a gust lane's
+  push (12 m/s for 0.8 s) used to put a survivor over the chains of a 2.5 m plank bridge even braced.
+- **Bridge heads clear**: a gust lane's wind-pole that stood in a bridge's mouth (the Needle's) now stands beside it,
+  outside the rail.
+- **Terraced islands' rims**: the terraces cut the lip's 60 cm roll-over into a whole step down, a 50-degree bank 2-2.7 m
+  high round the First Isle, Terrace Isle, the Weeping Isle, Flax Isle, Moss Stair and drift_2. The lift's gangway on the
+  First Isle ran into it and you could not climb onto the island. The roll now comes after the terraces. All three lifts
+  were ridden up and their gangways walked onto their islands.
+- **The cave bosses**: none of the crystal or fungal arenas ever set up on the round island. Their floor check stopped at
+  the first character standing over the hall's centre. Every arena now places when you come near (the Mirrored Twins,
+  Lyrathis, the Echo Warden, the Geode Tyrant; the Sporemother, the Rot King, Mycelorn). Each logs why it is waiting.
+- **Mycelorn's veins**: the arena's vein graph had its links turned as if they were points (indices in the thousands), so the
+  fight's paths along them were empty. `fungal_content.mjs` leaves the links alone.
+- **The land's pines and boulders** keep out of the layers' open mouths. Dead pines grew out of the Garden Doline's wall,
+  across its spiral path (a walker stuck on one), and on its floor.
+- **The Prism Hall**: its walls' up-facing ledges were painted the floor's near-black, in jagged blots all over the violet.
+  The floor colour is now only on the floor. The walls carry pale gypsum bands, not agate, whose near-black band, bent by
+  its noise, lay over the violet in worms.
+- **The Silent Vault**: lilac lamps in its rooms (two over the Lake), and its basalt a visible grey. The Lake was black
+  walls over black water.
+- **The caves' fog**: deep in the Crystal caves and the Fungal caverns the height fog is thinned to what it is at the
+  camera, dark, as in the catacombs. Its falloff had thickened 100-250 m down into a wall of lilac haze, and the Shoestring
+  Chasm was fog and nothing else.
+- **The Silk Larders**: sheets hang only between cables close enough to carry them.
+- **The Prism Crown**: twin crystals lean out of each spire's foot, and shards break the snow inside the ring. The eight
+  lone poles read plain from the tundra.
+- **The Kneeling Titan**: a sculpted stone statue 35 m tall (Content/Props/KneelingTitan; Tools/art/titan has its finishing
+  and collision scripts). A mushroom-capped giant on its knees, head bowed under its split cap, the spear through it,
+  foxfire in its cracks at night. Its 13 collision boxes let you climb its knees, hands and back. The limb build stays as
+  the fallback.
+
 ### The cave halls' look round (12-05, Raven: "Yes, fix them", after a tour of the Crystal caves and the Fungal caverns)
 
 - **The caves read in the dark**: both rock materials give a faint light of their own (CaveAmbient: M_CrystalRock 0.06,

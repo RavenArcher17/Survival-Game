@@ -986,6 +986,18 @@ void AWRSky::ApplyAtmosphere(float DeltaSeconds, float Daylight)
 			F->SetFogDensity(FMath::Lerp(F->FogDensity, Want, GraveUnder));
 			F->SetDirectionalInscatteringColor(F->DirectionalInscatteringLuminance * (1.f - GraveUnder));
 		}
+		// The layers' caves (the Crystal caves, the Fungal caverns) as the catacombs: the height fog as it is at the camera,
+		// whatever its depth, thin and dark (12-05: its exp2 falloff thickened 100-250 m down into a wall of lilac haze: the
+		// Shoestring Chasm was fog and nothing else, the Heart Grotto and the Deep Geode washed out).
+		const float LayerUnder = (WRCrystal::InCave(View) || WRFungal::UnderRock(View)) ? FMath::Max(0.f, CrystalCave - GraveUnder) : 0.f;
+		if (LayerUnder > 0.001f)
+		{
+			const float AtView = FMath::Pow(2.f, -F->FogHeightFalloff * 0.001f * float(View.Z - F->GetComponentLocation().Z));
+			const float Want = T.Num(TEXT("sky.caveFogDensity"), 0.012f) / FMath::Max(AtView, 0.01f);
+			F->SetFogDensity(FMath::Lerp(F->FogDensity, FMath::Min(F->FogDensity, Want), LayerUnder));
+			F->SetFogInscatteringColor(FMath::Lerp(F->FogInscatteringLuminance, SRGB(TEXT("sky.caveFogColor"), FColor(16, 16, 20)), LayerUnder));
+			F->SetDirectionalInscatteringColor(F->DirectionalInscatteringLuminance * (1.f - LayerUnder));
+		}
 		if (GraveMist > 0.001f && !WRSwamp::IsLive())
 		{
 			// The mist layer: its floor at the survivor's feet, thick under its top and gone a little above it.

@@ -66,8 +66,11 @@ namespace WRCrystalBossImpl
 	{
 		FHitResult Hit;
 		FCollisionQueryParams Q(SCENE_QUERY_STAT(WRCrystalBossGround), false);
-		if (World && World->LineTraceSingleByChannel(Hit, At + FVector(0.f, 0.f, Up), At - FVector(0.f, 0.f, Down), ECC_WorldStatic, Q) && !Cast<APawn>(Hit.GetActor()))
+		// (through anyone standing there: a survivor at an arena's centre held its boss off for good, 12-05)
+		for (int32 Tries = 0; World && Tries < 6; ++Tries)
 		{
+			if (!World->LineTraceSingleByChannel(Hit, At + FVector(0.f, 0.f, Up), At - FVector(0.f, 0.f, Down), ECC_WorldStatic, Q)) break;
+			if (APawn* P = Cast<APawn>(Hit.GetActor())) { Q.AddIgnoredActor(P); continue; }
 			Out = Hit.ImpactPoint;
 			return true;
 		}
@@ -1331,12 +1334,21 @@ bool UWRCrystalArenas::Place(FName BossId)
 	if (!FWRCrystalBoss::ArenaOf(BossId, Centre, Radius, Yaw) || !FWRCreatureRegistry::Get().Find(BossId)) return true;   // nothing to place
 	// Lyrathis comes with her hall's machines (WRCrystalLyrathis.cpp); she isn't placed until she's built.
 	if (BossId == TEXT("lyrathis") && WRTune(TEXT("bosses.lyrathis.live"), 0.f) <= 0.f) return true;
+	// Why it waits, once per boss and reason (the round island's arenas wait on the cave around them being built).
+	static TMap<FName, int32> LastWhy;
+	const auto Why = [&BossId](int32 Code, const TCHAR* Text, const FVector& At)
+	{
+		int32& Was = LastWhy.FindOrAdd(BossId, -1);
+		if (Was == Code) return;
+		Was = Code;
+		UE_LOG(LogWildreach, Log, TEXT("CRYSTAL arena %s waits: %s (at %s)"), *BossId.ToString(), Text, *At.ToCompactString());
+	};
 	bool bNear = false;
 	for (TActorIterator<AWRCharacter> It(World); It && !bNear; ++It) bNear = It->IsAlive() && FVector::Dist2D(It->GetActorLocation(), Centre) < WRTune(TEXT("bosses.crystalPlaceRadius"), 30000.f);
-	if (!bNear) return false;
-	for (TActorIterator<AWRCreatureSpawner> It(World); It; ++It) if (It->CreatureId == BossId) return true;
+	if (!bNear) { Why(1, TEXT("no player near"), Centre); return false; }
+	for (TActorIterator<AWRCreatureSpawner> It(World); It; ++It) if (It->CreatureId == BossId) { Why(2, TEXT("a spawner of it stands already"), It->GetActorLocation()); return true; }
 	FVector G;
-	if (!CbGround(World, Centre + FVector(0.f, 0.f, 100.f), G, 300.f, 1500.f)) return false;
+	if (!CbGround(World, Centre + FVector(0.f, 0.f, 100.f), G, 300.f, 1500.f)) { Why(3, TEXT("no floor under the hall's centre yet"), Centre); return false; }
 	const FWRCrystalData::FHall* Hall = nullptr;
 	for (const FWRCrystalData::FHall& H : FWRCrystalData::Get().Halls) if (H.Arena == BossId || H.Lair == BossId) Hall = &H;
 	const FRotator R(0.f, Yaw, 0.f);
