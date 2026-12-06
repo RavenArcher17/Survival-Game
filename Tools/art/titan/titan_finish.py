@@ -1,25 +1,28 @@
 # Blender (headless): ready the Kneeling Titan's image-to-3D model for the game and measure it for its code
 # (WRFungalScenery.cpp KneelingTitan).
 #   blender -b -P titan_finish.py -- <in_textured.glb> <out.glb> <out_tables.txt> [--spear qx,qy,qz,dx,dy,dz]
-#     [--body <body.glb>] [--cracks 20] [--seed 5] [--height 3500]
+#     [--body <body.glb>] [--plates <plates.json>] [--cracks 28] [--seed 5] [--height 3500]
 # The model: turned to face +X, centred over the origin with its bottom at zero (normalize_prop's frame), then
-#   - its left arm thrust down into the ground ahead of its knee (titan_pose.py),
-#   - gill plates on its flanks where the painter gave it a man's ribs: thin stone fins following the ribs round from
-#     the back, peeled outward at their front ends like the bars of a broken birdcage, some snapped short,
+#   - its left arm thrust down into the ground ahead of its knee (titan_pose.py), the holes it tore in the ribs and the
+#     knee closed with broken stone (rough hollows of fractured facets, grained, cracks running out of them),
+#   - gill plates on its flanks where the painter gave it a man's ribs: thin stone fins (rounded edges) following the
+#     ribs round from near the spine, their upper faces shelves at 32 degrees, sprung outward at their front ends like
+#     the bars of a broken birdcage, some snapped short,
 #   - its texture turned to grey-brown stone: the painted shading kept as light and shade, the black the painter left
 #     under the cap and in the hollows lifted so the face reads in the cap's shadow, the cap's pale patches (where two
 #     painted views met) evened out, a mottle laid over it in 3D (no seams at the texture's island edges),
 #   - dark cracks drawn into it along the same lines the foxfire glows at night,
-#   - welded and shaded smooth (the plates flat: cut stone).
+#   - welded and shaded smooth (the plates too: rounded edges; the broken stone of the tears flat).
 # The tables, in Unreal cm in the mesh's own frame at the game height (+X forward, Unreal Y = -Blender Y, bottom at 0):
 #   SPEAR    where the spear goes in and comes out of the cap.   CRACK*  the cracks (a point every ~60 cm).
 #   RIM      a line just inside the cap's rim, round its front (the glow under it at night).
 #   REST     where it meets the ground (the lowest point in each 3.5 m cell, under 2.6 m).   ARMENTRY  where the arm goes in.
-# --body writes the body without its plates (for titan_boxes.py: the collision fits the body).
+# --body writes the body without its plates (for titan_boxes.py: the collision fits the body); --plates the plates'
+# sections (titan_boxes.py --plates fits their boxes).
 # The titan as built (12-05; run in C:/Dev/WildreachArt: concept out/titan_b_6.png from batch_titan.json, build3d_batch.py):
 #   blender -b -P titan_finish.py -- out/titan_b_textured.glb out/titan/kneeling_titan.glb out/titan/tables.txt
-#     --spear 1250,-150,3150,0.3,0.92,-0.25 --body out/titan/kneeling_titan_body.glb
-#   blender -b -P titan_boxes.py -- out/titan/kneeling_titan_body.glb bones.json out/titan/bx
+#     --spear 1250,-150,3150,0.3,0.92,-0.25 --body out/titan/kneeling_titan_body.glb --plates out/titan/plates.json
+#   blender -b -P titan_boxes.py -- out/titan/kneeling_titan_body.glb bones.json out/titan/bx --plates out/titan/plates.json
 # then import kneeling_titan.glb with Tools/import_prop.py (=KneelingTitan; move the old folder out first) and copy the
 # tables into KneelingTitan() (WRFungalScenery.cpp).
 import bpy, bmesh, sys, os, math, random
@@ -33,7 +36,7 @@ import titan_pose
 
 argv = sys.argv[sys.argv.index("--") + 1:]
 src, out_glb, out_txt = argv[0], argv[1], argv[2]
-opts = {"--height": "3500", "--cracks": "20", "--seed": "5"}
+opts = {"--height": "3500", "--cracks": "28", "--seed": "5"}
 for i in range(3, len(argv) - 1, 2):
     opts[argv[i]] = argv[i + 1]
 H, NCRACK = float(opts["--height"]), int(opts["--cracks"])
@@ -85,36 +88,42 @@ uvl = gb.loops.layers.uv.active
 
 # ---- the arm
 patches, entry = titan_pose.pose_left_arm(gb, log=emit)
-for f in patches:
-    f[part] = 2
 emit(f"ARMENTRY {entry[0]:.0f} {entry[1]:.0f}")
+patches, tears = titan_pose.break_patches(gb, patches, log=emit)
+small, _ = titan_pose.close_holes(gb, log=emit)
+for f in patches + small:
+    if f.is_valid:
+        f[part] = 2
 
-# ---- gill plates
+# ---- gill plates: in planes tipped back from the spine's (their upper faces lie at 32 degrees: shelves a climber can
+# stand on), each a thin stone fin with rounded edges (a stadium in section, shaded smooth) following the ribs round
+# from near the spine, then sprung off the flank at its front end.
 gb.normal_update()
 tree0 = BVHTree.FromBMesh(gb)
 P0, P1 = Vector((-1150, -150, 1050)), Vector((300, -150, 2300))
 AX = (P1 - P0).normalized()
 SPINE = (P1 - P0).length
 LAT = Vector((0, 1, 0))
-BACK = AX.cross(LAT)   # up and back, off the spine
+NP = Vector((math.cos(math.radians(58)), 0.0, math.sin(math.radians(58))))
+BACKP = NP.cross(LAT)   # up and back, in the plates' planes
 rng = random.Random(11)
-plate_faces = []
+plate_faces, plate_rows = [], []
 for side in (-1, 1):
     lat = LAT * side
     for k in range(6):
         sk = 0.30 + 0.078 * k + rng.uniform(-0.015, 0.015)
         C = P0 + AX * (SPINE * sk)
         broken = rng.random() < 0.4
-        th0 = 50.0
-        th_end = rng.uniform(92, 114) if broken else rng.uniform(138, 168)
-        th_peel = min(th_end - 18, rng.uniform(98, 116))
+        th0 = 24.0
+        th_end = rng.uniform(96, 118) if broken else rng.uniform(138, 168)
+        th_peel = min(th_end - 18, rng.uniform(100, 118))
         peel = rng.uniform(260, 460)
-        thick = rng.uniform(30, 40)
-        ring, prev = [], None
+        thick = rng.uniform(30, 38)
+        ring, prev, peel_at = [], None, None
         th = th0
         while th <= th_end + 0.01:
             t = math.radians(th)
-            D = BACK * math.cos(t) + lat * math.sin(t)
+            D = BACKP * math.cos(t) + lat * math.sin(t)
             hit = tree0.ray_cast(C, D, 3000)
             if hit[0] is None:
                 break
@@ -123,13 +132,14 @@ for side in (-1, 1):
                 break   # (an arm in the way: the plate stops there, snapped)
             prev = r
             f = (th - th0) / max(1.0, th_end - th0)
-            # Close along the flank (a rib standing 45-70 cm proud of it), then sprung off it at its front end.
-            h = 45 + 25 * math.sin(math.pi * min(1.0, f * 1.2))
+            # Low where it leaves the back (40 cm: a step), standing up to 1.1 m proud of the flank, then sprung off it.
+            h = 40 + 70 * min(1.0, f * 2.2)
             g = max(0.0, (th - th_peel) / max(1.0, th_end - th_peel))
+            if g > 0 and peel_at is None:
+                peel_at = len(ring)
             lift = peel * g ** 1.8
-            sag = -AX * (150 * f)   # (ribs run down toward the front)
-            inner = C + D * (r - 40 + lift) + lat * (0.45 * lift) + sag
-            outer = C + D * (r + h + 25 * g + 1.1 * lift) + lat * (0.55 * lift) + sag
+            inner = C + D * (r - 40 + lift) + lat * (0.45 * lift)
+            outer = C + D * (r + h + 25 * g + 1.1 * lift) + lat * (0.55 * lift)
             ring.append((inner, outer))
             th += 5.0
         if len(ring) < 4:
@@ -138,20 +148,38 @@ for side in (-1, 1):
             # A snapped end: the last section's outer edge torn back toward the inner.
             i0, o0 = ring[-1]
             ring[-1] = (i0, i0 + (o0 - i0) * rng.uniform(0.3, 0.6))
+        # The section: a stadium (two half-rounds of the plate's thickness joined by its two faces), 10 points.
         vs = []
         for inner, outer in ring:
-            vs.append([gb.verts.new(p) for p in (inner - AX * thick / 2, inner + AX * thick / 2, outer + AX * thick / 2, outer - AX * thick / 2)])
+            Rd = (outer - inner).normalized()
+            hw = thick / 2
+            a_c, b_c = inner + Rd * hw, outer - Rd * hw
+            if (b_c - inner).dot(Rd) < hw:
+                b_c = a_c
+            sec = []
+            for q in range(5):
+                ang = math.pi * (-0.5 + q / 4)
+                sec.append(b_c + (Rd * math.cos(ang) + NP * math.sin(ang)) * hw)
+            for q in range(5):
+                ang = math.pi * (0.5 + q / 4)
+                sec.append(a_c + (Rd * math.cos(ang) + NP * math.sin(ang)) * hw)
+            vs.append([gb.verts.new(p) for p in sec])
         new = []
         for a, b in zip(vs[:-1], vs[1:]):
-            for q in range(4):
-                new.append(gb.faces.new((a[q], a[(q + 1) % 4], b[(q + 1) % 4], b[q])))
+            for q in range(10):
+                new.append(gb.faces.new((a[q], a[(q + 1) % 10], b[(q + 1) % 10], b[q])))
         new.append(gb.faces.new(vs[0][::-1]))
         new.append(gb.faces.new(vs[-1]))
         bmesh.ops.recalc_face_normals(gb, faces=new)
         for fc in new:
             fc[part] = 1
         plate_faces += new
-emit(f"PLATES {len(plate_faces)} faces")
+        plate_rows.append({"thick": thick, "np": list(NP), "peel": peel_at if peel_at is not None else len(ring),
+                           "samples": [list(i) + list(o) for i, o in ring]})
+emit(f"PLATES {len(plate_rows)} plates, {len(plate_faces)} faces")
+if "--plates" in opts:
+    import json
+    json.dump(plate_rows, open(opts["--plates"], "w"))
 
 bmesh.ops.triangulate(gb, faces=gb.faces[:], quad_method="BEAUTY", ngon_method="BEAUTY")
 gb.faces.ensure_lookup_table()
@@ -238,33 +266,45 @@ if cap.any():
     col = np.where(cap[..., None], capcol, col)
 px[:, :, :3] = np.clip(col, 0, 1)
 
-# A block of plain stone in an empty corner of the texture for the plates and the patches (the image model's islands
-# leave room): the first 64 px square with nothing of the body in it.
+# Two blocks in empty corners of the texture (the image model's islands leave room), the first 64 px squares with nothing
+# of the body in them: plain stone for the plates, broken stone for the tears (darker, grained, a few veins).
 sat = cov.astype(np.int32).cumsum(0).cumsum(1)
 BS = 64
-spot = None
+spots = []
 for y in range(0, Hh - BS, 8):
     for x in range(0, W - BS, 8):
         tot = sat[y + BS - 1, x + BS - 1] - (sat[y - 1, x + BS - 1] if y else 0) - (sat[y + BS - 1, x - 1] if x else 0) + (sat[y - 1, x - 1] if x and y else 0)
-        if tot == 0:
-            spot = (x, y)
-            break
-    if spot:
+        if tot == 0 and all(abs(x - qx) >= BS or abs(y - qy) >= BS for qx, qy in spots):
+            spots.append((x, y))
+    if len(spots) >= 2:
         break
-if spot is None:
-    raise SystemExit("no empty corner in the texture for the plates")
-sx, sy = spot
+if len(spots) < 2:
+    raise SystemExit("no room in the texture for the plates' and the tears' stone")
 gy, gx = np.mgrid[0:BS, 0:BS].astype(np.float32)
+(sx, sy), (fx, fy) = spots[:2]
 px[sy:sy + BS, sx:sx + BS, :3] = stone[None, None, :] * 0.74 * (1 + 0.05 * np.sin(gx * 0.35) * np.sin(gy * 0.27 + 1.0))[..., None]
-emit(f"STONE BLOCK at {sx},{sy} ({BS} px)")
+grain = np.random.default_rng(7).uniform(-1, 1, (BS, BS)).astype(np.float32)
+veins = np.clip(1 - np.abs(np.sin(gx * 0.21 + np.sin(gy * 0.13) * 2.2)) * 6, 0, 1) * 0.35
+px[fy:fy + BS, fx:fx + BS, :3] = stone[None, None, :] * 0.62 * (1 + 0.16 * grain - veins)[..., None]
+emit(f"STONE BLOCKS plates at {sx},{sy}, tears at {fx},{fy} ({BS} px)")
 u0, v0 = (sx + BS * 0.3) / W, (sy + BS * 0.3) / Hh
 du, dv = BS * 0.4 / W, BS * 0.4 / Hh
 for f in gb.faces:
-    if f[part] == 0:
-        continue
-    for l in f.loops:
-        c = l.vert.co
-        l[uvl].uv = (u0 + du * (0.5 + 0.5 * math.sin(c.x * 0.003 + c.z * 0.002)), v0 + dv * (0.5 + 0.5 * math.sin(c.y * 0.003 - c.z * 0.0025)))
+    if f[part] == 1:
+        for l in f.loops:
+            c = l.vert.co
+            l[uvl].uv = (u0 + du * (0.5 + 0.5 * math.sin(c.x * 0.003 + c.z * 0.002)), v0 + dv * (0.5 + 0.5 * math.sin(c.y * 0.003 - c.z * 0.0025)))
+    elif f[part] == 2:
+        # Each broken facet its own window on the grain (12 px a metre, about its own middle, shifted by where it is).
+        n = f.normal
+        a1 = n.orthogonal().normalized()
+        a2 = n.cross(a1)
+        mid = f.calc_center_median()
+        cu = fx + BS / 2 + (math.sin(mid.x * 0.011 + mid.z * 0.007) * 14)
+        cv = fy + BS / 2 + (math.sin(mid.y * 0.013 - mid.x * 0.005) * 14)
+        for l in f.loops:
+            d = l.vert.co - mid
+            l[uvl].uv = ((cu + max(-14.0, min(14.0, d.dot(a1) * 0.12))) / W, (cv + max(-14.0, min(14.0, d.dot(a2) * 0.12))) / Hh)
 
 # ---- cracks over the body (not the plates or patches), painted dark, each kept as a polyline
 body = gb.copy()
@@ -335,6 +375,17 @@ if "--spear" in opts:
             if len(pts) >= 3:
                 cracks.append(pts)
     emit(f"SPEAR entry {hin[0].x:.0f} {hin[0].y:.0f} {hin[0].z:.0f} exit {hout[0].x:.0f} {hout[0].y:.0f} {hout[0].z:.0f}")
+# The tears: cracks running out of every break across the stone round it (three from a big one, one from a small).
+for loop, Ct, nt, Rt in tears:
+    if Rt < 60:
+        continue
+    for k in range(3 if Rt > 140 else 1):
+        p = loop[int(random.random() * len(loop))]
+        out = p - Ct
+        out = (out - nt * out.dot(nt)).normalized()
+        pts = walk(p + out * 15, out, random.uniform(260, 520) * (1.0 if Rt > 140 else 0.7), 1.3)
+        if len(pts) >= 3:
+            cracks.append(pts)
 faces = [f for f in body.faces if f[bpart] == 0 and f.calc_area() > 0]
 areas = np.array([f.calc_area() for f in faces])
 cum = np.cumsum(areas) / areas.sum()
@@ -410,10 +461,10 @@ if "--body" in opts:
     bpy.data.objects.remove(bo)
 body.free()
 
-# ---- back to the model's frame; smooth, the plates flat
+# ---- back to the model's frame; smooth, the broken stone of the tears flat (fractured facets)
 to_blender(gb)
 gb.faces.ensure_lookup_table()
-smooth_flags = [f[part] != 1 for f in gb.faces]
+smooth_flags = [f[part] != 2 for f in gb.faces]
 gb.faces.layers.int.remove(part)
 gb.to_mesh(me)
 gb.free()

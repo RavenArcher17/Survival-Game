@@ -5,8 +5,9 @@
 # The arm (grown over the mesh from the fingertips, within a radius of its chain, its surface facing away from the chain:
 # not the ribs it was pressed to) swings forward about the shoulder and straightens at the elbow into one line down to
 # the ground ahead of the knee, the forearm drawn out so the wrist goes under. Where it had grown onto the ribs and the
-# knee it tears away: the faces stretched across the gap are dropped and both holes closed with flat patches (their
-# texture a plain stone spot, PATCH_UV). Its end under the bottom is cut off there (buried; keeps the bounds).
+# knee it tears away: the faces stretched across the gap are dropped and both holes closed (pose_left_arm), then broken
+# into rough hollows of fractured stone (break_patches); close_holes shuts anything left open. Its end under the bottom
+# is cut off there (buried; keeps the bounds).
 import bmesh, math
 import numpy as np
 from mathutils import Vector, Matrix, Quaternion
@@ -67,7 +68,34 @@ def pose_left_arm(bm, log=print):
             if not region[w] and ok[w]:
                 region[w] = True
                 stack.append(w)
-    log(f"POSE arm region {int(region.sum())} verts")
+    # (a vertex of the region nearly all of whose neighbours are not, or the other way round, follows its neighbours:
+    # one left behind or dragged along stood out of the shoulder as a thin flap)
+    for _ in range(3):
+        flip = []
+        for v in bm.verts:
+            nb = [e.other_vert(v).index for e in v.link_edges]
+            if not nb:
+                continue
+            frac = sum(region[i] for i in nb) / len(nb)
+            if region[v.index] and frac < 0.34:
+                flip.append((v.index, False))
+            elif not region[v.index] and frac > 0.66 and a[v.index] >= 120:
+                flip.append((v.index, True))
+        for i, val in flip:
+            region[i] = val
+    # Thin tongues of the region round the shoulder (a strip of the arm's skin draped over the ribs: eased in by the swing
+    # it stood off them as a fin): what an opening of three rings takes away is cut out, the hole closed with the rest.
+    nbrs = [[e.other_vert(v).index for e in v.link_edges] for v in bm.verts]
+    shoulder = a < 900
+    er = region.copy()
+    for _ in range(3):
+        er = np.array([er[i] and (not shoulder[i] or all(er[j] for j in nbrs[i])) for i in range(len(er))])
+    op = er.copy()
+    for _ in range(3):
+        op = np.array([op[i] or (region[i] and any(op[j] for j in nbrs[i])) for i in range(len(op))])
+    tongue = region & ~op & shoulder
+    region &= ~tongue
+    log(f"POSE arm region {int(region.sum())} verts ({int(tongue.sum())} in thin tongues cut out)")
     S, E, W = CHAIN[0], CHAIN[1], CHAIN[2]
     Lu, Lf = cum[1], cum[2] - cum[1]
     u1 = AIM - S
@@ -90,6 +118,8 @@ def pose_left_arm(bm, log=print):
     for k, i in enumerate(idx):
         bm.verts[i].co = Vector(newp[k])
     log(f"POSE elbow {E1[0]:.0f} {E1[1]:.0f} {E1[2]:.0f}; wrist {(E1 + u1 * Lf * STRETCH)[2]:.0f} high")
+    tongue_faces = {f for i in np.where(tongue)[0] for f in bm.verts[int(i)].link_faces}
+    bmesh.ops.delete(bm, geom=list(tongue_faces), context="FACES_ONLY")
     # Tear: faces stretched across the gap (an edge 2.2 times its old length and over 60 cm) go.
     bm.edges.ensure_lookup_table()
     bad = set()
@@ -100,6 +130,25 @@ def pose_left_arm(bm, log=print):
             for f in e.link_faces:
                 bad.add(f)
     bmesh.ops.delete(bm, geom=list(bad), context="FACES_ONLY")
+    # Folds and fins round the shoulder (where the swing eased in, a face turned over against its neighbours, or a sliver
+    # stood out of the ribs): they go too, and their holes are closed with the rest.
+    near = set(int(i) for i in np.where(d <= r + 300)[0])
+    folds = drop_folds(bm, lambda f: any(v.index in near for v in f.verts))
+    # Thin sheets left standing (a strip of the arm's skin that had grown onto the ribs, now a fin): a face with the
+    # surface's other side within 20 cm behind it goes.
+    from mathutils.bvhtree import BVHTree
+    bm.normal_update()
+    tree = BVHTree.FromBMesh(bm)
+    sheet = []
+    for f in bm.faces:
+        if not any(v.index in near for v in f.verts):
+            continue
+        c = f.calc_center_median()
+        hit = tree.ray_cast(c - f.normal * 0.5, -f.normal, 20.0)
+        if hit[0] is not None and hit[2] != f.index:
+            sheet.append(f)
+    bmesh.ops.delete(bm, geom=sheet, context="FACES_ONLY")
+    log(f"POSE dropped {folds} folded or sliver faces round the shoulder, {len(sheet)} faces of thin sheets")
     # Buried: the arm's end under the bottom cut off there (what lay wholly under it goes; the rest is pressed onto it),
     # so the bounds stay the statue's own.
     for v in bm.verts:
@@ -112,7 +161,9 @@ def pose_left_arm(bm, log=print):
     border = [e for e in bm.edges if len(e.link_faces) == 1]
     log(f"POSE tore {len(bad)} faces, cut {len(under)} under the bottom; {len(border)} border edges to close")
     made = bmesh.ops.holes_fill(bm, edges=border, sides=0)["faces"]
-    tri = bmesh.ops.triangulate(bm, faces=made, quad_method="BEAUTY", ngon_method="BEAUTY")["faces"]
+    # (each hole fanned from its middle: a beauty triangulation of a crooked outline stood fins out of the ribs)
+    tris0 = [f for f in made if len(f.verts) == 3]
+    tri = bmesh.ops.poke(bm, faces=[f for f in made if len(f.verts) > 3])["faces"] + tris0
     bmesh.ops.recalc_face_normals(bm, faces=tri)
     left = [e for e in bm.edges if len(e.link_faces) == 1]
     if left:
@@ -150,6 +201,143 @@ def pose_left_arm(bm, log=print):
     entry = S + u1 * ((S[2] - 100.0) / -u1[2])
     log(f"POSE arm goes in at {entry[0]:.0f} {entry[1]:.0f}")
     return tri, entry
+
+
+
+def _folded(f):
+    """A face turned over against a neighbour (their facings over 120 degrees apart), or a long sliver (over 70 cm, under
+    15 cm across: a strip of skin the swing drew out)."""
+    f.normal_update()
+    L = [e.calc_length() for e in f.edges]
+    if max(L) > 70 and 2 * f.calc_area() / max(L) < 15:
+        return True
+    for e in f.edges:
+        for g in e.link_faces:
+            if g is not f and f.normal.dot(g.normal) < -0.5:
+                return True
+    return False
+
+
+def drop_folds(bm, keep_if, rounds=3):
+    """Deletes folded faces (and slivers) for which keep_if(face) holds, a few rounds (a fold's neighbour can be one too)."""
+    total = 0
+    for _ in range(rounds):
+        bm.normal_update()
+        bad = [f for f in bm.faces if keep_if(f) and _folded(f)]
+        if not bad:
+            break
+        bmesh.ops.delete(bm, geom=bad, context="FACES_ONLY")
+        total += len(bad)
+    bmesh.ops.delete(bm, geom=[e for e in bm.edges if not e.link_faces], context="EDGES")
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VERTS")
+    return total
+
+
+def _hash(i, k):
+    return (math.sin(i * 12.9898 + k * 78.233) * 43758.5453) % 1.0
+
+
+def break_patches(bm, faces, log=print):
+    """The flat patches over the torn holes rebuilt as broken stone: each patch's outline kept (it meets the body there),
+    its inside stepped down in rings toward its middle (recessed up to 55 cm, a fifth of its size), every ring point chipped
+    deeper by its own amount, so the break reads as a rough hollow of fractured faces (drawn flat-shaded). Returns the
+    faces (to draw as patches) and each patch's outline, middle, facing and size (for the cracks running into it)."""
+    faces = [f for f in faces if f.is_valid]
+    fset = set(faces)
+    groups, seen = [], set()
+    for f0 in faces:
+        if f0 in seen:
+            continue
+        g, stack = [], [f0]
+        seen.add(f0)
+        while stack:
+            f = stack.pop()
+            g.append(f)
+            for e in f.edges:
+                for h in e.link_faces:
+                    if h in fset and h not in seen:
+                        seen.add(h)
+                        stack.append(h)
+        groups.append(g)
+    made, info, rebuilt = [], [], 0
+    for gi, g in enumerate(groups):
+        gset = set(g)
+        outline = list({e for f in g for e in f.edges if sum(1 for h in e.link_faces if h in gset) == 1})
+        nbr = {}
+        for e in outline:
+            a, b = e.verts
+            nbr.setdefault(a, []).append(b)
+            nbr.setdefault(b, []).append(a)
+        area_n = Vector()
+        for f in g:
+            area_n += f.normal * f.calc_area()
+        if not outline or any(len(v) != 2 for v in nbr.values()) or area_n.length < 1e-6:
+            made += g
+            continue
+        start = outline[0].verts[0]
+        loop, prev, cur = [start], None, start
+        while len(loop) <= len(nbr):
+            nxt = nbr[cur][0] if nbr[cur][0] is not prev else nbr[cur][1]
+            if nxt is start:
+                break
+            loop.append(nxt)
+            prev, cur = cur, nxt
+        if len(loop) != len(nbr) or len(loop) < 4:
+            made += g
+            continue
+        n = area_n.normalized()
+        C = sum((v.co for v in loop), Vector()) / len(loop)
+        R = sum((v.co - C).length for v in loop) / len(loop)
+        K = max(2, min(7, round(R / 45)))
+        recess = min(55.0, 0.22 * R)
+        bmesh.ops.delete(bm, geom=g, context="FACES_ONLY")
+        rings = [loop]
+        for k in range(1, K):
+            t = k / K
+            ring = []
+            for i, v in enumerate(loop):
+                chip = _hash(gi * 131 + i, k) ** 2 * 0.35 * recess
+                ring.append(bm.verts.new(v.co.lerp(C, t) - n * (recess * math.sin(math.pi / 2 * t) ** 0.8 + chip)))
+            rings.append(ring)
+        centre = bm.verts.new(C - n * recess * 1.05)
+        m = len(loop)
+        new = []
+        for a, b in zip(rings[:-1], rings[1:]):
+            for i in range(m):
+                j = (i + 1) % m
+                new.append(bm.faces.new((a[i], a[j], b[j], b[i])))
+        for i in range(m):
+            new.append(bm.faces.new((rings[-1][i], rings[-1][(i + 1) % m], centre)))
+        new[0].normal_update()
+        if new[0].normal.dot(n) < 0:
+            bmesh.ops.reverse_faces(bm, faces=new)
+        tris = bmesh.ops.triangulate(bm, faces=new, quad_method="BEAUTY", ngon_method="BEAUTY")["faces"]
+        made += tris
+        rebuilt += 1
+        info.append(([v.co.copy() for v in loop], C.copy(), n.copy(), R))
+    log(f"POSE {rebuilt} of {len(groups)} patches broken into rough hollows")
+    return made, info
+
+
+def close_holes(bm, log=print):
+    """Any hole left in the surface closed (holes_fill, then a beauty triangle fill for a loop that touches itself)."""
+    made = []
+    for attempt in range(3):
+        border = [e for e in bm.edges if len(e.link_faces) == 1]
+        if not border:
+            break
+        new = bmesh.ops.holes_fill(bm, edges=border, sides=0)["faces"]
+        if not new:
+            new = [g for g in bmesh.ops.triangle_fill(bm, use_beauty=True, use_dissolve=False, edges=border)["geom"] if isinstance(g, bmesh.types.BMFace)]
+        if not new:
+            break
+        new = bmesh.ops.triangulate(bm, faces=new, quad_method="BEAUTY", ngon_method="BEAUTY")["faces"]
+        bmesh.ops.recalc_face_normals(bm, faces=new)
+        made += new
+    left = [e for e in bm.edges if len(e.link_faces) == 1]
+    wild = [e for e in bm.edges if len(e.link_faces) > 2]
+    log(f"POSE closed {len(made)} faces of small holes; {len(left)} border edges open, {len(wild)} edges with 3+ faces")
+    return made, left
 
 
 if __name__ == "__main__":

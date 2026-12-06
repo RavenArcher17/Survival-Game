@@ -51,6 +51,17 @@ Each fix below came out of bot play tests: the three starts, the lifts, the brid
   - The cap's pale blotches are gone, and its stone is a greyer, darker shade that sits with the scorched slope.
   - Its collision boxes are refitted to the new pose, about 1 m proud at most (the cap's corners stood 2-3 m out).
   - Its LFS size went down from 4.3 to 3.8 MB. Tools/art/titan has titan_pose.py and bones.json.
+- **The Titan's rough edges** (Raven circled the "still rough" list):
+  - The flat patches where the arm tore away are rough hollows of chipped stone in a fracture texture, with cracks
+    running out of them (glowing at night). The mesh is closed: no holes.
+  - The arm's pit is no longer a dark disc. The ground heaves up round the arm in a low ring of earth in the land's own
+    ground material, which you can walk on, with ten slabs tipped up against the arm and cracks running out over the
+    earth. It is dark only in the throat at the arm.
+  - The gill plates are rounded and smooth-shaded, their tops shelves at 32 degrees, with 35 thin collision boxes so you
+    can stand on their roots.
+  - The design docs now give the spear as about 19 m, right through the 13 m cap, and the arm plunged into heaved ground
+    (Docs/design/cooks/biome-fungal.md, build-biome-fungal.md).
+  - The asset is about 4.0 MB (LFS, +0.24 MB).
 
 ### The cave halls' look round (12-05, Raven: "Yes, fix them", after a tour of the Crystal caves and the Fungal caverns)
 

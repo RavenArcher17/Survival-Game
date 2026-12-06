@@ -1,7 +1,10 @@
 # Blender (headless): fit the Kneeling Titan's collision boxes to its mesh, one box per "bone" given by hand (a segment
 # along a limb, the torso, the cap), and draw them over the mesh to check.
-#   blender -b -P titan_boxes.py -- <body.glb> <bones.json> <out dir> [--height 3500] [--lo 4] [--hi 96]
-# (the body without its gill plates: titan_finish.py --body; the plates get no collision)
+#   blender -b -P titan_boxes.py -- <body.glb> <bones.json> <out dir> [--height 3500] [--lo 4] [--hi 96] [--plates plates.json]
+# (the body without its gill plates: titan_finish.py --body.) --plates (titan_finish.py --plates: each plate's sections,
+# inner and outer edge, in the game frame) fits thin boxes to the plates: their roots in two, their sprung ends in one,
+# each box flat in the plate's own plane (its Y the plate's facing), so a climber stands on them and can't walk through.
+# Those rows: { centre x, y, z, half x, y, z, X axis x, y, z, Y axis x, y, z } (Unreal: FRotationMatrix::MakeFromXY).
 # Frame: Unreal cm in the mesh's own frame at the game height (x, -y, z of the model; bottom at 0), as titan_finish.py.
 # Each vertex goes to its nearest bone; a bone's box is the lo..hi percentile of its vertices in the bone's own frame
 # (X along the bone, Y level and across it, Z the third axis: Unreal's FRotator of the bone's direction, roll 0).
@@ -76,6 +79,40 @@ for k, b in enumerate(bones):
     rows.append(f"{{ {c[0]:.0f}.f, {c[1]:.0f}.f, {c[2]:.0f}.f, {half[0]:.0f}.f, {half[1]:.0f}.f, {half[2]:.0f}.f, {pitch:.1f}f, {yaw:.1f}f }}")
     made.append((c, half, X, Y, Z))
 print("BOXROWS " + ", ".join(rows))
+plate_rows, plate_made = [], []
+if "--plates" in opts:
+    for pl in json.load(open(opts["--plates"])):
+        NPv = np.array(pl["np"], float)
+        t = pl["thick"]
+        sm = np.array(pl["samples"], float)
+        inner, outer = sm[:, :3], sm[:, 3:]
+        peel = max(1, min(int(pl["peel"]), len(sm)))
+        half = max(2, peel // 2)
+        segs = [(0, min(half + 1, peel)), (min(half, peel - 1), peel)] if peel >= 4 else [(0, peel)]
+        if peel < len(sm):
+            segs.append((max(0, peel - 1), len(sm)))
+        for a, b in segs:
+            if b - a < 2:
+                continue
+            pts = np.concatenate([inner[a:b] + NPv * t / 2, inner[a:b] - NPv * t / 2, outer[a:b] + NPv * t / 2, outer[a:b] - NPv * t / 2])
+            mid0, mid1 = (inner[a] + outer[a]) / 2, (inner[b - 1] + outer[b - 1]) / 2
+            X = mid1 - mid0
+            X = X - NPv * (X @ NPv)
+            X /= np.linalg.norm(X)
+            Y = NPv / np.linalg.norm(NPv)
+            Z = np.cross(X, Y)
+            c0 = pts.mean(0)
+            lx, ly, lz = (pts - c0) @ X, (pts - c0) @ Y, (pts - c0) @ Z
+            lo_ = np.array([lx.min(), ly.min(), lz.min()]); hi_ = np.array([lx.max(), ly.max(), lz.max()])
+            cl = (lo_ + hi_) / 2
+            hf = (hi_ - lo_) / 2
+            c = c0 + X * cl[0] + Y * cl[1] + Z * cl[2]
+            plate_rows.append(f"{{ {c[0]:.0f}.f, {c[1]:.0f}.f, {c[2]:.0f}.f, {hf[0]:.0f}.f, {hf[1]:.0f}.f, {hf[2]:.0f}.f, "
+                              f"{X[0]:.3f}f, {X[1]:.3f}f, {X[2]:.3f}f, {Y[0]:.3f}f, {Y[1]:.3f}f, {Y[2]:.3f}f }}")
+            plate_made.append((c, hf, X, Y, Z))
+    print(f"PLATEBOXES {len(plate_rows)}")
+    open(os.path.join(outdir, "plateboxes.txt"), "w").write(",\n".join(plate_rows) + "\n")
+
 open(os.path.join(outdir, "boxes.txt"), "w").write(",\n".join(rows) + "\n")
 
 # Draw: the mesh in grey, each box as a wireframe.
@@ -84,7 +121,7 @@ bm.to_mesh(me)
 ob = bpy.data.objects.new("titan", me)
 bpy.context.scene.collection.objects.link(ob)
 bpy.data.objects.remove(o)
-for c, half, X, Y, Z in made:
+for c, half, X, Y, Z in made + plate_made:
     bpy.ops.mesh.primitive_cube_add(size=2)
     cube = bpy.context.active_object
     m = Matrix(((X[0] * half[0], Y[0] * half[1], Z[0] * half[2], c[0]),

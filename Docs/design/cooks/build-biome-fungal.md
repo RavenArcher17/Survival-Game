@@ -308,9 +308,10 @@ job (the cook's tables) and its night light.
   of root flanges into the Great Doline's floor at -80) and a 60 m cap whose gills glow cyan; fissures round its foot; the
   Breath: a column of fx (`fungal.breath`) rising 400 m (800 m and gold in the Sporefall). From the Sky islands it is the
   biome's read.
-- **L2 the Kneeling Titan**: a 35 m Deepfarmer titan of stone-hard fungal matter (built from lathed limbs: a cap head
-  split by a 12 m Kitewright spear, gill-ribs open like a birdcage, one arm sunk in a doline to the shoulder), foxfire in
-  its cracks at night.
+- **L2 the Kneeling Titan**: a 35 m Deepfarmer titan of stone-hard fungal matter, a sculpted statue
+  (Content/Props/KneelingTitan, Tools/art/titan; the lathed-limb build is the fallback when the mesh is missing): its cap
+  head split by a Kitewright spear about 19 m long right through its 13 m cap, gill-ribs open like a broken birdcage, its
+  left arm plunged into the ground in a ring of heaved earth and slabs, foxfire in its cracks at night.
 - **L3 the Ring of Caps**: 64 white caps 6-12 m in a 200 m circle (glowing gills at night), seven carved standing stones
   and an altar inside; Tunnel toads sit in the ring at night (a den there with the night table).
 - **L4 the False Sky**: H1's ceiling: ~6,000 lure-thread cards (thin glowing beaded strands 2-12 m long) in one
