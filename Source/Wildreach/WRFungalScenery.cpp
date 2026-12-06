@@ -432,56 +432,142 @@ namespace WRFungalSurf
 			{
 				F.B.Box(At(P[0], P[1], P[2]), FVector(P[3], P[4], P[5]), (Xf.GetRotation() * FRotator(P[6], P[7], 0.f).Quaternion()).Rotator());
 			}
-			// The gill plates: a thin box flat in each plate's own plane, two along its root and one on its sprung end (fitted
-			// to the plates' sections by titan_boxes.py --plates), so a climber can stand on a plate's root (its upper face lies
-			// at 32 degrees) and can't walk through it. (centre, half size, the box's X and Y axes)
+			// The gill plates: thin boxes flat in each plate's own plane, following it round its curve (each plate cut into the
+			// longest boxes that stand no more than 10 cm off it anywhere, its root in at least three: titan_boxes.py --plates),
+			// so a climber stands on a plate's root (its upper face lies at 32 degrees) where the plate is, and can't walk through
+			// it. (centre, half size, the box's X and Y axes)
 			static const float Plates[][12] = {
-				{ -1090.f, -625.f, 1656.f, 257.f, 17.f, 81.f, 0.336f, -0.918f, -0.210f, 0.530f, 0.000f, 0.848f },
-				{ -782.f, -872.f, 1464.f, 272.f, 17.f, 114.f, 0.846f, -0.076f, -0.528f, 0.530f, 0.000f, 0.848f },
-				{ -173.f, -760.f, 1083.f, 477.f, 17.f, 124.f, 0.815f, 0.274f, -0.510f, 0.530f, 0.000f, 0.848f },
-				{ -990.f, -659.f, 1745.f, 291.f, 16.f, 92.f, 0.478f, -0.826f, -0.299f, 0.530f, 0.000f, 0.848f },
-				{ -600.f, -890.f, 1501.f, 310.f, 16.f, 127.f, 0.847f, 0.051f, -0.529f, 0.530f, 0.000f, 0.848f },
-				{ -87.f, -755.f, 1181.f, 349.f, 16.f, 88.f, 0.834f, 0.184f, -0.521f, 0.530f, 0.000f, 0.848f },
-				{ -916.f, -655.f, 1861.f, 267.f, 19.f, 86.f, 0.433f, -0.860f, -0.271f, 0.530f, 0.000f, 0.848f },
-				{ -603.f, -917.f, 1665.f, 250.f, 19.f, 118.f, 0.839f, -0.142f, -0.525f, 0.530f, 0.000f, 0.848f },
-				{ 8.f, -874.f, 1283.f, 494.f, 19.f, 130.f, 0.846f, 0.073f, -0.528f, 0.530f, 0.000f, 0.848f },
-				{ -782.f, -666.f, 1982.f, 277.f, 15.f, 77.f, 0.428f, -0.863f, -0.268f, 0.530f, 0.000f, 0.848f },
-				{ -473.f, -940.f, 1788.f, 254.f, 15.f, 135.f, 0.846f, -0.069f, -0.529f, 0.530f, 0.000f, 0.848f },
-				{ 54.f, -922.f, 1459.f, 404.f, 15.f, 104.f, 0.837f, -0.158f, -0.523f, 0.530f, 0.000f, 0.848f },
-				{ -751.f, -581.f, 2100.f, 168.f, 18.f, 74.f, 0.409f, -0.876f, -0.255f, 0.530f, 0.000f, 0.848f },
-				{ -580.f, -861.f, 1993.f, 209.f, 18.f, 80.f, 0.558f, -0.753f, -0.349f, 0.530f, 0.000f, 0.848f },
-				{ -347.f, -1135.f, 1848.f, 256.f, 18.f, 83.f, 0.599f, -0.708f, -0.374f, 0.530f, 0.000f, 0.848f },
-				{ -555.f, -632.f, 2175.f, 261.f, 19.f, 75.f, 0.557f, -0.754f, -0.348f, 0.530f, 0.000f, 0.848f },
-				{ -212.f, -877.f, 1961.f, 263.f, 19.f, 147.f, 0.848f, -0.016f, -0.530f, 0.530f, 0.000f, 0.848f },
-				{ 111.f, -779.f, 1759.f, 148.f, 19.f, 87.f, 0.843f, 0.109f, -0.527f, 0.530f, 0.000f, 0.848f },
-				{ -1054.f, 294.f, 1669.f, 239.f, 16.f, 75.f, 0.458f, 0.842f, -0.286f, 0.530f, 0.000f, 0.848f },
-				{ -762.f, 480.f, 1486.f, 244.f, 16.f, 107.f, 0.847f, -0.046f, -0.529f, 0.530f, 0.000f, 0.848f },
-				{ -208.f, 409.f, 1140.f, 437.f, 16.f, 118.f, 0.843f, -0.107f, -0.527f, 0.530f, 0.000f, 0.848f },
-				{ -972.f, 316.f, 1726.f, 272.f, 19.f, 81.f, 0.543f, 0.768f, -0.339f, 0.530f, 0.000f, 0.848f },
-				{ -616.f, 504.f, 1503.f, 277.f, 19.f, 124.f, 0.840f, -0.138f, -0.525f, 0.530f, 0.000f, 0.848f },
-				{ -118.f, 468.f, 1193.f, 386.f, 19.f, 74.f, 0.833f, 0.186f, -0.521f, 0.530f, 0.000f, 0.848f },
-				{ -899.f, 280.f, 1899.f, 193.f, 19.f, 72.f, 0.421f, 0.868f, -0.263f, 0.530f, 0.000f, 0.848f },
-				{ -706.f, 523.f, 1778.f, 177.f, 19.f, 81.f, 0.707f, 0.553f, -0.442f, 0.530f, 0.000f, 0.848f },
-				{ -463.f, 739.f, 1626.f, 257.f, 19.f, 79.f, 0.575f, 0.735f, -0.359f, 0.530f, 0.000f, 0.848f },
-				{ -790.f, 335.f, 1949.f, 261.f, 16.f, 69.f, 0.471f, 0.832f, -0.294f, 0.530f, 0.000f, 0.848f },
-				{ -472.f, 550.f, 1750.f, 262.f, 16.f, 134.f, 0.842f, -0.120f, -0.526f, 0.530f, 0.000f, 0.848f },
-				{ -182.f, 446.f, 1569.f, 113.f, 16.f, 84.f, 0.847f, -0.042f, -0.529f, 0.530f, 0.000f, 0.848f },
-				{ -645.f, 336.f, 2084.f, 262.f, 15.f, 76.f, 0.503f, 0.805f, -0.314f, 0.530f, 0.000f, 0.848f },
-				{ -316.f, 584.f, 1878.f, 264.f, 15.f, 159.f, 0.847f, -0.059f, -0.529f, 0.530f, 0.000f, 0.848f },
-				{ -549.f, 297.f, 2181.f, 223.f, 18.f, 77.f, 0.513f, 0.796f, -0.321f, 0.530f, 0.000f, 0.848f },
-				{ -295.f, 561.f, 2022.f, 211.f, 18.f, 99.f, 0.762f, 0.438f, -0.476f, 0.530f, 0.000f, 0.848f },
-				{ -102.f, 605.f, 1902.f, 75.f, 18.f, 78.f, 0.821f, -0.248f, -0.513f, 0.530f, 0.000f, 0.848f } };
+				{ -1143.f, -394.f, 1690.f, 15.f, 17.f, 26.f, -0.246f, -0.957f, 0.154f, 0.530f, 0.000f, 0.848f },
+				{ -1146.f, -496.f, 1691.f, 90.f, 17.f, 41.f, 0.099f, -0.993f, -0.062f, 0.530f, 0.000f, 0.848f },
+				{ -1075.f, -689.f, 1647.f, 124.f, 17.f, 53.f, 0.499f, -0.809f, -0.312f, 0.530f, 0.000f, 0.848f },
+				{ -953.f, -835.f, 1571.f, 82.f, 17.f, 63.f, 0.720f, -0.529f, -0.450f, 0.530f, 0.000f, 0.848f },
+				{ -812.f, -899.f, 1482.f, 99.f, 17.f, 73.f, 0.834f, -0.182f, -0.521f, 0.530f, 0.000f, 0.848f },
+				{ -585.f, -861.f, 1340.f, 178.f, 17.f, 74.f, 0.802f, 0.324f, -0.501f, 0.530f, 0.000f, 0.848f },
+				{ -312.f, -808.f, 1170.f, 151.f, 17.f, 67.f, 0.848f, 0.016f, -0.530f, 0.530f, 0.000f, 0.848f },
+				{ -130.f, -790.f, 1056.f, 63.f, 17.f, 68.f, 0.824f, 0.235f, -0.515f, 0.530f, 0.000f, 0.848f },
+				{ -44.f, -761.f, 1003.f, 41.f, 17.f, 80.f, 0.738f, 0.492f, -0.461f, 0.530f, 0.000f, 0.848f },
+				{ 44.f, -707.f, 948.f, 76.f, 17.f, 89.f, 0.670f, 0.612f, -0.419f, 0.530f, 0.000f, 0.848f },
+				{ 104.f, -651.f, 910.f, 14.f, 17.f, 94.f, 0.695f, 0.574f, -0.434f, 0.530f, 0.000f, 0.848f },
+				{ -1090.f, -419.f, 1807.f, 15.f, 16.f, 29.f, -0.044f, -0.999f, 0.027f, 0.530f, 0.000f, 0.848f },
+				{ -1080.f, -523.f, 1801.f, 92.f, 16.f, 44.f, 0.218f, -0.966f, -0.136f, 0.530f, 0.000f, 0.848f },
+				{ -997.f, -693.f, 1749.f, 109.f, 16.f, 54.f, 0.597f, -0.710f, -0.373f, 0.530f, 0.000f, 0.848f },
+				{ -850.f, -833.f, 1657.f, 115.f, 16.f, 65.f, 0.723f, -0.523f, -0.452f, 0.530f, 0.000f, 0.848f },
+				{ -668.f, -917.f, 1543.f, 119.f, 16.f, 73.f, 0.840f, -0.137f, -0.525f, 0.530f, 0.000f, 0.848f },
+				{ -527.f, -922.f, 1456.f, 52.f, 16.f, 74.f, 0.825f, 0.229f, -0.516f, 0.530f, 0.000f, 0.848f },
+				{ -415.f, -850.f, 1385.f, 99.f, 16.f, 74.f, 0.722f, 0.525f, -0.451f, 0.530f, 0.000f, 0.848f },
+				{ -271.f, -787.f, 1295.f, 83.f, 16.f, 71.f, 0.828f, 0.214f, -0.518f, 0.530f, 0.000f, 0.848f },
+				{ -135.f, -771.f, 1210.f, 78.f, 16.f, 66.f, 0.846f, -0.069f, -0.529f, 0.530f, 0.000f, 0.848f },
+				{ -34.f, -759.f, 1147.f, 41.f, 16.f, 62.f, 0.832f, 0.192f, -0.520f, 0.530f, 0.000f, 0.848f },
+				{ 18.f, -748.f, 1115.f, 21.f, 16.f, 70.f, 0.792f, 0.359f, -0.495f, 0.530f, 0.000f, 0.848f },
+				{ 53.f, -739.f, 1093.f, 20.f, 16.f, 74.f, 0.768f, 0.423f, -0.480f, 0.530f, 0.000f, 0.848f },
+				{ 77.f, -721.f, 1078.f, 11.f, 16.f, 63.f, 0.846f, 0.074f, -0.528f, 0.530f, 0.000f, 0.848f },
+				{ -996.f, -427.f, 1910.f, 15.f, 19.f, 30.f, -0.028f, -0.999f, 0.017f, 0.530f, 0.000f, 0.848f },
+				{ -985.f, -535.f, 1904.f, 95.f, 19.f, 44.f, 0.203f, -0.971f, -0.127f, 0.530f, 0.000f, 0.848f },
+				{ -879.f, -735.f, 1838.f, 146.f, 19.f, 54.f, 0.611f, -0.693f, -0.382f, 0.530f, 0.000f, 0.848f },
+				{ -715.f, -889.f, 1735.f, 103.f, 19.f, 65.f, 0.762f, -0.439f, -0.476f, 0.530f, 0.000f, 0.848f },
+				{ -563.f, -957.f, 1640.f, 89.f, 19.f, 74.f, 0.829f, -0.212f, -0.518f, 0.530f, 0.000f, 0.848f },
+				{ -473.f, -972.f, 1584.f, 18.f, 19.f, 75.f, 0.845f, 0.091f, -0.528f, 0.530f, 0.000f, 0.848f },
+				{ -420.f, -929.f, 1550.f, 61.f, 19.f, 66.f, 0.677f, 0.602f, -0.423f, 0.530f, 0.000f, 0.848f },
+				{ -302.f, -862.f, 1477.f, 95.f, 19.f, 77.f, 0.816f, 0.273f, -0.510f, 0.530f, 0.000f, 0.848f },
+				{ -141.f, -858.f, 1376.f, 96.f, 19.f, 68.f, 0.829f, -0.210f, -0.518f, 0.530f, 0.000f, 0.848f },
+				{ -1.f, -873.f, 1289.f, 68.f, 19.f, 62.f, 0.828f, -0.216f, -0.517f, 0.530f, 0.000f, 0.848f },
+				{ 165.f, -891.f, 1185.f, 127.f, 19.f, 58.f, 0.842f, -0.115f, -0.526f, 0.530f, 0.000f, 0.848f },
+				{ 298.f, -906.f, 1102.f, 30.f, 19.f, 64.f, 0.837f, -0.161f, -0.523f, 0.530f, 0.000f, 0.848f },
+				{ 330.f, -886.f, 1082.f, 17.f, 19.f, 112.f, 0.506f, 0.802f, -0.316f, 0.530f, 0.000f, 0.848f },
+				{ 331.f, -862.f, 1081.f, 6.f, 19.f, 85.f, 0.186f, 0.976f, -0.116f, 0.530f, 0.000f, 0.848f },
+				{ -874.f, -437.f, 2039.f, 16.f, 15.f, 30.f, -0.131f, -0.988f, 0.082f, 0.530f, 0.000f, 0.848f },
+				{ -864.f, -528.f, 2032.f, 78.f, 15.f, 44.f, 0.283f, -0.943f, -0.177f, 0.530f, 0.000f, 0.848f },
+				{ -742.f, -744.f, 1956.f, 185.f, 15.f, 59.f, 0.543f, -0.768f, -0.340f, 0.530f, 0.000f, 0.848f },
+				{ -559.f, -940.f, 1842.f, 109.f, 15.f, 71.f, 0.755f, -0.456f, -0.472f, 0.530f, 0.000f, 0.848f },
+				{ -413.f, -996.f, 1751.f, 73.f, 15.f, 76.f, 0.848f, 0.008f, -0.530f, 0.530f, 0.000f, 0.848f },
+				{ -296.f, -935.f, 1677.f, 85.f, 15.f, 60.f, 0.623f, 0.679f, -0.389f, 0.530f, 0.000f, 0.848f },
+				{ -179.f, -858.f, 1605.f, 79.f, 15.f, 75.f, 0.839f, 0.147f, -0.524f, 0.530f, 0.000f, 0.848f },
+				{ -80.f, -869.f, 1543.f, 39.f, 15.f, 58.f, 0.815f, -0.277f, -0.509f, 0.530f, 0.000f, 0.848f },
+				{ -9.f, -895.f, 1498.f, 49.f, 15.f, 54.f, 0.718f, -0.532f, -0.449f, 0.530f, 0.000f, 0.848f },
+				{ 142.f, -949.f, 1404.f, 136.f, 15.f, 56.f, 0.809f, -0.298f, -0.506f, 0.530f, 0.000f, 0.848f },
+				{ -799.f, -447.f, 2130.f, 16.f, 18.f, 31.f, -0.053f, -0.998f, 0.033f, 0.530f, 0.000f, 0.848f },
+				{ -789.f, -522.f, 2124.f, 63.f, 18.f, 48.f, 0.304f, -0.934f, -0.190f, 0.530f, 0.000f, 0.848f },
+				{ -717.f, -655.f, 2079.f, 97.f, 18.f, 61.f, 0.541f, -0.770f, -0.338f, 0.530f, 0.000f, 0.848f },
+				{ -590.f, -846.f, 1999.f, 145.f, 18.f, 69.f, 0.582f, -0.728f, -0.363f, 0.530f, 0.000f, 0.848f },
+				{ -430.f, -1021.f, 1900.f, 112.f, 18.f, 65.f, 0.618f, -0.685f, -0.386f, 0.530f, 0.000f, 0.848f },
+				{ -303.f, -1197.f, 1820.f, 121.f, 18.f, 52.f, 0.462f, -0.839f, -0.288f, 0.530f, 0.000f, 0.848f },
+				{ -671.f, -448.f, 2247.f, 15.f, 19.f, 32.f, 0.046f, -0.999f, -0.028f, 0.530f, 0.000f, 0.848f },
+				{ -646.f, -532.f, 2232.f, 77.f, 19.f, 45.f, 0.444f, -0.852f, -0.278f, 0.530f, 0.000f, 0.848f },
+				{ -501.f, -710.f, 2141.f, 173.f, 19.f, 55.f, 0.632f, -0.666f, -0.395f, 0.530f, 0.000f, 0.848f },
+				{ -347.f, -871.f, 2045.f, 69.f, 19.f, 64.f, 0.718f, -0.531f, -0.449f, 0.530f, 0.000f, 0.848f },
+				{ -226.f, -925.f, 1969.f, 86.f, 19.f, 73.f, 0.830f, -0.203f, -0.519f, 0.530f, 0.000f, 0.848f },
+				{ -113.f, -927.f, 1899.f, 53.f, 19.f, 71.f, 0.826f, 0.227f, -0.516f, 0.530f, 0.000f, 0.848f },
+				{ -35.f, -859.f, 1850.f, 62.f, 19.f, 59.f, 0.622f, 0.680f, -0.388f, 0.530f, 0.000f, 0.848f },
+				{ 67.f, -782.f, 1786.f, 88.f, 19.f, 75.f, 0.829f, 0.209f, -0.518f, 0.530f, 0.000f, 0.848f },
+				{ 155.f, -771.f, 1731.f, 19.f, 19.f, 56.f, 0.840f, -0.133f, -0.525f, 0.530f, 0.000f, 0.848f },
+				{ -1135.f, 101.f, 1720.f, 13.f, 16.f, 30.f, -0.054f, 0.998f, 0.034f, 0.530f, 0.000f, 0.848f },
+				{ -1120.f, 192.f, 1710.f, 82.f, 16.f, 44.f, 0.324f, 0.924f, -0.202f, 0.530f, 0.000f, 0.848f },
+				{ -1040.f, 346.f, 1660.f, 100.f, 16.f, 56.f, 0.538f, 0.773f, -0.336f, 0.530f, 0.000f, 0.848f },
+				{ -895.f, 470.f, 1570.f, 116.f, 16.f, 65.f, 0.802f, 0.324f, -0.501f, 0.530f, 0.000f, 0.848f },
+				{ -716.f, 502.f, 1458.f, 100.f, 16.f, 74.f, 0.843f, -0.114f, -0.526f, 0.530f, 0.000f, 0.848f },
+				{ -572.f, 441.f, 1368.f, 83.f, 16.f, 75.f, 0.750f, -0.466f, -0.469f, 0.530f, 0.000f, 0.848f },
+				{ -472.f, 410.f, 1305.f, 42.f, 16.f, 69.f, 0.842f, -0.122f, -0.526f, 0.530f, 0.000f, 0.848f },
+				{ -409.f, 415.f, 1266.f, 30.f, 16.f, 66.f, 0.840f, -0.140f, -0.525f, 0.530f, 0.000f, 0.848f },
+				{ -352.f, 424.f, 1230.f, 38.f, 16.f, 49.f, 0.838f, 0.156f, -0.523f, 0.530f, 0.000f, 0.848f },
+				{ -228.f, 438.f, 1153.f, 108.f, 16.f, 56.f, 0.839f, 0.145f, -0.524f, 0.530f, 0.000f, 0.848f },
+				{ -117.f, 446.f, 1084.f, 22.f, 16.f, 64.f, 0.819f, -0.259f, -0.512f, 0.530f, 0.000f, 0.848f },
+				{ -81.f, 441.f, 1061.f, 21.f, 16.f, 73.f, 0.775f, -0.405f, -0.484f, 0.530f, 0.000f, 0.848f },
+				{ -45.f, 433.f, 1038.f, 21.f, 16.f, 74.f, 0.775f, -0.405f, -0.484f, 0.530f, 0.000f, 0.848f },
+				{ -13.f, 419.f, 1018.f, 19.f, 16.f, 84.f, 0.710f, -0.548f, -0.443f, 0.530f, 0.000f, 0.848f },
+				{ 24.f, 393.f, 995.f, 31.f, 16.f, 83.f, 0.772f, -0.415f, -0.482f, 0.530f, 0.000f, 0.848f },
+				{ -1087.f, 114.f, 1798.f, 14.f, 19.f, 32.f, 0.052f, 0.998f, -0.032f, 0.530f, 0.000f, 0.848f },
+				{ -1063.f, 204.f, 1783.f, 83.f, 19.f, 45.f, 0.400f, 0.881f, -0.250f, 0.530f, 0.000f, 0.848f },
+				{ -962.f, 361.f, 1720.f, 116.f, 19.f, 56.f, 0.589f, 0.719f, -0.368f, 0.530f, 0.000f, 0.848f },
+				{ -763.f, 501.f, 1596.f, 164.f, 19.f, 69.f, 0.810f, 0.295f, -0.506f, 0.530f, 0.000f, 0.848f },
+				{ -580.f, 539.f, 1481.f, 61.f, 19.f, 74.f, 0.828f, -0.215f, -0.518f, 0.530f, 0.000f, 0.848f },
+				{ -459.f, 460.f, 1406.f, 102.f, 19.f, 74.f, 0.724f, -0.520f, -0.453f, 0.530f, 0.000f, 0.848f },
+				{ -347.f, 417.f, 1335.f, 44.f, 19.f, 63.f, 0.843f, 0.110f, -0.527f, 0.530f, 0.000f, 0.848f },
+				{ -215.f, 448.f, 1253.f, 117.f, 19.f, 45.f, 0.800f, 0.331f, -0.500f, 0.530f, 0.000f, 0.848f },
+				{ -23.f, 504.f, 1133.f, 116.f, 19.f, 50.f, 0.811f, 0.294f, -0.507f, 0.530f, 0.000f, 0.848f },
+				{ -962.f, 127.f, 1938.f, 15.f, 19.f, 30.f, -0.017f, 1.000f, 0.011f, 0.530f, 0.000f, 0.848f },
+				{ -946.f, 209.f, 1928.f, 72.f, 19.f, 47.f, 0.416f, 0.871f, -0.260f, 0.530f, 0.000f, 0.848f },
+				{ -851.f, 368.f, 1869.f, 123.f, 19.f, 65.f, 0.549f, 0.762f, -0.343f, 0.530f, 0.000f, 0.848f },
+				{ -667.f, 548.f, 1754.f, 163.f, 19.f, 75.f, 0.751f, 0.464f, -0.469f, 0.530f, 0.000f, 0.848f },
+				{ -517.f, 653.f, 1660.f, 46.f, 19.f, 62.f, 0.594f, 0.714f, -0.371f, 0.530f, 0.000f, 0.848f },
+				{ -435.f, 783.f, 1609.f, 118.f, 19.f, 45.f, 0.458f, 0.841f, -0.286f, 0.530f, 0.000f, 0.848f },
+				{ -887.f, 128.f, 2009.f, 14.f, 16.f, 31.f, 0.106f, 0.992f, -0.066f, 0.530f, 0.000f, 0.848f },
+				{ -838.f, 261.f, 1979.f, 134.f, 16.f, 45.f, 0.432f, 0.860f, -0.270f, 0.530f, 0.000f, 0.848f },
+				{ -693.f, 480.f, 1888.f, 148.f, 16.f, 60.f, 0.616f, 0.687f, -0.385f, 0.530f, 0.000f, 0.848f },
+				{ -518.f, 602.f, 1779.f, 100.f, 16.f, 72.f, 0.842f, 0.121f, -0.526f, 0.530f, 0.000f, 0.848f },
+				{ -393.f, 587.f, 1700.f, 52.f, 16.f, 69.f, 0.781f, -0.388f, -0.488f, 0.530f, 0.000f, 0.848f },
+				{ -305.f, 518.f, 1646.f, 74.f, 16.f, 60.f, 0.604f, -0.702f, -0.377f, 0.530f, 0.000f, 0.848f },
+				{ -206.f, 450.f, 1584.f, 71.f, 16.f, 72.f, 0.838f, -0.151f, -0.524f, 0.530f, 0.000f, 0.848f },
+				{ -142.f, 458.f, 1544.f, 10.f, 16.f, 37.f, 0.784f, 0.382f, -0.490f, 0.530f, 0.000f, 0.848f },
+				{ -749.f, 135.f, 2149.f, 15.f, 15.f, 31.f, 0.145f, 0.985f, -0.090f, 0.530f, 0.000f, 0.848f },
+				{ -721.f, 232.f, 2132.f, 90.f, 15.f, 46.f, 0.413f, 0.873f, -0.258f, 0.530f, 0.000f, 0.848f },
+				{ -616.f, 382.f, 2066.f, 107.f, 15.f, 59.f, 0.626f, 0.675f, -0.391f, 0.530f, 0.000f, 0.848f },
+				{ -478.f, 549.f, 1980.f, 125.f, 15.f, 64.f, 0.608f, 0.697f, -0.380f, 0.530f, 0.000f, 0.848f },
+				{ -328.f, 653.f, 1886.f, 88.f, 15.f, 76.f, 0.844f, 0.094f, -0.528f, 0.530f, 0.000f, 0.848f },
+				{ -218.f, 601.f, 1817.f, 76.f, 15.f, 53.f, 0.509f, -0.800f, -0.318f, 0.530f, 0.000f, 0.848f },
+				{ -162.f, 526.f, 1782.f, 24.f, 15.f, 51.f, 0.589f, -0.719f, -0.368f, 0.530f, 0.000f, 0.848f },
+				{ -143.f, 497.f, 1770.f, 14.f, 15.f, 75.f, 0.838f, -0.153f, -0.524f, 0.530f, 0.000f, 0.848f },
+				{ -127.f, 472.f, 1760.f, 14.f, 15.f, 57.f, 0.757f, -0.451f, -0.473f, 0.530f, 0.000f, 0.848f },
+				{ -639.f, 132.f, 2237.f, 14.f, 18.f, 33.f, 0.168f, 0.980f, -0.105f, 0.530f, 0.000f, 0.848f },
+				{ -596.f, 234.f, 2211.f, 102.f, 18.f, 50.f, 0.453f, 0.845f, -0.283f, 0.530f, 0.000f, 0.848f },
+				{ -507.f, 376.f, 2155.f, 76.f, 18.f, 66.f, 0.570f, 0.740f, -0.356f, 0.530f, 0.000f, 0.848f },
+				{ -360.f, 516.f, 2063.f, 148.f, 18.f, 71.f, 0.680f, 0.598f, -0.425f, 0.530f, 0.000f, 0.848f },
+				{ -177.f, 612.f, 1949.f, 100.f, 18.f, 77.f, 0.848f, -0.002f, -0.530f, 0.530f, 0.000f, 0.848f },
+				{ -84.f, 588.f, 1891.f, 15.f, 18.f, 64.f, 0.782f, -0.387f, -0.489f, 0.530f, 0.000f, 0.848f },
+				{ -60.f, 576.f, 1876.f, 14.f, 18.f, 40.f, 0.793f, -0.355f, -0.495f, 0.530f, 0.000f, 0.848f } };
 			for (const auto& P : Plates)
 			{
 				const FRotator R = FRotationMatrix::MakeFromXY(FVector(P[6], P[7], P[8]), FVector(P[9], P[10], P[11])).Rotator();
 				F.B.Box(At(P[0], P[1], P[2]), FVector(P[3], P[4], P[5]), (Xf.GetRotation() * R.Quaternion()).Rotator());
 			}
-			// The ground its left arm punched into, buckled up round it: a low ring of heaved earth rising toward the arm (about
-			// 1.4 m at the arm, gone 9 m out), drawn as the land draws its ground (WRCaveSkin's lip: the land's own colours,
-			// layers and material on these triangles, so it is the ground there, risen), slabs of it broken off and tipped up
-			// against the arm, cracks running out over it, and dark only in the narrow gap where it has pulled away from the
-			// arm. Laid to the slope: every point stands on the land's own ground under it. Its triangles collide (you can
-			// walk up it), on the server too.
+			// The ground its left arm punched into, buckled up round it: a ring of heaved earth rising toward the arm (nearly
+			// two metres at the arm, gone 9 m out), drawn as the land draws its ground (WRCaveSkin's lip: the land's own
+			// material and layers on these triangles, so it is the ground there, risen). Its crest and the face under it are
+			// fresh turned earth (darker and redder than the slope, ragged at its edge), the torn inner face shows pale clay
+			// lower down, and it is dark only down in the gap round the arm. Cracks run out from the arm as troughs: dark in
+			// the trough, their lips raised a hand's width, broken and pale with clay where the ground split, narrowing and
+			// shallowing outward (so from a low angle they read as gaps in the ground, not painted lines). Slabs of it broken
+			// off and tipped up against the arm; clods and stones thrown out past the ring. Laid to the slope: every point
+			// stands on the land's own ground under it. Its triangles collide (you can walk up it), on the server too.
 			{
 				const FWRLandDef* Land = FData::Land();
 				const FTransform& Tw = F.B.T;
@@ -493,44 +579,154 @@ namespace WRFungalSurf
 				const float Rin = 245.f, Rout = 900.f;
 				// The arm's middle at a height over the ground there (it leans 17 degrees: the ring follows it up).
 				const auto Mid = [&](float Hgt) { return Cw + ArmDir * (Hgt / ArmDir.Z); };
-				const auto Crest = [](float Ang) { return 135.f + 35.f * FMath::Sin(3.f * Ang + 0.7f) * FMath::Cos(2.f * Ang) + 12.f * FMath::Sin(7.f * Ang + 2.f); };
-				// Its height over the ground at a distance from the arm: a throat down past the arm, the crest at Rin, falling
-				// away to the ground (and a little under it) at Rout, with lumps.
+				const auto Crest = [](float Ang) { return 185.f + 40.f * FMath::Sin(3.f * Ang + 0.7f) * FMath::Cos(2.f * Ang) + 14.f * FMath::Sin(7.f * Ang + 2.f); };
+				// Its height over the ground at a distance from the arm: a throat down past the arm, the crest at Rin (steep
+				// inside, as a crater's rim), falling away to the ground (and a little under it) at Rout, with lumps.
 				const auto Heave = [&](float R, float Ang)
 				{
 					const float Cr = Crest(Ang);
 					if (R <= Rin - 40.f) return -70.f;
 					if (R < Rin) return FMath::Lerp(-70.f, Cr, FMath::SmoothStep(Rin - 40.f, Rin, R));
 					const float T = FMath::Clamp((R - Rin) / (Rout - Rin), 0.f, 1.f);
-					return Cr * FMath::Pow(1.f - T, 1.7f) - 8.f * T + 10.f * FMath::Sin(5.f * Ang + R * 0.013f) * (1.f - T);
+					return Cr * FMath::Square(1.f - T) - 8.f * T + 12.f * FMath::Sin(5.f * Ang + R * 0.013f) * (1.f - T);
 				};
-				static const float Rings[] = { 200.f, 225.f, 245.f, 275.f, 320.f, 380.f, 450.f, 530.f, 620.f, 720.f, 810.f, 900.f };
-				const int32 NA = 48, NR = UE_ARRAY_COUNT(Rings);
+				// How much fresh turned earth shows: all of the crest and the face under it, out to a ragged edge 4-7 m out.
+				const auto FreshW = [&](float R, float Ang)
+				{
+					const float Edge = Rin + 330.f + 100.f * FMath::Sin(4.f * Ang + 1.3f) + 60.f * FMath::Sin(9.f * Ang + 0.4f);
+					return 1.f - FMath::SmoothStep(Edge - 70.f, Edge + 70.f, R);
+				};
+				// (darker and lighter in broad patches)
+				const auto ShadeAt = [](float R, float Ang) { return 0.88f + 0.14f * FMath::Sin(11.f * Ang + R * 0.021f) * FMath::Sin(4.f * Ang - R * 0.009f + 1.f); };
+				// Each vertex's look over the land's: fresh earth, pale clay, dark (0..1 each, in that order), and a shade
+				// that varies the fresh earth.
+				TArray<FVector4f> Wt;
+				static const float Rings[] = { 200.f, 210.f, 220.f, 230.f, 238.f, 245.f, 262.f, 282.f, 305.f, 332.f, 365.f, 405.f, 450.f, 500.f, 555.f, 615.f, 680.f, 750.f, 825.f, 900.f };
+				const int32 NA = 96, NR = UE_ARRAY_COUNT(Rings);
 				const FVector ActorLoc = A->GetActorLocation();
 				FWRCaveMesh Hm;
 				TArray<float> Depth;
 				TArray<int32> Faced;
+				const auto AddVert = [&](const FVector& Pw, const FVector4f& W)
+				{
+					Hm.Verts.Add(Pw - ActorLoc);
+					Hm.UVs.Add(FVector2D::ZeroVector);
+					const FLinearColor Plain = FMath::Lerp(FMath::Lerp(FMath::Lerp(FLinearColor(0.22f, 0.19f, 0.16f), FLinearColor(0.11f, 0.065f, 0.04f), W.X), FLinearColor(0.46f, 0.34f, 0.2f), W.Y), FLinearColor(0.01f, 0.008f, 0.006f), W.Z);
+					Hm.Colours.Add(Plain.ToFColor(false));
+					Depth.Add(0.f);
+					Wt.Add(W);
+				};
 				for (int32 r = 0; r < NR; ++r) for (int32 a = 0; a < NA; ++a)
 				{
 					const float Ang = 2.f * PI * a / NA;
-					const float H = Heave(Rings[r], Ang);
+					const float R = Rings[r];
+					const float H = Heave(R, Ang);
 					const FVector C0 = Mid(FMath::Max(0.f, H));
-					const double X = C0.X + FMath::Cos(Ang) * Rings[r], Y = C0.Y + FMath::Sin(Ang) * Rings[r];
-					Hm.Verts.Add(FVector(X, Y, GroundW(X, Y) + H) - ActorLoc);
-					Hm.UVs.Add(FVector2D::ZeroVector);
-					Hm.Colours.Add(FColor(18, 15, 13));
-					Depth.Add(0.f);
+					const double X = C0.X + FMath::Cos(Ang) * R, Y = C0.Y + FMath::Sin(Ang) * R;
+					// down the torn inner face: the fresh earth's top, then pale clay, then dark in the gap
+					const float Below = Crest(Ang) - H;
+					const float Clay = R < Rin ? FMath::SmoothStep(40.f, 85.f, Below) : 0.f;
+					const float Dark = R < Rin ? FMath::SmoothStep(170.f, 215.f, Below) : 0.f;
+					const float Shade = ShadeAt(R, Ang) + 0.12f * (FgH(61, r * NA + a) - 0.5f);
+					AddVert(FVector(X, Y, GroundW(X, Y) + H), FVector4f(FreshW(R, Ang), Clay, Dark, Shade));
 				}
+				// A point on the heaved ground as drawn (on its own triangles) at a distance and angle round the arm, or on
+				// the land's ground past it; never under the land.
+				const auto SurfAt = [&](float R, float Ang) -> FVector
+				{
+					const float A2 = FMath::Fmod(FMath::Fmod(Ang, 2.f * PI) + 2.f * PI, 2.f * PI);
+					if (R < Rings[0] || R >= Rings[NR - 1])
+					{
+						const double X = Cw.X + FMath::Cos(A2) * R, Y = Cw.Y + FMath::Sin(A2) * R;
+						return FVector(X, Y, GroundW(X, Y));
+					}
+					int32 r = 0;
+					while (r + 2 < NR && Rings[r + 1] <= R) ++r;
+					const float U = (R - Rings[r]) / (Rings[r + 1] - Rings[r]);
+					const float Af = A2 / (2.f * PI) * NA;
+					const int32 a = FMath::Clamp(FMath::FloorToInt(Af), 0, NA - 1);
+					const float V = Af - a;
+					const FVector& V00 = Hm.Verts[r * NA + a];
+					const FVector& V01 = Hm.Verts[r * NA + (a + 1) % NA];
+					const FVector& V10 = Hm.Verts[(r + 1) * NA + a];
+					const FVector& V11 = Hm.Verts[(r + 1) * NA + (a + 1) % NA];
+					FVector P = (U >= V ? V00 + (V10 - V00) * (U - V) + (V11 - V00) * V : V00 + (V11 - V00) * U + (V01 - V00) * (V - U)) + ActorLoc;
+					P.Z = FMath::Max(P.Z, GroundW(P.X, P.Y));
+					return P;
+				};
 				// Faced: each triangle wound to face up and out (front = (V2 - V0) x (V1 - V0), as the land's).
+				const auto Face = [&](int32 I0, int32 I1, int32 I2)
+				{
+					const FVector& P0 = Hm.Verts[I0];
+					if (FVector::CrossProduct(Hm.Verts[I2] - P0, Hm.Verts[I1] - P0).Z >= 0.f) Faced.Append({ I0, I1, I2 });
+					else Faced.Append({ I0, I2, I1 });
+				};
 				for (int32 r = 0; r + 1 < NR; ++r) for (int32 a = 0; a < NA; ++a)
 				{
 					const int32 V00 = r * NA + a, V01 = r * NA + (a + 1) % NA, V10 = (r + 1) * NA + a, V11 = (r + 1) * NA + (a + 1) % NA;
-					for (const FIntVector& Tri : { FIntVector(V00, V10, V11), FIntVector(V00, V11, V01) })
+					Face(V00, V10, V11);
+					Face(V00, V11, V01);
+				}
+				const int32 CrackFirst = Faced.Num();
+				// The cracks: each a trough laid along a wandering line out from the crest (a station every quarter metre),
+				// across it: the ground, a raised lip, its torn inner edge, the trough's dark floor, and the same again on
+				// the far side. Wide and deep by the arm (a 50 cm trough under lips up to 15 cm proud), closing to a few
+				// centimetres at its end, and each lip broken: higher here, fallen away there.
+				for (int32 c = 0; c < 11; ++c)
+				{
+					TArray<FVector> St;   // stations: R, angle, how far along (0..1)
+					float Ang = 2.f * PI * (c + 0.5f * FgH(47, c)) / 11.f;
+					float Rr = Rin + 4.f;
+					const float Len = 380.f + 560.f * FgH(47, c + 20);
+					for (int32 s = 0; s < 60; ++s)
 					{
-						const FVector& P0 = Hm.Verts[Tri.X];
-						const FVector Up = FVector::CrossProduct(Hm.Verts[Tri.Z] - P0, Hm.Verts[Tri.Y] - P0);
-						if (Up.Z >= 0.f) Faced.Append({ Tri.X, Tri.Y, Tri.Z });
-						else Faced.Append({ Tri.X, Tri.Z, Tri.Y });
+						const float T = FMath::Min(1.f, (Rr - Rin) / Len);
+						St.Add(FVector(Rr, Ang, T));
+						if (T >= 1.f) break;
+						const float Step = 22.f + 10.f * FgH(47, c * 31 + s);
+						Rr = FMath::Min(Rr + Step, Rin + Len);
+						Ang += 0.035f * (FgH(47, c * 17 + s) - 0.5f) * 2.f * 300.f / Rr;
+					}
+					const int32 First = Hm.Verts.Num();
+					for (int32 s = 0; s < St.Num(); ++s)
+					{
+						const FVector& P = St[s];
+						const FVector& Pp = St[FMath::Max(0, s - 1)];
+						const FVector& Pn = St[FMath::Min(St.Num() - 1, s + 1)];
+						const FVector2D D = FVector2D(Pn.X - Pp.X, P.X * (Pn.Y - Pp.Y)).GetSafeNormal();
+						const FVector2D Side(-D.Y, D.X);
+						const float T = float(P.Z);
+						// (its two ends close: no open cross-section to see under)
+						const float Close = FMath::Min(FMath::Clamp(s / 1.5f, 0.f, 1.f), FMath::Clamp((1.f - T) * 8.f, 0.f, 1.f));
+						const float W = FMath::Lerp(25.f, 3.f, FMath::Pow(T, 0.8f)) * FMath::Max(0.25f, Close);
+						const float Lw = FMath::Lerp(20.f, 5.f, T);
+						float Lip[2], Set[2];
+						for (int32 k = 0; k < 2; ++k)
+						{
+							const float Brk = FgH(53, c * 197 + s * 2 + k);
+							Lip[k] = FMath::Lerp(16.f, 2.f, T) * (Brk < 0.25f ? 0.12f : 0.55f + 0.9f * Brk) * Close;
+							Set[k] = 0.25f + 0.5f * FgH(55, c * 197 + s * 2 + k);
+						}
+						for (int32 k = 0; k < 9; ++k)
+						{
+							const int32 Sd = k < 4 ? 0 : 1;
+							const float Lp = Lip[Sd];
+							const float Off = k == 0 || k == 8 ? W + Lw : k == 1 || k == 7 ? W + Set[Sd] * Lw : k == 2 || k == 6 ? W : k == 4 ? 0.f : 0.6f * W;
+							const float Sg = k < 4 ? -1.f : 1.f;
+							const float Up = k == 0 || k == 8 ? -2.f : k == 1 || k == 7 ? Lp + 1.f : k == 2 || k == 6 ? 0.8f * Lp + 1.5f : k == 4 ? 2.f : 2.5f;
+							const float R = float(P.X + Side.X * Sg * Off), An = float(P.Y + Side.Y * Sg * Off / P.X);
+							const float Fr = FreshW(R, An), Sh = ShadeAt(R, An);
+							// (a lip that has fallen away shows no clay)
+							const float Torn = FMath::Clamp(Lp / 6.f, 0.f, 1.f);
+							const FVector4f Look = k == 0 || k == 8 ? FVector4f(Fr, 0.f, 0.f, Sh) : k == 1 || k == 7 ? FVector4f(Fr, 0.7f * Torn, 0.f, Sh) : k == 2 || k == 6 ? FVector4f(Fr, 0.55f * Torn, 0.6f, Sh) : FVector4f(Fr, 0.f, 1.f, Sh);
+							AddVert(SurfAt(R, An) + FVector(0.f, 0.f, Up), Look);
+						}
+					}
+					for (int32 s = 0; s + 1 < St.Num(); ++s) for (int32 k = 0; k < 8; ++k)
+					{
+						const int32 V00 = First + s * 9 + k, V01 = V00 + 1, V10 = V00 + 9, V11 = V10 + 1;
+						Face(V00, V10, V11);
+						Face(V00, V11, V01);
 					}
 				}
 				Hm.Normals.SetNumZeroed(Hm.Verts.Num());
@@ -540,7 +736,48 @@ namespace WRFungalSurf
 					for (int32 c = 0; c < 3; ++c) Hm.Normals[Faced[t + c]] += N;
 				}
 				for (FVector& N : Hm.Normals) N = N.GetSafeNormal();
+				// Clods and stones thrown out of it: a few on the slope, most on the ground past the ring, thinning out to
+				// about 14 m, smaller farther out; a third of them pale clay.
+				struct FClod { FVector At; float Size; bool bClay; };
+				TArray<FClod> Clods;
+				for (int32 k = 0; k < 40; ++k)
+				{
+					const float Ang = 2.f * PI * FgH(59, k);
+					const float Rr = 560.f + 860.f * FMath::Pow(FgH(59, k + 50), 1.3f);
+					const float Sz = FMath::Lerp(60.f, 20.f, (Rr - 560.f) / 860.f) * (0.7f + 0.6f * FgH(59, k + 100));
+					Clods.Add({ SurfAt(Rr, Ang), Sz, FgH(59, k + 150) < 0.33f });
+				}
+				FVector Slabs[10];
+				for (int32 r = 0; r < 10; ++r) Slabs[r] = SurfAt(Rin + 70.f + 190.f * FgH(43, r + 10), 2.f * PI * (r + 0.4f * FgH(43, r)) / 10.f);
 				WRCaveSkin::SplitLip(Land, Hm, Depth, Faced, ActorLoc);
+				// The look over the land's: every lip triangle's corners are its own, in the order of Faced.
+				if (Hm.LipVerts.Num() == Faced.Num())
+				{
+					const FLinearColor Clay(0.46f, 0.34f, 0.2f, 0.06f), Dark(0.01f, 0.008f, 0.006f, 0.04f);
+					for (int32 i = 0; i < Faced.Num(); ++i)
+					{
+						const FVector4f& W = Wt[Faced[i]];
+						FLinearColor& C = Hm.LipColours[i];
+						const FLinearColor Fresh = FMath::Lerp(FLinearColor(C.R * 0.5f + 0.012f, C.G * 0.34f + 0.004f, C.B * 0.25f, 0.2f), FLinearColor(0.075f, 0.04f, 0.022f, 0.2f), 0.85f);
+						C = FMath::Lerp(C, Fresh * W.W, W.X);
+						C = FMath::Lerp(C, Clay, W.Y);
+						C = FMath::Lerp(C, Dark, W.Z);
+						C.A = FMath::Clamp(C.A, 0.f, 1.f);
+						// the layers: soil for the earth (no grass, no moss on it), sand and stones in the clay
+						float Mx[6] = { float(Hm.LipUV1[i].X), float(Hm.LipUV1[i].Y), float(Hm.LipUV2[i].X), float(Hm.LipUV2[i].Y), float(Hm.LipUV3[i].X), float(Hm.LipUV3[i].Y) };
+						static const float Soil[6] = { 0.f, 0.f, 1.f, 0.f, 0.f, 0.f }, Sand[6] = { 0.f, 0.f, 0.3f, 0.f, 0.2f, 0.5f };
+						for (int32 m = 0; m < 6; ++m) Mx[m] = FMath::Lerp(FMath::Lerp(FMath::Lerp(Mx[m], Soil[m], W.X), Sand[m], W.Y), Soil[m], W.Z);
+						Hm.LipUV1[i] = FVector2D(Mx[0], Mx[1]);
+						Hm.LipUV2[i] = FVector2D(Mx[2], Mx[3]);
+						Hm.LipUV3[i] = FVector2D(Mx[4], Mx[5]);
+					}
+					// the cracks' faces flat (each its own facing): broken earth, not smooth rolls
+					for (int32 i = CrackFirst; i + 2 < Faced.Num(); i += 3)
+					{
+						const FVector N = FVector::CrossProduct(Hm.LipVerts[i + 2] - Hm.LipVerts[i], Hm.LipVerts[i + 1] - Hm.LipVerts[i]).GetSafeNormal();
+						if (N.Z > 0.05f) Hm.LipNormals[i] = Hm.LipNormals[i + 1] = Hm.LipNormals[i + 2] = N;
+					}
+				}
 				UProceduralMeshComponent* Pm = NewObject<UProceduralMeshComponent>(A);
 				Pm->SetupAttachment(A->GetRootComponent());
 				Pm->SetUsingAbsoluteRotation(true);
@@ -568,38 +805,20 @@ namespace WRFungalSurf
 				// Dark in the throat, seen only through the gap round the arm.
 				const FVector Throat = F.B.Local(Mid(-35.f));
 				F.B.K.Disc(FSurf::Stone(Rgb(10, 9, 8) * 0.6f, 0.98f), Throat, FVector::UpVector, 2.f * (Rin - 25.f), 6.f);
-				// Slabs of the ground broken off and tipped up against the arm, inner edges raised.
+				// Slabs of the ground broken off and tipped up against the arm, inner edges raised: the clay under the soil
+				// showing on them.
 				for (int32 r = 0; r < 10; ++r)
 				{
 					const float Ang = 2.f * PI * (r + 0.4f * FgH(43, r)) / 10.f;
-					const float Rr = Rin + 70.f + 190.f * FgH(43, r + 10);
-					const FVector Dir(FMath::Cos(Ang), FMath::Sin(Ang), 0.f);
-					const double X = Cw.X + Dir.X * Rr, Y = Cw.Y + Dir.Y * Rr;
-					const FVector Pw(X, Y, GroundW(X, Y) + Heave(Rr, Ang));
 					const float Yaw = FMath::RadiansToDegrees(Ang) - A->GetActorRotation().Yaw;
-					F.B.Rock(r, FVector(230.f + 140.f * FgH(43, r + 20), 150.f + 100.f * FgH(43, r + 30), 50.f + 40.f * FgH(43, r + 40)), F.B.Local(Pw),
-						FRotator(-(22.f + 22.f * FgH(43, r + 50)), Yaw, 8.f * (FgH(43, r + 60) - 0.5f)), Rgb(98, 90, 80) * 0.5f, true, 35.f);
+					F.B.Rock(r, FVector(230.f + 140.f * FgH(43, r + 20), 150.f + 100.f * FgH(43, r + 30), 50.f + 40.f * FgH(43, r + 40)), F.B.Local(Slabs[r]),
+						FRotator(-(22.f + 22.f * FgH(43, r + 50)), Yaw, 8.f * (FgH(43, r + 60) - 0.5f)), FLinearColor(1.75f, 1.35f, 0.9f) * (0.8f + 0.3f * FgH(43, r + 70)), true, 35.f);
 				}
-				// Cracks running out over the heaved ground: dark seams, wide at the arm, thinning out, wandering.
-				for (int32 c = 0; c < 11; ++c)
+				for (int32 k = 0; k < Clods.Num(); ++k)
 				{
-					float Ang = 2.f * PI * (c + 0.5f * FgH(47, c)) / 11.f;
-					float Rr = Rin + 20.f;
-					const float Len = 380.f + 520.f * FgH(47, c + 20);
-					FVector Prev;
-					for (int32 s = 0; Rr < Rin + Len && s < 14; ++s)
-					{
-						const double X = Cw.X + FMath::Cos(Ang) * Rr, Y = Cw.Y + FMath::Sin(Ang) * Rr;
-						const FVector P = F.B.Local(FVector(X, Y, GroundW(X, Y) + Heave(Rr, Ang) + 2.f));
-						if (s > 0)
-						{
-							const float Wd = FMath::Lerp(20.f, 5.f, FMath::Clamp((Rr - Rin) / Len, 0.f, 1.f));
-							F.B.K.Add(FSurf::Stone(Rgb(24, 20, 16) * 0.6f, 0.98f), FVector(float(FVector::Dist(P, Prev)) + 6.f, Wd, 5.f), (P + Prev) * 0.5f, (P - Prev).Rotation());
-						}
-						Prev = P;
-						Rr += 70.f + 50.f * FgH(47, c * 31 + s);
-						Ang += 0.12f * (FgH(47, c * 17 + s) - 0.5f) * 2.f * 300.f / Rr;
-					}
+					const FClod& Cl = Clods[k];
+					F.B.Rock(k + 20, FVector(Cl.Size * 1.3f, Cl.Size, Cl.Size * 0.7f), F.B.Local(Cl.At), FRotator(30.f * (FgH(59, k + 200) - 0.5f), 360.f * FgH(59, k + 250), 30.f * (FgH(59, k + 300) - 0.5f)),
+						Cl.bClay ? FLinearColor(1.6f, 1.25f, 0.85f) : FLinearColor(0.55f, 0.33f, 0.2f), false, Cl.Size * 0.22f);
 				}
 			}
 			// The Kitewright spear: driven in from above its left brow, out through the right side of the cap, its bronze

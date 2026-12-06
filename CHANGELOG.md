@@ -62,6 +62,16 @@ Each fix below came out of bot play tests: the three starts, the lifts, the brid
   - The design docs now give the spear as about 19 m, right through the 13 m cap, and the arm plunged into heaved ground
     (Docs/design/cooks/biome-fungal.md, build-biome-fungal.md).
   - The asset is about 4.0 MB (LFS, +0.24 MB).
+- **The Titan's last three** (Raven circled "A few things remain"):
+  - The heaved earth reads from afar. It is fresh red-brown turned soil on its crest and inner face, torn to pale clay
+    down toward the arm. The slabs are pale clay (the rock material's dark texture had drawn them black). 40 clods and
+    stones are thrown up to 14 m out, and the crest rises 1.85 m.
+  - The cracks are real troughs, 50 cm wide at the arm and narrowing outward, under broken raised lips. Seen nearly
+    edge-on they are dark gaps in the ground, not painted lines.
+  - The gill plates' collision follows their curve: 117 short boxes, none more than about 11 cm off its plate, so you
+    stand on the plate itself mid-span.
+  - From eye height on the main approach, a rise in the land hides the arm's base until about 40 m out. It shows from
+    the slope above and from the sides.
 
 ### The cave halls' look round (12-05, Raven: "Yes, fix them", after a tour of the Crystal caves and the Fungal caverns)
 
