@@ -418,12 +418,13 @@ namespace WRFungalSurf
 			// Collision: a box round each part (legs, seat, belly, chest, neck, the cap in two, each arm in two, the right hand:
 			// the lo..hi of the body's own points nearest that part, Tools/art/titan/titan_boxes.py), so you can climb its hand,
 			// knees and back onto its shoulders, but not walk into it. The cap's boxes are drawn in from its rim and crown (square
-			// round a dome, they stood out at the corners); the hollow under its bowed head is left open. (centre, half size,
-			// pitch, yaw)
+			// round a dome, they stood out at the corners); the belly's and chest's drawn in 22 cm at the sides (they stood 20 cm
+			// proud of the flank under the gill plates' roots, so you stood on them, not the plates, 12-06); the hollow under its
+			// bowed head is left open. (centre, half size, pitch, yaw)
 			static const float Parts[][8] = {
 				{ -556.f, 587.f, 492.f, 927.f, 363.f, 400.f, -1.2f, 4.9f }, { -641.f, -587.f, 543.f, 1023.f, 389.f, 496.f, -1.2f, -4.9f },
-				{ -1410.f, -21.f, 739.f, 648.f, 438.f, 296.f, 90.f, 0.f }, { -536.f, -188.f, 1356.f, 617.f, 658.f, 439.f, 36.3f, 0.f },
-				{ -283.f, -165.f, 2191.f, 933.f, 706.f, 301.f, 43.3f, -1.3f }, { 899.f, -155.f, 1971.f, 487.f, 450.f, 392.f, -29.7f, -2.5f },
+				{ -1410.f, -21.f, 739.f, 648.f, 438.f, 296.f, 90.f, 0.f }, { -536.f, -188.f, 1356.f, 617.f, 636.f, 439.f, 36.3f, 0.f },
+				{ -283.f, -165.f, 2191.f, 933.f, 684.f, 301.f, 43.3f, -1.3f }, { 899.f, -155.f, 1971.f, 487.f, 450.f, 392.f, -29.7f, -2.5f },
 				{ 940.f, -161.f, 2626.f, 313.f, 625.f, 549.f, 55.9f, 0.f }, { 1298.f, -208.f, 3114.f, 208.f, 444.f, 409.f, 56.f, 0.f },
 				{ 301.f, -748.f, 1840.f, 452.f, 202.f, 295.f, -72.5f, -32.3f }, { 788.f, -1107.f, 568.f, 570.f, 157.f, 184.f, -72.5f, -32.3f },
 				{ 189.f, 500.f, 1865.f, 652.f, 228.f, 233.f, -71.2f, -161.f }, { 286.f, 530.f, 652.f, 485.f, 161.f, 242.f, -57.4f, -5.8f },
@@ -559,8 +560,8 @@ namespace WRFungalSurf
 				const FRotator R = FRotationMatrix::MakeFromXY(FVector(P[6], P[7], P[8]), FVector(P[9], P[10], P[11])).Rotator();
 				F.B.Box(At(P[0], P[1], P[2]), FVector(P[3], P[4], P[5]), (Xf.GetRotation() * R.Quaternion()).Rotator());
 			}
-			// The ground its left arm punched into, buckled up round it: a ring of heaved earth rising toward the arm (nearly
-			// two metres at the arm, gone 9 m out), drawn as the land draws its ground (WRCaveSkin's lip: the land's own
+			// The ground its left arm punched into, buckled up round it: a ring of heaved earth rising toward the arm (over
+			// three metres at the arm, gone 14 m out), drawn as the land draws its ground (WRCaveSkin's lip: the land's own
 			// material and layers on these triangles, so it is the ground there, risen). Its crest and the face under it are
 			// fresh turned earth (darker and redder than the slope, ragged at its edge), the torn inner face shows pale clay
 			// lower down, and it is dark only down in the gap round the arm. Cracks run out from the arm as troughs: dark in
@@ -576,10 +577,12 @@ namespace WRFungalSurf
 				const auto GroundW = [&](double X, double Y) { return Land && Land->bHeightfield ? double(WRCaveSkin::GroundZ(Land, float(X), float(Y))) : Tw.TransformPosition(FVector(0.f, 0.f, F.B.G(float(Tw.InverseTransformPosition(FVector(X, Y, 0.0)).X), float(Tw.InverseTransformPosition(FVector(X, Y, 0.0)).Y)))).Z; };
 				FVector Cw = Tw.TransformPosition(At(847.f, -1116.f, 100.f));
 				for (int32 k = 0; k < 3; ++k) Cw += ArmDir * ((Cw.Z - GroundW(Cw.X, Cw.Y)) / -ArmDir.Z);
-				const float Rin = 245.f, Rout = 900.f;
+				const float Rin = 245.f, Rout = 1400.f;
 				// The arm's middle at a height over the ground there (it leans 17 degrees: the ring follows it up).
 				const auto Mid = [&](float Hgt) { return Cw + ArmDir * (Hgt / ArmDir.Z); };
-				const auto Crest = [](float Ang) { return 185.f + 40.f * FMath::Sin(3.f * Ang + 0.7f) * FMath::Cos(2.f * Ang) + 14.f * FMath::Sin(7.f * Ang + 2.f); };
+				// (3.2 m: at 1.85 m the slope's brow hid it from a walker 60-100 m off on the east approach and from uphill, where a
+				// sightline clears the ground by 0-1.4 m, 12-06)
+				const auto Crest = [](float Ang) { return 320.f + 70.f * FMath::Sin(3.f * Ang + 0.7f) * FMath::Cos(2.f * Ang) + 24.f * FMath::Sin(7.f * Ang + 2.f); };
 				// Its height over the ground at a distance from the arm: a throat down past the arm, the crest at Rin (steep
 				// inside, as a crater's rim), falling away to the ground (and a little under it) at Rout, with lumps.
 				const auto Heave = [&](float R, float Ang)
@@ -593,7 +596,7 @@ namespace WRFungalSurf
 				// How much fresh turned earth shows: all of the crest and the face under it, out to a ragged edge 4-7 m out.
 				const auto FreshW = [&](float R, float Ang)
 				{
-					const float Edge = Rin + 330.f + 100.f * FMath::Sin(4.f * Ang + 1.3f) + 60.f * FMath::Sin(9.f * Ang + 0.4f);
+					const float Edge = Rin + 520.f + 150.f * FMath::Sin(4.f * Ang + 1.3f) + 90.f * FMath::Sin(9.f * Ang + 0.4f);
 					return 1.f - FMath::SmoothStep(Edge - 70.f, Edge + 70.f, R);
 				};
 				// (darker and lighter in broad patches)
@@ -601,7 +604,7 @@ namespace WRFungalSurf
 				// Each vertex's look over the land's: fresh earth, pale clay, dark (0..1 each, in that order), and a shade
 				// that varies the fresh earth.
 				TArray<FVector4f> Wt;
-				static const float Rings[] = { 200.f, 210.f, 220.f, 230.f, 238.f, 245.f, 262.f, 282.f, 305.f, 332.f, 365.f, 405.f, 450.f, 500.f, 555.f, 615.f, 680.f, 750.f, 825.f, 900.f };
+				static const float Rings[] = { 200.f, 210.f, 220.f, 230.f, 238.f, 245.f, 268.f, 297.f, 333.f, 375.f, 425.f, 485.f, 555.f, 635.f, 725.f, 825.f, 935.f, 1055.f, 1185.f, 1300.f, 1400.f };
 				const int32 NA = 96, NR = UE_ARRAY_COUNT(Rings);
 				const FVector ActorLoc = A->GetActorLocation();
 				FWRCaveMesh Hm;
@@ -625,8 +628,8 @@ namespace WRFungalSurf
 					const double X = C0.X + FMath::Cos(Ang) * R, Y = C0.Y + FMath::Sin(Ang) * R;
 					// down the torn inner face: the fresh earth's top, then pale clay, then dark in the gap
 					const float Below = Crest(Ang) - H;
-					const float Clay = R < Rin ? FMath::SmoothStep(40.f, 85.f, Below) : 0.f;
-					const float Dark = R < Rin ? FMath::SmoothStep(170.f, 215.f, Below) : 0.f;
+					const float Clay = R < Rin ? FMath::SmoothStep(70.f, 150.f, Below) : 0.f;
+					const float Dark = R < Rin ? FMath::SmoothStep(300.f, 380.f, Below) : 0.f;
 					const float Shade = ShadeAt(R, Ang) + 0.12f * (FgH(61, r * NA + a) - 0.5f);
 					AddVert(FVector(X, Y, GroundW(X, Y) + H), FVector4f(FreshW(R, Ang), Clay, Dark, Shade));
 				}
@@ -737,14 +740,14 @@ namespace WRFungalSurf
 				}
 				for (FVector& N : Hm.Normals) N = N.GetSafeNormal();
 				// Clods and stones thrown out of it: a few on the slope, most on the ground past the ring, thinning out to
-				// about 14 m, smaller farther out; a third of them pale clay.
+				// about 21 m, smaller farther out; a third of them pale clay.
 				struct FClod { FVector At; float Size; bool bClay; };
 				TArray<FClod> Clods;
 				for (int32 k = 0; k < 40; ++k)
 				{
 					const float Ang = 2.f * PI * FgH(59, k);
-					const float Rr = 560.f + 860.f * FMath::Pow(FgH(59, k + 50), 1.3f);
-					const float Sz = FMath::Lerp(60.f, 20.f, (Rr - 560.f) / 860.f) * (0.7f + 0.6f * FgH(59, k + 100));
+					const float Rr = 750.f + 1350.f * FMath::Pow(FgH(59, k + 50), 1.3f);
+					const float Sz = FMath::Lerp(75.f, 22.f, (Rr - 750.f) / 1350.f) * (0.7f + 0.6f * FgH(59, k + 100));
 					Clods.Add({ SurfAt(Rr, Ang), Sz, FgH(59, k + 150) < 0.33f });
 				}
 				FVector Slabs[10];

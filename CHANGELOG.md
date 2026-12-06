@@ -70,8 +70,13 @@ Each fix below came out of bot play tests: the three starts, the lifts, the brid
     edge-on they are dark gaps in the ground, not painted lines.
   - The gill plates' collision follows their curve: 117 short boxes, none more than about 11 cm off its plate, so you
     stand on the plate itself mid-span.
-  - From eye height on the main approach, a rise in the land hides the arm's base until about 40 m out. It shows from
-    the slope above and from the sides.
+- **What was left** (Raven circled it, 12-06):
+  - The heave stands 3.2 m at the arm, where it stood 1.85 m, and runs out to 14 m, with its clods thrown to 21 m. The
+    slope round the arm is convex: from 60-100 m a standing survivor's sightline clears the ground there by only 0-1.4 m.
+    The old crest sank under that line from the east approach and from uphill; now its heaped earth and slabs stand clear
+    of the brow from both.
+  - The Titan's belly and chest collision is drawn in 22 cm at the sides. It stood 20 cm proud of the flank under the
+    gill plates' roots, so on a root's inner half you stood on the body's box, not the plate.
 
 ### The cave halls' look round (12-05, Raven: "Yes, fix them", after a tour of the Crystal caves and the Fungal caverns)
 
