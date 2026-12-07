@@ -54,7 +54,9 @@ namespace WRCrystalLook
 	inline FSurf WardGlow(float Glow) { return FSurf::Lit(Rgb(150, 110, 230) * 0.6f, Glow); }
 	inline FSurf Selenite(float Glow = 0.05f) { return FSurf::Glass(Rgb(242, 240, 232) * 0.62f, Glow); }
 	inline FSurf SeleniteBand() { return FSurf::Stone(Rgb(184, 188, 192) * 0.6f, 0.6f); }
-	inline FSurf Mineral(float K = 1.f) { return FSurf::Glaze(Rgb(200, 160, 72) * 0.55f * K, 0.4f); }
+	/** Hot-spring sinter: pale cream-ochre crust in the rock's relief, rusty where it is thickest. (12-06: a smooth glaze of
+	 *  saturated ochre, the Steam Baths' pool rims read as yellow plastic rings.) */
+	inline FSurf Mineral(float K = 1.f) { return FSurf::Rock(FMath::Lerp(Rgb(206, 194, 164), Rgb(176, 132, 82), FMath::Clamp((K - 0.9f) * 4.f, 0.f, 1.f)) * 0.52f, 0.7f); }
 	inline FSurf SteamWater() { return FSurf::Glaze(Rgb(79, 168, 160) * 0.5f, 0.04f); }
 	inline FSurf DarkWater() { return FSurf::Glaze(Rgb(14, 16, 22) * 0.6f, 0.03f); }
 	inline FSurf Ember(float Glow) { return FSurf::Lit(Rgb(255, 140, 60) * 0.6f, Glow); }

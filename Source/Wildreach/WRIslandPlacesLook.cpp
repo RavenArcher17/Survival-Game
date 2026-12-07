@@ -395,13 +395,20 @@ namespace WRIsleV
 	{
 		// Sulfur vents on a yellow crust; by night their gas burns blue (the only blue in the Volcanic). A clay condensing
 		// pipe the miners laid runs from the big vent to a pan where the sulfur drips orange and cools yellow.
-		for (int32 k = 0; k < 12; ++k)
-		{
-			const float A = 30.f * k + 10.f * S.J(FVector(k), 1), D = (k % 3) * 520.f + 200.f;
-			const FVector At(FMath::Cos(FMath::DegreesToRadians(A)) * D, FMath::Sin(FMath::DegreesToRadians(A)) * D, 0.f);
-			S.K.Add(P.Sulfur.Dim(0.75f + 0.3f * S.R(At, 2)), FVector(900.f, 700.f, 12.f), FVector(At.X, At.Y, S.Gz(At.X, At.Y) + 2.f), FRotator(0.f, A, 0.f), EWRLookMesh::Cylinder);
-		}
 		const FVector Pits[5] = { FVector(0, 0, 0), FVector(520, 260, 0), FVector(-380, 420, 0), FVector(-120, -560, 0), FVector(600, -380, 0) };
+		// The crust: broken plates of it heaped thickest round each vent and thinning out, dusty and matt, the ground showing
+		// between them (12-07: twelve glossy 9 m discs of flat yellow lay on the ground like stickers)
+		for (int32 i = 0; i < 5; ++i)
+		{
+			for (int32 k = 0; k < 16; ++k)
+			{
+				const float A = 360.f * S.R(Pits[i] + FVector(k, 0, 0), 4), D = 90.f + 420.f * FMath::Pow(S.R(Pits[i] + FVector(0, k, 0), 5), 1.6f);
+				const FVector At = Pits[i] + FVector(FMath::Cos(FMath::DegreesToRadians(A)) * D, FMath::Sin(FMath::DegreesToRadians(A)) * D, 0.f);
+				const float Sz = (70.f + 150.f * S.R(At, 6)) * (1.2f - D / 700.f);
+				const FLinearColor Cr = FMath::Lerp(Lin(214, 192, 96), Lin(196, 168, 112), S.R(At, 7)) * (0.62f + 0.2f * S.R(At, 8));
+				S.K.Add(FSurf::Rock(Cr, 0.92f), FVector(Sz, Sz * (0.55f + 0.35f * S.R(At, 9)), 16.f), FVector(At.X, At.Y, S.Gz(At.X, At.Y) - 3.f), FRotator(0.f, A * 2.f, 0.f), EWRLookMesh::Sphere);
+			}
+		}
 		for (int32 i = 0; i < 5; ++i)
 		{
 			const FVector C(Pits[i].X, Pits[i].Y, S.Gz(Pits[i].X, Pits[i].Y));

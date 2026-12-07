@@ -560,7 +560,9 @@ void AWRThornbrake::BuildLook()
 	TArray<float> ShrubH;
 	for (const TCHAR* L : { TEXT("A"), TEXT("B"), TEXT("D"), TEXT("E") })
 	{
-		UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/GV_FreeShrubsPack/Meshes/Shrubs/Wind/Shrub_%s/GV_Vol7_Shrub_%s_full_type1.GV_Vol7_Shrub_%s_full_type1"), L, L, L));
+		// (the pack names E's whole shrub "..._full_type1_A": asked as "_full_type1" it never loaded, one variant short, 12-07)
+		const TCHAR* Sfx = FCString::Strcmp(L, TEXT("E")) == 0 ? TEXT("_A") : TEXT("");
+		UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/GV_FreeShrubsPack/Meshes/Shrubs/Wind/Shrub_%s/GV_Vol7_Shrub_%s_full_type1%s.GV_Vol7_Shrub_%s_full_type1%s"), L, L, Sfx, L, Sfx));
 		if (!Mesh) continue;
 		UHierarchicalInstancedStaticMeshComponent* H = NewObject<UHierarchicalInstancedStaticMeshComponent>(this);
 		H->SetupAttachment(RootComponent);

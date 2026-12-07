@@ -84,7 +84,15 @@ void FWRToolMesh::Lathe(const FVector& Start, const FVector& Axis, float Length,
 			}
 			Normals.Add(Nrm);
 			UVs.Add(FVector2D(T * Length / 12.f, s / static_cast<float>(Sides)));
-			Colors.Add(Col);
+			// A big organic part (a giant mushroom's stalk or cap, 4 m and up) carries its grain in its colour too: fibres
+			// streaking along it and a mottle across them. (12-06: the material's grain repeats every 12 cm, gone at that
+			// size: the Garden Doline's parasols and the start hall's stalks read as plain white plastic.)
+			if (Seed > 0.f && Length >= 400.f)
+			{
+				const float K = (0.86f + 0.24f * Hash(Seed + 5.f, 0, s)) * (0.93f + 0.14f * Hash(Seed + 9.f, r, s));
+				Colors.Add(Pack(Colour * K, Rough));
+			}
+			else Colors.Add(Col);
 		}
 	}
 	for (int32 r = 0; r + 1 < Profile.Num(); ++r)

@@ -263,7 +263,13 @@ namespace WRCrystalUnder
 			for (int32 p = 0; p < 4; ++p)
 			{
 				const FVector P((p % 2 ? 1.f : -1.f) * H.Rx * 0.45f, (p < 2 ? 1.f : -1.f) * H.Ry * 0.45f, 0.f);
-				B.K.Add(Dressed(), FVector(180.f, 180.f, H.H), P + FVector(0, 0, H.H * 0.5f));
+				// (a plinth, a necking band and a capital under the roof: a bare 1.8 m box read as a white stack of bricks, 12-07)
+				B.K.Add(Dressed(0.82f), FVector(180.f, 180.f, H.H), P + FVector(0, 0, H.H * 0.5f));
+				B.K.Add(Dressed(0.7f), FVector(250.f, 250.f, 70.f), P + FVector(0, 0, 35.f));
+				B.K.Add(Dressed(0.76f), FVector(216.f, 216.f, 30.f), P + FVector(0, 0, 85.f));
+				B.K.Add(Bronze(), FVector(190.f, 190.f, 14.f), P + FVector(0, 0, 420.f));
+				B.K.Add(Dressed(0.76f), FVector(230.f, 230.f, 50.f), P + FVector(0, 0, H.H - 120.f));
+				B.K.Add(Dressed(0.7f), FVector(270.f, 270.f, 60.f), P + FVector(0, 0, H.H - 60.f));
 				B.Box(P + FVector(0, 0, H.H * 0.5f), FVector(90.f, 90.f, H.H * 0.5f));
 				Hexafoil(B, WardGlow(0.25f), P + FVector(91.f, 0.f, 260.f), FVector(1.f, 0.f, 0.f), 40.f, 2.f);
 			}
@@ -320,14 +326,15 @@ namespace WRCrystalUnder
 			Hexafoil(B, Bronze(), FVector(-H.Rx + 120.f, 300.f, 97.f), FVector::UpVector, 28.f, 1.f);
 			B.K.Rod(Bronze(1.2f), FVector(-H.Rx + 160.f, 330.f, 94.f), FVector(-H.Rx + 180.f, 350.f, 96.f), 2.f);
 		}
-		if (H.IsHewn() && H.Zone == TEXT("C5")) B.Lamp(FVector(0, 0, H.H * 0.7f), LilacLight(), 180.f, FMath::Max(H.Rx, H.Ry) * 2.2f);
+		// (lamp powers are unitless: 180 lit nothing a chamber across; 12-06)
+		if (H.IsHewn() && H.Zone == TEXT("C5")) B.Lamp(FVector(0, 0, H.H * 0.7f), LilacLight(), 9000.f, FMath::Max(H.Rx, H.Ry) * 2.2f);
 		// The Silent Vault's rooms: the carvers' candles long out, a faint lilac glow off the dust on the basalt (with no
 		// light at all the Lake was black water under black walls, 12-05). The Lake (the piece stands at its hall's yaw)
 		// gets one over each end.
 		if (H.Zone == TEXT("V"))
 		{
-			if (H.bLake) for (const float S : { -1.f, 1.f }) B.Lamp(FVector(S * H.Rx * 0.45f, 0.f, H.H * 0.75f), LilacLight(), 4000.f, H.Rx * 1.8f);
-			else B.Lamp(FVector(0, 0, H.H * 0.7f), LilacLight(), 1800.f, FMath::Max(H.Rx, H.Ry) * 2.4f);
+			if (H.bLake) for (const float S : { -1.f, 1.f }) B.Lamp(FVector(S * H.Rx * 0.45f, 0.f, H.H * 0.75f), LilacLight(), 30000.f, H.Rx * 1.8f);
+			else B.Lamp(FVector(0, 0, H.H * 0.7f), LilacLight(), 22000.f, FMath::Max(H.Rx, H.Ry) * 2.4f);
 		}
 		// The waking hall's work lamp: a Wardcarvers' crystal lamp in a bronze cage on a chain from the dome, over the yard the
 		// starter stations stand round (WRLand's camps: 8 m out from the start). (12-06: lit only by the geode's rest glow,
@@ -641,18 +648,31 @@ namespace WRCrystalUnder
 	{
 		const FRotator R(0.f, Yaw, 0.f);
 		const auto P = [&](float X, float Y, float Z) { return At + R.RotateVector(FVector(X, Y, Z)); };
-		const FLinearColor Dry = Rgb(120, 104, 86) * 0.5f, Robe = Rgb(70, 64, 76) * 0.5f;
-		B.Limb(P(0.f, 0.f, 45.f), P(-8.f, 0.f, 110.f), 18.f, 16.f, Robe);
-		B.Ball(P(-4.f, 0.f, 125.f), 12.f, Dry, 0.8f);
+		// (dust-grey robes and dried skin: at sRGB 70 x 0.5 the Vault's seated carvers were black cut-outs in its lamps, 12-06)
+		const FLinearColor Dry = Rgb(156, 138, 114) * 0.55f, Robe = Rgb(122, 114, 108) * 0.55f;
+		// (12-07: a robe that spreads over the seat and narrows to the shoulders, bowed a little forward, a pointed hood with
+		// the dry face under it, arms bent to hands on the knees: the 8-sided tubes and a ball read as blocks with cones)
+		const float Bow = 4.f + 6.f * Hash(Seed, 9), Tilt = (Hash(Seed, 10) - 0.5f) * 8.f;
+		const FVector Up = R.RotateVector(FVector(Bow / 70.f, Tilt / 70.f, 1.f).GetSafeNormal());
+		B.M.Lathe(P(-2.f, 0.f, 38.f), Up, 74.f, { FVector(0.f, 22.f, 17.f), FVector(0.3f, 19.f, 14.f), FVector(0.72f, 19.f, 12.f), FVector(0.9f, 13.f, 9.f), FVector(1.f, 6.f, 6.f) }, 12, Robe, 0.9f, 0.f, float(Seed % 40 + 2));
+		const FVector Neck = P(-2.f, 0.f, 38.f) + Up * 74.f;
+		const FVector Fwd = R.RotateVector(FVector(1.f, 0.f, 0.f));
+		B.Ball(Neck + Up * 10.f + Fwd * 4.f, 9.f, Dry, 0.8f);
+		B.M.Lathe(Neck - Up * 2.f - Fwd * 2.f, (Up + Fwd * 0.12f).GetSafeNormal(), 34.f, { FVector(0.f, 14.f, 14.f), FVector(0.45f, 14.5f, 13.f), FVector(0.8f, 10.f, 9.f), FVector(1.f, 1.5f, 1.5f) }, 12, Robe * 0.9f, 0.9f, 0.f, float(Seed % 40 + 7));
 		for (const float S : { -1.f, 1.f })
 		{
-			B.Limb(P(0.f, S * 10.f, 45.f), P(40.f, S * 12.f, 45.f), 8.f, 7.f, Robe);
-			B.Limb(P(40.f, S * 12.f, 45.f), P(42.f, S * 12.f, 0.f), 6.f, 5.f, Robe);
-			B.Limb(P(-5.f, S * 18.f, 100.f), P(25.f, S * 8.f, 55.f), 5.f, 4.f, Robe);
+			B.Limb(P(0.f, S * 11.f, 44.f), P(40.f, S * 12.f, 46.f), 10.f, 8.f, Robe, 10);
+			B.Limb(P(40.f, S * 12.f, 46.f), P(43.f, S * 12.f, 2.f), 7.f, 6.f, Robe, 10);
+			const FVector Sh = Neck - Up * 8.f + R.RotateVector(FVector(0.f, S * 17.f, 0.f));
+			const FVector El = P(4.f + Bow, S * 19.f, 70.f);
+			const FVector Hd = P(34.f, S * 10.f, 54.f);
+			B.Limb(Sh, El, 6.f, 5.f, Robe, 10);
+			B.Limb(El, Hd, 5.f, 4.f, Robe, 10);
+			B.Ball(Hd + Fwd * 3.f, 4.5f, Dry, 0.8f, 0.7f, 8, 4);
 		}
-		if (bWaxed) B.K.Add(Wax(), FVector(4.f, 10.f, 4.f), P(8.f, 0.f, 118.f));
+		if (bWaxed) B.K.Add(Wax(), FVector(4.f, 10.f, 4.f), Neck + Up * 7.f + Fwd * 12.f, R);
 		// Fine crystal grown on the shoulders like frost.
-		for (int32 c = 0; c < 4; ++c) Point(B, AmethystPale(0.f), P(-8.f, (c < 2 ? -1.f : 1.f) * 14.f, 112.f), FVector((Hash(Seed, c) - 0.5f), (c < 2 ? -1.f : 1.f) * 0.5f, 1.f), 12.f + 8.f * Hash(Seed, c + 4), 3.f, c * 20.f);
+		for (int32 c = 0; c < 4; ++c) Point(B, AmethystPale(0.f), Neck - Up * 6.f + R.RotateVector(FVector(-4.f, (c < 2 ? -1.f : 1.f) * 15.f, 0.f)), FVector((Hash(Seed, c) - 0.5f), (c < 2 ? -1.f : 1.f) * 0.5f, 1.f), 12.f + 8.f * Hash(Seed, c + 4), 3.f, c * 20.f);
 	}
 
 	void VaultRoom(FBuild& B, AWRCrystalScenery* A)

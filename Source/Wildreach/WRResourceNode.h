@@ -99,6 +99,8 @@ protected:
 
 private:
 	UFUNCTION() void OnRep_Look();
+	/** The item the look was last built for (a client gets OnRep_Look for its first ItemId and then BeginPlay). */
+	FName LookBuiltFor;
 	UFUNCTION() void OnRep_Depleted();
 
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> Mesh;

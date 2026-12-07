@@ -8,6 +8,8 @@
 #include "WRCrystalTypes.h"
 #include "WRCrystalHazards.h"
 #include "WRFungalTypes.h"
+#include "WRDesertTypes.h"
+#include "WROceanTypes.h"
 #include "WRFungalHazards.h"
 #include "WRGraveTypes.h"
 #include "WRSwampSystems.h"
@@ -135,6 +137,13 @@ bool WRBiome::IsUnderground(const UObject* WorldContext, const FVector& Pos)
 	}
 	// And the Fungal caverns (WRFungalTypes): every hall, doline floor, chasm, grotto, tube and shaft under the cape.
 	if (WRFungal::InCave(Pos))
+	{
+		return true;
+	}
+	// And the Desert's caves and the Hourhold, and the Ocean's sea caves and the Drowned Hall: their own headers say
+	// "underground: the rescue leaves you alone", but this never asked them (12-07: Ssarrok was lifted out of his Hollow
+	// onto the erg every few seconds, 42 m up through its roof, five times a run).
+	if (WRDesert::InCave(Pos) || WROcean::InCave(Pos))
 	{
 		return true;
 	}

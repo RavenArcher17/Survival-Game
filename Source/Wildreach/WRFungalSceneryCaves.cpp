@@ -892,7 +892,10 @@ namespace WRFungalUnderImpl
 			// The Elders' Tower: a shelf-fungus tower 40 m tall round a stipe column; a stair of shelves spirals up it; at the
 			// top seven elders summited in a ring round a bronze bowl, facing the Heart.
 			const float TH = FMath::Min(4000.f, H->H - 600.f);
-			F.B.M.Lathe(FVector(0, 0, -20.f), FVector::UpVector, TH + 20.f, { FVector(0.f, 420.f, 420.f), FVector(0.5f, 320.f, 320.f), FVector(1.f, 380.f, 380.f) }, 20, StipeC() * 0.9f, 0.85f);
+			// (a grown column, knotted and bulging, fibres streaking up it: as a three-ring cone it read as a plain grey cone, 12-06)
+			F.B.M.Lathe(FVector(0, 0, -20.f), FVector::UpVector, TH + 20.f, { FVector(0.f, 470.f, 470.f), FVector(0.06f, 420.f, 410.f), FVector(0.15f, 380.f, 390.f),
+				FVector(0.3f, 345.f, 335.f), FVector(0.42f, 322.f, 330.f), FVector(0.55f, 348.f, 340.f), FVector(0.7f, 318.f, 326.f), FVector(0.85f, 338.f, 332.f), FVector(1.f, 380.f, 380.f) },
+				24, StipeC() * 0.88f, 0.85f, 0.f, float(Sd % 37 + 3));
 			F.B.SegBox(FVector::ZeroVector, FVector(0, 0, TH), 300.f, 300.f);
 			float Ang = 0.f;
 			for (float Z = 110.f; Z < TH; Z += 110.f, Ang += 0.42f)
@@ -1034,6 +1037,7 @@ namespace WRFungalUnderImpl
 		const int32 Sd = A->Index * 7 + 1;
 		if (T.Kind == TEXT("stair"))
 		{
+			// (its treads the tube's own grey: pale limestone in the dark tube read as sheets of paper, 12-06)
 			// The Long Stair: steps worn into troughs by bare feet going down (each tread a slab whose middle is lower), a
 			// knocker idol at every landing (every 40 m).
 			float Acc = 0.f, NextIdol = 1000.f;
@@ -1042,11 +1046,18 @@ namespace WRFungalUnderImpl
 				const FVector P0 = F.B.Local(T.Pts[i]), P1 = F.B.Local(T.Pts[i + 1]);
 				const FVector Dir = (P1 - P0).GetSafeNormal2D();
 				const FRotator R = Dir.Rotation();
+				// (12-07: one worn brown-grey slab a step, its two sides standing and the middle trough lower, a little askew,
+				// inside the floor: two pale halves 86% of the width wide ran into the walls as grey paper trapezoids)
 				for (int32 s = 0; s < 3; ++s)
 				{
 					const FVector Q = FMath::Lerp(P0, P1, s / 3.f);
-					F.B.K.Add(Limestone(0.85f + 0.08f * FgH(Sd, i * 3 + s)), FVector(90.f, T.W * 0.42f, 14.f), Q + R.RotateVector(FVector(0.f, -T.W * 0.22f, 3.f)), R);
-					F.B.K.Add(Limestone(0.85f + 0.08f * FgH(Sd, i * 3 + s + 1)), FVector(90.f, T.W * 0.42f, 14.f), Q + R.RotateVector(FVector(0.f, T.W * 0.22f, 3.f)), R);
+					const int32 k = i * 3 + s;
+					const FRotator Rs = R + FRotator(0.f, (FgH(Sd, k + 7) - 0.5f) * 7.f, 0.f);
+					const float Len = 78.f + 18.f * FgH(Sd, k + 3), Kc = 0.8f + 0.3f * FgH(Sd, k);
+					const FSurf Worn = FSurf::Rock(Rgb(132, 118, 100) * 0.5f * Kc, 0.92f);
+					F.B.K.Add(Worn, FVector(Len, T.W * 0.2f, 14.f), Q + Rs.RotateVector(FVector(0.f, -T.W * 0.23f, 1.f)), Rs);
+					F.B.K.Add(Worn, FVector(Len, T.W * 0.2f, 14.f), Q + Rs.RotateVector(FVector(0.f, T.W * 0.23f, 1.f)), Rs);
+					F.B.K.Add(FSurf::Rock(Rgb(118, 104, 88) * 0.5f * Kc, 0.8f), FVector(Len - 6.f, T.W * 0.27f, 14.f), Q + Rs.RotateVector(FVector(0.f, 0.f, -3.f)), Rs);
 				}
 				Acc += FVector::Dist2D(P0, P1);
 				if (Acc > NextIdol)

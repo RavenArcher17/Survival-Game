@@ -31,7 +31,7 @@ namespace WROceanParts
 				for (int32 a = 0; a < 4; ++a)
 				{
 					const bool bFall = B.Rand(s * 7 + a) < 0.3f;
-					B.K.Add(FSurf::Stone(OcSRGB(0x8A, 0x5A, 0x40) * 0.42f, 0.9f), FVector(34.f, 34.f, bFall ? 50.f : 66.f), FVector(St.X, St.Y, G + (bFall ? 14.f : 30.f)) + FRotator(0.f, s * 36.f, 0.f).RotateVector(FVector(-70.f, -90.f + a * 60.f, 0.f)), FRotator(bFall ? 80.f : 0.f, 30.f * a, 0.f), EWRLookMesh::Sphere);
+					B.K.Add(FSurf::Rock(OcSRGB(0x8A, 0x5A, 0x40) * 0.42f, 0.9f), FVector(34.f, 34.f, bFall ? 50.f : 66.f), FVector(St.X, St.Y, G + (bFall ? 14.f : 30.f)) + FRotator(0.f, s * 36.f, 0.f).RotateVector(FVector(-70.f, -90.f + a * 60.f, 0.f)), FRotator(bFall ? 80.f : 0.f, 30.f * a, 0.f), EWRLookMesh::Sphere);
 				}
 			}
 			OcGenPaint(C, TEXT("SM_OceanFountain_A"), FVector(0, 0, G - 2.f), FRotator(0.f, 20.f, 0.f), FVector(1.f), true, true, true, 0.f);
@@ -112,7 +112,9 @@ namespace WROceanParts
 				FVector4(1300.f, -90.f, -150.f, 1.3f), FVector4(300.f, -330.f, -210.f, 1.2f) };
 			static const TCHAR* CrestMesh[3] = { TEXT("SM_OceanBoulder_A"), TEXT("SM_OceanBoulder_B"), TEXT("SM_OceanBoulder_C") };
 			for (int32 r = 0; r < 5; ++r)
-				OcGenPaint(C, CrestMesh[r % 3], FVector(Crest[r].X, Crest[r].Y, Sea + Crest[r].Z), FRotator(0.f, 70.f * r + 15.f, 4.f * (r - 2)), FVector(Crest[r].W, Crest[r].W * 0.85f, Crest[r].W), r == 0, true, 1, 0.f);
+				// (12-07: in their own pale coral-stone colours, wet tops in the sun, they read from the shore as three ice floes
+				// under her; the reef's rock dark and weed-stained where the surf works it)
+				OcGen(C, CrestMesh[r % 3], FVector(Crest[r].X, Crest[r].Y, Sea + Crest[r].Z), FRotator(0.f, 70.f * r + 15.f, 4.f * (r - 2)), FVector(Crest[r].W, Crest[r].W * 0.85f, Crest[r].W), OcReefRock() * (0.85f + 0.15f * (r % 3)), r == 0);
 			B.Loop(TEXT("ocean.surf_crest"), FVector(-300.f, 0, Sea), FRotator::ZeroRotator, 2.f);
 			return true;
 		}

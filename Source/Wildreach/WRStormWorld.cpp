@@ -822,7 +822,10 @@ void AWRStormScenery::Build()
 		// (look round 5: stood upright at a fixed 2.9 m, a map's wider, leaning notch left them as white fins in the air)
 		// Each panel lies on its face: from where the floor starts to rise to where the face tops out, found by walking out
 		// from the middle; the glass dark and glossy, the sky's glint on it.
-		const FSurf NotchGlass = FSurf::Glass(FLinearColor(0.15f, 0.19f, 0.24f), 0.05f);
+		// (12-07: at the glass's 0.08 roughness each panel mirrored the bright sky whole and read as a white sheet of paper stuck
+		// in the rock; fulgurite glass is dark and smoky, its sheen soft)
+		FSurf NotchGlass = FSurf::Glass(FLinearColor(0.07f, 0.09f, 0.11f), 0.03f);
+		NotchGlass.Rough = 0.34f;
 		for (const float Side : { -1.f, 1.f })
 		{
 			for (int32 i = 0; i < 9; ++i)
@@ -1687,6 +1690,7 @@ void AWRStormRods::Build(const TArray<FWRStormData::FRod>& Rods)
 	UStaticMesh* Cyl = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
 	UStaticMesh* Cone = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cone.Cone"));
 	UMaterialInterface* Base = FWRBuildLook::Material(EWRLookMat::Tinted);
+	TMap<UHierarchicalInstancedStaticMeshComponent*, TArray<float>> Looks;
 	const auto Make = [&](UStaticMesh* Mesh, const FLinearColor& C, float Metal, float Rough, float Glow, bool bCollide)
 	{
 		UHierarchicalInstancedStaticMeshComponent* H = NewObject<UHierarchicalInstancedStaticMeshComponent>(this);
@@ -1695,17 +1699,25 @@ void AWRStormRods::Build(const TArray<FWRStormData::FRod>& Rods)
 		H->SetCollisionProfileName(bCollide ? TEXT("BlockAll") : TEXT("NoCollision"));
 		H->SetCullDistances(0, WRTune(TEXT("storm.rodCull"), 40000.f));
 		H->SetCanEverAffectNavigation(false);
+		// (12-07: the tinted material takes its colour per instance, custom data 0-9 as the look kit's blocks give it; a
+		// "Color" parameter on a dynamic instance of it does nothing: the field's rods drew plain white)
 		if (Base && !bServer)
 		{
-			UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(Base, this);
-			M->SetVectorParameterValue(TEXT("Color"), C);
-			M->SetScalarParameterValue(TEXT("Metal"), Metal);
-			M->SetScalarParameterValue(TEXT("Rough"), Rough);
-			M->SetScalarParameterValue(TEXT("Glow"), Glow);
-			H->SetMaterial(0, M);
+			H->SetMaterial(0, Base);
+			H->SetNumCustomDataFloats(10);
+			Looks.Add(H, { C.R, C.G, C.B, Metal, Rough, Glow });
 		}
 		H->RegisterComponent();
 		return H;
+	};
+	const auto Put = [&](UHierarchicalInstancedStaticMeshComponent* H, const FTransform& Tr)
+	{
+		const int32 I = H->AddInstance(Tr);
+		if (const TArray<float>* L = Looks.Find(H))
+		{
+			const float Data[10] = { FMath::FRandRange(0.f, 1.f), 2.f, 1.f, (*L)[0], (*L)[1], (*L)[2], (*L)[3], (*L)[4], (*L)[5], (*L)[3] > 0.3f ? WRLookPattern::Brushed : WRLookPattern::Smooth };
+			H->SetCustomData(I, Data);
+		}
 	};
 	Shafts = Make(Cyl, Verdigris * 0.55f, 0.45f, 0.62f, 0.f, true);
 	Collars = Make(Cyl, Bronze * 0.6f, 0.85f, 0.5f, 0.f, false);
@@ -1713,11 +1725,12 @@ void AWRStormRods::Build(const TArray<FWRStormData::FRod>& Rods)
 	for (const FWRStormData::FRod& R : Rods)
 	{
 		const float D = R.Kind == TEXT("field") ? 7.f : 10.f;
-		Shafts->AddInstance(FTransform(FRotator::ZeroRotator, R.Base + FVector(0, 0, R.Height * 0.5f - 30.f), FVector(D / 100.f, D / 100.f, (R.Height + 60.f) / 100.f)));
-		Collars->AddInstance(FTransform(FRotator::ZeroRotator, R.Base + FVector(0, 0, 10.f), FVector(D * 2.8f / 100.f, D * 2.8f / 100.f, 0.2f)));
-		Tips->AddInstance(FTransform(FRotator::ZeroRotator, R.Base + FVector(0, 0, R.Height + 15.f), FVector(D * 0.8f / 100.f, D * 0.8f / 100.f, 0.32f)));
+		Put(Shafts, FTransform(FRotator::ZeroRotator, R.Base + FVector(0, 0, R.Height * 0.5f - 30.f), FVector(D / 100.f, D / 100.f, (R.Height + 60.f) / 100.f)));
+		Put(Collars, FTransform(FRotator::ZeroRotator, R.Base + FVector(0, 0, 10.f), FVector(D * 2.8f / 100.f, D * 2.8f / 100.f, 0.2f)));
+		Put(Tips, FTransform(FRotator::ZeroRotator, R.Base + FVector(0, 0, R.Height + 15.f), FVector(D * 0.8f / 100.f, D * 0.8f / 100.f, 0.32f)));
 		TipsAt.Add(R.Base + FVector(0, 0, R.Height + 30.f));
 	}
+	for (const auto& KV : Looks) KV.Key->MarkRenderStateDirty();
 	if (HasAuthority())
 	{
 		for (const FVector& Tip : TipsAt) Handles.Add(WRStorm::AddRod(GetWorld(), this, Tip));
@@ -1898,12 +1911,12 @@ void AWRStormBridge::BuildPlanks()
 		H->SetStaticMesh(Cube);
 		H->SetupAttachment(RootComponent);
 		H->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		// (12-07: its colour per instance, OnRep_Planks; a "Color" parameter on the tinted material does nothing: the
+		// planks drew white)
 		if (Base && GetNetMode() != NM_DedicatedServer)
 		{
-			UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(Base, this);
-			M->SetVectorParameterValue(TEXT("Color"), Timber * (k == 0 ? 0.5f : 0.22f));
-			M->SetScalarParameterValue(TEXT("Rough"), 0.8f);
-			H->SetMaterial(0, M);
+			H->SetMaterial(0, Base);
+			H->SetNumCustomDataFloats(10);
 		}
 		H->RegisterComponent();
 		PlankMeshes.Add(H);
@@ -1937,8 +1950,17 @@ void AWRStormBridge::OnRep_Planks()
 		PlankBoxes[i]->SetCollisionEnabled(bThere ? ECollisionEnabled::QueryAndPhysics : ECollisionEnabled::NoCollision);
 		if (!bThere) continue;
 		const FTransform Tr(PlankBoxes[i]->GetComponentRotation(), PlankBoxes[i]->GetComponentLocation(), FVector((Len - 5.f) / 100.f, HalfW * 2.f / 100.f, 0.06f));
-		PlankMeshes[Planks[i] == 1 ? 1 : 0]->AddInstance(Tr, true);
+		UHierarchicalInstancedStaticMeshComponent* Pm = PlankMeshes[Planks[i] == 1 ? 1 : 0];
+		const int32 I = Pm->AddInstance(Tr, true);
+		if (Pm->NumCustomDataFloats >= 10)
+		{
+			const FLinearColor Wc = Timber * (Planks[i] == 1 ? 0.22f : 0.5f) * (0.85f + 0.3f * FWRBuildLook::Hash01(Tr.GetLocation(), 5));
+			const float Data[10] = { FWRBuildLook::Hash01(Tr.GetLocation(), 3), 0.f, 1.f, Wc.R, Wc.G, Wc.B, 0.f, 0.8f, 0.f, WRLookPattern::Grain };
+			Pm->SetCustomData(I, Data);
+		}
 	}
+	PlankMeshes[0]->MarkRenderStateDirty();
+	PlankMeshes[1]->MarkRenderStateDirty();
 }
 
 int32 AWRStormBridge::GapNear(const FVector& At, float Reach) const

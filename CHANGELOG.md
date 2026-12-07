@@ -2,6 +2,67 @@
 
 ## Unreleased
 
+### The missing effects, and the layers' dark halls (12-07, Raven: "keep going for the next few hours")
+
+- **Twenty effects that drew nothing now draw**: the code named them but Data/fx.json had no recipe, so each was
+  silent (logged once). The Undercloud's bank is a cloud bank at last (a white wall round its rim and a sea of flat
+  cloud over its top, placed once and kept, so it never fades in as you come); a lenticular cap stands over the Ring;
+  the sky falls break into strands and mist at their ends and throw spray where a tier lands; spores drift at the
+  Titans' roots and over the Spore Scar; the Kitefield's wind runs across it; gossamer glints in its frames; the wind
+  harps shimmer; sky caves drip; the glide streams wind off your shoulders; the fungal camps' fires smoke. All eight
+  Spore Path visuals (the cast in the hand, Blight's burst, the rot thread between bodies, a planted spore, its burst,
+  Spore Armour's fuzz, the Living Colony's halo, Infect Strike's furred weapon). Scratchpad check: no effect named in
+  code is missing now.
+- **Nine sound events that had no entry** play stand-ins (`_standin`): a full charge's ping, a rune fizzling in a
+  claim, a body freezing, Mycelorn's vein bulging, the Gale flask, Live Water's arc, the sea's water shock; and two
+  masters' work sounds named in world.json (Morwen trimming a wick, Yara knotting kite lines).
+- **Every crystal hall has a light under the middle of its roof** (its floor and far walls; unitless, so it is the
+  square of the hall's size stronger, tuning `crystalWorld.light.middleShare`): the cluster lights stand 2.2 m off the
+  wall and lit only the wall round them, and a hall with no clusters had no light at all. The Tyrant's Wallow (B4)
+  stood black but for its points; the geode floors were near-black navy (lifted too).
+- **The Silent Vault's forty carvers** sit as people: a robe spreading over the seat and narrowing to the shoulders,
+  bowed a little, a pointed hood with the dry face under it, arms bent to hands on the knees (8-sided tubes and a ball
+  read as blocks with cones).
+- **The Drowned Garden leans whole**: its top tilts 30 degrees (58 m up and down at its ends) but only the rim's first
+  row followed it; the rest of the wall stayed level, so on the low side a 55 m fin of wall stood up out of the slope,
+  black inside: an open black cup seen from the Undercloud's barrows. The rim and the root's top now lean with the top,
+  the lean fading out down to the keel.
+- **The sky band keeps its own air**: up among the islands no land's haze, mist or canopy reaches (the Graveyard's
+  bruise-violet painted the whole sea lilac from the Ring 900 m up; the Forest's canopy dimmed the islands' sky light
+  over it; the Swamp's and the desert belt's likewise).
+- **From the game's own log**: the Storm peaks' rope bridges' planks and the rod field's shafts, collars and tips made
+  dynamic instances of the shared scanned-boards instance, which can't be a parent ("not a valid parent", 75 times a
+  run), and set a "Color" the tinted material doesn't read: they drew with no colour (white once the parent was fixed).
+  They wear the tinted material itself now with their colour per instance, as the look kit's blocks do. The
+  forest thickets' fourth shrub (the pack names E's whole shrub "_full_type1_A") never loaded. The sword's and shield's
+  metal lacked the Nanite usage flag, so the game drew them with the default material; set on their base material.
+- **Ssarrok starts on the erg**: he began at his lair's point, the cave floor's height as the Old Island had it; on the
+  round island his Hollow is sunk 17.6 m and that point lay inside the dune (placed at 51 m, the erg at 61 m), so he
+  dropped under the ground and the rescue lifted him out five times a run. He roams the Erg loop on the surface, so he
+  starts on it. And the Desert's caves (with the Hourhold) and the Ocean's sea caves and Drowned Hall count as
+  underground at last (their headers said "the rescue leaves you alone"; the check never asked them).
+- **Ilmari Kask stays on the Garden Doline's floor**: a master is held at their work spot until there's ground under it
+  (a layer's floor is built after them). He fell through it and on for ever, 10 km under the map in three runs of five:
+  the Spore Path had no master.
+- **No hitch as gathering nodes stream in**: a client built each node's look twice (its first item's OnRep, then
+  BeginPlay), the second under the first's component names, and the engine stalled on the render thread to replace each
+  ("Gamethread hitch waiting for resource cleanup", up to 10 ms a node, 120 a run). Built once per item now.
+- **The umbrella thorns' crowns** are one flat, ragged layer (a clump on each limb tip, two smaller pushed out from it),
+  and no blob wears brick courses any more: the desert's blobs (crowns, dates), the land caves' salt crusts and the
+  Ocean's rounded heaps used the dressed-stone surface, whose default is ashlar; natural rock's relief now.
+- **The Strikerock's glass is dark and smoky** (at 0.08 roughness each pane mirrored the sky and read as white paper),
+  and **the Impaled Ship's reef** is the reef's dark rock (its pale coral-stone boulders read as ice floes).
+- **The Blue Fire's sulphur crust** is broken matt plates heaped round each vent, the ground between them (twelve
+  glossy 9 m discs of flat yellow lay on the slope like stickers).
+- **Glacier ice's strata** come in two widths, bent further and softer (one band every 95 cm at full contrast read as
+  zebra stripes on the seracs and the Frozen Whaler's ice). M_BuildTinted rebuilt (Tools/make_build_materials_tinted.py).
+- **The Archive of Wards' pillars** have a plinth, a bronze band and a capital under the roof (bare 1.8 m boxes).
+- **The Long Stair's treads** are worn brown-grey slabs, a step each with its middle trough lower, a little askew and
+  inside the floor (two pale halves 86% of the tube wide ran into its walls as grey paper trapezoids).
+- (Also in this batch, from the 12-06 tour: the crystal halls' rest light, the mineral sinter's colour, the vault's
+  figures and lamps lifted out of black, the fungal tool meshes' grain streaks at landmark scale, the Elders' Tower's
+  knotted trunk.)
+
 ### The Titan's hand and the falls' streams (12-06, Raven: "keep going")
 
 - **The Paper Titan's raised hand clean up close**: a blade of skin standing by the hand (a sheet the surface's other

@@ -699,7 +699,7 @@ namespace WROceanParts
 		const FVector Heap = Mouth + Out * 1150.f + Side * 650.f;
 		const float Gh = B.G(Heap.X, Heap.Y, Mouth.Z);
 		for (int32 r = 0; r < 7; ++r) OcRockInst(C, r, FVector(260.f, 220.f, 130.f) * (0.5f + 0.7f * B.Rand(r + 40)), FVector(Heap.X + (B.Rand(r) - 0.5f) * 500.f, Heap.Y + (B.Rand(r + 5) - 0.5f) * 500.f, Gh), FRotator(0.f, r * 51.f, 0.f), OcGranite() * 0.6f, false, 30.f);
-		B.K.Add(FSurf::Stone(OcSRGB(0x6E, 0x66, 0x5C) * 0.45f, 0.95f), FVector(700.f, 600.f, 180.f), FVector(Heap.X, Heap.Y, Gh - 20.f), FRotator(0.f, 20.f, 0.f), EWRLookMesh::Sphere);
+		B.K.Add(FSurf::Rock(OcSRGB(0x6E, 0x66, 0x5C) * 0.45f, 0.95f), FVector(700.f, 600.f, 180.f), FVector(Heap.X, Heap.Y, Gh - 20.f), FRotator(0.f, 20.f, 0.f), EWRLookMesh::Sphere);
 		const FVector Cart = Heap - Side * 300.f + Out * 100.f;
 		const FRotator Rc(0.f, Rd.Yaw + 30.f, 24.f);
 		const float Gc = B.G(Cart.X, Cart.Y, Mouth.Z);

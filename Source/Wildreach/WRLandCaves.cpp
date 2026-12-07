@@ -1263,11 +1263,11 @@ void AWRLandCaves::BuildFormations()
 							+ FVector(0.f, 0.f, bSalt ? -Dn * Sz * 0.25f : Dn * Sz * 0.15f);
 						const FLinearColor Hal = LcLin(122, 116, 116) * (0.85f + 0.3f * LcHash(S0, n, 47)) + LcLin(10, 2, 2);
 						if (bSalt && bRoof) K.Add(FSurf::Stone(Hal, 0.88f), FVector(Sz), Pn, FRotator(30.f * LcHash(S0, n, 44), 90.f * LcHash(S0, n, 45), 20.f * LcHash(S0, n, 46)));
-						else if (bSalt) K.Add(FSurf::Stone(LcLin(104, 100, 96) * (0.85f + 0.3f * LcHash(S0, n, 48)), 0.92f), FVector(Sz * 1.4f, Sz * 1.1f, Sz * 0.45f), Pn - FVector(0.f, 0.f, Sz * 0.12f), FRotator(0.f, 360.f * LcHash(S0, n, 45), 6.f * LcHash(S0, n, 46)), EWRLookMesh::Sphere);
+						else if (bSalt) K.Add(FSurf::Rock(LcLin(104, 100, 96) * (0.85f + 0.3f * LcHash(S0, n, 48)), 0.92f), FVector(Sz * 1.4f, Sz * 1.1f, Sz * 0.45f), Pn - FVector(0.f, 0.f, Sz * 0.12f), FRotator(0.f, 360.f * LcHash(S0, n, 45), 6.f * LcHash(S0, n, 46)), EWRLookMesh::Sphere);
 						else
 						{
 							static const FLinearColor Crust[4] = { FLinearColor(0.42f, 0.16f, 0.07f), FLinearColor(0.5f, 0.28f, 0.3f), FLinearColor(0.42f, 0.34f, 0.14f), FLinearColor(0.2f, 0.26f, 0.2f) };
-							K.Add(FSurf::Stone(Crust[(S0 + n) % 4], 0.85f), FVector(Sz, Sz * (0.7f + 0.3f * LcHash(S0, n, 47)), Sz * 0.32f), Pn, FRotator(0.f, 360.f * LcHash(S0, n, 48), 0.f), EWRLookMesh::Sphere);
+							K.Add(FSurf::Rock(Crust[(S0 + n) % 4], 0.85f), FVector(Sz, Sz * (0.7f + 0.3f * LcHash(S0, n, 47)), Sz * 0.32f), Pn, FRotator(0.f, 360.f * LcHash(S0, n, 48), 0.f), EWRLookMesh::Sphere);
 						}
 					}
 					continue;

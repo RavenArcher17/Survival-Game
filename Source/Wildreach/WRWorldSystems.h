@@ -432,6 +432,8 @@ public:
 	bool bWalking = false;
 	/** Server, masters: where they work and face. */
 	FVector WorkAt = FVector::ZeroVector;
+	/** Server, masters: there was ground under WorkAt (till then held there, not falling: a layer's floor cooks after them). */
+	bool bGroundedAtWork = false;
 	FRotator WorkFacing = FRotator::ZeroRotator;
 	FName WorkClip;
 	float WorkEvery = 3.f;

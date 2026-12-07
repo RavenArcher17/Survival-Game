@@ -12,6 +12,7 @@
 #include "WRGraveTypes.h"
 #include "WRCrystalTypes.h"
 #include "WRFungalTypes.h"
+#include "WRSkyIsleTypes.h"
 #include "WRFx.h"
 #include "WRSound.h"
 #include "WRTuning.h"
@@ -729,9 +730,13 @@ void AWRSky::ApplyAtmosphere(float DeltaSeconds, float Daylight)
 	const float StormTarget = bRoundIsland ? 0.f : FMath::SmoothStep(0.f, 1.f, float((T.Num(TEXT("world.islandNorthEdge"), -201600.f) + T.Num(TEXT("sky.stormBlendFrom"), 15000.f) - View.Y) / T.Num(TEXT("sky.stormBlendWidth"), 40000.f)));
 	StormAir = StormAir < 0.f ? StormTarget : FMath::FInterpTo(StormAir, StormTarget, DeltaSeconds, 1.5f);
 	const float SA = StormAir;
+	// Up in the Sky's band (its islands over whatever land lies under them: WRSkyIsles::Contains on a map file, from a little
+	// over the ground up) the air is the Sky's: no land's haze, mist or canopy reaches up there. (12-07: the Graveyard's
+	// bruise-violet painted the whole sea lilac from the Ring 900 m up, and the Forest's canopy dimmed the islands' sky light.)
+	const bool bSkyAir = bRoundIsland && WRSkyIsles::Contains(View);
 	// The Swamp blends over Storm peaks' air where it lies (its frame is inside the north lands); on the round island where
 	// its map file brings it (WRSwamp::Contains asks the land's zones there).
-	const float SwampTarget = WRSwampSky::Share(View, T.Num(TEXT("swampWorld.sky.blendRing"), 6000.f));
+	const float SwampTarget = bSkyAir ? 0.f : WRSwampSky::Share(View, T.Num(TEXT("swampWorld.sky.blendRing"), 6000.f));
 	WRSwampSky::Air = WRSwampSky::Air < 0.f ? SwampTarget : FMath::FInterpTo(WRSwampSky::Air, SwampTarget, DeltaSeconds, 1.2f);
 	const float SW = WRSwampSky::Air;
 	// The Ancient forest's air south of the island (cooks/biome-forest.md 2.1; build plan 2.4): green-gold light and a
@@ -739,7 +744,7 @@ void AWRSky::ApplyAtmosphere(float DeltaSeconds, float Daylight)
 	// streams and the villages, 0.75 in the old growth, 0.9 in the Elder Canopy: green dusk at noon), eased so a step
 	// into a clearing opens the light over a second or two instead of snapping.
 	// (On the round island where its map file brings it: WRForest::Contains asks the land's zones there; not in its caves.)
-	const float ForestTarget = WRForest::Contains(View) && !(bRoundIsland && WRLand::InLandCave(View)) ? 1.f : 0.f;
+	const float ForestTarget = !bSkyAir && WRForest::Contains(View) && !(bRoundIsland && WRLand::InLandCave(View)) ? 1.f : 0.f;
 	ForestAir = ForestAir < 0.f ? ForestTarget : FMath::FInterpTo(ForestAir, ForestTarget, DeltaSeconds, T.Num(TEXT("sky.forestBlendSpeed"), 0.7f));
 	ForestCanopy = FMath::FInterpTo(ForestCanopy, ForestTarget > 0.f ? WRForest::Canopy(View) : 0.f, DeltaSeconds, T.Num(TEXT("sky.forestCanopySpeed"), 1.2f));
 	const float FA = ForestAir, CN = ForestCanopy * ForestAir;
@@ -755,7 +760,7 @@ void AWRSky::ApplyAtmosphere(float DeltaSeconds, float Daylight)
 	// clears, a sickly yellow-green rim on the dusk instead of gold, and its two mists: Ground mist pooled knee-deep over
 	// the graves by day, Corpse fog standing chest-high at night (the second fog layer, its floor at your feet).
 	// (slice 8: on the round island too, where its map file brings it: WRGrave::Contains asks the island's zones there)
-	const float GraveTarget = WRGrave::Contains(View) && !(bRoundIsland && WRLand::InLandCave(View)) ? 1.f : 0.f;
+	const float GraveTarget = !bSkyAir && WRGrave::Contains(View) && !(bRoundIsland && WRLand::InLandCave(View)) ? 1.f : 0.f;
 	GraveAir = GraveAir < 0.f ? GraveTarget : FMath::FInterpTo(GraveAir, GraveTarget, DeltaSeconds, T.Num(TEXT("graveyardWorld.sky.blendSpeed"), 0.7f));
 	const float GA = GraveAir;
 	{
@@ -1035,7 +1040,7 @@ void AWRSky::ApplyAtmosphere(float DeltaSeconds, float Daylight)
 		float Vision = 0.f;
 		// (on the round island where its map file brings the Desert: its belt is the Haboob Wall's sub-zone there; its haze is
 		// the round island's own air, sky.roundAir.desert)
-		const float BeltTarget = bRoundIsland && !WRBiome::FromMapFile(TEXT("desert")) ? 0.f : WRDesertHz::BeltAmount(Me, Vision);
+		const float BeltTarget = (bRoundIsland && !WRBiome::FromMapFile(TEXT("desert"))) || (bRoundIsland && WRSkyIsles::Contains(View)) ? 0.f : WRDesertHz::BeltAmount(Me, Vision);
 		const float DesertTarget = !bRoundIsland && WRDesert::Contains(View) && !WRDesert::InCave(View) && !WRDesert::InHourhold(View) ? 1.f : 0.f;
 		DesertAir = DesertAir < 0.f ? DesertTarget : FMath::FInterpTo(DesertAir, DesertTarget, DeltaSeconds, 0.7f);
 		BeltAir = FMath::FInterpTo(BeltAir, BeltTarget, DeltaSeconds, 0.8f);

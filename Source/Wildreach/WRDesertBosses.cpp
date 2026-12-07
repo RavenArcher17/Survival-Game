@@ -965,7 +965,13 @@ bool UWRDesertArenas::Place(FName BossId)
 	float Yaw = 0.f;
 	if (BossId == TEXT("ssarrok"))
 	{
-		if (!D.ArenaPoint(TEXT("ssarrok"), TEXT("lair"), Start)) return true;
+		// (12-07: from its lair's point it began at the cave floor's height as the Old Island had it; on the round island the
+		// Hollow is sunk 17.6 m and that point lies inside the dune over its roof (placed at 51 m, the erg at 61 m), so it
+		// dropped under the ground and the rescue lifted it out five times a run. It roams the Erg loop on the surface: it
+		// starts there, on the loop's first point.)
+		const TArray<FVector> Loop = D.ArenaPoints(TEXT("ssarrok"), TEXT("route"));
+		if (Loop.Num() > 0) Start = Loop[0];
+		else if (!D.ArenaPoint(TEXT("ssarrok"), TEXT("lair"), Start)) return true;
 	}
 	else if (BossId == TEXT("mirage_matriarch") || BossId == TEXT("glass_empress"))
 	{

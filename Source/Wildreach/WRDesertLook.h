@@ -78,8 +78,9 @@ namespace WRDesertLook
 	 *  2,800 bushes and trees drew 6.3 million unique vertices, ~1 GB; instanced they cost next to nothing.) */
 	inline void DsBlob(FBuild& B, const FVector& Centre, float R, const FLinearColor& C, float Rough = 0.95f, float Squash = 1.f, const FRotator& Rot = FRotator::ZeroRotator)
 	{
-		FSurf S = FSurf::Stone(C, Rough);
-		S.Pattern = WRLookPattern::Mottle;
+		// (natural rock's relief, no ashlar courses: "Mottle" on the stone surface is its dressed courses, and every blob, the
+		// umbrella thorns' crowns among them, wore a brick pattern, 12-07)
+		FSurf S = FSurf::Rock(C, Rough);
 		B.K.Add(S, FVector(2.f * R, 2.f * R, 2.f * R * Squash), Centre, Rot, EWRLookMesh::Sphere);
 	}
 
@@ -266,12 +267,19 @@ namespace WRDesertLook
 				Tops.Add(Tip);
 			}
 		}
-		// The crown: flat discs of foliage (squashed balls) over the limb tips, one wide layer, a few smaller above.
+		// The crown: one flat, ragged layer of foliage over the limb tips: a clump on each tip and two smaller ones pushed out
+		// from it at its own heights (12-07: one even disc a tip, stacked, read as a pile of lily pads).
 		for (int32 i = 0; i < Tops.Num(); ++i)
 		{
-			const float R0 = 260.f * Scale + 20.f, R1 = 170.f * Scale + 10.f;
-			DsBlob(B, Tops[i] + FVector(0, 0, 30.f * Scale), R0, DsAcaciaLeafC() * (0.9f + 0.2f * B.Rand(i + Seed)), 0.95f, 0.22f);
-			if (i % 2 == 0) DsBlob(B, Tops[i] + FVector(40.f, -30.f, 110.f * Scale), R1, DsAcaciaLeafC() * 1.08f, 0.95f, 0.25f);
+			const float R0 = 260.f * Scale + 20.f;
+			const FVector Out = (FVector(Tops[i].X - Base.X, Tops[i].Y - Base.Y, 0.f)).GetSafeNormal();
+			DsBlob(B, Tops[i] + FVector(0, 0, 30.f * Scale), R0 * 0.85f, DsAcaciaLeafC() * (0.88f + 0.22f * B.Rand(i + Seed)), 0.95f, 0.26f);
+			for (int32 k = 0; k < 2; ++k)
+			{
+				const FVector Side = Out.RotateAngleAxis((k ? 55.f : -55.f) + 30.f * (B.Rand(Seed * 5 + i * 2 + k) - 0.5f), FVector::UpVector);
+				const FVector At = Tops[i] + Side * R0 * (0.5f + 0.25f * B.Rand(Seed + i * 7 + k)) + FVector(0, 0, (5.f + 45.f * (B.Rand(Seed * 9 + i + k * 3) - 0.4f)) * Scale);
+				DsBlob(B, At, R0 * (0.48f + 0.12f * B.Rand(i * 3 + k + Seed)), DsAcaciaLeafC() * (0.95f + 0.2f * B.Rand(i * 5 + k)), 0.95f, 0.32f);
+			}
 		}
 		B.Box(Base + FVector(0, 0, H * 0.2f), FVector(26.f * Scale + 6.f, 26.f * Scale + 6.f, H * 0.2f));
 	}

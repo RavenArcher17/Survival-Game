@@ -31,6 +31,7 @@
 #include "Dom/JsonObject.h"
 #include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "Components/CapsuleComponent.h"
 #include "Net/UnrealNetwork.h"
 #include "Camera/PlayerCameraManager.h"
 #include "GameFramework/PlayerController.h"
@@ -209,9 +210,30 @@ void AWRWorldNpc::Tick(float DeltaSeconds)
 	}
 	if (NpcRole == TEXT("master"))
 	{
+		// Held at the work spot until there's ground under it: a master on a layer's floor (Ilmari Kask on the Garden
+		// Doline's, Saga Venn on the Hexafoil's) is spawned before that floor's collision is built, and fell through it
+		// for ever (12-07: Ilmari 10 km under the map in three runs of five, the Spore Path with no master to teach it).
+		if (!bGroundedAtWork && !WorkAt.IsZero())
+		{
+			FHitResult Hit;
+			const FCollisionQueryParams Q(SCENE_QUERY_STAT(WRMasterGround), false, this);
+			const float Half = GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+			if (GetWorld()->LineTraceSingleByChannel(Hit, WorkAt + FVector(0.f, 0.f, 150.f), WorkAt - FVector(0.f, 0.f, 400.f), ECC_WorldStatic, Q))
+			{
+				bGroundedAtWork = true;
+				SetActorLocation(Hit.ImpactPoint + FVector(0.f, 0.f, Half + 5.f));
+				GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+			}
+			else
+			{
+				if (GetCharacterMovement()->MovementMode != MOVE_None) GetCharacterMovement()->SetMovementMode(MOVE_None);
+				GetCharacterMovement()->Velocity = FVector::ZeroVector;
+				SetActorLocation(WorkAt + FVector(0.f, 0.f, Half + 5.f));
+			}
+		}
 		// Keep to the work spot (a shove from a player walks them back).
 		const FVector Off = WorkAt - GetActorLocation();
-		if (Off.Size2D() > 60.f) AddMovementInput(Off.GetSafeNormal2D(), 0.6f);
+		if (bGroundedAtWork && Off.Size2D() > 60.f) AddMovementInput(Off.GetSafeNormal2D(), 0.6f);
 		const FRotator Want = Nearest ? FRotator(0.f, (Nearest->GetActorLocation() - GetActorLocation()).Rotation().Yaw, 0.f) : WorkFacing;
 		if (Off.Size2D() <= 60.f) SetActorRotation(FMath::RInterpTo(GetActorRotation(), Want, DeltaSeconds, 3.f));
 		WorkClock -= DeltaSeconds;

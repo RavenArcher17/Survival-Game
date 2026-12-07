@@ -236,10 +236,17 @@ void AWRSkyScenery::BuildIsland()
 		// (never out past 1.15 x the outline: a lift's shaft stands 1.2 x out, clear of it)
 		return FMath::Min(M, 1.15f);
 	};
+	// A tilted island's top leans along its long axis (WRSkyIsleTypes TopZ: x tan(tilt), the Drowned Garden's 30 degrees,
+	// 58 m up or down at its ends): the rim and the root's top lean with it, the lean fading out down to the keel. (The rim's
+	// first row followed the top and the rest stayed level: on the low side the wall stood 55 m up out of the slope, its
+	// inside black, an open black cup seen from the Undercloud's barrows, 12-07.)
+	const float TiltTan = FMath::Abs(I.Tilt) > 0.1f ? FMath::Tan(FMath::DegreesToRadians(I.Tilt)) : 0.f;
+	const auto Lean = [&](float A) { return TiltTan != 0.f ? FMath::Cos(A) * I.EdgeRadius(A) * TiltTan : 0.f; };
 	const auto RootZ = [&](float A, float Tr)
 	{
-		if (bBroken && Tr > BreakAt) return -RimH - Depth * (BreakAt + (Tr - BreakAt) * 0.1f) - Depth * 0.035f * (0.5f + 0.5f * N2(A * 5.f, Tr * 3.f, I.Seed + 31));
-		return -RimH - Depth * Tr;
+		const float Ln = Lean(A) * FMath::Pow(FMath::Max(0.f, 1.f - Tr), 1.5f);
+		if (bBroken && Tr > BreakAt) return Ln - RimH - Depth * (BreakAt + (Tr - BreakAt) * 0.1f) - Depth * 0.035f * (0.5f + 0.5f * N2(A * 5.f, Tr * 3.f, I.Seed + 31));
+		return Ln - RimH - Depth * Tr;
 	};
 	const auto RootAt = [&](float A, float Tr)
 	{
@@ -284,7 +291,7 @@ void AWRSkyScenery::BuildIsland()
 			// Strata: each 2.6 m course juts or steps back a little; the very top sits under the lip's roll.
 			const float Out = I.EdgeRadius(A) * (0.995f + 0.012f * N2(A * 6.f, float(r) * 0.9f, I.Seed + 11));
 			const FVector2D L = Dir * Out;
-			const float Zr = r == 0 ? TopAt(Dir * I.EdgeRadius(A)) : Z;
+			const float Zr = r == 0 ? TopAt(Dir * I.EdgeRadius(A)) : Z + Lean(A);
 			const FVector W = WorldOf(L) + FVector(0, 0, C0.Z + Zr);
 			const float Fine = N2(W.X / 120.f, W.Z / 120.f, I.Seed + 3) * 0.5f + 0.5f;
 			FLinearColor Col = Strata(A, Zr, Fine);

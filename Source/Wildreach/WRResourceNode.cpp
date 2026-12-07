@@ -252,6 +252,11 @@ void AWRResourceNode::OnRep_Look()
 {
 	// Each item's look (a tree, a boulder, an ore boulder, sulfur crystals, a lichen rock, a berry bush, a fibre plant)
 	// over the node's mesh, which becomes its hidden collider (WRResourceLook.cpp).
+	// (once per item: on a client the first ItemId's OnRep and then BeginPlay both built it, the second under the first's
+	// component names, and the engine waited on the render thread to replace each: "Gamethread hitch waiting for resource
+	// cleanup", up to 10 ms a node, 120 a run, 12-07)
+	if (!ItemId.IsNone() && ItemId == LookBuiltFor) return;
+	LookBuiltFor = ItemId;
 	WRResourceLook::Apply(this, Mesh);
 }
 

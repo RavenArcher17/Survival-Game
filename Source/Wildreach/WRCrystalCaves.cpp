@@ -134,7 +134,7 @@ namespace WRCrystalCavesImpl
 				// floors read as a plain of cloud under the dome)
 				G = 0.12f;
 				L.Glitter = 1.f;
-				return FMath::Lerp(Lin(150, 142, 138), Lin(178, 168, 202), Sm(0.15f, 0.55f, Patch)) * 0.8f;
+				return FMath::Lerp(Lin(150, 142, 138), Lin(178, 168, 202), Sm(0.15f, 0.55f, Patch)) * 1.0f;   // (x 0.8 read near black navy under the bright dome, 12-06)
 			}
 			// The geode's lining: agate bands round the lower walls (the real cross-section, cream, rust and blue-grey),
 			// then the crystal: quartz points white giving way to amethyst violet up the dome.

@@ -478,24 +478,31 @@ void UWRCrystalWorld::StepLight(float Dt)
 		if (UMaterialInstanceDynamic* MID = Caves ? Caves->HallGlow(h) : nullptr) Params(MID, h, RestHere, HallLit[h]);
 		// The hall's lights stand at its densest clusters and follow its level: rest + lit + the strongest ring there.
 		const TArray<FVector>* Cl = Caves ? Caves->HallClusters(h) : nullptr;
-		if (!Cl || Cl->Num() == 0) continue;
+		if (!Caves) continue;
 		TArray<TWeakObjectPtr<UPointLightComponent>>& Lights = HallLights.FindOrAdd(h);
-		if (Lights.Num() == 0 && Caves)
+		const FLinearColor Col = H.Zone == TEXT("C3") ? FLinearColor(FColor(236, 232, 255)) : FLinearColor(FColor(196, 176, 255));
+		const float Big = FMath::Max(H.Rx, H.Ry);
+		auto MakeLight = [&](const FVector& At, float Reach, bool bMiddle)
 		{
-			const FLinearColor Col = H.Zone == TEXT("C3") ? FLinearColor(FColor(236, 232, 255)) : FLinearColor(FColor(196, 176, 255));
-			for (int32 i = 0; i < FMath::Min(3, Cl->Num()); ++i)
-			{
-				UPointLightComponent* P = NewObject<UPointLightComponent>(Caves);
-				P->SetupAttachment(Caves->GetRootComponent());
-				P->SetWorldLocation((*Cl)[i]);
-				P->SetLightColor(Col);
-				P->SetAttenuationRadius(FMath::Max(H.Rx, H.Ry) * CtTn(TEXT("crystalWorld.light.reach"), 1.1f));
-				P->SetCastShadows(false);
-				P->SetIntensity(0.f);
-				P->RegisterComponent();
-				Lights.Add(P);
-			}
-		}
+			UPointLightComponent* P = NewObject<UPointLightComponent>(Caves);
+			P->SetupAttachment(Caves->GetRootComponent());
+			P->SetWorldLocation(At);
+			P->SetLightColor(Col);
+			P->SetAttenuationRadius(Reach);
+			P->SetCastShadows(false);
+			P->SetIntensity(0.f);
+			if (bMiddle) P->ComponentTags.Add(TEXT("WRHallMiddle"));
+			P->RegisterComponent();
+			Lights.Add(P);
+		};
+		// One light under the middle of the roof first, the hall's whole floor and far walls: the cluster lights stand 2.2 m
+		// off the wall and light only the wall round them, and a hall with no clusters (a gypsum hall, an arena) had no light
+		// at all (the Tyrant's Wallow stood black but for its points, 12-06).
+		if (Lights.Num() == 0) MakeLight(H.At + FVector(0.f, 0.f, H.H * 0.6f), Big * 1.3f, true);
+		if (Lights.Num() == 1 && Cl)
+			for (int32 i = 0; i < FMath::Min(3, Cl->Num()); ++i) MakeLight((*Cl)[i], Big * CtTn(TEXT("crystalWorld.light.reach"), 1.1f), false);
+		// (the middle light is far from every wall: unitless, it needs the square of the distance)
+		const float MidK = FMath::Clamp(FMath::Square(Big / 1000.f), 1.f, 12.f) * CtTn(TEXT("crystalWorld.light.middleShare"), 0.8f);
 		for (const TWeakObjectPtr<UPointLightComponent>& WP : Lights)
 		{
 			UPointLightComponent* P = WP.Get();
@@ -506,9 +513,14 @@ void UWRCrystalWorld::StepLight(float Dt)
 				const float Dd = FVector::Dist(R.At, P->GetComponentLocation());
 				Ring = FMath::Max(Ring, R.Now() * FMath::Square(FMath::Clamp(1.f - Dd / FMath::Max(R.Radius, 1.f), 0.f, 1.f)));
 			}
+			// (12-06: lit only by rest x 0.3 x 900, about 40, a light that size can't be seen across a hall: code-made lights are
+			// unitless, and the C3 and C4 halls with no lamps of their own stood black. A rest light of its own, the noise's
+			// light over it.)
 			const float Level = RestHere * CtTn(TEXT("crystalWorld.light.restShare"), 0.3f) + HallLit[h] + Ring;
-			P->SetIntensity(Level * CtTn(TEXT("crystalWorld.light.power"), 900.f));
-			const bool bOn = Level > 0.03f;
+			const float RestLight = CtTn(TEXT("crystalWorld.light.restPower"), 22000.f) * RestHere / FMath::Max(0.01f, Rest);
+			if (P->ComponentHasTag(TEXT("WRHallMiddle"))) P->SetIntensity((RestLight + HallLit[h] * 0.5f * CtTn(TEXT("crystalWorld.light.power"), 40000.f)) * MidK);
+			else P->SetIntensity(RestLight + (HallLit[h] + Ring) * CtTn(TEXT("crystalWorld.light.power"), 40000.f));
+			const bool bOn = Level > 0.03f || RestLight > 1.f;
 			if (P->IsVisible() != bOn) P->SetVisibility(bOn);
 		}
 	}
