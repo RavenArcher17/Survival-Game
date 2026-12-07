@@ -1,7 +1,7 @@
 # Blender (headless): ready the Sky islands' Paper Titan (an image-to-3D model) for the game and measure it for its code
 # (WRSkyScenery2.cpp PaperTitan).
 #   blender -b -P paper_titan_finish.py -- <in_textured.glb> <out.glb> <out_tables.txt> [--yaw 0] [--height 4000]
-#     [--faces 30000] [--tex 2048] [--tone 0.8] [--grey 0.55]
+#     [--faces 30000] [--tex 2048] [--tone 0.8] [--grey 0.55] [--raise-arm 1]
 # The model: joined, turned --yaw degrees about the vertical (so it faces +X), decimated to about --faces triangles, its
 # texture shrunk to --tex and turned to wind-dried paper (each pixel x --tone, its colour --grey of the way to its own
 # grey), centred over the origin with its bottom at zero. The tables, in Unreal cm in that frame at --height (+X the way it
@@ -15,9 +15,9 @@
 #   NECK  x y z r   the narrowest slab under the cap; RING x y z: the broken kite line round it, hugging the body.
 # The titan as built (12-06; run in C:/Dev/WildreachArt: concept out/ptitan_d_2.png from batch_paper_titan.json,
 # build3d_batch.py ptitan_d:2):
-#   blender -b -P paper_titan_finish.py -- out/ptitan_d_textured.glb out/ptitan/paper_titan.glb out/ptitan/tables.txt --yaw <y>
+#   blender -b -P paper_titan_finish.py -- out/ptitan_d_textured.glb out/ptitan2/paper_titan.glb out/ptitan2/tables.txt --yaw 180 --raise-arm 1
 # then import paper_titan.glb with Tools/import_prop.py (=PaperTitan) and copy the tables into PaperTitan().
-import bpy, bmesh, sys, math, random
+import bpy, bmesh, sys, math, random, os
 import numpy as np
 from mathutils import Vector, Matrix
 
@@ -64,12 +64,161 @@ for img in bpy.data.images:
     img.update()
     img.pack()
 
+def recentre():
+    co = np.array([v.co[:] for v in obj.data.vertices])
+    lo, hi = co.min(0), co.max(0)
+    obj.data.transform(Matrix.Translation(Vector((-(lo[0] + hi[0]) / 2, -(lo[1] + hi[1]) / 2, -lo[2]))))
+    obj.data.update()
+    return hi[2] - lo[2]
+
+
 if yaw:
     obj.data.transform(Matrix.Rotation(math.radians(yaw), 4, "Z"))
-co = np.array([v.co[:] for v in obj.data.vertices])
-lo, hi = co.min(0), co.max(0)
-obj.data.transform(Matrix.Translation(Vector((-(lo[0] + hi[0]) / 2, -(lo[1] + hi[1]) / 2, -lo[2]))))
-obj.data.update()
+tall = recentre()
+
+# ---- the raised arm (--raise-arm 1): the arm that reached down to the ground ahead of its knee swung up and out past
+# the cap's rim, reaching for the sky (the last thing it did: world-map SPEC H15). The concepts never drew it (16 asked,
+# and inpainting would not either). In the game frame at --height (cm, +X forward, Unreal Y = -Blender Y, bottom 0): the
+# arm is what lies within a radius of its chain (shoulder, elbow, wrist, fingertips, read off the mesh 12-06) from a
+# hand's breadth past the shoulder out; the faces across that cut go, the arm swings rigidly about the shoulder (its
+# elbow's bend kept) and sinks a little into it, and only the two holes the cut made are closed (the model's own open
+# seams left as they were), their faces taking their texture from the vertices round them. Scraps left on the ground
+# (fingertips outside the radius) go. (titan_pose.py's grown-and-straightened arm tore this mesh to shreds.)
+ARM_CHAIN = [[-380, -800, 2100], [300, -820, 1450], [1050, -720, 800], [1150, -620, 380]]
+ARM_RADII = [360, 360, 340, 380]
+ARM_DIR = [0.27, -0.6, 0.75]   # up, out past the cap's rim on its left, a little forward
+ARM_CUT = 110.0                # cm along the chain from the shoulder where the arm is cut free
+ARM_SINK = 120.0               # cm the swung arm sinks back into the shoulder
+
+
+def raise_arm(s0):
+    C = np.array(ARM_CHAIN, float)
+    R = np.array(ARM_RADII, float)
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    bm.transform(Matrix.Diagonal((s0, -s0, s0, 1.0)))
+    bmesh.ops.reverse_faces(bm, faces=bm.faces)   # (the mirror turned them inside out)
+    # (welded at half a centimetre: the texture's seams split the model's vertices, and unwelded the body fell apart into
+    # pieces at them; the UVs are per face corner, so they stay)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.5)
+    bm.verts.ensure_lookup_table()
+    pre = set(e for e in bm.edges if len(e.link_faces) < 2)
+    print(f"ARM welded: {len(pre)} open edges before the cut")
+    P = np.array([v.co[:] for v in bm.verts])
+    cum = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(C, axis=0), axis=1))])
+    bd = np.full(len(P), 1e9); ba = np.zeros(len(P)); br = np.zeros(len(P)); bq = np.zeros_like(P)
+    for i in range(len(C) - 1):
+        ab = C[i + 1] - C[i]
+        t = np.clip(((P - C[i]) @ ab) / (ab @ ab), 0, 1)
+        q = C[i] + t[:, None] * ab
+        dd = np.linalg.norm(P - q, axis=1)
+        k = dd < bd
+        bd[k] = dd[k]; ba[k] = cum[i] + t[k] * (cum[i + 1] - cum[i]); br[k] = R[i] + t[k] * (R[i + 1] - R[i]); bq[k] = q[k]
+    # The arm's own skin faces away from its line (the thigh's top under the forearm faces up, toward it), and it is
+    # one piece with the hand: grown from the fingertips through vertices that pass.
+    bm.normal_update()
+    N = np.array([v.normal[:] for v in bm.verts])
+    radial = (P - bq) / np.maximum(bd, 1e-6)[:, None]
+    ok = (bd <= br) & (ba >= ARM_CUT) & ((N * radial).sum(1) > -0.5)
+    seed = int(np.argmin(np.linalg.norm(P - C[3], axis=1) + (~ok) * 1e9))
+    inarm = np.zeros(len(P), bool)
+    inarm[seed] = True
+    stack = [seed]
+    while stack:
+        v = bm.verts[stack.pop()]
+        for e in v.link_edges:
+            w = e.other_vert(v).index
+            if ok[w] and not inarm[w]:
+                inarm[w] = True
+                stack.append(w)
+    print(f"ARM region: {int(inarm.sum())} of {int(ok.sum())} passing vertices")
+    if os.environ.get("PT_DUMP"):
+        np.save(os.environ["PT_DUMP"], np.concatenate([P, inarm[:, None].astype(float), ba[:, None], bd[:, None]], axis=1))
+    bm.faces.ensure_lookup_table()
+    cut = [f for f in bm.faces if any(inarm[v.index] for v in f.verts) and not all(inarm[v.index] for v in f.verts)]
+    bmesh.ops.delete(bm, geom=cut, context="FACES_ONLY")
+    # Pieces: the body (the biggest), the arm (the biggest wholly in the arm's volume), scraps (the rest) go.
+    bm.faces.ensure_lookup_table()
+    seen, pieces = set(), []
+    for f0 in bm.faces:
+        if f0.index in seen:
+            continue
+        piece, stack = [], [f0]
+        seen.add(f0.index)
+        while stack:
+            f = stack.pop()
+            piece.append(f)
+            for e in f.edges:
+                for g in e.link_faces:
+                    if g.index not in seen:
+                        seen.add(g.index); stack.append(g)
+        pieces.append(piece)
+    pieces.sort(key=len, reverse=True)
+    body = pieces[0]
+    armp = [pc for pc in pieces[1:] if all(inarm[v.index] for f in pc for v in f.verts)]
+    arm = max(armp, key=len) if armp else []
+    keep = set(body) | set(arm)
+    scraps = [f for pc in pieces for f in pc if f not in keep]
+    bmesh.ops.delete(bm, geom=scraps, context="FACES")
+    av = set(v for f in arm for v in f.verts)
+    # Swing: the shoulder-to-fingertips line onto ARM_DIR, about the shoulder; then sunk back along it.
+    S = Vector(C[0]); v0 = (Vector(C[3]) - S).normalized(); u = Vector(ARM_DIR).normalized()
+    rot = v0.rotation_difference(u).to_matrix()
+    for v in av:
+        v.co = S + rot @ (v.co - S) - u * ARM_SINK
+    # Close the cut's two holes only (the shoulder's socket, the arm's root).
+    made = []
+    for attempt in range(4):
+        new_border = [e for e in bm.edges if len(e.link_faces) == 1 and e not in pre]
+        if not new_border:
+            break
+        got = bmesh.ops.holes_fill(bm, edges=new_border, sides=0)["faces"]
+        if not got:
+            # (a loop that touches itself, or one ragged with spurs: a beauty fill of its own edges)
+            got = [g for g in bmesh.ops.triangle_fill(bm, use_beauty=True, use_dissolve=False, edges=new_border)["geom"] if isinstance(g, bmesh.types.BMFace)]
+        if not got:
+            # (spurs: dangling single faces at the border go, then try again)
+            spur = [f for f in set(f for e in new_border for f in e.link_faces) if sum(1 for e in f.edges if len(e.link_faces) == 1) >= 2]
+            if not spur:
+                break
+            bmesh.ops.delete(bm, geom=spur, context="FACES_ONLY")
+            continue
+        made += bmesh.ops.triangulate(bm, faces=got, quad_method="BEAUTY", ngon_method="BEAUTY")["faces"]
+    made = [f for f in made if f.is_valid]
+    bmesh.ops.recalc_face_normals(bm, faces=made)
+    uvl = bm.loops.layers.uv.active
+    new = set(made)
+    for f in new:
+        got = []
+        for l in f.loops:
+            uvs = [ol[uvl].uv.copy() for ol in l.vert.link_loops if ol.face not in new]
+            got.append(uvs[0] if uvs else None)
+        known = [g for g in got if g is not None]
+        avg = sum(known, Vector((0.0, 0.0))) / len(known) if known else Vector((0.5, 0.5))
+        for l, g in zip(f.loops, got):
+            l[uvl].uv = g if g is not None else avg
+    left = [e for e in bm.edges if len(e.link_faces) == 1 and e not in pre]
+    top = max(v.co.z for v in av) if av else 0.0
+    print(f"ARM raised: {len(arm)} faces of arm, {len(cut)} cut, {len(scraps)} scrap faces gone, {len(made)} faces close the cut "
+          f"({len(left)} new border edges left open); its hand {top:.0f} cm up")
+    bm.transform(Matrix.Diagonal((1.0 / s0, -1.0 / s0, 1.0 / s0, 1.0)))
+    bmesh.ops.reverse_faces(bm, faces=bm.faces)
+    bm.to_mesh(obj.data)
+    bm.free()
+
+
+if opts.get("--raise-arm", "0") == "1":
+    raise_arm(height / tall)
+    # (the import's custom normals no longer fit the moved arm: shaded smooth from the faces again)
+    bpy.context.view_layer.objects.active = obj
+    try:
+        bpy.ops.mesh.customdata_custom_splitnormals_clear()
+    except Exception as ex:
+        print(f"ARM normals: {ex}")
+    for p in obj.data.polygons:
+        p.use_smooth = True
+    obj.data.update()
+    tall = recentre()
 bpy.ops.export_scene.gltf(filepath=out_glb, export_format="GLB", use_selection=False)
 
 # ---- measures, in Unreal cm (Unreal Y = -Blender Y)
@@ -148,9 +297,13 @@ while z < top:
                     i += 1
     z += S
 
-# SPEAR: on the back and flanks (normal pointing back or sideways, not up or down), 35-75% up, spread apart.
+# SPEAR: on the back and flanks (normal pointing back or sideways, not up or down), 35-75% up, spread apart; on the body
+# (within 16 m of its axis and not the raised arm, out past 11 m on its left above 20 m).
 hgt = P[:, 2].max()
-cand = np.where((P[:, 2] > 0.35 * hgt) & (P[:, 2] < 0.75 * hgt) & (np.abs(N[:, 2]) < 0.45) & (N[:, 0] < 0.3))[0]
+mid = (P[:, 2] > 0.3 * hgt) & (P[:, 2] < 0.6 * hgt)
+axis = np.median(P[mid][:, :2], axis=0)
+onbody = (np.linalg.norm(P[:, :2] - axis, axis=1) < 1600.0) & ~((P[:, 1] < -1100.0) & (P[:, 2] > 2000.0))   # (the raised arm)
+cand = np.where((P[:, 2] > 0.35 * hgt) & (P[:, 2] < 0.75 * hgt) & (np.abs(N[:, 2]) < 0.45) & (N[:, 0] < 0.3) & onbody)[0]
 chosen = []
 rng2 = random.Random(11)
 order = list(cand)
@@ -165,8 +318,8 @@ for i in chosen:
 
 # NECK: going up from 40%, the slab whose spread is least before the cap's jump.
 best = None
-for zz in np.arange(0.4 * hgt, 0.85 * hgt, 150.0):
-    sl = P[(P[:, 2] >= zz) & (P[:, 2] < zz + 150.0)]
+for zz in np.arange(0.55 * hgt, 0.68 * hgt, 150.0):   # (under the cap's rim)
+    sl = P[(P[:, 2] >= zz) & (P[:, 2] < zz + 150.0) & onbody]
     if len(sl) < 20:
         continue
     c = sl[:, :2].mean(0)
@@ -175,18 +328,33 @@ for zz in np.arange(0.4 * hgt, 0.85 * hgt, 150.0):
         best = (c[0], c[1], zz + 75.0, r)
 if best:
     lines.append(f"NECK {best[0]:.0f} {best[1]:.0f} {best[2]:.0f} {best[3]:.0f}")
-    # RING: the kite line hugging the body round that slab: in each of 16 bearings from its middle, 25 cm out from the
-    # farthest surface point there.
-    sl = P[np.abs(P[:, 2] - best[2]) < 90.0]
-    d = sl[:, :2] - np.array(best[:2])
-    ang = np.arctan2(d[:, 1], d[:, 0])
-    rad = np.linalg.norm(d, axis=1)
-    for b in range(16):
-        a = -math.pi + (b + 0.5) * 2 * math.pi / 16
-        diff = np.abs((ang - a + math.pi) % (2 * math.pi) - math.pi)
-        m = diff < math.pi / 16
-        r = (rad[m].max() if m.any() else best[3]) + 25.0
-        lines.append(f"RING {best[0] + math.cos(a) * r:.0f} {best[1] + math.sin(a) * r:.0f} {best[2]:.0f}")
+    # RING: the kite line pulled taut round that slab: its convex hull (a rope round a hunched back spans the hollow),
+    # 25 cm out, 16 points evenly along it.
+    sl = P[(np.abs(P[:, 2] - best[2]) < 90.0) & onbody][:, :2]
+    pts = sorted(set((round(x, 1), round(y, 1)) for x, y in sl))
+    def cross(o, a, b):
+        return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+    lower, upper = [], []
+    for q in pts:
+        while len(lower) >= 2 and cross(lower[-2], lower[-1], q) <= 0:
+            lower.pop()
+        lower.append(q)
+    for q in reversed(pts):
+        while len(upper) >= 2 and cross(upper[-2], upper[-1], q) <= 0:
+            upper.pop()
+        upper.append(q)
+    hull = np.array(lower[:-1] + upper[:-1])
+    hc = hull.mean(0)
+    seg = np.linalg.norm(np.roll(hull, -1, axis=0) - hull, axis=1)
+    per = seg.sum()
+    cum = np.concatenate([[0], np.cumsum(seg)])
+    for b16 in range(16):
+        t = per * b16 / 16
+        i = min(int(np.searchsorted(cum, t, side="right")) - 1, len(hull) - 1)
+        f = (t - cum[i]) / max(seg[i], 1e-6)
+        q = hull[i] + (hull[(i + 1) % len(hull)] - hull[i]) * f
+        q = q + (q - hc) / max(np.linalg.norm(q - hc), 1e-6) * 25.0
+        lines.append(f"RING {q[0]:.0f} {q[1]:.0f} {best[2]:.0f}")
 
 ext = (P.max(0) - P.min(0))
 lines.insert(0, f"# {len(P)} surface samples, size {ext[0]:.0f} x {ext[1]:.0f} x {ext[2]:.0f} cm, {nb} boxes")

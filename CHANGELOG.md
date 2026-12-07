@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+### The layers' last two rough spots (12-06, Raven: "keep going")
+
+- **The Paper Titan reaches for the sky**: the arm that reached down to the ground ahead of its knee swings up past
+  the cap's rim, its hand open at the top, as the design has it ("the last thing it did"). No concept would draw it
+  (16 asked, and inpainting would not either), so Tools/art/titan/paper_titan_finish.py --raise-arm cuts the arm free
+  (the vertices within a radius of its line, facing away from it, grown from the fingertips), swings it rigidly about
+  the shoulder and sinks its root in, and closes only the cut's holes. Its collision, spears and kite line measured
+  again; the line now pulled taut round its neck (the slab's convex hull). (+~4.4 MB LFS: the asset replaced.)
+- **The descents' collars lie flat**: the paper-white sheets round the Bell Throat were the kerb's salt crust, one
+  flat box a stone (1.4 m on the 4.6 m collar), white in the sun with the eye's adaptation off too; gone (as small
+  flakes they still read as scattered paper). The wide collar round a descent is paving now, near flush with the
+  ground and closed at its outer edge, not a ring of half-metre wedge blocks; the narrow kerb inside stays raised.
+- Checked: all eight sky falls pictured at their new lips; a bot walked round the Titan 24 m out and up to its knee
+  (11 of 11 arrivals, none stuck) and along the Weeping Isle's middle fall's stream (5 of 5); no deaths.
+
 ### The layers' last rough spots (12-06, Raven: "Still rough:", the list left after the look round)
 
 - **The Chandelier Gallery lit**: each of its five crowns hangs with its own soft lilac light, 24 m across (it

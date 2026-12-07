@@ -147,9 +147,15 @@ namespace WRCrystalLook
 			const FVector Dir(FMath::Cos(A), FMath::Sin(A), 0.f);
 			const FVector P = Centre + Dir * (R + Width * 0.3f);
 			const float Gz = B.G(P.X, P.Y, Centre.Z);
-			const float Len = 2.f * PI * (R + Width * 0.3f) / N + 4.f;
-			B.K.Add(Basalt(0.85f + 0.3f * Hash(Seed, i)), FVector(Len, Width, 60.f + 25.f * Hash(Seed, i + 50)), FVector(P.X, P.Y, Gz + 10.f), FRotator(0.f, FMath::RadiansToDegrees(A) + 90.f, (Hash(Seed, i + 90) - 0.5f) * 6.f));
-			if (Hash(Seed, i + 130) > 0.7f) B.K.Add(SaltRim(), FVector(Len * 0.6f, Width * 0.3f, 6.f), FVector(P.X, P.Y, Gz + 44.f + 25.f * Hash(Seed, i + 50) * 0.5f) - Dir * Width * 0.2f, FRotator(0.f, FMath::RadiansToDegrees(A) + 90.f, 0.f));
+			// A wide collar is paving, near flush with the ground, each stone as long as the collar is round at its outer
+			// edge (they overlap inward, so no wedge of a gap opens between them); a narrow one a raised kerb. (12-06: the
+			// Bell Throat's 4.6 m collar stood as a ring of half-metre wedge blocks, gaps at their outer ends.)
+			const bool bPaving = Width > 250.f;
+			const float Len = 2.f * PI * (R + Width * (bPaving ? 0.95f : 0.3f)) / N + 4.f;
+			const float Th = bPaving ? 34.f + 8.f * Hash(Seed, i + 50) : 60.f + 25.f * Hash(Seed, i + 50);
+			B.K.Add(Basalt(0.85f + 0.3f * Hash(Seed, i)), FVector(Len, Width, Th), FVector(P.X, P.Y, Gz + (bPaving ? -8.f : 10.f)), FRotator(0.f, FMath::RadiansToDegrees(A) + 90.f, (Hash(Seed, i + 90) - 0.5f) * (bPaving ? 1.5f : 6.f)));
+			// (No salt crust on it: as one flat sheet a stone, and then as small flakes, it read as sheets of paper scattered
+			// round the Bell Throat in the sun, 12-06. A block can't be a crust.)
 		}
 	}
 	/** A Wardcarver chime-stone arch (world-map waymark): two dressed basalt posts, a lintel with a hexafoil, a crystal
