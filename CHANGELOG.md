@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### Every item has an icon (12-07, the same loop)
+
+- **597 item icons drawn**: 605 of the 1161 items had no picture and showed the unknown "?" in every bag, chest, trade
+  and recipe (every dagger, spear, greatsword, hammer and scythe tier, the Desert's and the layers' materials, eggs, lore,
+  blueprints, potions, rings, cores, lanterns...). The hand-drawn sets made 38 of them (run again, they had fallen
+  behind the items); Tools/art/make_missing_icons.py draws the rest in the same flat style, its shape from what the item
+  is (category, weapon class, armour slot, ranged and ammo kind, words in its id) and its colour from the colour words
+  in its name and note, else its material, else its land. Only fills what has no icon; the hand-drawn sets win.
+  (+~4.8 MB LFS.)
+
 ### Steam and cloud at night (12-07, the same loop)
 
 - **Lit effects follow the daylight**: a lit sprite's self-glow (smoke, steam, mist, cloud: their colour lifted so they
