@@ -174,11 +174,22 @@ const WRSkyTop::FPlan& WRSkyTop::PlanOf(const FWRSkyIsleData::FIsland& I)
 		if (GangwayEnd(I, Lf.Foot, Lf.Lip, End)) AddPlace(HomeLocal(I, End));
 		AddPlace(HomeLocal(I, Lf.Lip));
 	}
-	for (const FWRSkyIsleData::FFall& F : D.Falls)
+	for (int32 f = 0; f < D.Falls.Num(); ++f)
 	{
-		// The fall's channel runs back 9 m into the turf from its lip (WRSkyScenery2 Falls).
+		// The fall's stream: out along the bearing of where the data put the fall to the outline (the islands grew past
+		// the data's lips, 12-03), from a spring at least 15 m in (and its width more), never past 60% of the way in. A
+		// path comes to its spring.
+		const FWRSkyIsleData::FFall& F = D.Falls[f];
 		if (F.Island != I.Id) continue;
-		AddPlace(HomeLocal(I, F.At - FRotator(0.f, F.Yaw, 0.f).Vector() * 1000.f));
+		const FVector2D L = HomeLocal(I, F.At);
+		FPlan::FStream& St = P.Streams.AddDefaulted_GetRef();
+		St.Fall = f;
+		St.Ang = FMath::Atan2(L.Y, L.X);
+		St.Edge = I.EdgeRadius(St.Ang);
+		St.Width = F.Width;
+		St.Run = FMath::Min(FMath::Max(St.Edge + 60.f - float(L.Size()) + 450.f, 1500.f + F.Width), FMath::Max(600.f, (St.Edge + 60.f) * 0.6f));
+		const FVector2D Dir(FMath::Cos(St.Ang), FMath::Sin(St.Ang));
+		AddPlace(Dir * (St.Edge + 60.f - St.Run - 250.f));
 	}
 	// One place alone: a path from it in toward the middle (where the top is highest), so the turf round it is trodden.
 	if (P.Places.Num() == 1 && I.R() > 6000.f) P.Places.Add(P.Places[0] * 0.2f);
@@ -244,6 +255,14 @@ const WRSkyTop::FPlan& WRSkyTop::PlanOf(const FWRSkyIsleData::FIsland& I)
 		P.Risers.Sort();
 	}
 	return P;
+}
+
+void WRSkyTop::StreamAt(const FPlan::FStream& St, float T, FVector2D& OutMid, float& OutHalf)
+{
+	const FVector2D Dir(FMath::Cos(St.Ang), FMath::Sin(St.Ang)), Side(-Dir.Y, Dir.X);
+	const float Wander = (1.f - T) * St.Width * 0.12f * FMath::Sin(T * 7.f + St.Fall * 1.9f);
+	OutHalf = St.Width * (0.12f + 0.34f * T * T) * (1.f + 0.12f * FMath::Sin(T * 11.f + St.Fall));   // (narrow from the spring, opening out to the fall's width at the lip)
+	OutMid = Dir * (St.Edge + 60.f - St.Run * (1.f - T)) + Side * Wander;
 }
 
 WRSkyTop::FSample WRSkyTop::At(const FWRSkyIsleData::FIsland& I, const FVector2D& L, float Slope, bool bNearFlue)
@@ -406,6 +425,29 @@ WRSkyTop::FSample WRSkyTop::At(const FWRSkyIsleData::FIsland& I, const FVector2D
 			Mix(Out, Worn, S.Path * 0.85f);
 			if (S.Path > 0.3f) S.Bed = -1;
 		}
+	}
+
+	// ---- a fall's stream: its wet stony bed under the water (no grass in it), wet turf along its banks
+	for (const FPlan::FStream& St : P.Streams)
+	{
+		const FVector2D Dir(FMath::Cos(St.Ang), FMath::Sin(St.Ang)), Side(-Dir.Y, Dir.X);
+		const float R0 = St.Edge + 60.f - St.Run;
+		const float Ts = (float(FVector2D::DotProduct(L, Dir)) - R0) / FMath::Max(1.f, St.Run);
+		if (Ts < -0.15f || Ts > 1.05f) continue;
+		FVector2D Mid;
+		float Half = 0.f;
+		StreamAt(St, FMath::Clamp(Ts, 0.f, 1.f), Mid, Half);
+		const float Off = FMath::Abs(float(FVector2D::DotProduct(L - Mid, Side)));
+		// (rounded off at the spring)
+		const float Dd = Ts < 0.f ? FMath::Sqrt(FMath::Square(Off) + FMath::Square(-Ts * St.Run)) : Off;
+		if (Dd < Half + 40.f)
+		{
+			S.bWater = true;
+			// (the stones under the water darkened and greened by it, wet through: pale and dry, the bed read as a gravel road)
+			Mix(Out, G(SkSRGB(56, 68, 64), 0.f, 0.3f, 0.15f, 0.f, 0.55f, 0.f), 1.f);
+			S.Wet = 1.f;
+		}
+		S.Wet = FMath::Max(S.Wet, Smooth(Half + 260.f, Half, Dd) * 0.7f);
 	}
 
 	// ---- bare rock where it's steep and at the lip (the turf rolls over it)

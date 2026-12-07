@@ -12,6 +12,11 @@
   widening to the lip, stones half sunk along its banks; it was a run of flat lagoon-blue boxes as wide as the fall
   (14 m), a blue plate on the grass from above. The foam roll at the lip (it read as a white plank) is gone: the
   sheet's own top is white water.
+- **The streams run from springs**: each is part of its island top's plan (WRSkyTop: FPlan::Streams, StreamAt), at
+  least 15 m long from a spring among stones, narrow there and opening out to the fall's width at the lip; the top
+  paints its bed dark wet stone under the water and keeps the grass and shrubs out of it, and a path comes to the
+  spring. (They began 4.5 m short of where the data put the fall, 7 m of water starting from nothing, grass through
+  it.)
 
 ### The layers' last two rough spots (12-06, Raven: "keep going")
 

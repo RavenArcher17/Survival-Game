@@ -5,6 +5,7 @@
 #include "WRSkySceneryParts.h"
 #include "WRSkyWorld.h"
 #include "Wildreach.h"
+#include "WRSkyTop.h"
 #include "WRForestWorld.h"
 #include "WRBuildLook.h"
 #include "WRLand.h"
@@ -342,14 +343,18 @@ void WRSkyParts::Falls(FCtx& C)
 		RimZ = I->Now().Z;
 	}
 	const FVector Side(-Flow.Y, Flow.X, 0.f);
-	// The stream that feeds it, from where the data put the fall out to the lip: real water (the river material) on a strip
-	// laid 6 cm over the turf, wandering a little and widening to the lip, stones along its banks. (12-06: a run of flat
-	// lagoon-blue boxes as wide as the fall, 14 m, read from the turf as a blue plate laid on the grass.)
-	const float Run = FMath::Max(0.f, float(FVector::DotProduct(Lip, Flow))) + 450.f;
-	const FVector S0 = Lip - Flow * Run;
-	if (A->GetNetMode() != NM_DedicatedServer)
+	// The stream that feeds it, from a spring in the turf out to the lip: real water (the river material) on a strip laid
+	// 6 cm over the turf, wandering a little and widening to the lip, stones along its banks and round its spring; its
+	// shape is the top's (WRSkyTop's plan: the top paints its bed and keeps the grass out of it). (12-06: a run of flat
+	// lagoon-blue boxes as wide as the fall, 14 m, read from the turf as a blue plate laid on the grass; then 7 m of water
+	// starting from nothing, the grass through it.)
+	const WRSkyTop::FPlan::FStream* St = nullptr;
+	if (I) for (const WRSkyTop::FPlan::FStream& S2 : WRSkyTop::PlanOf(*I).Streams) if (S2.Fall == C.A->Index) St = &S2;
+	if (St)
 	{
-		const int32 Rows = FMath::Max(4, int32(Run / 150.f));
+		const FVector2D SideL(-FMath::Sin(St->Ang), FMath::Cos(St->Ang));
+		const auto Here = [&](const FVector2D& Local) { const FVector2D W = WRSkyTop::HomeWorld(*I, Local); return C.L(FVector(W.X, W.Y, 0.f)); };
+		const int32 Rows = FMath::Max(4, int32(St->Run / 150.f));
 		TArray<FVector> SV, SN;
 		TArray<int32> ST;
 		TArray<FVector2D> SU;
@@ -357,16 +362,15 @@ void WRSkyParts::Falls(FCtx& C)
 		for (int32 r = 0; r <= Rows; ++r)
 		{
 			const float T = float(r) / Rows;
-			const float Wander = (1.f - T) * Wd * 0.12f * FMath::Sin(T * 7.f + C.A->Index * 1.9f);
-			const float Half = Wd * (0.22f + 0.24f * T) * (1.f + 0.12f * FMath::Sin(T * 11.f + C.A->Index));
-			const FVector M = S0 + Flow * (Run * T + (r == Rows ? 30.f : 0.f)) + Side * Wander;
+			FVector2D Mid;
+			float Half = 0.f;
+			WRSkyTop::StreamAt(*St, T, Mid, Half);
 			for (int32 c = 0; c < 2; ++c)
 			{
-				const FVector Q = M + Side * Half * (c ? 1.f : -1.f);
-				const float Z = r == Rows ? Lip.Z + 4.f : C.G(Q.X, Q.Y) + 6.f;
-				SV.Add(FVector(Q.X, Q.Y, Z));
+				const FVector Q = Here(Mid + SideL * Half * (c ? 1.f : -1.f) + (r == Rows ? FVector2D(FMath::Cos(St->Ang), FMath::Sin(St->Ang)) * 30.f : FVector2D::ZeroVector));
+				SV.Add(FVector(Q.X, Q.Y, r == Rows ? Lip.Z + 4.f : C.G(Q.X, Q.Y) + 6.f));
 				SN.Add(FVector::UpVector);
-				SU.Add(FVector2D(Run * T / 600.f, float(c)));
+				SU.Add(FVector2D(St->Run * T / 600.f, float(c)));
 				SC.Add(FColor::White);
 			}
 			if (r > 0)
@@ -380,22 +384,41 @@ void WRSkyParts::Falls(FCtx& C)
 				for (int32 e = -1; e <= 1; e += 2)
 				{
 					const float Sz = 50.f + 70.f * C.Rand(r * 7 + e + 900);
-					const FVector Q = M + Side * (Half + Sz * 0.3f) * e + Flow * (C.Rand(r * 7 + e + 940) - 0.5f) * 120.f;
+					const FVector Q = Here(Mid + SideL * (Half + 40.f + Sz * 0.3f) * e);
 					C.B.Rock(r * 2 + (e > 0 ? 1 : 0) + 40, FVector(Sz, Sz * 0.8f, Sz * 0.5f), FVector(Q.X, Q.Y, C.G(Q.X, Q.Y) - Sz * 0.12f),
 						FRotator(0.f, 360.f * C.Rand(r * 7 + e + 980), 0.f), SkRimColour('2', 0.3f) * 0.55f, false, 10.f);
 				}
 			}
 		}
-		UProceduralMeshComponent* Stream = NewObject<UProceduralMeshComponent>(A);
-		Stream->SetupAttachment(A->GetRootComponent());
-		Stream->RegisterComponent();
-		Stream->CreateMeshSection(0, SV, ST, SN, SU, SC, TArray<FProcMeshTangent>(), false);
-		if (UMaterialInterface* RiverMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/WaterMaterials/Materials/M_River.M_River")))
+		// The spring: stones heaped round its head, the water welling out between them.
 		{
-			Stream->SetMaterial(0, UMaterialInstanceDynamic::Create(RiverMat, A));
+			FVector2D Mid;
+			float Half = 0.f;
+			WRSkyTop::StreamAt(*St, 0.f, Mid, Half);
+			const FVector2D Back(-FMath::Cos(St->Ang), -FMath::Sin(St->Ang));
+			for (int32 k = 0; k < 6; ++k)
+			{
+				const float Aa = PI * (k / 5.f - 0.5f);
+				const FVector2D Off = (Back * FMath::Cos(Aa) + SideL * FMath::Sin(Aa)) * (Half + 30.f);
+				const float Sz = 70.f + 90.f * C.Rand(k + 1300);
+				const FVector Q = Here(Mid + Off);
+				C.B.Rock(k + 120, FVector(Sz, Sz * 0.85f, Sz * 0.6f), FVector(Q.X, Q.Y, C.G(Q.X, Q.Y) - Sz * 0.15f), FRotator(0.f, 360.f * C.Rand(k + 1340), 8.f * C.Rand(k + 1380)),
+					SkRimColour('2', 0.3f) * 0.5f, false, 10.f);
+			}
 		}
-		Stream->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		Stream->SetCastShadow(false);
+		if (A->GetNetMode() != NM_DedicatedServer)
+		{
+			UProceduralMeshComponent* Stream = NewObject<UProceduralMeshComponent>(A);
+			Stream->SetupAttachment(A->GetRootComponent());
+			Stream->RegisterComponent();
+			Stream->CreateMeshSection(0, SV, ST, SN, SU, SC, TArray<FProcMeshTangent>(), false);
+			if (UMaterialInterface* RiverMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/WaterMaterials/Materials/M_River.M_River")))
+			{
+				Stream->SetMaterial(0, UMaterialInstanceDynamic::Create(RiverMat, A));
+			}
+			Stream->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			Stream->SetCastShadow(false);
+		}
 	}
 	for (int32 e = -1; e <= 1; e += 2)
 	{
