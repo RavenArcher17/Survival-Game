@@ -8,6 +8,8 @@
 #include "WRCharacter.h"
 #include "WRSound.h"
 #include "WRTuning.h"
+#include "WRGameState.h"
+#include "WRSurvival.h"
 #include "TimerManager.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Components/PointLightComponent.h"
@@ -774,6 +776,15 @@ void UWRFxSubsystem::BuildSprites()
 	const float MaxDraw = WRTune(TEXT("fx.drawDistance"), 25000.f);
 	const double MaxDraw2 = FMath::Square(static_cast<double>(MaxDraw));
 	UWRFxSpriteComponent* Batches[2] = { P->Glow.Get(), P->Lit.Get() };
+	// A lit sprite's self-glow (smoke, steam, mist, cloud: their colour lifted so they read in shade) follows the daylight
+	// outdoors: at night it dims to fx.litNightGlow of itself. (12-07: constant, every steam vent and cloud bank glowed white
+	// in the dark like a ghost.) Underground the hour changes nothing. Additive sprites (fire, sparks, spores) glow as ever.
+	float LitGlow = 1.f;
+	{
+		const AWRGameState* GS = GetWorld() ? GetWorld()->GetGameState<AWRGameState>() : nullptr;
+		const float Day = GS ? GS->GetDaylight() : 1.f;
+		if (Day < 0.999f && !WRBiome::IsUnderground(this, ViewLocation)) LitGlow = FMath::Lerp(WRTune(TEXT("fx.litNightGlow"), 0.25f), 1.f, Day);
+	}
 	for (int32 b = 0; b < 2; ++b)
 	{
 		UWRFxSpriteComponent* Comp = Batches[b];
@@ -803,7 +814,7 @@ void UWRFxSubsystem::BuildSprites()
 			S.Size = FMath::Lerp(Pt.Size0, Pt.Size1, Ease);
 			S.Rot = Pt.Rot;
 			S.Normal = Pt.Normal;
-			S.Intensity = L.Intensity;
+			S.Intensity = L.bAdditive ? L.Intensity : L.Intensity * LitGlow;
 			S.Color = ToColor(C);
 			S.Cell = L.Cell;
 			S.SortBias = L.SortBias;

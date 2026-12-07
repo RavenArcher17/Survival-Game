@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Steam and cloud at night (12-07, the same loop)
+
+- **Lit effects follow the daylight**: a lit sprite's self-glow (smoke, steam, mist, cloud: their colour lifted so they
+  read in shade) dims at night outdoors to `fx.litNightGlow` (0.25) of itself; underground the hour changes nothing;
+  additive sprites (fire, sparks, spore motes) glow as ever. Constant, every steam vent, campfire's smoke, fall's mist and
+  the Undercloud's bank glowed white in the dark like ghosts (the Bellows Stacks' steam by night).
+
 ### The missing effects, and the layers' dark halls (12-07, Raven: "keep going for the next few hours")
 
 - **Twenty effects that drew nothing now draw**: the code named them but Data/fx.json had no recipe, so each was
