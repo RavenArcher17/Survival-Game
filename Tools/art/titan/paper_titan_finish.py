@@ -166,41 +166,105 @@ def raise_arm(s0):
     rot = v0.rotation_difference(u).to_matrix()
     for v in av:
         v.co = S + rot @ (v.co - S) - u * ARM_SINK
-    # Close the cut's two holes only (the shoulder's socket, the arm's root).
-    made = []
-    for attempt in range(4):
-        new_border = [e for e in bm.edges if len(e.link_faces) == 1 and e not in pre]
-        if not new_border:
+    # Slivers and folds on the swung arm (a strip of skin drawn out into a blade by the cut) go: titan_pose.drop_folds.
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import titan_pose
+    slivers = titan_pose.drop_folds(bm, lambda f: any(v in av for v in f.verts))
+    # Thin sheets (a blade of skin standing up by the hand: the surface's other side within 15 cm behind it) go too.
+    from mathutils.bvhtree import BVHTree
+    for _ in range(2):
+        bm.normal_update()
+        tree = BVHTree.FromBMesh(bm)
+        bm.faces.ensure_lookup_table()
+        sheet = []
+        for f in bm.faces:
+            if not any(v in av for v in f.verts):
+                continue
+            c = f.calc_center_median()
+            hit = tree.ray_cast(c - f.normal * 0.5, -f.normal, 15.0)
+            if hit[0] is not None and hit[2] != f.index:
+                sheet.append(f)
+        if not sheet:
             break
-        got = bmesh.ops.holes_fill(bm, edges=new_border, sides=0)["faces"]
+        bmesh.ops.delete(bm, geom=sheet, context="FACES_ONLY")
+        bmesh.ops.delete(bm, geom=[e for e in bm.edges if not e.link_faces], context="EDGES")
+        bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VERTS")
+        slivers += len(sheet)
+    # (and what that cut off: pieces of under 200 faces)
+    bm.faces.ensure_lookup_table()
+    seen2, small = set(), []
+    for f0 in bm.faces:
+        if f0.index in seen2:
+            continue
+        piece, stack = [], [f0]
+        seen2.add(f0.index)
+        while stack:
+            f = stack.pop()
+            piece.append(f)
+            for e in f.edges:
+                for g in e.link_faces:
+                    if g.index not in seen2:
+                        seen2.add(g.index); stack.append(g)
+        if len(piece) < 200:
+            small += piece
+    bmesh.ops.delete(bm, geom=small, context="FACES")
+    slivers += len(small)
+    # Close every hole: the cut's two (the shoulder's socket, the arm's root), and the model's own small ones the arm had
+    # lain over or now shows to the sky (open on the image-to-3D mesh from the start, 900-odd edges).
+    made = []
+    for attempt in range(5):
+        border = [e for e in bm.edges if len(e.link_faces) == 1]
+        if not border:
+            break
+        got = bmesh.ops.holes_fill(bm, edges=border, sides=0)["faces"]
         if not got:
             # (a loop that touches itself, or one ragged with spurs: a beauty fill of its own edges)
-            got = [g for g in bmesh.ops.triangle_fill(bm, use_beauty=True, use_dissolve=False, edges=new_border)["geom"] if isinstance(g, bmesh.types.BMFace)]
+            got = [g for g in bmesh.ops.triangle_fill(bm, use_beauty=True, use_dissolve=False, edges=border)["geom"] if isinstance(g, bmesh.types.BMFace)]
         if not got:
-            # (spurs: dangling single faces at the border go, then try again)
-            spur = [f for f in set(f for e in new_border for f in e.link_faces) if sum(1 for e in f.edges if len(e.link_faces) == 1) >= 2]
+            # (spurs: dangling faces at the border go, then try again)
+            spur = [f for f in set(f for e in border for f in e.link_faces) if sum(1 for e in f.edges if len(e.link_faces) == 1) >= 2]
             if not spur:
                 break
             bmesh.ops.delete(bm, geom=spur, context="FACES_ONLY")
             continue
         made += bmesh.ops.triangulate(bm, faces=got, quad_method="BEAUTY", ngon_method="BEAUTY")["faces"]
-    made = [f for f in made if f.is_valid]
+    made = list(set(f for f in made if f.is_valid))
     bmesh.ops.recalc_face_normals(bm, faces=made)
+    # Each patch one colour, the stone's next to it (a corner's UV taken from an old face across an edge, for the whole
+    # face): UVs carried from round a hole spanned the texture's islands and smeared stripes across it.
     uvl = bm.loops.layers.uv.active
     new = set(made)
-    for f in new:
-        got = []
-        for l in f.loops:
-            uvs = [ol[uvl].uv.copy() for ol in l.vert.link_loops if ol.face not in new]
-            got.append(uvs[0] if uvs else None)
-        known = [g for g in got if g is not None]
-        avg = sum(known, Vector((0.0, 0.0))) / len(known) if known else Vector((0.5, 0.5))
-        for l, g in zip(f.loops, got):
-            l[uvl].uv = g if g is not None else avg
-    left = [e for e in bm.edges if len(e.link_faces) == 1 and e not in pre]
-    top = max(v.co.z for v in av) if av else 0.0
-    print(f"ARM raised: {len(arm)} faces of arm, {len(cut)} cut, {len(scraps)} scrap faces gone, {len(made)} faces close the cut "
-          f"({len(left)} new border edges left open); its hand {top:.0f} cm up")
+    done_uv = set()
+    todo = list(new)
+    for sweep in range(12):
+        rest = []
+        for f in todo:
+            uv = None
+            for e in f.edges:
+                for g in e.link_faces:
+                    if g is f or g in new and g not in done_uv:
+                        continue
+                    for l in g.loops:
+                        if l.vert in e.verts:
+                            uv = l[uvl].uv.copy()
+                            break
+                    if uv is not None:
+                        break
+                if uv is not None:
+                    break
+            if uv is None:
+                rest.append(f)
+                continue
+            for l in f.loops:
+                l[uvl].uv = uv
+            done_uv.add(f)
+        todo = rest
+        if not todo:
+            break
+    left = [e for e in bm.edges if len(e.link_faces) == 1]
+    top = max((v.co.z for v in av if v.is_valid), default=0.0)
+    print(f"ARM raised: {len(arm)} faces of arm, {len(cut)} cut, {len(scraps)} scrap faces gone, {slivers} slivers dropped, "
+          f"{len(made)} faces close the holes ({len(left)} border edges left open, {len(todo)} patches without a colour); its hand {top:.0f} cm up")
     bm.transform(Matrix.Diagonal((1.0 / s0, -1.0 / s0, 1.0 / s0, 1.0)))
     bmesh.ops.reverse_faces(bm, faces=bm.faces)
     bm.to_mesh(obj.data)

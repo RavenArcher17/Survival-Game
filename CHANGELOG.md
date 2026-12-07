@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### The Titan's hand and the falls' streams (12-06, Raven: "keep going")
+
+- **The Paper Titan's raised hand clean up close**: a blade of skin standing by the hand (a sheet the surface's other
+  side within 15 cm of) and drawn-out slivers go; every hole is closed, the model's own as well (900-odd open edges
+  on the image-to-3D mesh, some the arm had lain over), and each patch takes one colour from the stone beside it
+  (carried corner by corner the texture smeared stripes across them). Asset and its tables refreshed.
+- **The falls' streams are water**: a strip of the river material laid 6 cm over the turf, wandering a little and
+  widening to the lip, stones half sunk along its banks; it was a run of flat lagoon-blue boxes as wide as the fall
+  (14 m), a blue plate on the grass from above. The foam roll at the lip (it read as a white plank) is gone: the
+  sheet's own top is white water.
+
 ### The layers' last two rough spots (12-06, Raven: "keep going")
 
 - **The Paper Titan reaches for the sky**: the arm that reached down to the ground ahead of its knee swings up past
