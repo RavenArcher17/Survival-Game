@@ -46,10 +46,26 @@ namespace WRFungalUnderImpl
 
 	const FData::FHall* HallOf(const AWRFungalScenery* A) { const FData& D = FData::Get(); return D.Halls.IsValidIndex(A->Index) && A->Kind == TEXT("hall") ? &D.Halls[A->Index] : D.FindHall(A->SiteId); }
 
-	/** A stalagmite (and its stalactite above when Pair): a lathed cone of flowstone with growth rings. */
+	/** A stalagmite: flowstone grown drip by drip, a broad foot, a column that swells and pinches in rings where the drip
+	 *  changed, a rounded top; a little lean, each its own shade from cream to ochre-brown. (Five rings to a point, 12-06:
+	 *  the Halls' stalagmite forests read as smooth cones, white or dark like traffic cones.) */
 	void Stalagmite(FFg& F, const FVector& Base, float H, float R, int32 Seed)
 	{
-		F.B.M.Lathe(Base - FVector(0, 0, 20.f), FVector::UpVector, H + 20.f, { FVector(0.f, R * 1.3f, R * 1.3f), FVector(0.15f, R, R), FVector(0.5f, R * 0.7f, R * 0.7f), FVector(0.85f, R * 0.3f, R * 0.3f), FVector(1.f, R * 0.08f, R * 0.08f) }, 10, Rgb(216, 203, 176) * 0.58f, 0.5f, (FgH(Seed, 1) - 0.5f) * 0.15f, float(Seed % 17 + 1));
+		TArray<FVector> Prof;
+		const int32 NR = 14;
+		const float Ph = FgH(Seed, 3) * 6.2832f, Fq = 9.f + 7.f * FgH(Seed, 4), Ov = 0.88f + 0.18f * FgH(Seed, 5);
+		for (int32 i = 0; i <= NR; ++i)
+		{
+			const float T = float(i) / NR;
+			float Rr = R * (0.3f + 0.7f * FMath::Pow(1.f - T, 0.8f)) + R * 0.55f * FMath::Square(FMath::Max(0.f, 1.f - T * 6.f));
+			Rr *= 1.f + 0.12f * FMath::Sin(T * Fq + Ph) * (1.f - T * 0.5f);
+			if (T > 0.86f) Rr *= FMath::Sqrt(FMath::Max(0.f, 1.f - FMath::Square((T - 0.86f) / 0.14f)));
+			Prof.Add(FVector(T, FMath::Max(1.f, Rr), FMath::Max(1.f, Rr * Ov)));
+		}
+		const FVector Axis = (FVector::UpVector + FVector(FgH(Seed, 6) - 0.5f, FgH(Seed, 7) - 0.5f, 0.f) * 0.16f).GetSafeNormal();
+		const float Tn = FgH(Seed, 8);
+		const FLinearColor Col = FMath::Lerp(Rgb(216, 203, 176), Rgb(160, 122, 84), Tn * Tn) * FMath::Lerp(0.5f, 0.62f, FgH(Seed, 9));
+		F.B.M.Lathe(Base - FVector(0, 0, 20.f), Axis, H + 20.f, Prof, 12, Col, 0.45f, 0.f, float(Seed % 17 + 1));
 		if (H > 150.f) F.B.SegBox(Base, Base + FVector(0, 0, H * 0.6f), R * 0.7f, R * 0.7f);
 	}
 
@@ -621,7 +637,20 @@ namespace WRFungalUnderImpl
 			const float Ang = 2.f * PI * FgH(261, c);
 			FVector W, Nr;
 			if (!FgWall(D, H->At + FVector(0, 0, 100.f + 600.f * FgH(261, c + 30)), FVector(FMath::Cos(Ang), FMath::Sin(Ang), 0.f), H->Rx * 1.3f, W, &Nr)) continue;
-			F.B.K.Add(FSurf::Stone(Rgb(240, 238, 230) * 0.66f, 0.85f), FVector(30.f, 200.f + 300.f * FgH(261, c + 60), 120.f + 200.f * FgH(261, c + 90)), F.B.Local(W) + F.B.T.InverseTransformVectorNoScale(Nr) * 6.f, F.B.T.InverseTransformVectorNoScale(Nr).Rotation());
+			// The crust in thin flakes set into the rock, each its own size and turn. (12-06: one slab 30 cm thick and up to
+			// 5 m across stood 6 cm off a curved wall: white brick panels floating round the Nitre Gallery.)
+			const FVector Nl = F.B.T.InverseTransformVectorNoScale(Nr);
+			FVector U, V;
+			Nl.FindBestAxisVectors(U, V);
+			for (int32 k = 0; k < 4; ++k)
+			{
+				const FVector Off = U * (FgH(262, c * 4 + k) - 0.5f) * 220.f + V * (FgH(263, c * 4 + k) - 0.5f) * 140.f;
+				FVector Wk = W, Nk = Nr;
+				if (!FgWall(D, W + Off + Nr * 120.f, -Nr, 400.f, Wk, &Nk)) continue;
+				const FVector Nkl = F.B.T.InverseTransformVectorNoScale(Nk);
+				F.B.K.Add(FSurf::Rock(Rgb(240, 238, 230) * 0.62f, 0.9f), FVector(5.f, 50.f + 110.f * FgH(264, c * 4 + k), 30.f + 80.f * FgH(265, c * 4 + k)), F.B.Local(Wk) - Nkl * 1.5f,
+					FRotator(Nkl.Rotation().Pitch, Nkl.Rotation().Yaw, 360.f * FgH(266, c * 4 + k)));
+			}
 		}
 		for (int32 b = 0; b < 4; ++b)
 		{
@@ -694,7 +723,11 @@ namespace WRFungalUnderImpl
 			F.B.K.Add(Carved(0.9f), FVector(500.f, 200.f, 80.f), C + FVector(0, 0, 40.f));
 			const bool bBroken = m == 2;
 			const float H = 1600.f, R = 420.f;
-			if (!bBroken) F.B.M.Lathe(C + FVector(0, 0, 80.f), FVector::UpVector, H, { FVector(0.f, R, R * 0.6f), FVector(0.4f, R * 1.1f, R * 0.7f), FVector(0.8f, R * 0.7f, R * 0.5f), FVector(1.f, R * 0.3f, R * 0.3f) }, 16, ClayC(), 0.9f);
+			// (the mould takes the titan's shape inside it, hips, chest, shoulders, a neck and a head: four rings made a
+			// faceted clay crate, 12-06)
+			if (!bBroken) F.B.M.Lathe(C + FVector(0, 0, 80.f), FVector::UpVector, H, { FVector(0.f, R * 0.85f, R * 0.55f), FVector(0.12f, R * 0.95f, R * 0.6f), FVector(0.3f, R * 0.88f, R * 0.56f),
+				FVector(0.42f, R * 0.8f, R * 0.52f), FVector(0.56f, R * 1.02f, R * 0.66f), FVector(0.68f, R * 1.12f, R * 0.7f), FVector(0.74f, R * 1.05f, R * 0.64f), FVector(0.78f, R * 0.5f, R * 0.46f),
+				FVector(0.82f, R * 0.42f, R * 0.42f), FVector(0.9f, R * 0.5f, R * 0.5f), FVector(0.97f, R * 0.4f, R * 0.4f), FVector(1.f, R * 0.12f, R * 0.12f) }, 20, ClayC() * (0.9f + 0.2f * FgH(291, m + 40)), 0.9f, 0.f, float(m + 3));
 			else
 			{
 				// The broken one: shards of the mould flung outward from the inside, the bier bare.
@@ -808,8 +841,13 @@ namespace WRFungalUnderImpl
 		const FName Id = H->Id;
 		const int32 Sd = int32(GetTypeHash(Id) % 997u);
 		const FVector Tw = HeartDir(F.B, FVector::ZeroVector);
-		// The city's light: amber point lights at the room's corners (lit like a town at dusk, fungal 2.5).
-		F.B.Lamp(FVector(0.f, 0.f, FMath::Min(H->H * 0.6f, 900.f)), AmberC(), 3500.f, FMath::Max(H->Rx, H->Ry) * 1.6f);
+		// The city's light: warm point lights at the room's corners (lit like a town at dusk, fungal 2.5). (Two, off the
+		// middle, 12-06: one in the middle stood inside the Elders' Tower, and the rooms were lit by their walls' own amber
+		// glow alone, one flat orange haze.)
+		for (const float S : { -1.f, 1.f })
+		{
+			F.B.Lamp(FVector(S * H->Rx * 0.5f, S * H->Ry * 0.35f, FMath::Min(H->H * 0.6f, 900.f)), FMath::Lerp(AmberC(), FireLight(), 0.5f), 2600.f, FMath::Max(H->Rx, H->Ry) * 1.4f);
+		}
 		if (Id == TEXT("HG1"))
 		{
 			// The Lantern Street: cap-houses on both sides, a summited Deepfarmer on every roof facing the Heart's dome.

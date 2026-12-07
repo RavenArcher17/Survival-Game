@@ -24,6 +24,7 @@
 #include "Components/PointLightComponent.h"
 #include "Engine/World.h"
 #include "Materials/MaterialInterface.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "ProceduralMeshComponent.h"
 
 namespace WRSkyIslandImpl
@@ -427,7 +428,18 @@ void AWRSkyScenery::BuildIsland()
 		else
 		{
 			P->CreateMeshSection_LinearColor(0, Out->V, Out->T, Out->N, Out->UV, Out->C, Out->Tan, bSolid);
-			if (Ground && bDrawn && !bServer) P->SetMaterial(0, Ground);
+			// The rim and the root in their own rock (M_SkyRoot, the light from below set by UWRSkyWorld): in the ground's
+			// material their texture smeared down every face in tan and white blotches (12-06).
+			UMaterialInterface* Look = Ground;
+			if (Out == &Rim && !bServer)
+			{
+				bool bNew = false;
+				if (UWRSkyWorld* SW = UWRSkyWorld::Get(this))
+				{
+					if (UMaterialInstanceDynamic* RootLook = SW->SkyDecorLook(TEXT("root"), LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Terrain/M_SkyRoot.M_SkyRoot")), bNew)) Look = RootLook;
+				}
+			}
+			if (Look && bDrawn && !bServer) P->SetMaterial(0, Look);
 		}
 		if (Cull > 0.f) P->SetCullDistance(Cull);
 		P->RegisterComponent();
@@ -657,7 +669,33 @@ void AWRSkyScenery::BuildIsland()
 	{
 		const float WZ = I.WaterZ() - WRSkyIsles::DriftOf(I.Index).Z - C0.Z;
 		const float WR = I.bLagoon ? I.RMin() * 0.74f : I.RMin() * 0.26f;
-		B.K.Disc(WRSkyLook::SkLagoonWater(), FVector(0, 0, WZ - 3.f), FVector::UpVector, WR * 2.f, 6.f);
+		// The water fills its basin to the shore: a fan out along the island's own outline to where the ground has risen
+		// over it (0.82 of the way out for a lagoon, 0.27 for a pool), seen from above and from under it. (A disc of 0.74 the
+		// short radius stood over the basin's floor where the outline runs long, a raised turquoise plate with a dark rim
+		// round it, 12-06.)
+		{
+			FWRToolMesh& M = B.M;
+			const int32 N = 96, C0i = M.Verts.Num();
+			const float K = I.bLagoon ? 0.82f : 0.27f;
+			const FColor Wc = FWRToolMesh::Pack(SkSRGB(0x4E, 0x7A, 0x8A) * 0.45f, 0.04f);
+			M.Verts.Add(FVector(0.f, 0.f, WZ - 3.f));
+			M.Normals.Add(FVector::UpVector);
+			M.UVs.Add(FVector2D::ZeroVector);
+			M.Colors.Add(Wc);
+			for (int32 k = 0; k < N; ++k)
+			{
+				const float A = 2.f * PI * k / N, Rr = I.EdgeRadius(A) * K;
+				M.Verts.Add(FVector(FMath::Cos(A) * Rr, FMath::Sin(A) * Rr, WZ - 3.f));
+				M.Normals.Add(FVector::UpVector);
+				M.UVs.Add(FVector2D(FMath::Cos(A), FMath::Sin(A)) * (Rr / 400.f));
+				M.Colors.Add(Wc);
+			}
+			for (int32 k = 0; k < N; ++k)
+			{
+				const int32 P0 = C0i + 1 + k, P1 = C0i + 1 + (k + 1) % N;
+				M.Tris.Append({ C0i, P1, P0, C0i, P0, P1 });
+			}
+		}
 		{
 			// The swimmable water is every machine's (the movement it gives is predicted).
 			FActorSpawnParameters SP;

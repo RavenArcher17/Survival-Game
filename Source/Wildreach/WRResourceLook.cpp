@@ -394,7 +394,9 @@ void WRResourceLook::Apply(AWRResourceNode* Node, UStaticMeshComponent* Collider
 		// point by point in M_CrystalGlow so it lights by sound with its hall (WRCrystal::NodeLook).
 		const bool bBig = Item == TEXT("resonant_crystal");
 		Place(Fit(Main, FVector(bBig ? 210.f : 140.f, bBig ? 180.f : 120.f, bBig ? 60.f : 40.f), 20.f, FRotator(Rand.FRandRange(-5.f, 5.f), 0.f, Rand.FRandRange(-5.f, 5.f))));
-		Tint(RockMaterial(Node, Item == TEXT("selenite") ? FLinearColor(FColor(64, 60, 58)) * 0.6f : FLinearColor(FColor(28, 28, 32)) * 0.7f));
+		// (the rind a basalt grey you can see, 12-06: at under 1% back, with its crystal unlit at rest, a resonant node lay in
+		// the Waking Geode as a black slab)
+		Tint(RockMaterial(Node, Item == TEXT("selenite") ? FLinearColor(0.5f, 0.49f, 0.47f) : FLinearColor(0.34f, 0.33f, 0.36f)));
 		Bits->SetStaticMesh(Shard);
 		// Agate bands where the rind broke: cream and rust chips round the foot.
 		Bits->SetMaterial(0, RockMaterial(Node, (Seed % 2 ? FLinearColor(FColor(230, 216, 192)) : FLinearColor(FColor(168, 90, 58))) * 1.6f));

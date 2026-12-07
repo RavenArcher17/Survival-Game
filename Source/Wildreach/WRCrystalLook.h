@@ -20,17 +20,19 @@ namespace WRCrystalLook
 	using WRForestLook::Rgb;
 
 	// ---- the palette (linear, dimmed as the look kit's tinted blocks want it) ----
-	inline FSurf Basalt(float K = 1.f) { return FSurf::Stone(Rgb(28, 28, 32) * 0.8f * K, 0.82f); }
-	inline FSurf Dressed(float K = 1.f) { return FSurf::Stone(Rgb(42, 42, 48) * 0.8f * K, 0.78f); }
-	inline FSurf Polished(float K = 1.f) { return FSurf::Glaze(Rgb(22, 22, 26) * 0.8f * K, 0.18f); }
+	// (12-06: basalt and dressed basalt a grey you can see, as the caves' hewn rock is: at 28 and 42 sRGB, 1-2% back, every
+	// stair tread, chime arch, pillar and kerb read as a black paper cut-out against the rock)
+	inline FSurf Basalt(float K = 1.f) { return FSurf::Stone(Rgb(62, 62, 68) * 0.8f * K, 0.82f); }
+	inline FSurf Dressed(float K = 1.f) { return FSurf::Stone(Rgb(80, 80, 88) * 0.8f * K, 0.78f); }
+	inline FSurf Polished(float K = 1.f) { return FSurf::Glaze(Rgb(40, 40, 46) * 0.8f * K, 0.18f); }
 	inline FSurf SaltRim(float K = 1.f) { return FSurf::Stone(Rgb(216, 212, 204) * 0.62f * K, 0.9f); }
 	inline FSurf Bronze(float K = 1.f) { return FSurf::Steel(Rgb(140, 106, 58) * 0.6f * K, 0.45f); }
 	inline FSurf Verdigris(float K = 1.f) { return FSurf::Steel(Rgb(84, 140, 122) * 0.5f * K, 0.62f); }
 	inline FSurf Lead(float K = 1.f) { return FSurf::Steel(Rgb(90, 92, 98) * 0.55f * K, 0.6f); }
 	inline FSurf Iron(float K = 1.f) { return FSurf::Steel(FLinearColor(0.03f, 0.028f, 0.027f) * K, 0.7f); }
-	inline FSurf Timber(float K = 1.f) { return FSurf::Wood(Rgb(84, 68, 54) * 0.45f * K); }
+	inline FSurf Timber(float K = 1.f) { return FSurf::Wood(Rgb(118, 94, 70) * 0.5f * K); }
 	inline FSurf Drift(float K = 1.f) { return FSurf::Wood(Rgb(148, 140, 126) * 0.45f * K); }
-	inline FSurf Tarred(float K = 1.f) { return FSurf::Wood(Rgb(36, 30, 26) * 0.6f * K); }
+	inline FSurf Tarred(float K = 1.f) { return FSurf::Wood(Rgb(58, 48, 40) * 0.6f * K); }
 	inline FSurf Canvas(float K = 1.f) { return FSurf::Cloth(Rgb(196, 186, 160) * 0.48f * K); }
 	inline FSurf Rope(float K = 1.f) { return FSurf::Cloth(Rgb(156, 132, 96) * 0.5f * K); }
 	inline FSurf Wool(float K = 1.f) { return FSurf::Cloth(Rgb(150, 138, 120) * 0.5f * K); }
@@ -60,7 +62,11 @@ namespace WRCrystalLook
 	inline FLinearColor VioletLight() { return FLinearColor(FColor(150, 100, 255)); }
 	inline FLinearColor LilacLight() { return FLinearColor(FColor(216, 208, 255)); }
 	inline FLinearColor FireLight() { return FLinearColor(FColor(255, 170, 90)); }
-	inline FLinearColor TimberC() { return Rgb(84, 68, 54) * 0.45f; }
+	/** Basalt for the code-grown rocks and boulders (as Basalt(): at 28-46 sRGB they read as black holes in the caves). */
+	inline FLinearColor BasaltC(float K = 1.f) { return Rgb(66, 66, 74) * 0.8f * K; }
+	/** The same basalt as a boulder's tint (B.Rock, M_Rock: its texture is dark, a tint about 3x the colour you see). */
+	inline FLinearColor BasaltRockTint(float K = 1.f) { return FLinearColor(0.34f, 0.33f, 0.36f) * K; }
+	inline FLinearColor TimberC() { return Rgb(118, 94, 70) * 0.5f; }
 	inline FLinearColor RopeC() { return Rgb(156, 132, 96) * 0.5f; }
 	inline FLinearColor BronzeC() { return Rgb(140, 106, 58) * 0.6f; }
 	inline FLinearColor BoneC() { return Rgb(217, 207, 184) * 0.66f; }

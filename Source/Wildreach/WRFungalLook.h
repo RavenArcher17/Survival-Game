@@ -146,6 +146,24 @@ namespace WRFungalLook
 		const int32 StemSides = FMath::Clamp(FMath::RoundToInt(StemR / 4.f), 14, 28), CapSides = FMath::Clamp(FMath::RoundToInt(CapR / 12.f), 20, 48);
 		// The stipe: a bulb at its foot, a long gentle taper, a little flare under the cap.
 		F.B.M.Lathe(Base - U * 10.f, U, H + 10.f, { FVector(0.f, StemR * 1.55f, StemR * 1.5f), FVector(0.08f, StemR * 1.2f, StemR * 1.2f), FVector(0.5f, StemR, StemR), FVector(0.9f, StemR * 0.92f, StemR * 0.92f), FVector(1.f, StemR * 1.18f, StemR * 1.18f) }, StemSides, Stipe, 0.8f, Bend, float(Seed % 37 + 1));
+		// (12-06: the giants' stipes read as white pipes) The foot stained with the earth it grew from; a parasol's stem
+		// banded in brown snakeskin below its ring.
+		if (StemR > 20.f && Kind != ECap::Deep && Kind != ECap::Glowcap && Kind != ECap::Puff)
+		{
+			const FLinearColor Soil = FMath::Lerp(Stipe, Rgb(120, 96, 70) * 0.5f, 0.7f);
+			F.B.M.Lathe(Base - U * 10.f, U, H * 0.12f + 10.f, { FVector(0.f, StemR * 1.62f, StemR * 1.57f), FVector(0.5f, StemR * 1.34f, StemR * 1.34f), FVector(1.f, StemR * 1.24f, StemR * 1.24f) }, StemSides, Soil, 0.9f, 0.f, float(Seed % 37 + 2));
+			if (Kind == ECap::Parasol)
+			{
+				// (thin, uneven and faint: five even brown rings read as hose clamps, 12-06)
+				for (int32 b = 0; b < 7; ++b)
+				{
+					const float T = 0.14f + 0.07f * b + 0.05f * FgH(Seed, b + 70);
+					// (the stipe's own radius there, from its profile above, the band just proud of it)
+					const float Rs = StemR * (T < 0.5f ? FMath::Lerp(1.2f, 1.f, (T - 0.08f) / 0.42f) : FMath::Lerp(1.f, 0.92f, (T - 0.5f) / 0.4f));
+					F.B.M.Lathe(Base + U * (H * T), U, StemR * (0.12f + 0.2f * FgH(Seed, b + 90)), { FVector(0.f, Rs * 1.03f, Rs * 1.03f), FVector(0.5f, Rs * 1.06f, Rs * 1.06f), FVector(1.f, Rs * 1.03f, Rs * 1.03f) }, StemSides, FMath::Lerp(Stipe, Rgb(150, 118, 84) * 0.5f, 0.45f), 0.9f);
+				}
+			}
+		}
 		const FVector Top = Base + U * H + FVector(Bend * H * 0.25f, 0.f, 0.f);
 		FLinearColor CapC = Kind == ECap::Parasol ? TanC() : Kind == ECap::Ink ? IvoryC() : Kind == ECap::Honey ? HoneyC() : Kind == ECap::Umbrella ? UmberC() : Kind == ECap::Spring ? Rgb(196, 184, 160) * 0.62f : Kind == ECap::Puff ? Rgb(237, 230, 214) * 0.62f : IvoryC();
 		if (CapTint) CapC = *CapTint;

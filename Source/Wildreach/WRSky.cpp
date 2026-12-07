@@ -470,6 +470,16 @@ void AWRSky::FindMapLights()
 		SkyLight = It->GetLightComponent();
 		SkyIntensity = SkyLight.IsValid() ? SkyLight->Intensity : 1.f;
 	}
+	// Light from below the horizon: the land and the sea throw some of the day back up (12-06: with the engine's black
+	// lower half, every face turned down high over the land, the sky islands' roots and the plank bridges' undersides,
+	// drew black; near the ground Lumen's own bounce wins anyway). sky.lowerHemisphere "r,g,b" sRGB, "" to leave it.
+	if (USkyLightComponent* SkyL = SkyLight.Get())
+	{
+		const FString Lh = FWRTuning::Get().Str(TEXT("sky.lowerHemisphere"), TEXT("96,94,88"));
+		TArray<FString> C;
+		Lh.ParseIntoArray(C, TEXT(","));
+		if (C.Num() >= 3) SkyL->SetLowerHemisphereColor(FLinearColor(FColor(uint8(FCString::Atoi(*C[0])), uint8(FCString::Atoi(*C[1])), uint8(FCString::Atoi(*C[2])))));
+	}
 	for (TActorIterator<ASkyAtmosphere> It(GetWorld()); It && !Atmosphere.IsValid(); ++It)
 	{
 		Atmosphere = It->GetComponent();

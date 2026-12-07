@@ -130,9 +130,11 @@ namespace WRCrystalCavesImpl
 			{
 				// Quartz sand worn level, crystal dust drifted into lilac-white patches, its specks glittering. (Dry and
 				// rough: at 0.45 gloss the sand mirrored the dark dome and every geode's floor read as wet navy slate.)
+				// (12-06: a darker sand, with grit and fallen stones in it (the material's): pale lilac-white all over, the
+				// floors read as a plain of cloud under the dome)
 				G = 0.12f;
 				L.Glitter = 1.f;
-				return FMath::Lerp(Lin(186, 178, 172), Lin(214, 204, 244), Sm(0.15f, 0.55f, Patch)) * 0.9f;
+				return FMath::Lerp(Lin(150, 142, 138), Lin(178, 168, 202), Sm(0.15f, 0.55f, Patch)) * 0.8f;
 			}
 			// The geode's lining: agate bands round the lower walls (the real cross-section, cream, rust and blue-grey),
 			// then the crystal: quartz points white giving way to amethyst violet up the dome.
@@ -158,9 +160,11 @@ namespace WRCrystalCavesImpl
 		{
 			if (bFloor)
 			{
-				// Polished black basalt, the Chladni dust lying lilac-white on it.
-				G = 0.7f;
+				// Polished black basalt flagstones (the material's joints), the Chladni dust lying lilac-white on it. (12-06: at
+				// 0.7 gloss with the rock's grain for relief, the Vault's and the Severance's floors read as choppy water.)
+				G = 0.55f;
 				L.Glitter = 0.4f;
+				L.Courses = 1.f;
 				return FMath::Lerp(Lin(20, 20, 24), Lin(216, 208, 255) * 0.7f, Sm(0.35f, 0.75f, Patch) * 0.6f) * 0.7f;
 			}
 			// Dressed basalt in courses (a darker joint every 60 cm: the material's).

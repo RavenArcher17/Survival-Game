@@ -294,7 +294,7 @@ namespace WRCrystalUnder
 				const float Hh = 500.f + 600.f * Hash(Seed, p);
 				B.K.Add(Dressed(), FVector(260.f, 260.f, Hh), P + FVector(0, 0, Hh * 0.5f), FRotator(0.f, Ang * 57.3f, 0.f));
 				B.Box(P + FVector(0, 0, Hh * 0.5f), FVector(130.f, 130.f, Hh * 0.5f), FRotator(0.f, Ang * 57.3f, 0.f));
-				for (int32 r = 0; r < 4; ++r) B.Rock(r + p * 4, FVector(140.f, 110.f, 90.f), P + FVector((Hash(p, r) - 0.5f) * 500.f, (Hash(p, r + 5) - 0.5f) * 500.f, 0.f), FRotator(0.f, Hash(p, r) * 360.f, 0.f), Rgb(42, 42, 48) * 0.8f, false, 10.f);
+				for (int32 r = 0; r < 4; ++r) B.Rock(r + p * 4, FVector(140.f, 110.f, 90.f), P + FVector((Hash(p, r) - 0.5f) * 500.f, (Hash(p, r + 5) - 0.5f) * 500.f, 0.f), FRotator(0.f, Hash(p, r) * 360.f, 0.f), BasaltRockTint(), false, 10.f);
 			}
 		}
 		if (H.Arena == TEXT("echo_warden"))
@@ -306,7 +306,7 @@ namespace WRCrystalUnder
 			{
 				const float Ang = c * PI * 0.5f;
 				const FVector P(FMath::Cos(Ang) * H.Rx * 0.62f, FMath::Sin(Ang) * H.Ry * 0.62f, 0.f);
-				for (int32 s = 0; s < 8; ++s) B.Rock(s + c * 8, FVector(30.f, 26.f, 22.f), P * 1.3f + FVector((Hash(c, s) - 0.5f) * 160.f, (Hash(c, s + 9) - 0.5f) * 160.f, 0.f), FRotator(0.f, Hash(c, s) * 360.f, 0.f), Rgb(40, 40, 46) * 0.7f, false, 3.f);
+				for (int32 s = 0; s < 8; ++s) B.Rock(s + c * 8, FVector(30.f, 26.f, 22.f), P * 1.3f + FVector((Hash(c, s) - 0.5f) * 160.f, (Hash(c, s + 9) - 0.5f) * 160.f, 0.f), FRotator(0.f, Hash(c, s) * 360.f, 0.f), BasaltRockTint(0.9f), false, 3.f);
 			}
 		}
 		if (H.Shrine == TEXT("great"))
@@ -433,7 +433,7 @@ namespace WRCrystalUnder
 	 *  Wardcarver who opened it dead in the middle, his mallet by his hand. */
 	void BrokenNest(FBuild& B)
 	{
-		const FLinearColor Basal = Rgb(30, 30, 34) * 0.7f;
+		const FLinearColor Basal = BasaltC(0.85f);
 		for (const float S : { -1.f, 1.f })
 		{
 			B.Ball(FVector(S * 90.f, 0.f, 180.f), 200.f, Basal, 0.8f);
@@ -742,7 +742,7 @@ namespace WRCrystalUnder
 		if (Kind == TEXT("nest_geode"))
 		{
 			// A sealed Geodemite nest: a basalt-skinned geode 2.2 m round, its seam glowing faint violet.
-			B.Ball(FVector(0, 0, 110.f), 110.f, Rgb(30, 30, 34) * 0.7f, 0.8f);
+			B.Ball(FVector(0, 0, 110.f), 110.f, BasaltC(0.85f), 0.8f);
 			B.K.Add(HoleGlow(0.35f), FVector(4.f, 200.f, 160.f), FVector(0, 0, 110.f), FRotator(0.f, 30.f, 10.f));
 			B.Box(FVector(0, 0, 110.f), FVector(100.f, 100.f, 100.f));
 		}
@@ -806,7 +806,7 @@ namespace WRCrystalUnder
 		}
 		else if (Kind == TEXT("resonant_outcrop"))
 		{
-			for (int32 r = 0; r < 3; ++r) B.Rock(r + Seed, FVector(200.f, 160.f, 120.f), FVector((Hash(Seed, r) - 0.5f) * 400.f, (Hash(Seed, r + 4) - 0.5f) * 400.f, 0.f), FRotator(0.f, Hash(Seed, r + 8) * 360.f, 0.f), Rgb(36, 32, 44) * 0.7f, true, 30.f);
+			for (int32 r = 0; r < 3; ++r) B.Rock(r + Seed, FVector(200.f, 160.f, 120.f), FVector((Hash(Seed, r) - 0.5f) * 400.f, (Hash(Seed, r + 4) - 0.5f) * 400.f, 0.f), FRotator(0.f, Hash(Seed, r + 8) * 360.f, 0.f), BasaltRockTint(1.05f), true, 30.f);
 		}
 		// cave_lake: its pool row draws the water (PoolLook through its alcove hall).
 	}

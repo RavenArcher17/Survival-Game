@@ -1304,6 +1304,17 @@ void AWRFungalScenery::BuildFungal()
 		UE_LOG(LogWildreach, Warning, TEXT("FUNGAL scenery: no builder for kind %s (%s)"), *K.ToString(), *SiteId.ToString());
 		return;
 	}
+	// Under the rock the kit gives the faint light of its own the caverns' rock does (M_FungalRock's CaveAmbient; a tinted
+	// block's glow is x4), so a stall or a stair reads against a glowing wall instead of as a black cut-out (12-06).
+	if (GetNetMode() != NM_DedicatedServer)
+	{
+		const float Amb = WRTune(TEXT("fungalWorld.kitCaveGlow"), 0.008f);
+		const FTransform& Tr = GetActorTransform();
+		for (FWRLookBlock& Bl : F.B.Day)
+		{
+			if (Bl.Glow < Amb && (bUnder || WRFungal::UnderRock(Tr.TransformPosition(Bl.Centre)))) Bl.Glow = Amb;
+		}
+	}
 	F.Finish();
 	if (Cull > 0.f && GetNetMode() != NM_DedicatedServer)
 	{

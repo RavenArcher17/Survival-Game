@@ -177,7 +177,10 @@ void WRSkyParts::Bridge(FCtx& C)
 				if (UMaterialInterface* Mat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Terrain/M_Rock.M_Rock")))
 				{
 					UMaterialInstanceDynamic* MID = UMaterialInstanceDynamic::Create(Mat, A);
-					MID->SetVectorParameterValue(TEXT("Tint"), SkRimColour(Zone, 0.4f) * (bWeak ? 0.55f : 0.75f));
+					// (pale worn slabs with grit in their hollows, 12-06: at 0.75 of the rim's colour the boulders' dark rock on a flat
+					// 8 m deck read as choppy dark water from its end)
+					MID->SetVectorParameterValue(TEXT("Tint"), SkRimColour(Zone, 0.4f) * (bWeak ? 0.95f : 1.4f));
+					MID->SetScalarParameterValue(TEXT("Dust"), 0.45f);
 					M->SetMaterial(0, MID);
 				}
 				M->RegisterComponent();

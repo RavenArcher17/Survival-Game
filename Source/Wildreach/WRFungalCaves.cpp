@@ -85,6 +85,7 @@ namespace WRFungalCavesImpl
 		FName Zone = D.ShapeZone(Shape);
 		float Floor = P.Z, H = 1000.f, Blend = 0.f;
 		bool bDoline = false, bRiver = false, bChasm = false;
+		float LakeUp = -1.f;
 		FName BlendZone = NAME_None;
 		if (Shape >= 0 && Shape < D.Halls.Num())
 		{
@@ -93,6 +94,7 @@ namespace WRFungalCavesImpl
 			H = Hl.IsDoline() ? FMath::Max(1000.f, Hl.Top - Hl.At.Z) : Hl.H;
 			bDoline = Hl.IsDoline();
 			bChasm = Hl.IsChasm();
+			if (Hl.Lake > 0.f) LakeUp = Hl.Lake;
 		}
 		else if (Shape >= D.Halls.Num() && Shape < D.Halls.Num() + D.Tubes.Num())
 		{
@@ -119,7 +121,8 @@ namespace WRFungalCavesImpl
 				const float MossSign = bDoline ? -1.f : 1.f;
 				if (bFloor) { L.Moss = MossSign * 0.15f * FcSm(0.3f, 0.8f, Patch); R = 0.95f; return FMath::Lerp(FcLin(70, 56, 40), FcLin(94, 122, 58), FcSm(-0.4f, 0.3f, Patch)) * 0.8f; }
 				// (less of it, 12-05: the Cloud Room's walls and roof were covered in cyan like camouflage paint)
-				if (bCeil) { L.Moss = 0.1f + 0.25f * FcSm(0.1f, 0.7f, Patch); return Lime * 0.75f; }
+				// (thinner again, 12-06: the Waking Hollow's roof was flecked all over in cyan blotches)
+				if (bCeil) { L.Moss = 0.05f + 0.16f * FcSm(0.1f, 0.7f, Patch); return Lime * 0.75f; }
 				const float Moss = FcSm(0.25f, -0.15f, Rel - 0.3f * Patch);
 				L.Moss = bDoline ? -FcSm(0.35f, 0.7f, Rel) * FcSm(-0.2f, 0.4f, Patch) : 0.03f + 0.27f * FcSm(0.15f, 0.7f, Patch);
 				return FMath::Lerp(Lime, FcLin(94, 122, 58) * 0.75f, Moss * 0.8f);
@@ -131,21 +134,20 @@ namespace WRFungalCavesImpl
 				if (bFloor)
 				{
 					const float Carpet = FcSm(-0.35f, 0.15f, Patch);
-					// (a carpet in patches, 12-05: all of Starfall Hall's floor glowed in a cyan camouflage)
-					L.Moss = 0.1f + 0.42f * Carpet;
+					// (a carpet in patches, 12-05: all of Starfall Hall's floor glowed in a cyan camouflage; thinner, 12-06: the
+					// Lure Gallery's and the Sand Falls' floors still read as a cyan camouflage carpet)
+					L.Moss = 0.05f + 0.28f * Carpet;
 					R = 0.92f;
 					return FMath::Lerp(FcLin(70, 66, 58), FcLin(86, 92, 70), Carpet) * 0.8f;
 				}
-				if (bCeil || Rel > 0.7f)
-				{
-					L.Star = 1.f;
-					R = 0.7f;
-					return FcLin(18, 20, 22);
-				}
-				L.Bands = 1.f;
-				L.Moss = 0.1f * FcSm(0.5f, 0.9f, Patch);
-				R = 0.6f;
-				return FMath::Lerp(FcLin(216, 203, 176), FcLin(190, 176, 150), FcSm(-0.3f, 0.5f, Patch)) * 0.72f;
+				// The roof fades in up the walls by height alone (12-06: switched on where a face turned down, every bump of a
+				// lumpy roof that faced sideways stayed pale flowstone, hard-edged patches like static over the Sand Falls' roof).
+				const float Roof = FcSm(0.45f, 0.8f, Rel);
+				L.Star = Roof;
+				L.Bands = 1.f - Roof;
+				L.Moss = 0.1f * FcSm(0.5f, 0.9f, Patch) * (1.f - Roof);
+				R = FMath::Lerp(0.6f, 0.7f, Roof);
+				return FMath::Lerp(FMath::Lerp(FcLin(216, 203, 176), FcLin(190, 176, 150), FcSm(-0.3f, 0.5f, Patch)) * 0.72f, FcLin(18, 20, 22), Roof);
 			}
 			if (Z == TEXT("F4"))
 			{
@@ -161,20 +163,27 @@ namespace WRFungalCavesImpl
 			{
 				// The Grottos: rimstone cream floors and dams, teal-tinted walls, a glowing teal band at the waterline.
 				if (bFloor) { R = 0.55f; return bRiver ? FMath::Lerp(FcLin(224, 212, 188), FcLin(120, 112, 98), FcSm(0.f, 0.6f, Patch)) * 0.78f : FcLin(224, 212, 188) * 0.78f; }
-				const float Line = FcSm(300.f, 60.f, FMath::Abs(Up - 150.f));
-				L.Smooth = 0.45f * Line;
+				// The waterline's glow only where there is water, a lake's shore or a river's banks, soft over metres. (12-06: a
+				// 1.2 m band 1.5 m up every grotto's wall, water or none, its edges stepped by the skin's 1.5 m cells, read as a
+				// jagged neon strip round the Steeping Vats and the Toad Leaps.)
+				const float WaterUp = LakeUp > 0.f ? LakeUp : bRiver ? 30.f : -1.f;
+				const float Line = WaterUp > 0.f ? FcSm(450.f, 0.f, FMath::Abs(Up - WaterUp)) : 0.f;
+				L.Smooth = 0.16f * Line;
 				L.Moss = bCeil ? 0.25f : 0.f;
 				R = 0.6f;
-				return FMath::Lerp(FMath::Lerp(FcLin(150, 170, 160), FcLin(200, 196, 180), FcSm(-0.3f, 0.5f, Patch)) * 0.75f, FcLin(30, 140, 134) * 0.7f, Line * 0.6f);
+				return FMath::Lerp(FMath::Lerp(FcLin(150, 170, 160), FcLin(200, 196, 180), FcSm(-0.3f, 0.5f, Patch)) * 0.75f, FcLin(30, 140, 134) * 0.7f, Line * 0.4f);
 			}
 			if (Z == TEXT("HG"))
 			{
 				// The Heart Grotto: a grown city: a living mycelium membrane, warm amber veins, honey light everywhere.
 				L.Vein = bFloor ? 0.12f : 0.4f;   // (sparse, 12-05: the whole chamber was netted in amber cracks)
-				L.Smooth = -0.22f;
+				// (12-06: the honey light in patches and low, the membrane a paler cream, so the lamps and the amber veins carry
+				// the light: at -0.22 everywhere, walls, lamps and glow all one amber, the grotto glowed one flat orange haze, no
+				// shape to a wall, every stall and the Elders' Tower black against it)
+				L.Smooth = -(0.015f + 0.035f * FcSm(-0.2f, 0.6f, Patch));
 				R = 0.6f;
-				if (bFloor) return FMath::Lerp(FcLin(196, 186, 160), FcLin(232, 160, 64), 0.25f) * 0.75f;
-				return FMath::Lerp(FcLin(214, 196, 160), FcLin(232, 160, 64), 0.3f) * 0.75f;
+				if (bFloor) return FMath::Lerp(FcLin(196, 186, 160), FcLin(232, 160, 64), 0.1f) * 0.75f;
+				return FMath::Lerp(FcLin(214, 200, 172), FcLin(232, 160, 64), 0.12f) * 0.75f;
 			}
 			return Lime;
 		};

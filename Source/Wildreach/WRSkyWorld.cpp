@@ -42,6 +42,7 @@
 #include "Misc/ScopeExit.h"
 #include "GameFramework/PlayerController.h"
 #include "Net/UnrealNetwork.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "ProceduralMeshComponent.h"
 
 using namespace WRSkyLook;
@@ -1940,6 +1941,13 @@ void UWRSkyWorld::StepLights(float Dt)
 	LightClock = 0.5f;
 	UWorld* World = GetWorld();
 	const bool bNight = AWRGameState::IsNightIn(World);
+	// The islands' roots: the light thrown up from the land and the sea below, with the day (M_SkyRoot's Bounce).
+	if (const TObjectPtr<UMaterialInstanceDynamic>* Root = DecorLooks.Find(TEXT("root")); Root && *Root)
+	{
+		const AWRGameState* GS = World->GetGameState<AWRGameState>();
+		const float Day = GS ? GS->GetDaylight() : 1.f;
+		(*Root)->SetScalarParameterValue(TEXT("Bounce"), FMath::Lerp(WRTune(TEXT("skyWorld.rootBounceNight"), 0.04f), WRTune(TEXT("skyWorld.rootBounceDay"), 0.75f), Day));
+	}
 	for (const TWeakObjectPtr<AWRSkyScenery>& W : Scenery)
 	{
 		AWRSkyScenery* S = W.Get();

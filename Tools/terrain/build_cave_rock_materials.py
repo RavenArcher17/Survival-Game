@@ -1,7 +1,7 @@
 """The two underground layers' rock (the Crystal caves, the Fungal caverns) and the steep walls lined over the island's
 ground where it was cut into them (the Great Doline). Safe to re-run.
 Run: UnrealEditor-Cmd Wildreach.uproject -run=pythonscript -script="Tools/terrain/build_cave_rock_materials.py"
-     WR_MATERIALS=crystal (comma list of crystal, fungal, wall) rebuilds only those.
+     WR_MATERIALS=crystal (comma list of crystal, fungal, wall, skyroot) rebuilds only those.
 
 Shares the graph helpers of Tools/make_build_materials.py (read from it, up to its first material). All three have no
 tangents: they light world-space normals made here (tangent_space_normal off), the MW rock's grain projected along the
@@ -28,6 +28,9 @@ speck broke into sharp triangles).
                  thick and each its own shade, cross joints, dark streaks down from the rim; the mesh's UVs run round
                  the wall and up it in metres (no stretch). Vertex rgb its colour, alpha how much of it shows (dithered
                  at its edges, where the ground isn't steep).
+  M_SkyRoot      the sky islands' rim and root (WRSkyIsland): vertex rgb its strata colour; the MW rock projected along
+                 the three axes, fine bedding lines every 75 cm, and Bounce (the light thrown up from the land below, x
+                 the day: UWRSkyWorld sets it) as a glow, strongest on the faces turned down.
 """
 import os
 import unreal
@@ -196,14 +199,19 @@ return float4(Off * Amt, Hh);
     dh = mask(dz, "a")
     look_code = r"""
 float3 C = VC * lerp(Lum, 1.0, Druse * 0.75);
+float3 Nn = normalize(N);
+float Flat = smoothstep(0.55, 0.8, Nn.z);
+float Dist = length(P - Cam);
 if (Agate > 0.002)
 {
     // Agate: bands by the height over the floor, bent by noise; each band its own of five colours, fine growth lines in it.
 """ + vnoise("Wn", "P / 340.0", 101) + vnoise("Wf", "P / 85.0", 102) + r"""
-    float T = Up / 0.55 + (Wn - 0.5) * 1.8 + (Wf - 0.5) * 0.3;
+    // (finer, more bent and quieter, 12-06: once the rock's own light carried them, 55 cm bands of saturated rust, cream
+    // and blue ran straight round every geode's foot like bunting)
+    float T = Up / 0.3 + (Wn - 0.5) * 2.8 + (Wf - 0.5) * 0.6;
     float Bi = floor(T), Bf = T - Bi;
 """ + hash_stmt("Ha", "int(Bi) + 100000", "7", "3", 11) + hash_stmt("Hb", "int(Bi) + 100001", "7", "3", 11) + r"""
-    float3 Pal[5] = { float3(0.79, 0.69, 0.53), float3(0.39, 0.10, 0.042), float3(0.27, 0.25, 0.32), float3(0.58, 0.57, 0.65), float3(0.07, 0.065, 0.09) };
+    float3 Pal[5] = { float3(0.72, 0.65, 0.53), float3(0.42, 0.24, 0.14), float3(0.34, 0.33, 0.37), float3(0.58, 0.57, 0.62), float3(0.14, 0.13, 0.15) };
     float3 Band = lerp(Pal[Ha % 5u], Pal[Hb % 5u], smoothstep(0.84, 1.0, Bf));
     Band *= 0.86 + 0.14 * cos(Bf * 6.2832 * float(3u + (Ha >> 8) % 4u));
     C = lerp(C, Band * 0.62 * lerp(1.0, Lum, 0.25), Agate);
@@ -215,14 +223,58 @@ if (Courses > 0.002)
 """ + hash_stmt("Hc", "int(Ci) + 100000", "5", "9", 13) + r"""
     float Shade = 0.82 + 0.34 * float(Hc & 255u) / 255.0;
     float Joint = smoothstep(0.0, 0.035, Cf) * smoothstep(1.0, 0.965, Cf);
-    C *= lerp(1.0, Shade * lerp(0.35, 1.0, Joint), Courses);
+    C *= lerp(1.0, Shade * lerp(0.35, 1.0, Joint), Courses * (1.0 - Flat));
+    // On the floor, flagstones: rows 90 cm wide, stones 115 cm long staggered row to row, each its own shade, a dark
+    // joint (polished black basalt with only the rock's grain for relief read as choppy water, 12-06).
+    if (Flat > 0.001)
+    {
+        float Ry = P.y / 90.0, Ri = floor(Ry), Rf = Ry - Ri;
+""" + hash_stmt("Hr", "int(Ri) + 100000", "3", "7", 19) + r"""
+        float X = P.x / 115.0 + float(Hr & 1023u) / 1023.0, Xi = floor(X), Xf = X - Xi;
+""" + hash_stmt("Hs", "int(Xi) + 100000", "int(Ri) + 100000", "11", 23) + r"""
+        float Sh = 0.78 + 0.4 * float(Hs & 255u) / 255.0;
+        float Jw = 0.018 + 0.03 * saturate(Dist / 3000.0);
+        float J = smoothstep(0.0, Jw, Rf) * smoothstep(1.0, 1.0 - Jw, Rf) * smoothstep(0.0, Jw * 0.8, Xf) * smoothstep(1.0, 1.0 - Jw * 0.8, Xf);
+        C *= lerp(1.0, Sh * lerp(0.25, 1.0, J), Courses * Flat);
+    }
+}
+if (Glitter > 0.002 && Courses < 0.002 && Flat > 0.001)
+{
+    // The geodes' floor: quartz grit and fallen crystal stones in the sand, each its own shade, dark in the gaps (a smooth
+    // lilac-white floor read as cloud, 12-06). Two sizes; the grit fades first.
+    float Gv = 1.0;
+    for (int o = 0; o < 2; o++)
+    {
+        float S = o == 0 ? 28.0 : 7.0;
+        float Fd = saturate(2.5 - Dist / (S * 160.0));
+        if (Fd <= 0.0) continue;
+        float2 Q = P.xy / S, I = floor(Q), F = Q - I;
+        float D1 = 8.0, D2 = 8.0;
+        uint Hb = 0u;
+        for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++)
+        {
+            int2 Cc = int2(I + float2(x, y));
+""" + hash_stmt("hg", "Cc.x", "Cc.y", "o + 5", 29) + r"""
+            float2 R = float2(x, y) + float2(hg & 1023u, (hg >> 10) & 1023u) / 1023.0 * 0.8 + 0.1 - F;
+            float d = dot(R, R);
+            if (d < D1) { D2 = D1; D1 = d; Hb = hg; } else if (d < D2) { D2 = d; }
+        }
+        float Edge = sqrt(D2) - sqrt(D1);
+        float Stone = o == 0 ? step(0.6, float((Hb >> 20) & 255u) / 255.0) : 1.0;
+        float Sh = lerp(0.72, 1.18, float(Hb & 255u) / 255.0);
+        float Cleft = smoothstep(0.0, o == 0 ? 0.22 : 0.3, Edge);
+        Gv *= lerp(1.0, Sh * lerp(0.5, 1.0, Cleft), Stone * Fd * (o == 0 ? 1.0 : 0.6));
+    }
+    C *= lerp(1.0, Gv, saturate(Glitter) * Flat);
 }
 if (Bands > 0.002)
 {
     // Gypsum: white growth bands every 1.4 m up the wall.
 """ + vnoise("Wg", "P / 300.0", 103) + r"""
     float B = frac(Up / 1.4 + (Wg - 0.5) * 0.6);
-    float White = smoothstep(0.0, 0.06, B) * smoothstep(0.34, 0.26, B);
+    // (thin and half-strength, 12-06: a quarter of each 1.4 m white, once the rock's own light carried them, the Sinking
+    // Geode's tubes were zebra-striped)
+    float White = smoothstep(0.0, 0.04, B) * smoothstep(0.14, 0.1, B) * 0.55;
     C = lerp(C, lerp(C, float3(0.89, 0.87, 0.81) * 0.6 * Lum, White), Bands);
 }
 // Crystal faces: dark down in the clefts between the points, the tips paler.
@@ -231,7 +283,8 @@ return C;
 """
     rgb = mask(vc, "r", "g", "b")
     base = custom("CrystalLook", F3, look_code, [("VC", rgb), ("P", wp), ("Up", up_m), ("Agate", agate), ("Courses", courses),
-                                                  ("Bands", bands), ("Druse", druse), ("DH", dh), ("Lum", lum)])
+                                                  ("Bands", bands), ("Druse", druse), ("DH", dh), ("Lum", lum), ("N", n),
+                                                  ("Cam", cam), ("Glitter", glitter)])
     # Glitter: quartz specks catching the eye (a random facet per 3 cm cell that faces you), close by only.
     glint_code = r"""
 float Dist = length(P - Cam);
@@ -246,7 +299,9 @@ return pow(saturate(dot(Rn, Vd)), 180.0) * Amt * saturate(2.0 - Dist / 750.0) * 
     glit = custom("CrystalGlint", F1, glint_code, [("P", wp), ("N", n), ("Cam", cam), ("Amt", add(glitter, mul(druse, k=0.5)))])
     # The normal: the rock's grain where it's rock, the points' faces where it's crystal (agate polished smooth).
     rock_bump = add(tri_bump("Ground/TEX_MWAM_Rock_nrm", big, w, 0.9), tri_bump("Ground/TEX_MWAM_Rock_nrm", small, w, 0.5))
-    smooth = sat(add(druse, mul(agate, k=0.7)))
+    # (the flagstones polished: little of the rock's grain on a hewn floor)
+    flat = custom("Flat", F1, "return smoothstep(0.55, 0.8, normalize(N).z);", [("N", n)])
+    smooth = sat(add(add(druse, mul(agate, k=0.7)), mul(mul(courses, flat), k=0.85)))
     normal = normalized(add(add(n, mul(rock_bump, unary(unreal.MaterialExpressionOneMinus, smooth))), mask(dz, "r", "g", "b")))
     rough = lerp(lerp(vc_alpha(vc), const(0.24), druse), const(0.3), agate)
     # (the points' glints took the lights' white and the whole dome read as snow: a share of metal tints them with the
@@ -255,8 +310,12 @@ return pow(saturate(dot(Rn, Vd)), 180.0) * Amt * saturate(2.0 - Dist / 750.0) * 
     tip = expr(unreal.MaterialExpressionScalarParameter, parameter_name="TipGlow", default_value=0.35)
     # (CaveAmbient: the rock's own faint light, so a hall's floor and far walls read at rest; lit only by its points' glow
     # and the halls' lights, the Guano Mines were black and a geode's floor dark navy)
-    amb = expr(unreal.MaterialExpressionScalarParameter, parameter_name="CaveAmbient", default_value=0.06)
-    emissive = add(add(mul(mul(mul(rgb, power(dh, 4.0)), druse), tip), mul(const3((0.85, 0.8, 1.0)), glit)), mul(rgb, amb))
+    # (0.085, 12-06: at 0.06 the Chandelier Gallery, the Guano Mines' alcoves and the Vault's rooms were still black
+    # between their lamps)
+    amb = expr(unreal.MaterialExpressionScalarParameter, parameter_name="CaveAmbient", default_value=0.085)
+    # (the rock's own light carries its look, 12-06: of the vertex colour alone, it lit every geode's floor one flat grey
+    # wherever the halls' lamps were weak, its grain, grit and stones gone)
+    emissive = add(add(mul(mul(mul(rgb, power(dh, 4.0)), druse), tip), mul(const3((0.85, 0.8, 1.0)), glit)), mul(base, amb))
     mel.connect_material_property(emissive, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     finish_n(base, rough, normal, specular=lerp(const(0.5), const(0.55), druse))
 
@@ -299,6 +358,9 @@ for (int z = -1; z <= 1; z++) for (int y = -1; y <= 1; y++) for (int x = -1; x <
 float Ev = sqrt(V2) - sqrt(V1);
 float Wv = (1.5 + length(P - Cam) * 0.0008) / 220.0;
 float Crack = smoothstep(Wv, Wv * 0.3, Ev) * smoothstep(0.55, 0.74, Va * 0.6 + Vb * 0.4);
+""" + vnoise("Vk", "P / 90.0 + float3(9.4, 2.2, 5.5)", 210) + r"""
+// (only some of the cells' edges crack, 12-06: every edge drawn, the net read as a honeycomb of cracked glass)
+Crack *= smoothstep(0.42, 0.58, Vk);
 """
     look_code = r"""
 float Moss = abs(MossIn);
@@ -336,7 +398,8 @@ if (Moss > 0.002)
     // (the middle distance's specks on a turned lattice and held near their mean: square blobs on the grid read as pixels)
     float Speck = lerp(lerp(smoothstep(0.42, 0.8, Mx), 0.45 + (smoothstep(0.3, 0.8, Ms * 0.7 + Mf * 0.3) - 0.45) * 0.6, saturate(Dist / 1500.0 - 0.5)), 0.45, saturate(Dist / 6000.0 - 0.5));
     // (specks, not a fill: at 0.2 + 0.8 a speck, saturated cyan, the cushions read as camouflage paint over every wall)
-    E += float3(0.07, 0.62, 0.5) * Cover * (0.04 + 0.96 * Speck * Speck) * saturate(0.3 + Moss) * 0.3 * (1.0 + Shimmer * sin(6.2832 * (Time * 0.07 + Mb * 3.0)));
+    // (x0.22, 12-06: at 0.3 the halls' floors still read as cyan camouflage)
+    E += float3(0.07, 0.62, 0.5) * Cover * (0.04 + 0.96 * Speck * Speck) * saturate(0.3 + Moss) * 0.22 * (1.0 + Shimmer * sin(6.2832 * (Time * 0.07 + Mb * 3.0)));
 }
 if (Star > 0.002)
 {
@@ -345,7 +408,8 @@ if (Star > 0.002)
     float Cs = 25.0;
     float3 Q = P / Cs, I = floor(Q);
 """ + hash_stmt("Hs", "int(I.x)", "int(I.y)", "int(I.z)", 23) + r"""
-    float On = (Hs & 7u) < 3u ? 1.0 : 0.0;
+    // (one cell in five, 12-06: three in eight, past 20 m their pixels ran together into patches of static)
+    float On = (Hs & 15u) < 3u ? 1.0 : 0.0;
     float3 Pt = (I + 0.3 + float3((Hs >> 4) & 255u, (Hs >> 12) & 255u, (Hs >> 20) & 255u) / 255.0 * 0.4) * Cs;
     float3 Nn = normalize(N);
     float3 R = P - Pt;
@@ -353,7 +417,7 @@ if (Star > 0.002)
     float Rr = 1.6 + float((Hs >> 28) & 7u) * 0.3;
     float Re = min(max(Rr, Dist * 0.0013), Cs * 0.2);
     float Dot = On * (Rr * Rr) / (Re * Re) * smoothstep(Re, Re * 0.25, Dd);
-    float Avg = 0.375 * 3.14159 * Rr * Rr / (Cs * Cs) * 0.6;
+    float Avg = 0.1875 * 3.14159 * Rr * Rr / (Cs * Cs) * 0.6;
     float Far = saturate((Dist * 0.0013 - Cs * 0.15) / (Cs * 0.05));
     E += float3(0.89, 0.92, 0.87) * lerp(Dot, Avg, Far) * 2.2 * Star;
 }
@@ -366,15 +430,16 @@ if (Vein > 0.002)
 E += Smooth > 0.0 ? float3(0.013, 0.26, 0.24) * Smooth : float3(0.8, 0.42, 0.08) * -Smooth;
 // The rock round the light catches a little of it (the cave's shape reads by its own glow, softly), and every rock a
 // faint light of its own (Ambient: the halls between the glows were black).
-E += VC * 0.05 * saturate(Moss * 1.5 + Star + Vein + abs(Smooth) * 2.0);
-E += VC * Ambient;
+// (of the rock's look, not its vertex colour, 12-06: lit mostly by these, the halls' walls and floors drew flat)
+E += Base * 0.05 * saturate(Moss * 1.5 + Star + Vein + abs(Smooth) * 2.0);
+E += Base * Ambient;
 return E;
 """
     # (the shimmer per cushion, in the glow node: a sine over the world drew bright and dark stripes across every floor)
     shimmer_amt = expr(unreal.MaterialExpressionScalarParameter, parameter_name="Shimmer", default_value=0.2)
     t = expr(unreal.MaterialExpressionTime)
     amb = expr(unreal.MaterialExpressionScalarParameter, parameter_name="CaveAmbient", default_value=0.018)
-    glow = custom("FungalGlow", F3, glow_code, [("P", wp), ("N", n), ("Cam", cam), ("VC", rgb), ("MossIn", moss), ("Star", star), ("Vein", vein),
+    glow = custom("FungalGlow", F3, glow_code, [("P", wp), ("N", n), ("Cam", cam), ("VC", rgb), ("Base", base), ("MossIn", moss), ("Star", star), ("Vein", vein),
                                                  ("Smooth", smooth_g), ("Time", t), ("Shimmer", shimmer_amt), ("Ambient", amb)])
     scale = expr(unreal.MaterialExpressionScalarParameter, parameter_name="GlowScale", default_value=3.0)
     mel.connect_material_property(mul(glow, scale), "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
@@ -450,4 +515,36 @@ return float2(Major * lerp(1.0, Shade, Fine) * Lines * lerp(0.55, 1.0, MajorJoin
     if not any(mel.connect_material_expressions(vc_alpha(vc), "", dither, p) for p in ("Alpha Threshold", "AlphaThreshold", "Alpha")):
         unreal.log_error("[Wildreach] layerwall: DitherTemporalAA input not connected")
     mel.connect_material_property(dither, "", unreal.MaterialProperty.MP_OPACITY_MASK)
+    finish_n(base, const(0.86), normal, specular=const(0.35))
+
+# ================================================================ M_SkyRoot
+# The sky islands' rock under their tops (WRSkyIsland's rim and root; 12-06): the MW rock projected along the three
+# axes (blended by the surface's own normal) under the mesh's strata colours, fine bedding lines every 75 cm, and the
+# light thrown up from the land and the sea below (Bounce, x the day: UWRSkyWorld sets it). In the land's ground
+# material the roots' texture smeared down every face in tan and white blotches; a plain rough rock drew them near black
+# (no light reaches a face turned down 500-1,400 m over the land).
+if want("skyroot"):
+    begin("/Game/Terrain/M_SkyRoot")
+    mat.set_editor_property("tangent_space_normal", False)
+    wp = expr(unreal.MaterialExpressionWorldPosition)
+    cam = expr(unreal.MaterialExpressionCameraPositionWS)
+    n, w = tri_weights()
+    lum, big, small = grain(wp, w)
+    vc = expr(unreal.MaterialExpressionVertexColor)
+    rgb = mask(vc, "r", "g", "b")
+    beds_code = r"""
+""" + vnoise("Wb", "P / 900.0", 301) + vnoise("Wc", "P / 160.0", 302) + r"""
+float T = P.z / 75.0 + (Wb - 0.5) * 2.0 + (Wc - 0.5) * 0.25;
+float Bf = frac(T);
+float Line = lerp(0.68, 1.0, smoothstep(0.0, 0.07, Bf) * smoothstep(1.0, 0.9, Bf));
+// (far off, the lines' mean: thinner than a pixel they would shimmer)
+return lerp(Line, 0.9, saturate(length(P - Cam) / 30000.0)) * lerp(0.88, 1.1, Wc);
+"""
+    beds = custom("RootBeds", F1, beds_code, [("P", wp), ("Cam", cam)])
+    base = mul(mul(mul(rgb, lum), beds), k=1.15)
+    normal = normalized(add(add(n, tri_bump("Ground/TEX_MWAM_Rock_nrm", big, w, 0.8)), tri_bump("Ground/TEX_MWAM_Rock_nrm", small, w, 0.45)))
+    bounce = expr(unreal.MaterialExpressionScalarParameter, parameter_name="Bounce", default_value=0.4)
+    down = sat(mul(mask(n, "b"), k=-1.0))
+    emissive = mul(mul(base, bounce), add(const(0.35), mul(down, k=0.65)))
+    mel.connect_material_property(emissive, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     finish_n(base, const(0.86), normal, specular=const(0.35))

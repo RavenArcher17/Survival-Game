@@ -89,7 +89,7 @@ namespace WRCrystalSurf
 		for (int32 i = 0; i < 10; ++i)
 		{
 			const float Ang = 2.f * PI * i / 10.f;
-			B.Rock(i, FVector(32.f, 26.f, 20.f), FVector(FMath::Cos(Ang) * 70.f, FMath::Sin(Ang) * 70.f, G0), FRotator(0.f, Ang * 57.3f, 0.f), Rgb(46, 48, 52) * 0.6f, false, 6.f);
+			B.Rock(i, FVector(32.f, 26.f, 20.f), FVector(FMath::Cos(Ang) * 70.f, FMath::Sin(Ang) * 70.f, G0), FRotator(0.f, Ang * 57.3f, 0.f), BasaltRockTint(0.9f), false, 6.f);
 		}
 		B.K.Add(Basalt(0.5f), FVector(100.f, 100.f, 8.f), FVector(0.f, 0.f, G0 + 3.f), FRotator::ZeroRotator, EWRLookMesh::Cylinder);
 		B.N.Add(Ember(1.2f), FVector(70.f, 70.f, 10.f), FVector(0.f, 0.f, G0 + 8.f), FRotator::ZeroRotator, EWRLookMesh::Cylinder);
@@ -314,7 +314,7 @@ namespace WRCrystalSurf
 	void SplitGeode(FBuild& B, AWRCrystalScenery* A)
 	{
 		const float R = 3900.f, Rz = 4300.f, Cz = 300.f;
-		const FLinearColor Violet = Rgb(107, 63, 160) * 0.6f, Agate = Rgb(230, 216, 192) * 0.55f, Rust = Rgb(168, 90, 58) * 0.5f, Basal = Rgb(28, 28, 32) * 0.7f;
+		const FLinearColor Violet = Rgb(107, 63, 160) * 0.6f, Agate = Rgb(230, 216, 192) * 0.55f, Rust = Rgb(168, 90, 58) * 0.5f, Basal = BasaltC(0.85f);
 		// The half shell: its concave face toward the sea (a lathe of rings from the cut edge back to the crown).
 		TArray<TArray<FVector>> Rings;
 		const int32 NA = 24, NB = 18;
@@ -395,7 +395,7 @@ namespace WRCrystalSurf
 					const bool bAgate = Hash(Seed, i) > 0.5f;
 					B.Rock(i + (S > 0.f ? 1 : 0), FVector(260.f + 140.f * Hash(Seed, i + 3), 160.f + 60.f * Hash(Seed, i + 5), 120.f + 80.f * Hash(Seed, i + 7)), Q,
 						FRotator(Hash(Seed, i + 11) * 12.f, FMath::RadiansToDegrees(FMath::Atan2(Dir.Y, Dir.X)) + 20.f * S, Hash(Seed, i + 13) * 16.f - 8.f),
-						bAgate ? Rgb(200, 186, 164) * 0.75f : Rgb(42, 42, 48) * 0.8f, false, 30.f);
+						bAgate ? Rgb(200, 186, 164) * 0.75f : BasaltRockTint(), false, 30.f);
 				}
 			}
 			ChimeArch(B, FVector(-900.f, -600.f, B.G(-900.f, -600.f)), 70.f, 1.15f, Seed);
@@ -664,7 +664,7 @@ namespace WRCrystalSurf
 		const float G0 = B.G(0.f, 0.f);
 		if (K.Kind == TEXT("resonant_outcrop"))
 		{
-			for (int32 r = 0; r < 4; ++r) B.Rock(r + Seed, FVector(220.f, 180.f, 140.f), FVector((Hash(Seed, r) - 0.5f) * 500.f, (Hash(Seed, r + 4) - 0.5f) * 500.f, G0), FRotator(0.f, Hash(Seed, r + 8) * 360.f, 0.f), Rgb(28, 28, 32) * 0.7f, true, 30.f);
+			for (int32 r = 0; r < 4; ++r) B.Rock(r + Seed, FVector(220.f, 180.f, 140.f), FVector((Hash(Seed, r) - 0.5f) * 500.f, (Hash(Seed, r + 4) - 0.5f) * 500.f, G0), FRotator(0.f, Hash(Seed, r + 8) * 360.f, 0.f), BasaltRockTint(0.85f), true, 30.f);
 		}
 		else if (K.Kind == TEXT("druseback_ledge"))
 		{
@@ -778,7 +778,7 @@ namespace WRCrystalSurf
 			}
 			else if (Cls == 1 && N1 > 0.93f)
 			{
-				B.Rock(q, FVector(150.f + 150.f * Hash(Seed, q + 3), 130.f, 90.f + 70.f * Hash(Seed, q + 4)), P, FRotator(0.f, Hash(Seed, q + 5) * 360.f, 0.f), Rgb(30, 30, 34) * 0.7f, true, 25.f);
+				B.Rock(q, FVector(150.f + 150.f * Hash(Seed, q + 3), 130.f, 90.f + 70.f * Hash(Seed, q + 4)), P, FRotator(0.f, Hash(Seed, q + 5) * 360.f, 0.f), BasaltRockTint(0.85f), true, 25.f);
 				++Made;
 			}
 		}
@@ -822,6 +822,18 @@ void AWRCrystalScenery::BuildCrystal()
 	{
 		UE_LOG(LogWildreach, Warning, TEXT("CRYSTAL scenery: no builder for kind %s (%s)"), *K.ToString(), *SiteId.ToString());
 		return;
+	}
+	// Underground the kit gives the faint light of its own the caves' rock does (M_CrystalRock's CaveAmbient, 0.085 of its
+	// colour; a tinted block's glow is x4). Lit only by the halls' lamps, a stair, an arch or a bench read black against
+	// the rock (12-06).
+	if (GetNetMode() != NM_DedicatedServer)
+	{
+		const float Amb = WRTune(TEXT("crystalWorld.kitCaveGlow"), 0.02f);
+		const FTransform& Tr = GetActorTransform();
+		for (FWRLookBlock& Bl : B.Day)
+		{
+			if (Bl.Glow < Amb && (bUnder || WRCrystal::InCave(Tr.TransformPosition(Bl.Centre)))) Bl.Glow = Amb;
+		}
 	}
 	B.Finish(FLinearColor(0.3f, 0.28f, 0.3f));
 	if (Cull > 0.f && GetNetMode() != NM_DedicatedServer)

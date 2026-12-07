@@ -2,6 +2,57 @@
 
 ## Unreleased
 
+### The layers' look round, again (12-06, Raven: "Do another look round of the layers")
+
+70 new pictures of the three layers: halls, tubes and descents not pictured before, the sky's lifts, bridges, falls
+and temples. Then the fixes below were shot again.
+
+- **The caves' rock lights with its own look**: the faint light of their own the Crystal caves' and the Fungal caverns'
+  rock give was of the mesh's flat colour. Lit mostly by it wherever a hall's lamps are weak, every geode's floor was
+  one flat grey, the gypsum tubes looked like fog, and the Heart Grotto's walls had no texture. Now it carries
+  everything the material draws (grain, bands, joints, moss). The crystal rock's light is a little stronger (0.085).
+- **The geodes' floors**: a darker quartz sand with grit and fallen crystal stones in it, darker in the gaps, two sizes.
+  It read as a pale lilac plain of cloud.
+- **The agate and gypsum bands** are finer, more bent and quieter, now that they show. The agate ran round every geode's
+  foot in 55 cm stripes of saturated rust, cream and blue, and the Sinking Geode's tubes were zebra-striped.
+- **The Vault's and the Severance's floors** are polished basalt flagstones, 90 cm rows staggered. With the rock's grain
+  for relief at a high gloss they read as choppy dark water.
+- **The crystal caves' fittings in a grey you can see**: stair treads, chime arches, pillars, kerbs, benches and the
+  Prism Hall's rubble are dressed basalt and timber at the brightness of the caves' rock. At 1-4% they read as black
+  paper cut-outs. Underground they also give the rock's faint light of their own (crystalWorld.kitCaveGlow,
+  fungalWorld.kitCaveGlow). The code-grown boulders and the resonant crystal's rind took a tint about a third of what
+  the rock material wants, and lay in the Waking Geode as black slabs.
+- **The Fungal caverns**:
+  - The Halls' roof fades in up the walls by height alone. Keyed to which way a face turned, every bump of a lumpy
+    roof stayed pale flowstone, in hard-edged patches like static over the Sand Falls' roof.
+  - The starthread is one cell in five, not three in eight: past 20 m its pixels ran together into grey static.
+  - There is less floor moss, and its glow is down to 0.22. The Lure Gallery's and the Sand Falls' floors still read as
+    a cyan camouflage carpet. The Waking Hollow's roof has fewer cyan flecks.
+  - The fissures crack along only some of their cells' edges. Every edge drawn, they read as a honeycomb of cracked glass.
+  - The grottos' teal waterline glows only where there is water (a lake's shore, a river's banks), soft over metres. A
+    1.2 m band 1.5 m up every grotto's wall, water or none, its edges stepped by the skin's cells, read as a jagged neon
+    strip round the Steeping Vats and the Toad Leaps.
+  - The Heart Grotto's membrane is a paler cream, its honey light low and in patches, and two warm lamps light each room
+    off its middle. Walls, lamps and glow were all one amber: a flat orange haze, no shape to a wall, every stall
+    black. The one lamp stood inside the Elders' Tower.
+  - The stalagmites are grown drip by drip: a broad foot, rings that swell and pinch, a rounded top, a little lean, each
+    its own shade from cream to ochre. Five rings to a point read as smooth cones.
+  - The Titan Nursery's clay moulds take the shape of the titans inside them (hips, chest, shoulders, head). They were
+    faceted clay crates.
+  - The giant caps' stalks are stained with earth at the foot, and a parasol's stalk is faintly banded. They read as
+    white pipes.
+  - The Nitre Gallery's crust is thin flakes set into the rock. It was white slabs, 30 cm thick and up to 5 m across,
+    floating off the curved walls like brick panels.
+- **The sky islands' rock** has its own material, M_SkyRoot: the rock projected along the three axes under the strata's
+  colours, fine bedding lines, and the light thrown up from the land below, which follows the day
+  (skyWorld.rootBounceDay/Night). In the land's ground material the roots' texture smeared down every face in tan and
+  white blotches.
+- **Light from below the horizon**: the sky light gives a dim earth colour underneath (sky.lowerHemisphere). With the
+  engine's black lower half, every face turned down high over the land (the plank bridges' undersides) drew black.
+- **The lagoon and the still pools** fill their basins to the shore, along the island's own outline. A disc 0.74 of the
+  short radius stood over the basin's floor where the outline runs long: a raised turquoise plate with a dark rim.
+- **The Sentinel's deck** is paler worn slabs with grit in their hollows.
+
 ### The layers made playable (12-05, Raven: "Make sure the underground and sky biomes are playable and look good"; "You can rebuild the titan")
 
 Each fix below came out of bot play tests: the three starts, the lifts, the bridge chain, the descents, every boss hall and the five layer walks.
