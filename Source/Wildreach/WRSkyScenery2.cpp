@@ -4,6 +4,7 @@
 
 #include "WRSkySceneryParts.h"
 #include "WRSkyWorld.h"
+#include "Wildreach.h"
 #include "WRForestWorld.h"
 #include "WRBuildLook.h"
 #include "WRLand.h"
@@ -174,14 +175,19 @@ void WRSkyParts::Bridge(FCtx& C)
 				M->SetRelativeRotation(D.Rotation());
 				M->SetRelativeScale3D(FVector(D.Size() / 100.f, W / 100.f, 0.5f));
 				M->SetCollisionProfileName(TEXT("BlockAll"));
-				if (UMaterialInterface* Mat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Terrain/M_Rock.M_Rock")))
+				// (12-06: in M_Rock, the boulders' deep bump, the 8 m deck read as choppy dark water from its end and navy in an
+				// island's shadow: dressed stone of its own, M_SkyDeck, a little of the day's light off the clouds in it (its
+				// Bounce set with the roots' by UWRSkyWorld). The weak sections a shade darker, as cracked.)
+				if (A->GetNetMode() != NM_DedicatedServer)
 				{
-					UMaterialInstanceDynamic* MID = UMaterialInstanceDynamic::Create(Mat, A);
-					// (pale worn slabs with grit in their hollows, 12-06: at 0.75 of the rim's colour the boulders' dark rock on a flat
-					// 8 m deck read as choppy dark water from its end)
-					MID->SetVectorParameterValue(TEXT("Tint"), SkRimColour(Zone, 0.4f) * (bWeak ? 0.95f : 1.4f));
-					MID->SetScalarParameterValue(TEXT("Dust"), 0.45f);
-					M->SetMaterial(0, MID);
+					bool bNew = false;
+					UWRSkyWorld* SW = UWRSkyWorld::Get(A);
+					UMaterialInterface* Mat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Terrain/M_SkyDeck.M_SkyDeck"));
+					if (UMaterialInstanceDynamic* MID = SW && Mat ? SW->SkyDecorLook(bWeak ? TEXT("deck_weak") : TEXT("deck"), Mat, bNew) : nullptr)
+					{
+						if (bNew) MID->SetVectorParameterValue(TEXT("Tint"), SkRimColour(Zone, 0.4f) * (bWeak ? 1.1f : 1.45f));
+						M->SetMaterial(0, MID);
+					}
 				}
 				M->RegisterComponent();
 				A->Slabs.Add(M);
@@ -313,76 +319,177 @@ void WRSkyParts::Falls(FCtx& C)
 	if (!C.D.Falls.IsValidIndex(C.A->Index)) return;
 	const FWRSkyIsleData::FFall& F = C.D.Falls[C.A->Index];
 	AWRSkyScenery* A = C.A;
-	const FVector Lip(0, 0, 0);
-	const FVector Flow(1, 0, 0), Side(0, 1, 0);
 	const float Wd = F.Width, Drop = F.Drop;
-	// A channel cut back into the turf to the lip, its water running out.
-	C.B.K.Add(SkLagoonWater(), FVector(900.f, Wd * 0.8f, 6.f), FVector(-450.f, 0, -8.f), FRotator::ZeroRotator);
-	for (int32 e = -1; e <= 1; e += 2) C.B.Rock(e + 3, FVector(220.f, 160.f, 120.f), FVector(-200.f, (Wd * 0.5f + 80.f) * e, -60.f), FRotator(0.f, 30.f * e, 0.f), SkRimColour('2', 0.3f) * 0.6f, true, 30.f);
+	// Where the lip really is: out along the island's own bearing to its outline, the water going straight out from it.
+	// (12-06: the islands grew when the sky's landmasses were made larger, and every fall hung where the data put its lip,
+	// inside the rock: no water showed off any island. The rock's reach by depth (AWRSkyScenery::RockOut) keeps the sheet
+	// clear of a rim's foot or a root that bellies out under it: there the water slides down its face.)
+	const FWRSkyIsleData::FIsland* I = C.D.FindIsland(F.Island);
+	AWRSkyScenery* IA = nullptr;
+	if (UWRSkyWorld* SW = UWRSkyWorld::Get(A)) IA = SW->IslandActor(F.Island);
+	FVector Lip(0, 0, 0), Flow(1, 0, 0);
+	float Ang = 0.f, Edge = 0.f, RimZ = 0.f, LipZw = A->GetActorLocation().Z;
+	if (I)
+	{
+		const FVector2D L = I->Local(A->GetActorLocation());
+		Ang = FMath::Atan2(L.Y, L.X);
+		Edge = I->EdgeRadius(Ang);
+		const FVector2D Dir(FMath::Cos(Ang), FMath::Sin(Ang));
+		const FVector2D E2 = I->World2D(Dir * (Edge + 60.f)), O2 = I->World2D(FVector2D::ZeroVector);
+		LipZw = I->TopZ(FVector(I->World2D(Dir * (Edge - 100.f)), 0.f));
+		Lip = C.L(FVector(E2.X, E2.Y, LipZw));
+		Flow = A->GetActorTransform().InverseTransformVectorNoScale(FVector((E2 - O2).GetSafeNormal(), 0.f)).GetSafeNormal2D();
+		RimZ = I->Now().Z;
+	}
+	const FVector Side(-Flow.Y, Flow.X, 0.f);
+	// A stream cut into the turf from where the data put the fall out to the lip, its water running over.
+	{
+		const float Run = FMath::Max(0.f, float(FVector::DotProduct(Lip, Flow))) + 450.f;
+		const FVector S0 = Lip - Flow * Run;
+		for (float t = 0.f; t < Run - 1.f; t += 300.f)
+		{
+			const float t1 = FMath::Min(Run, t + 300.f);
+			const FVector P0 = S0 + Flow * t, P1 = S0 + Flow * t1;
+			const FVector A0(P0.X, P0.Y, C.G(P0.X, P0.Y) - 4.f);
+			const FVector A1(P1.X, P1.Y, t1 >= Run - 1.f ? Lip.Z - 4.f : C.G(P1.X, P1.Y) - 4.f);
+			C.B.K.Add(SkLagoonWater(), FVector(FVector::Dist(A0, A1) + 20.f, Wd * 0.8f, 6.f), (A0 + A1) * 0.5f, (A1 - A0).Rotation());
+		}
+	}
+	for (int32 e = -1; e <= 1; e += 2)
+	{
+		const FVector R = Lip - Flow * 200.f + Side * (Wd * 0.5f + 80.f) * e;
+		C.B.Rock(e + 3, FVector(220.f, 160.f, 120.f), FVector(R.X, R.Y, C.G(R.X, R.Y) - 60.f), FRotator(0.f, Flow.Rotation().Yaw + 30.f * e, 0.f), SkRimColour('2', 0.3f) * 0.6f, true, 30.f);
+	}
 	if (A->GetNetMode() == NM_DedicatedServer) return;
-	TArray<FVector> Prof;
+	// The sheet in tiers: the jet's arc out from the lip (never back in) while it is clear of the rock; where a ledge or a
+	// root's belly reaches out under it the water lands on it (that tier ends inside the rock) and pours off its edge, the
+	// next tier starting 1.8 m out from it. (Kept 1.8 m out step by step, it slid out sideways in a long white shelf.)
+	TArray<TArray<FVector>> Tiers;
+	TArray<TArray<float>> TierT;
 	const float Sheet = FMath::Min(Drop * 0.4f, 9000.f);
-	const int32 Steps = 18;
+	const int32 Steps = 30;
+	float Reach = Edge + 60.f;
+	int32 Slid = 0;
+	Tiers.AddDefaulted();
+	TierT.AddDefaulted();
 	for (int32 i = 0; i <= Steps; ++i)
 	{
 		const float Fallen = Sheet * float(i) / Steps;
-		Prof.Add(Lip + Flow * (40.f + 7.f * FMath::Sqrt(Fallen)) - FVector(0, 0, Fallen));
+		const float Jet = Edge + 100.f + 7.f * FMath::Sqrt(Fallen);
+		float Rock = 0.f;
+		if (IA && I && i > 0)
+		{
+			const float Dep = RimZ - (LipZw - Fallen);
+			Rock = IA->RockReach(Ang, Dep - 300.f, Dep + 300.f) + 180.f;
+		}
+		if (Rock > FMath::Max(Reach, Jet) + 150.f && Tiers.Last().Num() >= 2)
+		{
+			// It lands here: this tier ends a step into the rock, the next pours off the ledge's edge.
+			Tiers.Last().Add(Lip + Flow * (Reach - Edge - 60.f) - FVector(0, 0, Fallen));
+			TierT.Last().Add(float(i) / Steps);
+			Tiers.AddDefaulted();
+			TierT.AddDefaulted();
+			++Slid;
+		}
+		Reach = FMath::Max(Reach, FMath::Max(Jet, Rock));
+		Tiers.Last().Add(Lip + Flow * (Reach - Edge - 60.f) - FVector(0, 0, Fallen));
+		TierT.Last().Add(float(i) / Steps);
 	}
+	if (Tiers.Last().Num() < 2) { Tiers.Pop(); TierT.Pop(); }
+	const TArray<FVector>& Prof = Tiers.Last();
 	TArray<FVector> Verts, Normals;
 	TArray<int32> Tris;
 	TArray<FVector2D> UVs;
 	TArray<FColor> Cols;
-	const auto Sheet2 = [&](float Forward, float WidthK, float Narrow)
+	// (12-06: two flat sheets of three columns in the river material read as thin strips of glass hung off the lip. Now
+	// M_SkyFall (white aerated water in streaks streaming down, along V; the water pack's waterfall drew nothing up here) on a curtain of nine columns that bows out
+	// in the middle, spreads as it falls and frays at its edges, its sides wavering; a veil in front and one behind.)
+	UMaterialInterface* FallMat = LoadObject<UMaterialInterface>(nullptr, *FWRTuning::Get().Str(TEXT("skyWorld.fallMaterial"), TEXT("/Game/Terrain/M_SkyFall.M_SkyFall")));
+	const bool bFallMat = FallMat != nullptr;
+	const float UvLen = WRTune(TEXT("skyWorld.fallUvLength"), 2600.f);
+	const int32 Cols9 = 9;
+	const auto Sheet2 = [&](float Forward, float WidthK, float Spread, float Bow, int32 Seed)
 	{
-		for (int32 Face = 0; Face < 2; ++Face)
+		// (M_SkyFall is two-sided: one face; the river material, the fallback, is one-sided: both)
+		for (int32 Face = 0; Face < (bFallMat ? 1 : 2); ++Face)
 		{
-			const int32 Start = Verts.Num();
-			float AlongU = 0.f;
-			for (int32 i = 0; i < Prof.Num(); ++i)
+			float AlongV = 0.f;
+			for (int32 tr = 0; tr < Tiers.Num(); ++tr)
 			{
-				if (i > 0) AlongU += FVector::Dist(Prof[i], Prof[i - 1]);
-				const float T = float(i) / (Prof.Num() - 1);
-				const float Wi = Wd * WidthK * FMath::Lerp(1.f, Narrow, T);
-				for (int32 c = 0; c < 3; ++c)
+				const TArray<FVector>& Pf = Tiers[tr];
+				const int32 Start = Verts.Num();
+				for (int32 i = 0; i < Pf.Num(); ++i)
 				{
-					Verts.Add(Prof[i] + Side * (c - 1) * 0.5f * Wi + Flow * (Forward + (c == 1 ? 20.f : 0.f)));
-					Normals.Add(Face == 0 ? Flow : -Flow);
-					UVs.Add(FVector2D(AlongU / 600.f, c * 0.5f));
-					Cols.Add(FColor::White);
+					const FVector Prev = Pf[FMath::Max(0, i - 1)], Next = Pf[FMath::Min(Pf.Num() - 1, i + 1)];
+					const FVector Tan = (Next - Prev).GetSafeNormal();
+					FVector Nrm = FVector::CrossProduct(Side, Tan).GetSafeNormal();
+					if (FVector::DotProduct(Nrm, Flow) < 0.f) Nrm = -Nrm;
+					if (i > 0) AlongV += FVector::Dist(Pf[i], Pf[i - 1]);
+					const float T = TierT[tr][i];
+					// Spreads as it falls (the jet loosens), its edges ragged and swaying in and out a little down its length; thin
+					// where a lower tier starts pouring off a ledge, thinning away into strands at its foot (vertex alpha).
+					const float Wi = Wd * WidthK * FMath::Lerp(1.f, Spread, T);
+					const float Alpha = (1.f - FMath::SmoothStep(0.72f, 1.f, T)) * (tr > 0 && i == 0 ? 0.35f : 1.f);
+					for (int32 c = 0; c < Cols9; ++c)
+					{
+						const float S = float(c) / (Cols9 - 1) * 2.f - 1.f;
+						const float Rim = FMath::Abs(S);
+						const float Rag = Rim > 0.7f ? (FMath::Sin(i * 1.7f + Seed * 3.1f + S * 5.f) * 0.5f + 0.5f) * 0.12f * T : 0.f;
+						const float Out = Bow * (1.f - S * S) * (0.4f + 0.6f * T) + 30.f * FMath::Sin(i * 0.9f + c * 1.3f + Seed) * T;
+						Verts.Add(Pf[i] + Side * S * 0.5f * Wi * (1.f - Rag) + Nrm * (Forward + Out));
+						Normals.Add(Face == 0 ? Nrm : -Nrm);
+						UVs.Add(bFallMat ? FVector2D(float(c) / (Cols9 - 1), AlongV / UvLen + Seed * 0.37f) : FVector2D(AlongV / 600.f, float(c) / (Cols9 - 1)));
+						Cols.Add(FColor(255, 255, 255, uint8(FMath::Clamp(Alpha, 0.f, 1.f) * 255.f)));
+					}
 				}
-			}
-			for (int32 i = 0; i + 1 < Prof.Num(); ++i)
-			{
-				for (int32 c = 0; c < 2; ++c)
+				for (int32 i = 0; i + 1 < Pf.Num(); ++i)
 				{
-					const int32 V0 = Start + i * 3 + c, V1 = V0 + 1, V2 = V0 + 3, V3 = V0 + 4;
-					if (Face == 0) Tris.Append({ V0, V2, V1, V1, V2, V3 });
-					else Tris.Append({ V0, V1, V2, V1, V3, V2 });
+					for (int32 c = 0; c + 1 < Cols9; ++c)
+					{
+						const int32 V0 = Start + i * Cols9 + c, V1 = V0 + 1, V2 = V0 + Cols9, V3 = V2 + 1;
+						if (Face == 0) Tris.Append({ V0, V2, V1, V1, V2, V3 });
+						else Tris.Append({ V0, V1, V2, V1, V3, V2 });
+					}
 				}
 			}
 		}
 	};
-	Sheet2(0.f, 1.f, 0.35f);
-	Sheet2(35.f, 0.55f, 0.2f);
+	Sheet2(0.f, 1.f, 1.35f, 60.f, 0);
+	Sheet2(45.f, 0.6f, 1.6f, 40.f, 1);
+	Sheet2(-40.f, 0.8f, 1.2f, 30.f, 2);
 	UProceduralMeshComponent* Water = NewObject<UProceduralMeshComponent>(A);
 	Water->SetupAttachment(A->GetRootComponent());
 	Water->RegisterComponent();
 	Water->CreateMeshSection(0, Verts, Tris, Normals, UVs, Cols, TArray<FProcMeshTangent>(), false);
-	if (UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, *FWRTuning::Get().Str(TEXT("skyWorld.fallMaterial"), TEXT("/Game/WaterMaterials/Materials/M_River.M_River"))))
+	if (UMaterialInterface* Base = FallMat ? FallMat : LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/WaterMaterials/Materials/M_River.M_River")))
 	{
-		Water->SetMaterial(0, UMaterialInstanceDynamic::Create(Base, A));
+		UMaterialInstanceDynamic* Mi = UMaterialInstanceDynamic::Create(Base, A);
+		if (bFallMat)
+		{
+			Mi->SetScalarParameterValue(TEXT("Opacity"), WRTune(TEXT("skyWorld.fallOpacity"), 0.85f));
+			Mi->SetScalarParameterValue(TEXT("Glow"), WRTune(TEXT("skyWorld.fallGlow"), 0.12f));
+		}
+		Water->SetMaterial(0, Mi);
 	}
 	Water->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Water->SetCastShadow(false);
-	// Strands breaking off the sheet's end, then the mist all the way down to where it's gone.
+	Water->SetCullDistance(0.f);
+	UE_LOG(LogWildreach, Log, TEXT("SKY fall %d (%s): lip %s (moved %.0f m out to the edge), sheet to %s, %d tier(s)"), A->Index, *F.Island.ToString(),
+		*A->GetActorTransform().TransformPosition(Lip).ToCompactString(), FVector::Dist2D(Lip, FVector::ZeroVector) / 100.f, *A->GetActorTransform().TransformPosition(Prof.Last()).ToCompactString(), Slid + 1);
+	// The lip: the water heaping white as it goes over (a foam roll along the edge).
+	C.B.K.Add(FSurf::Cloth(SkSRGB(0xF2, 0xF4, 0xF4) * 0.75f), FVector(70.f, 40.f, Wd * 0.95f), Lip + Flow * 30.f + FVector(0, 0, -8.f), FRotationMatrix::MakeFromZ(Side).Rotator(), EWRLookMesh::Cylinder);
+	// Strands breaking off the sheet's end, then the mist all the way down to where it's gone; spray where a tier lands on
+	// a ledge.
 	C.B.Loop(TEXT("sky.fallStrands"), Prof.Last() + FVector(0, 0, -200.f), FRotator::ZeroRotator, Wd / 1200.f);
+	for (int32 tr = 0; tr + 1 < Tiers.Num(); ++tr) C.B.Loop(TEXT("sky.fallMist"), Tiers[tr + 1][0] + FVector(0, 0, 150.f) - Flow * 120.f, FRotator::ZeroRotator, Wd / 1400.f);
 	for (int32 m = 0; m < 4; ++m)
 	{
-		const float Z = -Sheet - (Drop - Sheet) * (m + 0.5f) / 4.f;
-		C.B.Loop(TEXT("sky.fallMist"), FVector(Prof.Last().X + 200.f + m * 150.f, 0, Z), FRotator::ZeroRotator, (Wd / 1000.f) * (1.f + m * 0.6f));
+		const float Z = Lip.Z - Sheet - (Drop - Sheet) * (m + 0.5f) / 4.f;
+		const FVector M = Prof.Last() + Flow * (200.f + m * 150.f);
+		C.B.Loop(TEXT("sky.fallMist"), FVector(M.X, M.Y, Z), FRotator::ZeroRotator, (Wd / 1000.f) * (1.f + m * 0.6f));
 	}
 	// The moonlit mist trail (L2's night read).
-	C.B.Lamp(FVector(400.f, 0, -Sheet * 0.6f), FLinearColor(0.75f, 0.85f, 1.f), 2200.f, Wd * 3.f);
+	C.B.Lamp(Lip + Flow * 400.f - FVector(0, 0, Sheet * 0.6f), FLinearColor(0.75f, 0.85f, 1.f), 2200.f, Wd * 3.f);
 }
 
 // ================================================================================================ the Flue's shaft
@@ -662,11 +769,146 @@ void WRSkyParts::Bank(FCtx& C)
 
 // ================================================================================================ landmarks
 
+namespace WRSkyPartsImpl
+{
+	// The Paper Titan's mesh measured at 40 m (Tools/art/titan/paper_titan_finish.py: REST, BOX, SPEAR, NECK).
+	// Where it meets the ground (x, y, how high that part is over its bottom).
+	static const float PtRest[][3] = {
+		{ 1405.f, -452.f, 74.f }, { 1080.f, -370.f, 1.f }, { 1083.f, -347.f, 2.f }, { 789.f, -348.f, 1.f }, { 918.f, -358.f, 1.f }, { 663.f, -304.f, 1.f },
+		{ 351.f, -355.f, 3.f }, { 355.f, 708.f, 2.f }, { 352.f, -738.f, 3.f }, { 188.f, -426.f, 0.f }, { 361.f, 642.f, 23.f }, { 265.f, 742.f, 1.f },
+		{ 374.f, 1054.f, 38.f }, { 46.f, -321.f, 1.f }, { 169.f, -730.f, 1.f }, { 306.f, 662.f, 1.f }, { 348.f, 1055.f, 44.f }, { 161.f, 28.f, 1.f },
+		{ -124.f, -334.f, 0.f }, { -22.f, 162.f, 1.f }, { -81.f, 393.f, 2.f }, { -43.f, -370.f, 0.f }, { -355.f, -103.f, 1.f }, { -661.f, 379.f, 146.f },
+		{ -375.f, 3.f, 3.f }, { -684.f, -365.f, 137.f }, { -669.f, -709.f, 241.f }, { -761.f, -9.f, 97.f }, { -812.f, -353.f, 109.f }, { -767.f, 19.f, 95.f },
+		{ -792.f, 358.f, 132.f }, { -869.f, -714.f, 178.f }, { -1052.f, 160.f, 193.f }, { -1050.f, -301.f, 199.f }, { -1064.f, -423.f, 207.f } };
+	// Collision boxes (centre, half size).
+	static const float PtBoxes[][6] = {
+		{ 285.f, -1115.f, 150.f, 100.f, 100.f, 150.f }, { -815.f, -915.f, 150.f, 200.f, 100.f, 150.f }, { 285.f, -915.f, 150.f, 300.f, 100.f, 150.f }, { -815.f, -715.f, 150.f, 400.f, 100.f, 150.f },
+		{ 285.f, -715.f, 150.f, 300.f, 100.f, 150.f }, { 985.f, -715.f, 150.f, 200.f, 100.f, 150.f }, { -815.f, -515.f, 150.f, 400.f, 100.f, 150.f }, { 685.f, -515.f, 150.f, 900.f, 100.f, 150.f },
+		{ 85.f, -315.f, 150.f, 1300.f, 100.f, 150.f }, { -215.f, -115.f, 150.f, 1000.f, 100.f, 150.f }, { -415.f, 85.f, 150.f, 800.f, 100.f, 150.f }, { -415.f, 285.f, 150.f, 800.f, 100.f, 150.f },
+		{ -415.f, 485.f, 150.f, 800.f, 100.f, 150.f }, { -15.f, 685.f, 150.f, 600.f, 100.f, 150.f }, { 285.f, 885.f, 150.f, 300.f, 100.f, 150.f }, { 385.f, 1085.f, 150.f, 200.f, 100.f, 150.f },
+		{ -515.f, -915.f, 450.f, 700.f, 100.f, 150.f }, { -415.f, -715.f, 450.f, 800.f, 100.f, 150.f }, { 1085.f, -715.f, 450.f, 300.f, 100.f, 150.f }, { -15.f, -515.f, 450.f, 1400.f, 100.f, 150.f },
+		{ -115.f, -315.f, 450.f, 1300.f, 100.f, 150.f }, { -415.f, -115.f, 450.f, 1000.f, 100.f, 150.f }, { -515.f, 85.f, 450.f, 900.f, 100.f, 150.f }, { -515.f, 285.f, 450.f, 900.f, 100.f, 150.f },
+		{ -415.f, 485.f, 450.f, 800.f, 100.f, 150.f }, { -315.f, 685.f, 450.f, 700.f, 100.f, 150.f }, { -115.f, 885.f, 450.f, 500.f, 100.f, 150.f }, { -15.f, 1085.f, 450.f, 200.f, 100.f, 150.f },
+		{ -115.f, -1115.f, 750.f, 500.f, 100.f, 150.f }, { -415.f, -915.f, 750.f, 800.f, 100.f, 150.f }, { 1185.f, -915.f, 750.f, 200.f, 100.f, 150.f }, { -415.f, -715.f, 750.f, 800.f, 100.f, 150.f },
+		{ 1085.f, -715.f, 750.f, 300.f, 100.f, 150.f }, { -515.f, -515.f, 750.f, 900.f, 100.f, 150.f }, { 1085.f, -515.f, 750.f, 300.f, 100.f, 150.f }, { -715.f, -315.f, 750.f, 700.f, 100.f, 150.f },
+		{ 985.f, -315.f, 750.f, 200.f, 100.f, 150.f }, { -815.f, -115.f, 750.f, 600.f, 100.f, 150.f }, { -615.f, 85.f, 750.f, 800.f, 100.f, 150.f }, { -515.f, 285.f, 750.f, 900.f, 100.f, 150.f },
+		{ -415.f, 485.f, 750.f, 800.f, 100.f, 150.f }, { -315.f, 685.f, 750.f, 700.f, 100.f, 150.f }, { -115.f, 885.f, 750.f, 500.f, 100.f, 150.f }, { 85.f, 1085.f, 750.f, 300.f, 100.f, 150.f },
+		{ 85.f, 1285.f, 750.f, 100.f, 100.f, 150.f }, { -115.f, -1115.f, 1050.f, 500.f, 100.f, 150.f }, { -115.f, -915.f, 1050.f, 700.f, 100.f, 150.f }, { 185.f, -715.f, 1050.f, 1000.f, 100.f, 150.f },
+		{ -115.f, -515.f, 1050.f, 1300.f, 100.f, 150.f }, { -715.f, -315.f, 1050.f, 700.f, 100.f, 150.f }, { 885.f, -315.f, 1050.f, 100.f, 100.f, 150.f }, { -915.f, -115.f, 1050.f, 500.f, 100.f, 150.f },
+		{ -915.f, 85.f, 1050.f, 500.f, 100.f, 150.f }, { -1015.f, 285.f, 1050.f, 400.f, 100.f, 150.f }, { -1015.f, 485.f, 1050.f, 200.f, 100.f, 150.f }, { -115.f, 685.f, 1050.f, 300.f, 100.f, 150.f },
+		{ -15.f, 885.f, 1050.f, 400.f, 100.f, 150.f }, { -15.f, 1085.f, 1050.f, 200.f, 100.f, 150.f }, { 85.f, -1115.f, 1350.f, 300.f, 100.f, 150.f }, { 85.f, -915.f, 1350.f, 500.f, 100.f, 150.f },
+		{ -915.f, -715.f, 1350.f, 300.f, 100.f, 150.f }, { 185.f, -715.f, 1350.f, 600.f, 100.f, 150.f }, { -915.f, -515.f, 1350.f, 500.f, 100.f, 150.f }, { 385.f, -515.f, 1350.f, 400.f, 100.f, 150.f },
+		{ -915.f, -315.f, 1350.f, 500.f, 100.f, 150.f }, { -915.f, -115.f, 1350.f, 500.f, 100.f, 150.f }, { -915.f, 85.f, 1350.f, 500.f, 100.f, 150.f }, { -915.f, 285.f, 1350.f, 500.f, 100.f, 150.f },
+		{ -915.f, 485.f, 1350.f, 300.f, 100.f, 150.f }, { -315.f, 685.f, 1350.f, 300.f, 100.f, 150.f }, { -215.f, 885.f, 1350.f, 400.f, 100.f, 150.f }, { -115.f, -915.f, 1650.f, 500.f, 100.f, 150.f },
+		{ -515.f, -715.f, 1650.f, 900.f, 100.f, 150.f }, { -915.f, -515.f, 1650.f, 500.f, 100.f, 150.f }, { 85.f, -515.f, 1650.f, 100.f, 100.f, 150.f }, { -915.f, -315.f, 1650.f, 500.f, 100.f, 150.f },
+		{ -915.f, -115.f, 1650.f, 500.f, 100.f, 150.f }, { -915.f, 85.f, 1650.f, 500.f, 100.f, 150.f }, { -915.f, 285.f, 1650.f, 500.f, 100.f, 150.f }, { -815.f, 485.f, 1650.f, 600.f, 100.f, 150.f },
+		{ -415.f, 685.f, 1650.f, 400.f, 100.f, 150.f }, { -315.f, 885.f, 1650.f, 300.f, 100.f, 150.f }, { -415.f, -915.f, 1950.f, 400.f, 100.f, 150.f }, { -715.f, -715.f, 1950.f, 700.f, 100.f, 150.f },
+		{ -815.f, -515.f, 1950.f, 600.f, 100.f, 150.f }, { -815.f, -315.f, 1950.f, 600.f, 100.f, 150.f }, { -815.f, -115.f, 1950.f, 600.f, 100.f, 150.f }, { -815.f, 85.f, 1950.f, 600.f, 100.f, 150.f },
+		{ -815.f, 285.f, 1950.f, 600.f, 100.f, 150.f }, { -815.f, 485.f, 1950.f, 600.f, 100.f, 150.f }, { -615.f, 685.f, 1950.f, 400.f, 100.f, 150.f }, { -615.f, 885.f, 1950.f, 400.f, 100.f, 150.f },
+		{ -615.f, -1115.f, 2250.f, 200.f, 100.f, 150.f }, { -615.f, -915.f, 2250.f, 400.f, 100.f, 150.f }, { -815.f, -715.f, 2250.f, 600.f, 100.f, 150.f }, { -815.f, -515.f, 2250.f, 600.f, 100.f, 150.f },
+		{ -615.f, -315.f, 2250.f, 800.f, 100.f, 150.f }, { -415.f, -115.f, 2250.f, 1000.f, 100.f, 150.f }, { -415.f, 85.f, 2250.f, 1000.f, 100.f, 150.f }, { -515.f, 285.f, 2250.f, 900.f, 100.f, 150.f },
+		{ -715.f, 485.f, 2250.f, 500.f, 100.f, 150.f }, { -615.f, 685.f, 2250.f, 400.f, 100.f, 150.f }, { -615.f, 885.f, 2250.f, 400.f, 100.f, 150.f }, { -715.f, -915.f, 2550.f, 300.f, 100.f, 150.f },
+		{ -715.f, -715.f, 2550.f, 500.f, 100.f, 150.f }, { -715.f, -515.f, 2550.f, 500.f, 100.f, 150.f }, { -615.f, -315.f, 2550.f, 800.f, 100.f, 150.f }, { -415.f, -115.f, 2550.f, 1000.f, 100.f, 150.f },
+		{ -415.f, 85.f, 2550.f, 1000.f, 100.f, 150.f }, { -415.f, 285.f, 2550.f, 800.f, 100.f, 150.f }, { -815.f, 485.f, 2550.f, 400.f, 100.f, 150.f }, { -715.f, 685.f, 2550.f, 300.f, 100.f, 150.f },
+		{ -615.f, 885.f, 2550.f, 200.f, 100.f, 150.f }, { 885.f, -915.f, 2850.f, 300.f, 100.f, 150.f }, { 1085.f, -715.f, 2850.f, 300.f, 100.f, 150.f }, { -715.f, -515.f, 2850.f, 300.f, 100.f, 150.f },
+		{ 185.f, -515.f, 2850.f, 200.f, 100.f, 150.f }, { 1085.f, -515.f, 2850.f, 300.f, 100.f, 150.f }, { -215.f, -315.f, 2850.f, 800.f, 100.f, 150.f }, { 1085.f, -315.f, 2850.f, 300.f, 100.f, 150.f },
+		{ 285.f, -115.f, 2850.f, 1300.f, 100.f, 150.f }, { 285.f, 85.f, 2850.f, 1300.f, 100.f, 150.f }, { -215.f, 285.f, 2850.f, 800.f, 100.f, 150.f }, { 1085.f, 285.f, 2850.f, 300.f, 100.f, 150.f },
+		{ -715.f, 485.f, 2850.f, 100.f, 100.f, 150.f }, { 285.f, 485.f, 2850.f, 100.f, 100.f, 150.f }, { 1085.f, 485.f, 2850.f, 300.f, 100.f, 150.f }, { 1085.f, 685.f, 2850.f, 300.f, 100.f, 150.f },
+		{ 885.f, 885.f, 2850.f, 300.f, 100.f, 150.f }, { 785.f, 1085.f, 2850.f, 200.f, 100.f, 150.f }, { 385.f, -1115.f, 3150.f, 600.f, 100.f, 150.f }, { 285.f, -915.f, 3150.f, 900.f, 100.f, 150.f },
+		{ 285.f, -715.f, 3150.f, 1100.f, 100.f, 150.f }, { 285.f, -515.f, 3150.f, 1100.f, 100.f, 150.f }, { 285.f, -315.f, 3150.f, 1100.f, 100.f, 150.f }, { 285.f, -115.f, 3150.f, 1100.f, 100.f, 150.f },
+		{ 285.f, 85.f, 3150.f, 1100.f, 100.f, 150.f }, { 285.f, 285.f, 3150.f, 1100.f, 100.f, 150.f }, { 285.f, 485.f, 3150.f, 1100.f, 100.f, 150.f }, { 185.f, 685.f, 3150.f, 1000.f, 100.f, 150.f },
+		{ 285.f, 885.f, 3150.f, 900.f, 100.f, 150.f }, { 285.f, 1085.f, 3150.f, 700.f, 100.f, 150.f }, { 185.f, -1115.f, 3450.f, 400.f, 100.f, 150.f }, { 185.f, -915.f, 3450.f, 800.f, 100.f, 150.f },
+		{ 185.f, -715.f, 3450.f, 1000.f, 100.f, 150.f }, { 185.f, -515.f, 3450.f, 1000.f, 100.f, 150.f }, { 185.f, -315.f, 3450.f, 1000.f, 100.f, 150.f }, { 85.f, -115.f, 3450.f, 1100.f, 100.f, 150.f },
+		{ 85.f, 85.f, 3450.f, 1100.f, 100.f, 150.f }, { 185.f, 285.f, 3450.f, 1000.f, 100.f, 150.f }, { 185.f, 485.f, 3450.f, 1000.f, 100.f, 150.f }, { 185.f, 685.f, 3450.f, 1000.f, 100.f, 150.f },
+		{ 185.f, 885.f, 3450.f, 800.f, 100.f, 150.f }, { 185.f, 1085.f, 3450.f, 400.f, 100.f, 150.f }, { 285.f, -915.f, 3750.f, 300.f, 100.f, 150.f }, { 185.f, -715.f, 3750.f, 600.f, 100.f, 150.f },
+		{ 285.f, -515.f, 3750.f, 700.f, 100.f, 150.f }, { 185.f, -315.f, 3750.f, 800.f, 100.f, 150.f }, { 285.f, -115.f, 3750.f, 900.f, 100.f, 150.f }, { 285.f, 85.f, 3750.f, 900.f, 100.f, 150.f },
+		{ 185.f, 285.f, 3750.f, 800.f, 100.f, 150.f }, { 285.f, 485.f, 3750.f, 700.f, 100.f, 150.f }, { 285.f, 685.f, 3750.f, 700.f, 100.f, 150.f }, { 285.f, 885.f, 3750.f, 300.f, 100.f, 150.f },
+		{ 385.f, -515.f, 3950.f, 400.f, 100.f, 50.f }, { 385.f, -315.f, 3950.f, 400.f, 100.f, 50.f }, { 285.f, -115.f, 3950.f, 500.f, 100.f, 50.f }, { 285.f, 85.f, 3950.f, 500.f, 100.f, 50.f },
+		{ 385.f, 285.f, 3950.f, 400.f, 100.f, 50.f }, { 385.f, 485.f, 3950.f, 400.f, 100.f, 50.f } };
+	// Spears: where each went in, and the outward normal there.
+	static const float PtSpears[][6] = {
+		{ -962.f, 434.f, 1406.f, -0.02f, 0.99f, 0.1f }, { -1390.f, -418.f, 1617.f, -0.89f, -0.3f, -0.35f }, { 231.f, -397.f, 2964.f, -0.6f, -0.8f, 0.01f },
+		{ -1169.f, 182.f, 2490.f, -0.91f, 0.1f, 0.4f }, { -33.f, 272.f, 2754.f, 0.13f, 0.95f, -0.27f }, { -474.f, -387.f, 2869.f, 0.02f, -0.93f, 0.38f } };
+	// The kite line round its neck: 16 points hugging the body under the cap.
+	static const float PtNeck[4] = { -213.f, -42.f, 2575.f, 744.f };
+	static const float PtRing[][3] = {
+		{ -1217.f, -241.f, 2575.f }, { -1083.f, -623.f, 2575.f }, { -759.f, -859.f, 2575.f }, { -379.f, -877.f, 2575.f }, { -139.f, -412.f, 2575.f }, { 54.f, -442.f, 2575.f },
+		{ 189.f, -311.f, 2575.f }, { 469.f, -178.f, 2575.f }, { 474.f, 95.f, 2575.f }, { 249.f, 267.f, 2575.f }, { 67.f, 377.f, 2575.f }, { -131.f, 368.f, 2575.f },
+		{ -286.f, 326.f, 2575.f }, { -751.f, 763.f, 2575.f }, { -1067.f, 529.f, 2575.f }, { -1219.f, 158.f, 2575.f } };
+
+	void PaperTitanMesh(WRSkyParts::FCtx& C, UStaticMesh* Mesh)
+	{
+		AWRSkyScenery* A = C.A;
+		const FBox Mb = Mesh->GetBoundingBox();
+		const float Sc = WRTune(TEXT("skyWorld.paperTitan.height"), 4000.f) / FMath::Max(1.f, float(Mb.Max.Z - Mb.Min.Z));
+		const float K = Sc * float(Mb.Max.Z - Mb.Min.Z) / 4000.f;   // the tables are at 40 m
+		// It goes down until the lowest of its resting points is a metre under the ground, so on the crown's slope the
+		// uphill side sinks deeper and no knee floats.
+		float Base = TNumericLimits<float>::Max();
+		for (const auto& R : PtRest) Base = FMath::Min(Base, C.G(R[0] * K, R[1] * K) - R[2] * K);
+		const FVector Org(0.f, 0.f, Base - 100.f);
+		if (A->GetNetMode() != NM_DedicatedServer)
+		{
+			UStaticMeshComponent* M = NewObject<UStaticMeshComponent>(A);
+			M->SetStaticMesh(Mesh);
+			M->SetupAttachment(A->GetRootComponent());
+			M->SetRelativeScale3D(FVector(Sc));
+			M->SetRelativeLocation(Org - FVector(float(Mb.GetCenter().X), float(Mb.GetCenter().Y), float(Mb.Min.Z)) * Sc);
+			M->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			M->SetCanEverAffectNavigation(false);
+			M->RegisterComponent();
+		}
+		// Collision: its body in 3 m slabs, each slab's cross-section in 2 m boxes (you can climb its knee and its arm, not
+		// walk into it).
+		for (const auto& B : PtBoxes) C.B.Box(Org + FVector(B[0], B[1], B[2]) * K, FVector(B[3], B[4], B[5]) * K);
+		// Kitewright spears in its back and flanks: cedar shafts thrown from the islands round, their butts standing out with
+		// a rag of cloth, their bronze blades gone in.
+		for (int32 s = 0; s < int32(UE_ARRAY_COUNT(PtSpears)); ++s)
+		{
+			const FVector In = Org + FVector(PtSpears[s][0], PtSpears[s][1], PtSpears[s][2]) * K;
+			const FVector Nout = FVector(PtSpears[s][3], PtSpears[s][4], PtSpears[s][5]).GetSafeNormal();
+			// thrown from below and to the side: the shaft leans out and down from where it went in
+			const FVector Dir = (Nout + FVector(0.f, (s % 2 ? 0.35f : -0.35f), -0.3f)).GetSafeNormal();
+			C.B.K.Rod(SkCedar(0.7f), In - Dir * 260.f, In + Dir * 1100.f, 14.f);
+			C.B.K.Add(SkCloth(s, 0.6f), FVector(4.f, 40.f, 90.f), In + Dir * 1040.f - FVector(0, 0, 50.f), Dir.Rotation());
+		}
+		// The broken kite line round its neck, trailing off the island's lip.
+		// (it hugs the body, each point 25 cm out from its surface in that bearing, sagging a little between; PtNeck is the
+		// slab's middle and spread, kept with the tables)
+		TArray<FVector> Ring;
+		const int32 Nring = int32(UE_ARRAY_COUNT(PtRing));
+		int32 Side = 0;
+		for (int32 k = 0; k <= Nring; ++k)
+		{
+			const float* R = PtRing[k % Nring];
+			Ring.Add(Org + FVector(R[0], R[1], R[2] - 30.f * (k % 2)) * K);
+			if (R[1] > PtRing[Side][1]) Side = k % Nring;
+		}
+		(void)PtNeck;
+		C.B.M.Tube(Ring, 4.f, 6, SkRopeC(), 0.95f);
+		const FVector From = Ring[Side];
+		C.B.Line(From, From + FVector(2700.f, 2600.f, -From.Z - 1500.f), 3.f, 300.f, SkRopeC(), 14);
+		// Spore glow at its roots (faint, cyan).
+		C.B.Loop(TEXT("sky.sporeDrift"), FVector(0, 0, Org.Z + 200.f), FRotator::ZeroRotator, 1.5f);
+		C.B.Lamp(FVector(100, 0, Org.Z + 250.f), SkSRGB(0x39, 0xE6, 0xC2), 2500.f, 1800.f);
+	}
+}
+
 void WRSkyParts::PaperTitan(FCtx& C)
 {
 	// L4 / H15 (world-map SPEC): the Deepfarmers' mushroom titan, 40 m tall, kneeling on the highest island, dried by the
 	// wind to grey paper; Kitewright spears through it; a broken kite line round its neck; its gill-ribs catch the moon;
 	// a faint spore glow at its roots. Built facing +X (the actor's yaw).
+	// (12-06: built from limbs and a lathed cap it read as a grey robot with a lampshade. A concept of a kneeling mushroom
+	// giant of grey paper made 3D by the art pipeline (Tools/art: concept_batch batch_paper_titan.json, build3d_batch) and
+	// finished in Blender (Tools/art/titan/paper_titan_finish.py): turned to face +X, its texture wind-dried grey paper.
+	// Every number below was measured off that mesh at 40 m in its own frame (+X the way it faces, its bottom at 0, centred
+	// over the origin). The limbs further down are the fallback when the mesh is missing.)
+	if (UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Props/PaperTitan/paper_titan/StaticMeshes/paper_titan.paper_titan")))
+	{
+		WRSkyPartsImpl::PaperTitanMesh(C, Mesh);
+		return;
+	}
 	const FLinearColor PaperC = SkSRGB(0xB9, 0xB9, 0xAE) * 0.55f, Dark = SkSRGB(0x8A, 0x8A, 0x80) * 0.5f;
 	const float Kneel = C.G(0, 0);
 	const FVector Hip(0, 0, Kneel + 900.f);
@@ -730,36 +972,82 @@ void WRSkyParts::GreatKite(FCtx& C)
 	A->Swing = Pivot(A, Drum + FVector(0, 0, 420.f));
 	A->SetActorTickEnabled(true);
 	const float Out = WRTune(TEXT("skyWorld.greatKite.out"), 22000.f), Up = WRTune(TEXT("skyWorld.greatKite.up"), 14000.f);
-	SpawnUnder(A, A->Swing, [Out, Up](WRLookKit::FKit& K)
+	// The kite in its own frame: a 60 m hexagon (a corner straight down, where the tail hangs), its face toward the line
+	// (-X, tilted back 55 degrees). (12-06: twelve overlapping boards round three spars, seen from the islands its back was
+	// a black octagon against the sky: now six silk panels in the Kitewrights' faded red, yellow, green and blue, each a
+	// triangle from the hub to the rim, a rim cord of cedar, a white eye at the hub, a bridle, and by day the sun through
+	// the silk (it glows its colour from behind as well as in front).)
+	const FVector KiteAt(Out, 0, Up);
+	const FRotator Face(55.f, 0.f, 0.f);
+	const FVector Up2 = Face.RotateVector(FVector(0, 0, 1)), Side(0, 1, 0);
+	const FVector Nrm = FVector::CrossProduct(Side, Up2).GetSafeNormal();   // out of the face, downwind
+	const float R = 3000.f, Apo = R * FMath::Cos(PI / 6.f);
+	const auto Corner = [&](int32 k) { const float Ang = PI / 6.f + k * PI / 3.f; return KiteAt + (Side * FMath::Cos(Ang) + Up2 * FMath::Sin(Ang)) * R; };
+	const int32 Colours[6] = { 2, 4, 3, 0, 2, 4 };
+	const auto Silk = [&](WRLookKit::FKit& K, float Glow)
 	{
-		// The line: chain near the drum, silk beyond, a catenary out (+X downwind) and up to the kite; 12 lanterns.
-		const FVector KiteAt(Out, 0, Up);
+		for (int32 k = 0; k < 6; ++k)
+		{
+			const FVector C0 = Corner(k), C1 = Corner(k + 1);
+			const FVector Edge = (C1 - C0).GetSafeNormal();
+			const FVector Bis = ((C0 + C1) * 0.5f - KiteAt).GetSafeNormal();
+			FSurf S = SkCloth(Colours[k], 0.8f);
+			S.Glow = Glow;
+			// The triangle in seven strips across it, each as long as the triangle is wide there (a hair of overlap).
+			const int32 Strips = 7;
+			for (int32 s = 0; s < Strips; ++s)
+			{
+				const float T0 = float(s) / Strips, T1 = float(s + 1) / Strips, Tm = (T0 + T1) * 0.5f;
+				// a slight billow: the silk bellies back from the spars toward the middle of each panel
+				const float Belly = 220.f * FMath::Sin(PI * Tm) * (0.6f + 0.4f * FMath::Sin(PI * Tm));
+				K.Add(S, FVector(5.f, Tm * R * 1.02f + 30.f, (T1 - T0) * Apo + 12.f), KiteAt + Bis * (Tm * Apo) + Nrm * Belly, FRotationMatrix::MakeFromXY(Nrm, Edge).Rotator());
+			}
+		}
+		// The eye at the hub: a white disc in a dark ring (the Kitewrights' mark).
+		FSurf Eye = SkCloth(1, 0.9f);
+		Eye.Glow = Glow;
+		K.Disc(SkCloth(3, 0.35f), KiteAt - Nrm * 8.f, Nrm, 1300.f, 4.f);
+		K.Disc(Eye, KiteAt - Nrm * 14.f, Nrm, 900.f, 4.f);
+	};
+	SpawnUnder(A, A->Swing, [&](WRLookKit::FKit& K)
+	{
+		// The bridle: four lines from the hub and three corners to a ring 18 m in front of the face, the line from there.
+		const FVector Ring = KiteAt - Nrm * 1800.f;
+		K.Rod(SkRope(), Ring, KiteAt, 5.f);
+		for (int32 k = 0; k < 6; k += 2) K.Rod(SkRope(), Ring, Corner(k), 4.f);
+		K.Add(SkBronze(), FVector(40.f, 40.f, 10.f), Ring, FRotationMatrix::MakeFromZ(Nrm).Rotator(), EWRLookMesh::Cylinder);
+		// The line: chain near the drum, silk beyond, a catenary out (+X downwind) and up to the bridle; 12 lanterns.
 		for (int32 s = 0; s < 60; ++s)
 		{
 			const float T0 = s / 60.f, T1 = (s + 1) / 60.f;
-			const FVector P0 = FMath::Lerp(FVector::ZeroVector, KiteAt, T0) - FVector(0, 0, 4.f * 2600.f * T0 * (1.f - T0));
-			const FVector P1 = FMath::Lerp(FVector::ZeroVector, KiteAt, T1) - FVector(0, 0, 4.f * 2600.f * T1 * (1.f - T1));
+			const FVector P0 = FMath::Lerp(FVector::ZeroVector, Ring, T0) - FVector(0, 0, 4.f * 2600.f * T0 * (1.f - T0));
+			const FVector P1 = FMath::Lerp(FVector::ZeroVector, Ring, T1) - FVector(0, 0, 4.f * 2600.f * T1 * (1.f - T1));
 			K.Rod(s < 6 ? SkChainIron() : SkRope(), P0, P1, s < 6 ? 9.f : 4.f);
 			if (s % 5 == 2) K.Add(SkLampGlow(4.f), FVector(24.f, 24.f, 36.f), P0 - FVector(0, 0, 30.f), FRotator::ZeroRotator, EWRLookMesh::Cylinder);
 		}
-		// The kite: a 60 m hexagon of panels on cedar spars, facing the wind (its face toward -X, tilted back).
-		const FRotator Face(55.f, 0.f, 0.f);
-		const FVector Up2 = Face.RotateVector(FVector(0, 0, 1)), Side = FVector(0, 1, 0);
-		for (int32 p = 0; p < 12; ++p)
+		// The frame: three cedar spars corner to corner through the hub, a cedar rim round the six corners.
+		for (int32 k = 0; k < 3; ++k) K.Rod(SkCedar(0.8f), Corner(k), Corner(k + 3), 30.f);
+		for (int32 k = 0; k < 6; ++k) K.Rod(SkCedar(0.7f), Corner(k), Corner(k + 1), 16.f);
+		// The tail off the bottom corner: a rope streaming downwind with knotted bows of the five cloths along it.
+		const FVector Tail0 = Corner(4);
+		FVector Prev = Tail0;
+		for (int32 t = 1; t <= 22; ++t)
 		{
-			const float Ang = 2.f * PI * (p + 0.5f) / 12.f;
-			const FVector Mid = KiteAt + (Side * FMath::Cos(Ang) + Up2 * FMath::Sin(Ang)) * 1500.f;
-			K.Add(SkCloth(p % 4 == 0 ? 2 : p % 4 == 1 ? 4 : p % 4 == 2 ? 3 : 0, 0.75f), FVector(6.f, 1500.f, 1600.f), Mid, FRotator(Face.Pitch, 0.f, FMath::RadiansToDegrees(Ang) + 90.f));
+			const FVector P = Tail0 + FVector(520.f * t, 90.f * FMath::Sin(t * 0.7f), -160.f * t + 70.f * FMath::Sin(t * 0.9f));
+			K.Rod(SkRope(), Prev, P, 3.f);
+			K.Add(SkCloth(t, 0.85f), FVector(3.f, 240.f, 110.f), P, FRotator(0.f, 0.f, 30.f * FMath::Sin(t * 1.3f)));
+			Prev = P;
 		}
-		for (int32 sp = 0; sp < 3; ++sp)
-		{
-			const float Ang = PI * sp / 3.f;
-			const FVector D = Side * FMath::Cos(Ang) + Up2 * FMath::Sin(Ang);
-			K.Rod(SkCedar(0.8f), KiteAt - D * 3000.f, KiteAt + D * 3000.f, 30.f);
-		}
-		// The tail: a long ribbon of knotted cloth bows streaming downwind below it.
-		for (int32 t = 0; t < 14; ++t) K.Add(SkCloth(t, 0.8f), FVector(3.f, 220.f, 120.f), KiteAt - Up2 * 3000.f + FVector(600.f * t, 0, -180.f * t + 60.f * FMath::Sin(t * 0.9f)), FRotator(0.f, 0.f, 30.f * FMath::Sin(t * 1.3f)));
 	});
+	// The silk: by day lit through from behind (its colour glowing on the shaded side too), by night plain cloth.
+	A->DayRoot = Pivot(A, FVector::ZeroVector);
+	A->DayRoot->AttachToComponent(A->Swing, FAttachmentTransformRules::KeepRelativeTransform);
+	A->DayRootNight = Pivot(A, FVector::ZeroVector);
+	A->DayRootNight->AttachToComponent(A->Swing, FAttachmentTransformRules::KeepRelativeTransform);
+	const float SilkGlow = WRTune(TEXT("skyWorld.greatKite.silkGlow"), 0.45f);
+	SpawnUnder(A, A->DayRoot, [&](WRLookKit::FKit& K) { Silk(K, SilkGlow); });
+	SpawnUnder(A, A->DayRootNight, [&](WRLookKit::FKit& K) { Silk(K, 0.f); });
+	if (A->DayRootNight) A->DayRootNight->SetVisibility(false, true);
 }
 
 void WRSkyParts::RingSky(FCtx& C)

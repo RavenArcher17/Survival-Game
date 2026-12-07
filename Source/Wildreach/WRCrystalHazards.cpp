@@ -480,6 +480,16 @@ void AWRChandelier::BuildLook()
 	Pile = CzMesh(this, nullptr, TEXT("ChandelierPile"));
 	P.ApplyTo(Pile);
 	if (Glow) Pile->SetMaterial(0, Glow);
+	// Its own soft lilac light under the points (12-06: lit only by noise, the Chandelier Gallery stood black round five
+	// floating crowns; now each lights the wall and floor round it, and its pool of light is where it will land).
+	Lamp = NewObject<UPointLightComponent>(this, TEXT("ChandelierLamp"));
+	Lamp->SetupAttachment(Mass);
+	Lamp->SetRelativeLocation(FVector(0.f, 0.f, -150.f));
+	Lamp->SetLightColor(FLinearColor(FColor(206, 190, 255)));
+	Lamp->SetIntensity(CzTn(TEXT("hazards.crystal.chandelier.light"), 80000.f));
+	Lamp->SetAttenuationRadius(CzTn(TEXT("hazards.crystal.chandelier.lightReach"), 2400.f));
+	Lamp->SetCastShadows(false);
+	Lamp->RegisterComponent();
 }
 
 void AWRChandelier::Tick(float DeltaSeconds)
@@ -500,6 +510,16 @@ void AWRChandelier::Tick(float DeltaSeconds)
 	Mass->SetWorldLocation(FVector(GetActorLocation().X, GetActorLocation().Y, Z));
 	Mass->SetRelativeRotation(Shiver);
 	Mass->SetVisibility(Phase != 3, true);
+	if (Lamp)
+	{
+		// It trembles when it shivers, and a fallen one lies dim among its shards (the pile's own light).
+		const float Base = CzTn(TEXT("hazards.crystal.chandelier.light"), 80000.f);
+		const float K = Phase == 1 ? 1.f + 0.35f * FMath::Sin(T * 47.f) : Phase == 3 ? 0.3f : 1.f;
+		Lamp->SetIntensity(Base * K);
+		if (Phase == 3) Lamp->SetWorldLocation(FVector(GetActorLocation().X, GetActorLocation().Y, FloorZ + 120.f));
+		else Lamp->SetRelativeLocation(FVector(0.f, 0.f, -150.f));
+		Lamp->SetVisibility(true);
+	}
 	if (Chain)
 	{
 		// The chain runs from the ring to the cap; once it has fallen only a broken stub hangs (and comes down with the

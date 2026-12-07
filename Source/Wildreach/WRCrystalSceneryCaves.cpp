@@ -329,6 +329,26 @@ namespace WRCrystalUnder
 			if (H.bLake) for (const float S : { -1.f, 1.f }) B.Lamp(FVector(S * H.Rx * 0.45f, 0.f, H.H * 0.75f), LilacLight(), 4000.f, H.Rx * 1.8f);
 			else B.Lamp(FVector(0, 0, H.H * 0.7f), LilacLight(), 1800.f, FMath::Max(H.Rx, H.Ry) * 2.4f);
 		}
+		// The waking hall's work lamp: a Wardcarvers' crystal lamp in a bronze cage on a chain from the dome, over the yard the
+		// starter stations stand round (WRLand's camps: 8 m out from the start). (12-06: lit only by the geode's rest glow,
+		// the stations were black shapes, the alchemy table's bottles black cut-outs.)
+		for (const FData::FSite& St : D.Sites)
+		{
+			if (St.Kind != TEXT("start") || St.Hall != H.Id) continue;
+			const FVector C = B.Local(FVector(St.At.X, St.At.Y, H.At.Z));
+			const float Hang = 560.f, Top = FMath::Max(Hang + 200.f, H.H * 0.92f);
+			B.K.Rod(Bronze(0.8f), C + FVector(0, 0, Top), C + FVector(0, 0, Hang + 60.f), 2.5f);
+			B.K.Add(Bronze(), FVector(70.f, 70.f, 26.f), C + FVector(0, 0, Hang + 48.f), FRotator::ZeroRotator, EWRLookMesh::Cone);
+			B.K.Add(Bronze(0.9f), FVector(64.f, 64.f, 6.f), C + FVector(0, 0, Hang - 50.f), FRotator::ZeroRotator, EWRLookMesh::Cylinder);
+			for (int32 b = 0; b < 6; ++b)
+			{
+				const float Ang = b * PI / 3.f;
+				const FVector O(FMath::Cos(Ang) * 30.f, FMath::Sin(Ang) * 30.f, 0.f);
+				B.K.Rod(Bronze(0.9f), C + O + FVector(0, 0, Hang - 48.f), C + O + FVector(0, 0, Hang + 38.f), 1.6f);
+			}
+			for (int32 p = 0; p < 3; ++p) Point(B, Selenite(0.9f), C + FVector(0, 0, Hang - 46.f), FVector((p - 1) * 0.25f, (p == 1 ? 0.f : 0.15f), 1.f), 70.f - 15.f * FMath::Abs(p - 1), 9.f, p * 40.f);
+			B.Lamp(C + FVector(0, 0, Hang - 30.f), Rgb(236, 230, 255), 120000.f, 2000.f);
+		}
 	}
 
 	/** A Ward Chamber doorway at a passage's end (crystal 2.2 C5): dressed jambs and lintel, the hexafoil carved over it
@@ -501,6 +521,8 @@ namespace WRCrystalUnder
 		for (int32 t = 0; t < 4; ++t) Point(B, AmethystPale(0.06f), At + FVector(-300.f, 60.f + (t - 1.5f) * 40.f, 50.f), FVector(-0.5f, (t - 1.5f) * 0.4f, 0.6f), 140.f, 22.f, t * 20.f);
 		B.K.Add(Timber(1.3f), FVector(70.f, 40.f, 10.f), At + FVector(260.f, -180.f, 6.f), FRotator(0.f, 30.f, 0.f), EWRLookMesh::Cylinder);
 		B.K.Rod(Timber(1.1f), At + FVector(260.f, -180.f, 8.f), At + FVector(330.f, -230.f, 10.f), 4.f);
+		// Its shards still glow a little (as the hanging ones light the gallery: WRCrystalHazards).
+		B.Lamp(At + FVector(0.f, 0.f, 120.f), LilacLight(), 6000.f, 1200.f);
 	}
 
 	/** H6 the Guano Mines: the Wardcarvers' saltpetre works under the big roost: leaching vats, bronze evaporating pans on

@@ -173,6 +173,20 @@ namespace WRCrystalCavesImpl
 			return Lin(74, 74, 80) * (0.9f + 0.15f * Patch);
 		};
 		FLinearColor C;
+		// A shaft (a descent's throat, a vent, a light shaft) is bored through the plateau's basalt, not grown in a geode: its
+		// own floor is where you stand, so the geode's floor-level agate ran all the way up it (12-06: the Bell Throat's
+		// walls, seen from its hall, were marbled cream-and-rust swirls). The tubes' lava glaze, a little paler with height.
+		// (The Severance's stair shaft was cut by the Wardcarvers: dressed courses, as its hall.)
+		const bool bShaft = Shape >= D.Halls.Num() + D.Tubes.Num();
+		if (bShaft && Zone != TEXT("V"))
+		{
+			const FWRCrystalData::FShaft& Sh = D.Shafts[Shape - D.Halls.Num() - D.Tubes.Num()];
+			float G = 0.5f;
+			C = Sh.Kind == TEXT("stair") ? Hewn(G, Look) : Tubes(G, Look);
+			OutGloss = G;
+			if (!bFloor) C *= 0.9f + 0.2f * Sm(-2000.f, 2000.f, float(P.Z) - Sh.Z0);
+			return C;
+		}
 		if (Zone == TEXT("V"))
 		{
 			// (the Silent Vault's basalt a grey you can see by its lamps and the rock's own faint light: at 74 sRGB x 0.8,

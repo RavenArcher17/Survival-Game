@@ -52,6 +52,10 @@ public:
 	TArray<float> ClothPhase;
 	/** The Toll Shrine's lanterns on the hanging deck (shown once it is lit). */
 	UPROPERTY(Transient) TObjectPtr<USceneComponent> TollLamps;
+	/** Blocks shown only by day (the Great Kite's silk with the sun through it) and their look by night in their place
+	 *  (UWRSkyWorld::StepLights). */
+	UPROPERTY(Transient) TObjectPtr<USceneComponent> DayRoot;
+	UPROPERTY(Transient) TObjectPtr<USceneComponent> DayRootNight;
 	float SwingPeriod = 22.f, SwingDegrees = 0.6f;
 	/** The Sentinel's deck (SKY 2.10): its slabs one by one (the weak ones flicker; a thrown slab leaves a hole). */
 	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> Slabs;
@@ -62,6 +66,11 @@ public:
 	float ClothClock = 0.f;
 	/** An island built before anyone stands on it (a map file's waking isle): its collision cooked at once, not async. */
 	bool bCookNow = false;
+	/** An island: how far out its rim and root reach (cm from its centre, in its own frame), in 5-degree bearings by 4 m
+	 *  bands under the rim (BuildIsland), so a fall off its lip hangs clear of the rock (WRSkyParts::Falls). */
+	TArray<float> RockOut;
+	/** The rock's reach toward a bearing (radians, the island's frame) between two depths under the rim (cm); 0 unknown. */
+	float RockReach(float LocalAngle, float Depth0, float Depth1) const;
 
 	// Builders (WRSkyIsland.cpp, WRSkyScenery.cpp, WRSkySites.cpp).
 	void BuildIsland();

@@ -1942,11 +1942,21 @@ void UWRSkyWorld::StepLights(float Dt)
 	UWorld* World = GetWorld();
 	const bool bNight = AWRGameState::IsNightIn(World);
 	// The islands' roots: the light thrown up from the land and the sea below, with the day (M_SkyRoot's Bounce).
-	if (const TObjectPtr<UMaterialInstanceDynamic>* Root = DecorLooks.Find(TEXT("root")); Root && *Root)
 	{
 		const AWRGameState* GS = World->GetGameState<AWRGameState>();
 		const float Day = GS ? GS->GetDaylight() : 1.f;
-		(*Root)->SetScalarParameterValue(TEXT("Bounce"), FMath::Lerp(WRTune(TEXT("skyWorld.rootBounceNight"), 0.04f), WRTune(TEXT("skyWorld.rootBounceDay"), 0.75f), Day));
+		if (const TObjectPtr<UMaterialInstanceDynamic>* Root = DecorLooks.Find(TEXT("root")); Root && *Root)
+		{
+			(*Root)->SetScalarParameterValue(TEXT("Bounce"), FMath::Lerp(WRTune(TEXT("skyWorld.rootBounceNight"), 0.04f), WRTune(TEXT("skyWorld.rootBounceDay"), 0.75f), Day));
+		}
+		// The Sentinel's deck (M_SkyDeck): the light off the clouds on a stone deck in an island's shadow.
+		for (const TCHAR* Key : { TEXT("deck"), TEXT("deck_weak") })
+		{
+			if (const TObjectPtr<UMaterialInstanceDynamic>* Deck = DecorLooks.Find(Key); Deck && *Deck)
+			{
+				(*Deck)->SetScalarParameterValue(TEXT("Bounce"), FMath::Lerp(WRTune(TEXT("skyWorld.deckBounceNight"), 0.03f), WRTune(TEXT("skyWorld.deckBounceDay"), 0.45f), Day));
+			}
+		}
 	}
 	for (const TWeakObjectPtr<AWRSkyScenery>& W : Scenery)
 	{
@@ -1959,6 +1969,8 @@ void UWRSkyWorld::StepLights(float Dt)
 			if (UPointLightComponent* L = S->NightLights[i]) L->SetIntensity(bLit ? (S->NightPower.IsValidIndex(i) ? S->NightPower[i] : 1000.f) : 0.f);
 		}
 		if (S->NightRoot && S->NightRoot->IsVisible() != bLit) S->NightRoot->SetVisibility(bLit, true);
+		if (S->DayRoot && S->DayRoot->IsVisible() == bNight) S->DayRoot->SetVisibility(!bNight, true);
+		if (S->DayRootNight && S->DayRootNight->IsVisible() != bNight) S->DayRootNight->SetVisibility(bNight, true);
 	}
 }
 

@@ -118,6 +118,8 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UProceduralMeshComponent> Chain;
 	UPROPERTY(Transient) TObjectPtr<UProceduralMeshComponent> Pile;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> Glow;
+	/** Its own soft light (it hangs lit; it comes down lit). */
+	UPROPERTY(Transient) TObjectPtr<class UPointLightComponent> Lamp;
 	uint8 ShownPhase = 255;
 	FTimerHandle Rehang;
 };

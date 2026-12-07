@@ -1,7 +1,7 @@
 """The two underground layers' rock (the Crystal caves, the Fungal caverns) and the steep walls lined over the island's
 ground where it was cut into them (the Great Doline). Safe to re-run.
 Run: UnrealEditor-Cmd Wildreach.uproject -run=pythonscript -script="Tools/terrain/build_cave_rock_materials.py"
-     WR_MATERIALS=crystal (comma list of crystal, fungal, wall, skyroot) rebuilds only those.
+     WR_MATERIALS=crystal (comma list of crystal, fungal, wall, skyroot, skydeck, skyfall) rebuilds only those.
 
 Shares the graph helpers of Tools/make_build_materials.py (read from it, up to its first material). All three have no
 tangents: they light world-space normals made here (tangent_space_normal off), the MW rock's grain projected along the
@@ -31,6 +31,10 @@ speck broke into sharp triangles).
   M_SkyRoot      the sky islands' rim and root (WRSkyIsland): vertex rgb its strata colour; the MW rock projected along
                  the three axes, fine bedding lines every 75 cm, and Bounce (the light thrown up from the land below, x
                  the day: UWRSkyWorld sets it) as a glow, strongest on the faces turned down.
+  M_SkyDeck      the Bridge Sentinel's deck slabs (WRSkyScenery2, one cube each): dressed stone in "Tint", the MW rock's
+                 grain gentle, Bounce as M_SkyRoot's (set with it).
+  M_SkyFall      the sky islands' waterfalls (WRSkyScenery2 Falls): translucent, two-sided, white streaks streaming down
+                 a grey-blue body (U across the sheet, V down it). Parameters: Opacity, Glow, Speed.
 """
 import os
 import unreal
@@ -548,3 +552,54 @@ return lerp(Line, 0.9, saturate(length(P - Cam) / 30000.0)) * lerp(0.88, 1.1, Wc
     emissive = mul(mul(base, bounce), add(const(0.35), mul(down, k=0.65)))
     mel.connect_material_property(emissive, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     finish_n(base, const(0.86), normal, specular=const(0.35))
+
+# ================================================================ M_SkyDeck (the Bridge Sentinel's deck slabs)
+if want("skydeck"):
+    # Each slab its own cube (a broken one goes: WRSkyBosses). In M_Rock's boulder bump at a grazing view the 8 m deck read
+    # as choppy dark water, and navy in an island's shadow (12-06): dressed stone, the grain gentle, a little of the day's
+    # light thrown up off the clouds (Bounce, x the day: UWRSkyWorld sets it with the roots').
+    begin("/Game/Terrain/M_SkyDeck")
+    mat.set_editor_property("tangent_space_normal", False)
+    wp = expr(unreal.MaterialExpressionWorldPosition)
+    n, w = tri_weights()
+    lum, big, small = grain(wp, w)
+    tint = expr(unreal.MaterialExpressionVectorParameter, parameter_name="Tint", default_value=unreal.LinearColor(0.42, 0.41, 0.39, 1))
+    base = mul(tint, add(const(0.6), mul(lum, k=0.4)))
+    normal = normalized(add(add(n, tri_bump("Ground/TEX_MWAM_Rock_nrm", big, w, 0.22)), tri_bump("Ground/TEX_MWAM_Rock_nrm", small, w, 0.12)))
+    bounce = expr(unreal.MaterialExpressionScalarParameter, parameter_name="Bounce", default_value=0.3)
+    emissive = mul(mul(base, bounce), k=0.5)
+    mel.connect_material_property(emissive, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    finish_n(base, const(0.84), normal, specular=const(0.4))
+
+# ================================================================ M_SkyFall (the sky islands' waterfalls)
+if want("skyfall"):
+    # The sheets off the islands' lips (WRSkyScenery2 Falls: U across the sheet 0..1, V down it in ~26 m lengths). The
+    # water pack's waterfall drew nothing up there, the river material a strip of
+    # glass: white aerated water in streaks streaming down at two speeds over a grey-blue body, thinning at its sides,
+    # two-sided, a little light of its own so it reads against a sunlit cliff and in the root's shade.
+    begin("/Game/Terrain/M_SkyFall")
+    mat.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+    mat.set_editor_property("two_sided", True)
+    t0 = uv(0)
+    uu, vv = mask(t0, "r"), mask(t0, "g")
+    tm = expr(unreal.MaterialExpressionTime)
+    speed = expr(unreal.MaterialExpressionScalarParameter, parameter_name="Speed", default_value=1.0)
+    ts = mul(tm, speed)
+    # Streaks: value noise stretched down the sheet at three sizes (a column ~1 m across and ~16 m long, a fine one, a broad
+    # band), streaming down at about 9 m/s. (The pack's variation mask, stretched, was too soft: the sheets read as boards.)
+    streak_code = r"""
+""" + vnoise("Na", "float3(U * 14.0, V * 1.6 - T * 0.55, 0.0)", 501) + vnoise("Nb", "float3(U * 31.0 + 7.0, V * 3.2 - T * 0.9, 3.0)", 502) + vnoise("Nc", "float3(U * 6.0 + 3.0, V * 0.8 - T * 0.3, 5.0)", 503) + r"""
+float S = Na * 0.5 + Nb * 0.3 + Nc * 0.2;
+return saturate((S - 0.42) * 4.0 + 0.5);
+"""
+    streak = custom("FallStreaks", F1, streak_code, [("U", uu), ("V", vv), ("T", ts)])
+    edge = mul(sat(mul(uu, k=4.0)), sat(mul(sub(const(1.0), uu), k=4.0)))
+    # Vertex alpha: the sheet thinning away at its foot and where a lower tier starts off a ledge.
+    va = vc_alpha(expr(unreal.MaterialExpressionVertexColor))
+    opacity_p = expr(unreal.MaterialExpressionScalarParameter, parameter_name="Opacity", default_value=0.85)
+    opacity = sat(mul(mul(mul(add(const(0.08), mul(streak, k=0.9)), edge), va), opacity_p))
+    base = lerp(const3((0.30, 0.40, 0.46)), const3((0.90, 0.92, 0.94)), streak)
+    glow = expr(unreal.MaterialExpressionScalarParameter, parameter_name="Glow", default_value=0.12)
+    mel.connect_material_property(mul(base, glow), "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    mel.connect_material_property(opacity, "", unreal.MaterialProperty.MP_OPACITY)
+    finish(base, const(0.35))

@@ -84,6 +84,17 @@ namespace WRSkyIslandImpl
 	}
 }
 
+float AWRSkyScenery::RockReach(float LocalAngle, float Depth0, float Depth1) const
+{
+	if (RockOut.Num() != 72 * 40) return 0.f;
+	// (the bearing's bin and its two neighbours: a fall's sheet is a few degrees wide on a small island)
+	const int32 Ab = FMath::Clamp(int32((FMath::UnwindRadians(LocalAngle) + PI) / (2.f * PI) * 72.f), 0, 71);
+	const int32 D0 = FMath::Clamp(int32(FMath::Min(Depth0, Depth1) / 400.f), 0, 39), D1 = FMath::Clamp(int32(FMath::Max(Depth0, Depth1) / 400.f), 0, 39);
+	float M = 0.f;
+	for (int32 a = Ab - 1; a <= Ab + 1; ++a) for (int32 d = D0; d <= D1; ++d) M = FMath::Max(M, RockOut[((a + 72) % 72) * 40 + d]);
+	return M;
+}
+
 void AWRSkyScenery::BuildIsland()
 {
 	using namespace WRSkyIslandImpl;
@@ -393,6 +404,18 @@ void AWRSkyScenery::BuildIsland()
 			Acc[A] += Fn; Acc[B2] += Fn; Acc[Cc] += Fn;
 		}
 		for (int32 v = 0; v < Rim.V.Num(); ++v) if (!Acc[v].IsNearlyZero()) Rim.N[v] = Acc[v].GetSafeNormal();
+	}
+	// How far out the rim and root reach by bearing and depth (a fall hangs clear of it: WRSkyParts::Falls). (12-06: the
+	// islands grew when the sky's landmasses were made larger, and the falls' lips, where the data put them, were left
+	// inside the rock: no water showed off any island.)
+	RockOut.Init(0.f, 72 * 40);
+	for (const FVector& V : Rim.V)
+	{
+		const float Dep = -V.Z;
+		if (Dep < 0.f || Dep >= 40.f * 400.f) continue;
+		const int32 Ab = FMath::Clamp(int32((FMath::Atan2(V.Y, V.X) + PI) / (2.f * PI) * 72.f), 0, 71);
+		float& Cell = RockOut[Ab * 40 + int32(Dep / 400.f)];
+		Cell = FMath::Max(Cell, float(FVector2D(V.X, V.Y).Size()));
 	}
 
 	UMaterialInterface* Ground = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Terrain/M_LandGround.M_LandGround"));

@@ -2,6 +2,41 @@
 
 ## Unreleased
 
+### The layers' last rough spots (12-06, Raven: "Still rough:", the list left after the look round)
+
+- **The Chandelier Gallery lit**: each of its five crowns hangs with its own soft lilac light, 24 m across (it
+  trembles as the crown shivers, comes down with it, and lies dim among its shards once it has fallen; tuning
+  `hazards.crystal.chandelier.light` / `.lightReach`), and the fallen chandelier's shards glow a little. Lit only by
+  noise, the gallery was black round five floating crowns. (Lights made in code are unitless: the forge's glow is 7000
+  at 70 cm; a light 8 m up needs about a hundred times that to make a pool.)
+- **The Bell Throat's walls**: a shaft is bored through the plateau's basalt, but it took the geode's look from its
+  own floor up, so its walls were the agate's cream-and-rust bands in swirls. Shafts are the tubes' grey lava glaze
+  now (a little paler up high); the Severance's stair shaft dressed basalt in courses, as its hall.
+- **A work lamp in the Waking Geode**: a Wardcarvers' crystal lamp in a bronze cage hangs on a chain from the dome over
+  the yard the starter stations stand round (they were black shapes, the alchemy table's bottles black cut-outs).
+- **The sky's waterfalls**: the islands grew when the sky's landmasses were made larger (12-03), and every fall still
+  hung where the data put its lip, up to 29 m inside the outline: the sheets ran down inside the rim and through the
+  roots (the Weeping Isle's middle fall showed as a short glassy stub). Each fall now starts on its island's real
+  outline along its own bearing, a stream cut across the turf to it. Each island records how far its rim and root reach by bearing and depth (AWRSkyScenery::RockOut), and the water
+  keeps 1.8 m clear of it: where a root bellies out under the lip, the fall lands on the ledge and pours off its edge
+  as a second tier, spray where it lands. The water is a material of its own (M_SkyFall: white streaks streaming down
+  a grey-blue body at about 9 m/s, thinning at its sides and away into strands at its foot; the water pack's waterfall
+  drew nothing up there) on a curtain of nine columns that bows out, spreads and frays, a veil in front and one
+  behind, a foam roll on the lip.
+- **The Sentinel's deck**: its slabs in a dressed stone of their own (M_SkyDeck: the rock's grain gentle, a little of
+  the day's light off the clouds, set with the roots'), not the boulders' deep bump that read as dark water, navy in
+  an island's shadow.
+- **The Great Kite**: six silk panels (faded red, yellow, green, blue) from the hub to a cedar rim, three spars, a
+  white eye at the hub, a bridle to the line, a 22-bow tail off its bottom corner; by day the sun shines through the
+  silk (its colour glows on the shaded side too; `skyWorld.greatKite.silkGlow`), by night plain cloth. Its back was a
+  black octagon of overlapping boards.
+- **The Paper Titan**: a sculpted 40 m statue of a Deepfarmer mushroom giant kneeling under its broad gilled cap, its
+  ridged body wind-dried to grey paper (Content/Props/PaperTitan; a concept from the art workspace's batch_paper_titan.json
+  made 3D by the art pipeline, finished by Tools/art/titan/paper_titan_finish.py). It rests a metre into the crown's
+  ground on its knees and feet, collides as its body in 3 m slabs of 2 m boxes (you can climb its knee, not walk into
+  it), six Kitewright spears stand out of its back and flanks, and the broken kite line hugs its shoulders under the
+  cap. Built from limbs and a lathed cap, it read as a grey robot in a lampshade. (+4.7 MB LFS.)
+
 ### The layers' look round, again (12-06, Raven: "Do another look round of the layers")
 
 70 new pictures of the three layers: halls, tubes and descents not pictured before, the sky's lifts, bridges, falls
