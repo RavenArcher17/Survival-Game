@@ -10,6 +10,7 @@
 #include "WRTuning.h"
 #include "WRGameState.h"
 #include "WRSurvival.h"
+#include "WRWater.h"
 #include "TimerManager.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Components/PointLightComponent.h"
@@ -214,6 +215,14 @@ AWRFxPool::AWRFxPool()
 	Lit->bSortByDistance = true;
 	// Glow draws after smoke, so a fire stays bright inside its own smoke.
 	Glow->TranslucencySortPriority = 1;
+	GlowUnder = CreateDefaultSubobject<UWRFxSpriteComponent>(TEXT("GlowUnder"));
+	GlowUnder->SetupAttachment(RootComponent);
+	LitUnder = CreateDefaultSubobject<UWRFxSpriteComponent>(TEXT("LitUnder"));
+	LitUnder->SetupAttachment(RootComponent);
+	LitUnder->bSortByDistance = true;
+	// The sea draws at -1 (WRSea): seen from above, what's under it draws first, under the water's tint.
+	LitUnder->TranslucencySortPriority = -3;
+	GlowUnder->TranslucencySortPriority = -2;
 }
 
 // ---------------------------------------------------------------- subsystem: setup
@@ -271,8 +280,12 @@ void UWRFxSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 		bActive = false;
 		return;
 	}
+	P->GlowUnder->Material = P->Glow->Material;
+	P->LitUnder->Material = P->Lit->Material;
 	P->Glow->MarkRenderStateDirty();
 	P->Lit->MarkRenderStateDirty();
+	P->GlowUnder->MarkRenderStateDirty();
+	P->LitUnder->MarkRenderStateDirty();
 	const int32 NumLights = FMath::Clamp(FMath::RoundToInt(WRTune(TEXT("fx.maxLights"), 12.f)), 0, 32);
 	for (int32 i = 0; i < NumLights; ++i)
 	{
@@ -600,6 +613,7 @@ void UWRFxSubsystem::SpawnLayer(FEmitter& E, int32 EmitterIndex, int32 LayerInde
 		P.Emitter = L.bFollow ? EmitterIndex : INDEX_NONE;
 		P.Reach = E.Def ? E.Def->Cull : 0.f;
 		P.Tint = E.Tint;
+		P.Effect = E.Name;
 		Arr.Add(P);
 	}
 }
@@ -782,6 +796,25 @@ void UWRFxSubsystem::BuildSprites()
 	const float SoftPerSize = WRTune(TEXT("fx.softPerSize"), 0.25f);
 	const FString Only = WRFxDetail::CVarFxOnly.GetValueOnGameThread();
 	UWRFxSpriteComponent* Batches[2] = { P->Glow.Get(), P->Lit.Get() };
+	UWRFxSpriteComponent* Under[2] = { P->GlowUnder.Get(), P->LitUnder.Get() };
+	// Which side of the sea each sprite is on, and the view: the view's side draws after the sea (WRSea draws at -1), the
+	// other side before it, so a cloud over the water isn't cut by the sea's tiles and a blood cloud under it stays under.
+	const UWRWaterSubsystem* Water = UWRWaterSubsystem::Get(this);
+	const bool bSea = Water && Water->HasWater();
+	const float SeaZ = bSea ? Water->GetSurfaceZ() : -1.0e9f;
+	const auto IsUnder = [&](const FVector& At) { return bSea && At.Z < SeaZ && Water->IsSeaAt(At); };
+	const bool bViewUnder = IsUnder(ViewLocation);
+	if (bViewUnder != P->bViewUnder)
+	{
+		P->bViewUnder = bViewUnder;
+		const int32 Near = bViewUnder ? 1 : 0, Far = bViewUnder ? 0 : 1;   // 0: the batches over the water, 1: under it
+		UWRFxSpriteComponent* Sides[2][2] = { { P->Lit.Get(), P->Glow.Get() }, { P->LitUnder.Get(), P->GlowUnder.Get() } };
+		for (int32 k = 0; k < 2; ++k)
+		{
+			if (Sides[Near][k]) { Sides[Near][k]->TranslucencySortPriority = k; Sides[Near][k]->MarkRenderStateDirty(); }
+			if (Sides[Far][k]) { Sides[Far][k]->TranslucencySortPriority = -3 + k; Sides[Far][k]->MarkRenderStateDirty(); }
+		}
+	}
 	// A lit sprite's self-glow (smoke, steam, mist, cloud: their colour lifted so they read in shade) follows the daylight
 	// outdoors: at night it dims to fx.litNightGlow of itself. (12-07: constant, every steam vent and cloud bank glowed white
 	// in the dark like a ghost.) Underground the hour changes nothing. Additive sprites (fire, sparks, spores) glow as ever.
@@ -793,15 +826,16 @@ void UWRFxSubsystem::BuildSprites()
 	}
 	for (int32 b = 0; b < 2; ++b)
 	{
-		UWRFxSpriteComponent* Comp = Batches[b];
-		if (!Comp) continue;
-		Comp->Sprites.Reset(Particles[b].Num());
+		UWRFxSpriteComponent* Over = Batches[b];
+		if (!Over) continue;
+		Over->Sprites.Reset(Particles[b].Num());
+		if (Under[b]) Under[b]->Sprites.Reset();
 		for (const FParticle& Pt : Particles[b])
 		{
 			if (Pt.Age < 0.f) continue;
 			const FLayer& L = Layers[Pt.Layer];
 			const FEmitter* E = Pt.Emitter != INDEX_NONE ? &Emitters[Pt.Emitter] : nullptr;
-			if (!Only.IsEmpty() && (!E || !E->Name.ToString().Contains(Only))) continue;
+			if (!Only.IsEmpty() && !Pt.Effect.ToString().Contains(Only)) continue;
 			const FVector Pos = E ? E->Xf.GetLocation() + Pt.Pos : Pt.Pos;
 			// A landmark effect with its own long reach (a row's "cull": the crater's plume, the Haboob Wall, the falls'
 			// mist) draws out to that reach, so it reads from across the land; everything else stops at drawDistance.
@@ -815,6 +849,7 @@ void UWRFxSubsystem::BuildSprites()
 				C *= Tint;
 			}
 			if (C.A <= 0.004f) continue;
+			UWRFxSpriteComponent* Comp = Under[b] && IsUnder(Pos) ? Under[b] : Over;
 			FWRFxSprite& S = Comp->Sprites.AddDefaulted_GetRef();
 			S.Pos = Pos;
 			const float Ease = 1.f - FMath::Square(1.f - T);  // grows fast, then settles
@@ -825,16 +860,16 @@ void UWRFxSubsystem::BuildSprites()
 			S.Color = ToColor(C);
 			S.Cell = L.Cell;
 			S.SortBias = L.SortBias;
-			// A big sprite fades into what it meets over a share of its size (12-08: the eruption column's and banner
-			// clouds' 20-130 m cards cut the sea floor in hard straight lines over 25 cm, a bar across the sea from the
-			// Eyrie). Flat ones on the ground keep theirs.
+			// A big sprite fades into what it meets over a share of its size: a 20-130 m smoke or dust card fading over 25 cm
+			// ended in a hard line on the ground (12-08). Flat ones on the ground keep theirs.
 			S.Soft = L.bFlat ? L.Soft : FMath::Max(L.Soft, S.Size * SoftPerSize);
 			if (L.Stretch > 0.f)
 			{
 				S.Stretch = (E ? FVector3f(E->Velocity) : Pt.Vel) * L.Stretch;
 			}
 		}
-		Comp->MarkRenderDynamicDataDirty();
+		Over->MarkRenderDynamicDataDirty();
+		if (Under[b]) Under[b]->MarkRenderDynamicDataDirty();
 	}
 }
 
@@ -1069,6 +1104,34 @@ void AWRPlayerController::ClientFxOn_Implementation(FName Effect, AActor* Target
 	}
 }
 
+void UWRFxSubsystem::LogNear(float RadiusCm) const
+{
+	struct FTally { int32 Count = 0; double Near = 1e12; float MaxSize = 0.f; bool bFlat = false; bool bLit = false; FVector At = FVector::ZeroVector; };
+	TMap<FName, FTally> By;
+	for (int32 b = 0; b < 2; ++b)
+	{
+		for (const FParticle& Pt : Particles[b])
+		{
+			if (Pt.Age < 0.f) continue;
+			const FVector Pos = Pt.Emitter != INDEX_NONE && Emitters.IsValidIndex(Pt.Emitter) ? Emitters[Pt.Emitter].Xf.GetLocation() + Pt.Pos : Pt.Pos;
+			const double D = FVector::Dist(Pos, ViewLocation);
+			if (D > RadiusCm) continue;
+			FTally& T = By.FindOrAdd(Pt.Effect);
+			++T.Count;
+			if (D < T.Near) { T.Near = D; T.At = Pos; }
+			T.MaxSize = FMath::Max(T.MaxSize, FMath::Max(Pt.Size0, Pt.Size1));
+			T.bFlat |= !Pt.Normal.IsNearlyZero();
+			T.bLit |= b == 1;
+		}
+	}
+	UE_LOG(LogWildreach, Log, TEXT("FX near %s (within %.0f m): %d effects"), *ViewLocation.ToCompactString(), RadiusCm / 100.f, By.Num());
+	for (const TPair<FName, FTally>& P : By)
+	{
+		UE_LOG(LogWildreach, Log, TEXT("FX   %s: %d sprites, nearest %.0f m at %s, up to %.0f cm%s%s"), *P.Key.ToString(), P.Value.Count, P.Value.Near / 100.0,
+			*P.Value.At.ToCompactString(), P.Value.MaxSize, P.Value.bFlat ? TEXT(", flat") : TEXT(""), P.Value.bLit ? TEXT(", lit") : TEXT(", glow"));
+	}
+}
+
 // ---------------------------------------------------------------- console (testing and tuning)
 
 namespace WRFxDetail
@@ -1097,6 +1160,21 @@ namespace WRFxDetail
 				UE_LOG(LogWildreach, Log, TEXT("FX started: %s"), *Started);
 				Fx->StartCounts.Reset();
 			}
+		}));
+
+	static FAutoConsoleCommandWithWorldAndArgs ListCmd(TEXT("wr.FxList"), TEXT("wr.FxList [metres]: log each effect with sprites near the view (default 500 m)"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+		{
+			if (const UWRFxSubsystem* Fx = World ? World->GetSubsystem<UWRFxSubsystem>() : nullptr) Fx->LogNear((Args.Num() > 0 ? FCString::Atof(*Args[0]) : 500.f) * 100.f);
+		}));
+
+	static FAutoConsoleCommandWithWorldAndArgs AtCmd(TEXT("wr.FxAt"), TEXT("wr.FxAt <effect> <x> <y> <z> [seconds] [scale]: play an effect there on this machine (testing)"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+		{
+			UWRFxSubsystem* Fx = World ? World->GetSubsystem<UWRFxSubsystem>() : nullptr;
+			if (!Fx || Args.Num() < 4) return;
+			const FVector At(FCString::Atof(*Args[1]), FCString::Atof(*Args[2]), FCString::Atof(*Args[3]));
+			Fx->Start(FName(*Args[0]), FTransform(At), Args.Num() > 5 ? FCString::Atof(*Args[5]) : 1.f, Args.Num() > 4 ? FCString::Atof(*Args[4]) : 10.f);
 		}));
 
 	// WR.FxPress <light|heavy|block|dodge> [hold seconds]: press a combat input like a player (capture scripts).

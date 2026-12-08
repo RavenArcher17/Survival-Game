@@ -494,6 +494,10 @@ bool AWRSea::BuildMesh()
 		Mesh->SetCastShadow(false);
 		Mesh->bAffectDistanceFieldLighting = false;
 		Mesh->SetCanEverAffectNavigation(false);
+		// Drawn before the other see-through things: sorted against the effects' sprite batch by distance tile by tile,
+		// a nearer tile drew over smoke above the water and a further one under it, and Galvara's cloud came out cut in
+		// the tiles' straight edges (12-08: a bar across the sea from the Eyrie).
+		Mesh->TranslucencySortPriority = -1;
 		Mesh->RegisterComponent();
 		Mesh->CreateMeshSection(0, Tile.Verts, Tile.Tris, Normals, UVs, TArray<FColor>(), Tangents, false);
 		Mesh->SetMaterial(0, Material);

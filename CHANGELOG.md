@@ -42,6 +42,13 @@
   without a storm for its picture (`creatureAI.raiju.leavesWithoutStorm 0`). The hidden survivor parks beside each
   creature, on the stage (27 m behind it was off the 400 m floor, and it fell into the void every time). The Sailbell
   has none yet: it floats far over where its model's middle is, and the camera found only its shadow.
+- **No bar across the sea from the Eyrie**: the sea's tiles and the effects' sprites are all see-through, sorted object
+  by object, so a nearer sea tile drew over Galvara's cloud and a further one under it, and the cloud came out cut in
+  the tiles' straight edges: a long pale bar on the sea. The sea draws first now, and sprites under its surface go in
+  batches of their own: the side of the water you're on draws after the sea, the other side before it (a blood cloud
+  under the water stays under its tint; from under the water, smoke above it shows through the surface). Galvara's cloud
+  is a flat bank kept 15 m over the ground under her (`bosses.galvara.cloudClear`; a 43 m ball of it sat half in her
+  crag).
 - **Big effect sprites fade into what they meet**: over a quarter of their size (`fx.softPerSize`), not 25 cm, so a
   20-130 m smoke or dust card doesn't end in a hard line on the ground; and every sprite keeps 4% in from its atlas cell's
   edges (far off, the atlas's small mips blend each cell with the next).
@@ -54,8 +61,9 @@
   one's planted feet slide over the ground and at what play rate (wr.AnimFootSlide), the worst first; -Tune passes
   tuning (`anim.autoReverse 0` plays every gait as filed, `anim.forceReverse 1` every one backward). The gait measure
   logs each clip's stride pace and its swing's way beside its planted way. wr.CreatureFeetLog names what a foot found
-  well off the floor, and the portraits' mask log each part it takes in (scale, bone). wr.FxOnly draws only the effects
-  whose name has a word in.
+  well off the floor, and the portraits' mask log each part it takes in (scale, bone). Effects: wr.FxOnly draws only
+  those whose name has a word in, wr.FxList logs each one near the view (sprites, nearest, size), wr.FxAt plays one at a
+  point; each sprite knows its effect.
 
 ### Menus that overlapped, and the test triage (12-07/08, Raven: "fix whatever the round island suites turn up ... i saw some overlapping buttons on a few menus like a back button was ontop of another")
 

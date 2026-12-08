@@ -1324,6 +1324,27 @@ void UWRStormBody::TickLook(float DeltaTime)
 		if (LoopFx) LoopFx->SetRelativeLocation(FVector(0.f, 0.f, -WRTune(TEXT("bosses.galvara.coreDrop"), 800.f)));
 		LoopFxName = Loop;
 	}
+	// Galvara's cloud rides with her cores, 8 m under her, but never down in the rock: idle a few metres over her crag
+	// it sat half inside it, and the crag's flat top cut the smoke in straight lines (12-08: a bar across the sea seen
+	// from the Eyrie, the "slab" of 12-07). Its middle at least cloudClear over the ground under her.
+	if (LoopFx && K == TEXT("galvara") && C->GetWorld())
+	{
+		const float Drop = WRTune(TEXT("bosses.galvara.coreDrop"), 800.f), Clear = WRTune(TEXT("bosses.galvara.cloudClear"), 1500.f);
+		const FVector At = C->GetActorLocation();
+		float Rel = -Drop;
+		FHitResult Hit;
+		const FCollisionQueryParams Q(SCENE_QUERY_STAT(WRGalvaraCloud), false, C);
+		if (C->GetWorld()->LineTraceSingleByObjectType(Hit, At, At - FVector(0.f, 0.f, Drop + Clear + 2000.f), FCollisionObjectQueryParams(ECC_WorldStatic), Q))
+		{
+			Rel = FMath::Max(Rel, float(Hit.ImpactPoint.Z + Clear - At.Z));
+		}
+		else
+		{
+			const float Z = WRLand::GroundZAt(At, -1.0e9f);
+			if (Z > -1.0e8f && Z < At.Z) Rel = FMath::Max(Rel, Z + Clear - float(At.Z));
+		}
+		if (!FMath::IsNearlyEqual(float(LoopFx->GetRelativeLocation().Z), Rel, 10.f)) LoopFx->SetRelativeLocation(FVector(0.f, 0.f, Rel));
+	}
 	if (Has(WRStormFlag::Underground) && FxClock > 0.15f)
 	{
 		FxClock = 0.f;

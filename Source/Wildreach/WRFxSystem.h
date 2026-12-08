@@ -73,6 +73,11 @@ public:
 	AWRFxPool();
 	UPROPERTY() TObjectPtr<UWRFxSpriteComponent> Glow;
 	UPROPERTY() TObjectPtr<UWRFxSpriteComponent> Lit;
+	// The sprites under the sea's surface, apart: the side of the water you're on draws after the sea, the other side
+	// before it (the sea is one see-through thing sorted against each batch as a whole).
+	UPROPERTY() TObjectPtr<UWRFxSpriteComponent> GlowUnder;
+	UPROPERTY() TObjectPtr<UWRFxSpriteComponent> LitUnder;
+	bool bViewUnder = false;
 	UPROPERTY() TArray<TObjectPtr<UPointLightComponent>> Lights;
 };
 
@@ -187,6 +192,7 @@ namespace WRFxDetail
 		int32 Emitter;                // following layers only
 		float Reach = 0.f;            // its effect's own "cull" (cm): a landmark effect draws out to it, past fx.drawDistance
 		FColor Tint;
+		FName Effect;                 // the effect it came from (wr.FxOnly, wr.FxList)
 	};
 
 	struct FEmitter
@@ -253,6 +259,8 @@ public:
 	void ShakeNamed(FName Group, const FVector& At, float Scale = 1.f);
 
 	FVector GetViewLocation() const { return ViewLocation; }
+	/** wr.FxList (testing): each effect with sprites within RadiusCm of the view, how many, how near and how big. */
+	void LogNear(float RadiusCm) const;
 	/** Re-read Data/fx.json (console: WR.FxReload). */
 	void LoadDefs();
 	AWRFxRelay* GetRelay() const { return Relay.Get(); }
