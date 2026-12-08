@@ -283,6 +283,9 @@ struct WILDREACH_API FWRLandDef
 	TArray<uint16> HfHeights;
 	TArray<uint8> HfSurface;                       // per sample: 0 the zone's ground, HfHidden no ground at all
 	static constexpr uint8 HfHidden = 255;
+	/** "edgeFall": the sea floor eased down over the grid's last EdgeBand m to EdgeDeep m (its chunks always built), and
+	 *  a floor past the grid from there on down (AWRLand::BuildFarFloor). 0: none. */
+	float EdgeBand = 0.f, EdgeDeep = 0.f;
 	/** Map metres: north of this the ground is another land's (the island's landscape ends at y +2,016). */
 	float OwnFromY = -1.0e9f;
 	FVector2D GridOrigin = FVector2D::ZeroVector;
@@ -568,6 +571,9 @@ private:
 	bool bLodFirstPass = true;
 	void LodStart();
 	void LodTick(float DeltaSeconds);
+	/** The sea floor past a heightfield's edge (edgeFall): a ring from the grid's edge out under the whole sea, falling
+	 *  further, in the edge's own colours. Looks only (no collision, no shadow), on machines that draw. */
+	void BuildFarFloor();
 	/** One chunk of a far-detail land at Level (stride 2^Level samples), with or without collision. */
 	bool BuildLodChunk(const FIntPoint& Cell, int32 Level, bool bCollision, bool bAsync);
 	void BuildHoles();

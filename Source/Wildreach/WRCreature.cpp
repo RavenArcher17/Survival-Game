@@ -279,6 +279,10 @@ void FWRCreatureRegistry::Reload()
 			if ((*PaceObj)->TryGetNumberField(TEXT("walk"), Num)) D.WalkPace = Num;
 			if ((*PaceObj)->TryGetNumberField(TEXT("run"), Num)) D.RunPace = Num;
 		}
+		// Which way the walk and run clips go, where their feet mislead the measure: "filed" plays them as made, "backward"
+		// reversed (Tools/footslide.ps1 tells: the wrong way slides the feet at about twice the body's speed).
+		FString Way;
+		if (O->TryGetStringField(TEXT("gaitWay"), Way)) D.GaitWay = Way == TEXT("filed") ? 1 : Way == TEXT("backward") ? -1 : 0;
 		if (O->TryGetNumberField(TEXT("strikeAt"), Num)) D.StrikeAt = Num;
 		O->TryGetBoolField(TEXT("ownWindup"), D.bOwnWindup);
 		if (O->TryGetStringField(TEXT("animUpper"), Str)) D.AnimUpper = FName(*Str);
@@ -608,8 +612,8 @@ void AWRCreature::SetupCreatureAnim(const FWRCreatureDef& Def)
 	TArray<FWRLocoClipDesc> Ground;
 	UAnimSequenceBase* Walk = Clip(AnimAssets, TEXT("walk"));
 	UAnimSequenceBase* Run = Clip(AnimAssets, TEXT("run"));
-	if (Walk) Ground.Add({ Walk, 0.f, 0, Def.WalkPace });
-	if (Run && Run != Walk) Ground.Add({ Run, 0.f, 1, Def.RunPace });
+	if (Walk) Ground.Add({ Walk, 0.f, 0, Def.WalkPace, Def.GaitWay });
+	if (Run && Run != Walk) Ground.Add({ Run, 0.f, 1, Def.RunPace, Def.GaitWay });
 	Anim->AddLocoSet(TEXT("ground"), Clip(AnimAssets, TEXT("idle")), Ground);
 	// Flyers in the air: a wing beat at its own rate (no feet to pace it by), hovering when slow.
 	if (UAnimSequenceBase* Fly = Clip(AnimAssets, TEXT("fly")))
@@ -847,6 +851,12 @@ void AWRCreature::TickCreatureFeet(float DeltaSeconds)
 		if (bLog)
 		{
 			Over += FString::Printf(TEXT(" %s %+.1f/%+.0f"), *Legs[i].Foot.ToString().Left(2), At.Z - Ground.Z, Ground.Z - Bottom.Z);
+				// What a foot found well off the capsule's floor (12-08: the Glass Empress's middle feet stood on something
+				// 75-120 cm up that went along with her on the flat stage).
+				if (FMath::Abs(Ground.Z - Bottom.Z) > 20.f && Hit.GetComponent())
+				{
+					Over += FString::Printf(TEXT(" [%s.%s]"), *GetNameSafe(Hit.GetActor()), *Hit.GetComponent()->GetName());
+				}
 		}
 	}
 	for (int32 i = 0; i < Joints.Num() && i < FWRCreatureSpine::MaxJoints; ++i)

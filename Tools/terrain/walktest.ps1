@@ -14,13 +14,15 @@ Remove-Item (Join-Path (Split-Path $project) 'Saved\Worlds\walktest\*') -Recurse
 
 # (WalkA goes over the pass and 530 m down the far side. Its old end, x 600 m, is 40 m past a small pingo that 0.8's Frost
 # places put on the line (Data/island_places.json kit small_pingo at 560, -1296 m: a solid ice mound), so it stops 80 m short.)
+# (WRCmd clearcreatures all: the creatures the map places itself go too, as the packs and the roamers are kept out; one
+# fled a hunter onto WalkB's line and stood in its way, 12-08. Each walker asks: whichever comes in first clears the map.)
 $walkers = @(
-	@{ Name = 'WalkA_NorthPass'; Cmds = 'WRBotPause 1|WRTeleport -100400 -129600|wait 3|WRWalkTo 52000 -129600' },
-	@{ Name = 'WalkB_MiddleSpawn'; Cmds = 'WRBotPause 1|WRTeleport -131200 -51600|wait 3|WRWalkTo -1300 -129600' },
-	@{ Name = 'WalkC_RidgeWall'; Cmds = 'WRBotPause 1|WRTeleport -60000 0|wait 3|WRWalkTo 60000 0' }
+	@{ Name = 'WalkA_NorthPass'; Cmds = 'WRBotPause 1|WRTeleport -100400 -129600|wait 3|WRCmd clearcreatures all|wait 1|WRWalkTo 52000 -129600' },
+	@{ Name = 'WalkB_MiddleSpawn'; Cmds = 'WRBotPause 1|WRTeleport -131200 -51600|wait 3|WRCmd clearcreatures all|wait 1|WRWalkTo -1300 -129600' },
+	@{ Name = 'WalkC_RidgeWall'; Cmds = 'WRBotPause 1|WRTeleport -60000 0|wait 3|WRCmd clearcreatures all|wait 1|WRWalkTo 60000 0' }
 )
 $procs = @()
-$procs += Start-Process $ue -ArgumentList "`"$project`" /Game/Maps/L_Island -server -nullrhi -unattended -nosound -port=7800 -wrworld=walktest -wrstore=json -wrdefaultpreset=playtest -wrtune=wildlife.enabled:0,creature.mapSpawners:0 -abslog=`"$out\server.log`"" -PassThru -WindowStyle Hidden
+$procs += Start-Process $ue -ArgumentList "`"$project`" /Game/Maps/L_Island -server -nullrhi -unattended -nosound -port=7800 -wrworld=walktest -wrstore=json -wrdefaultpreset=playtest -wrtune=wildlife.enabled:0,creature.mapSpawners:0,shrines.guards:0 -abslog=`"$out\server.log`"" -PassThru -WindowStyle Hidden
 Start-Sleep -Seconds 30
 foreach ($w in $walkers) {
 	$procs += Start-Process $ue -ArgumentList "`"$project`" 127.0.0.1:7800?Path=fire?WRName=$($w.Name) -game -nullrhi -unattended -nosound -wrbot `"-ExecCmds=t.MaxFPS 60`" `"-wrbotcmds=$($w.Cmds)`" -abslog=`"$out\$($w.Name).log`"" -PassThru -WindowStyle Hidden

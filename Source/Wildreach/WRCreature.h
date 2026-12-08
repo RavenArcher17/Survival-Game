@@ -102,6 +102,7 @@ struct FWRCreatureDef
 	// Animation overrides (0 / None: measured from the clips, see UWRAnimInstance).
 	float WalkPace = 0.f;         // cm/s the walk clip covers at play rate 1
 	float RunPace = 0.f;
+	int32 GaitWay = 0;            // creatures.json gaitWay: 0 by its feet, 1 its walk and run as filed, -1 backward
 	float StrikeAt = 0.f;         // where in the attack clip (0..1) the bite lands
 	bool bOwnWindup = false;      // its attack clip rears up on its own (Glacimaw lifts its front half): no telegraph rear-back
 	FName AnimUpper;             // bone the attack / hit layer starts from (its subtree), so running legs keep running

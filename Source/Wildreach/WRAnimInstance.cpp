@@ -120,6 +120,13 @@ namespace WRAnimDetail
 		const double Step = Length / N;
 		TArray<float> Speeds, Plants, Lifts;
 		FVector2D Travel = FVector2D::ZeroVector;
+		float SlideSum = 0.f;   // every foot's planted slide, however it points (against Travel: do they agree?)
+		// The lifted feet's way, each move weighted by how high the foot is (a foot in the air swings forward), and how
+		// much of it there was however it pointed; each foot's path and time planted, for its stride.
+		FVector2D Swing = FVector2D::ZeroVector;
+		float SwingSum = 0.f;
+		TArray<TArray<FVector2D>> Paths;
+		TArray<float> Duties;
 		for (const int32 Foot : Feet)
 		{
 			TArray<FVector> P;
@@ -152,6 +159,8 @@ namespace WRAnimDetail
 			}
 			TArray<float> Rates;
 			int32 Plant = INDEX_NONE, LiftOff = INDEX_NONE;
+			FVector2D FootSlide = FVector2D::ZeroVector;
+			int32 Steps = 0;
 			for (int32 i = 0; i < N; ++i)
 			{
 				const int32 Next = (i + 1) % N;
@@ -163,6 +172,8 @@ namespace WRAnimDetail
 					// still (a slow waddle's) doesn't swing the way with its jitter (12-07: Nullwing's walk, 25 units a
 					// second, read as 105 degrees off when every tiny step counted the same).
 					Travel -= Move * Step;
+					FootSlide -= Move * Step;
+					++Steps;
 				}
 				if (Down[i] && !Down[(i + N - 1) % N] && Plant == INDEX_NONE)
 				{
@@ -172,7 +183,16 @@ namespace WRAnimDetail
 				{
 					LiftOff = Next;
 				}
+				const FVector2D Move2 = FVector2D(P[Next] - P[i]);
+				const float Up = (float(P[i].Z) - MinZ) / Lift;
+				Swing += Move2 * Up;
+				SwingSum += Move2.Size() * Up;
 			}
+			TArray<FVector2D>& Path = Paths.AddDefaulted_GetRef();
+			for (const FVector& Q : P) Path.Add(FVector2D(Q));
+			Duties.Add(float(Steps) / N);
+			Gait.Detail += FString::Printf(TEXT("%s%s %d (%.0f %.0f)"), Gait.Detail.IsEmpty() ? TEXT("") : TEXT(", "), *Ref.GetBoneName(Foot).ToString(), Steps, FootSlide.X, FootSlide.Y);
+			SlideSum += FootSlide.Size();
 			if (Rates.Num() >= 2 && Plant != INDEX_NONE && LiftOff != INDEX_NONE)
 			{
 				Rates.Sort();
@@ -181,7 +201,26 @@ namespace WRAnimDetail
 				Lifts.Add(float(LiftOff) / N);
 			}
 		}
-		Gait.Travel = Travel.GetSafeNormal();
+		// The feet must agree on a way for it to mean anything: planted feet all but still, their few centimetres each
+		// their own way, add up to nothing and point anywhere (12-08: Glass Empress's and Glasstail's runs, Nullwing's,
+		// read as 89-107 degrees off from slides that cancelled to under a twentieth of their sum). Then the way can't be
+		// told, and the clip plays as filed.
+		Gait.bWayUnclear = SlideSum > 0.f && Travel.Size() < 0.5f * SlideSum;
+		Gait.Travel = Gait.bWayUnclear ? FVector2D::ZeroVector : Travel.GetSafeNormal();
+		Gait.Swing = SwingSum > 0.f && Swing.Size() > 0.3f * SwingSum ? Swing.GetSafeNormal() : FVector2D::ZeroVector;
+		// The stride: how far each foot reaches along the way over the cycle, covered while it's planted.
+		const FVector2D Axis = !Gait.Travel.IsNearlyZero() ? Gait.Travel : Gait.Swing;
+		if (!Axis.IsNearlyZero())
+		{
+			TArray<float> Paces;
+			for (int32 f = 0; f < Paths.Num(); ++f)
+			{
+				float Lo = TNumericLimits<float>::Max(), Hi = -TNumericLimits<float>::Max();
+				for (const FVector2D& Q : Paths[f]) { const float A = FVector2D::DotProduct(Q, Axis); Lo = FMath::Min(Lo, A); Hi = FMath::Max(Hi, A); }
+				if (Duties[f] > 0.05f) Paces.Add((Hi - Lo) / (Duties[f] * float(Length)));
+			}
+			if (Paces.Num() > 0) { Paces.Sort(); Gait.StridePace = Paces[Paces.Num() / 2]; }
+		}
 		// Plants lined up on the first foot's: feet landing together (a trot's diagonal pair) make one step.
 		const auto LineUp = [](const TArray<float>& Raw, float& OutFirst, TArray<float>& Out)
 		{
@@ -207,8 +246,8 @@ namespace WRAnimDetail
 			for (const float Phase : Lifts) Backward.Add(FMath::Fmod(2.f - Phase, 1.f));
 			LineUp(Backward, Gait.FirstPlantBackward, Gait.PlantsBackward);
 		}
-		UE_LOG(LogWildreach, Log, TEXT("Anim clip %s: pace %.1f mesh units/s, %d of %d feet planting, first plant at %.2f"), *Base->GetName(),
-			Gait.Speed, Speeds.Num(), Feet.Num(), Gait.FirstPlant);
+		UE_LOG(LogWildreach, Log, TEXT("Anim clip %s: pace %.1f mesh units/s, %d of %d feet planting, first plant at %.2f; stride pace %.1f, planted way (%.2f %.2f), swing way (%.2f %.2f)"), *Base->GetName(),
+			Gait.Speed, Speeds.Num(), Feet.Num(), Gait.FirstPlant, Gait.StridePace, Gait.Travel.X, Gait.Travel.Y, Gait.Swing.X, Gait.Swing.Y);
 		Cache.Add(FObjectKey(Base), Gait);
 		return Gait;
 	}
@@ -1034,7 +1073,17 @@ void UWRAnimInstance::AddLocoSet(FName Name, UAnimSequenceBase* Idle, const TArr
 			const FVector Along = GetSkelMeshComponent()->GetRelativeRotation().RotateVector(FVector(Gait.Travel, 0.f));
 			Off = FMath::Abs(FMath::FindDeltaAngleDegrees(FMath::RadiansToDegrees(FMath::Atan2(Along.Y, Along.X)), Desc.Angle));
 		}
-		Clip.bBackward = Off > 135.f && Gait.PlantsBackward.Num() > 0;
+		static TSet<FObjectKey> ToldUnclear;
+		if (Gait.bWayUnclear && !ToldUnclear.Contains(FObjectKey(Desc.Clip)))
+		{
+			ToldUnclear.Add(FObjectKey(Desc.Clip));
+			UE_LOG(LogWildreach, Log, TEXT("Anim %s: %s's planted feet don't agree on a way (%s): played as filed"), *Name.ToString(), *Desc.Clip->GetName(), *Gait.Detail);
+		}
+		// (anim.autoReverse 0: every clip as filed; anim.forceReverse 1: every clip backward. Tests: which way each gait
+		// really walks, by its feet's slide in the foot slide test, 12-08.)
+		// (The creature's own word first, creatures.json gaitWay: some generated gaits' feet point the measure the wrong way.)
+		Clip.bBackward = Gait.PlantsBackward.Num() > 0 && Desc.Speed >= 0.f && (Desc.Way < 0 || (Desc.Way == 0
+			&& (WRTune(TEXT("anim.forceReverse"), 0.f) > 0.f || (Off > 135.f && WRTune(TEXT("anim.autoReverse"), 1.f) > 0.f))));
 		Clip.Offset = Clip.bBackward ? Gait.FirstPlantBackward : Gait.FirstPlant;
 		const TArray<float>& Plants = Clip.bBackward ? Gait.PlantsBackward : Gait.Plants;
 		Clip.Plants = Plants.Num() > 0 ? Plants : TArray<float>({ 0.f, 0.5f });
@@ -1042,13 +1091,18 @@ void UWRAnimInstance::AddLocoSet(FName Name, UAnimSequenceBase* Idle, const TArr
 		if (Off > 60.f && !Told.Contains(FObjectKey(Desc.Clip)))
 		{
 			Told.Add(FObjectKey(Desc.Clip));
-			if (Clip.bBackward)
+			if (Desc.Way != 0)
+			{
+				UE_LOG(LogWildreach, Log, TEXT("Anim %s: %s played %s as its creature says (its feet read %.0f degrees off)"), *Name.ToString(), *Desc.Clip->GetName(),
+					Clip.bBackward ? TEXT("backward") : TEXT("as filed"), Off);
+			}
+			else if (Clip.bBackward)
 			{
 				UE_LOG(LogWildreach, Log, TEXT("Anim %s: %s cycles its feet backward; played in reverse"), *Name.ToString(), *Desc.Clip->GetName());
 			}
 			else
 			{
-				UE_LOG(LogWildreach, Warning, TEXT("Anim %s: %s is set to walk at %.0f degrees but its feet go %.0f off that"), *Name.ToString(), *Desc.Clip->GetName(), Desc.Angle, Off);
+				UE_LOG(LogWildreach, Warning, TEXT("Anim %s: %s is set to walk at %.0f degrees but its feet go %.0f off that (planted feet slide: %s)"), *Name.ToString(), *Desc.Clip->GetName(), Desc.Angle, Off, *Gait.Detail);
 			}
 		}
 		if (FMath::IsNearlyZero(Clip.Angle) && Clip.Speed > 0.f)
@@ -1338,6 +1392,7 @@ void UWRAnimInstance::StepLoco(float DeltaSeconds)
 			? FMath::Clamp(Speed / (Stride / (Weight - Unknown)) / Natural, WRTune(TEXT("anim.minRate"), 0.5f), WRTune(TEXT("anim.maxRate"), 2.2f))
 			: 1.f;
 		Phase = FMath::Fmod(Phase + Natural * Ratio * DeltaSeconds, 1.f);
+		LastRate = Ratio;
 	}
 	MovingWeight = Weight;
 	IdleTime += DeltaSeconds * Input.IdleRate;
@@ -1596,6 +1651,7 @@ void UWRAnimInstance::MeasureSlide(float DeltaSeconds)
 	{
 		SlideSamples.Add(FVector2D(Now[Low] - SlidePrev[Low]).Size() / DeltaSeconds);
 		SlideSpeed += Input.Speed * DeltaSeconds;
+		SlideRate += LastRate * DeltaSeconds;
 		SlideTime += DeltaSeconds;
 	}
 	SlidePrev = Now;
@@ -1603,9 +1659,9 @@ void UWRAnimInstance::MeasureSlide(float DeltaSeconds)
 	if (SlideTime >= 2.f)
 	{
 		SlideSamples.Sort();
-		UE_LOG(LogWildreach, Log, TEXT("FOOTSLIDE %s set %s moving %.0f cm/s: planted foot slides %.0f cm/s (median of %d)"), *GetNameSafe(GetOwningActor()),
-			*Input.Set.ToString(), SlideSpeed / SlideTime, SlideSamples[SlideSamples.Num() / 2], SlideSamples.Num());
+		UE_LOG(LogWildreach, Log, TEXT("FOOTSLIDE %s set %s moving %.0f cm/s: planted foot slides %.0f cm/s (median of %d), clips at rate %.2f"), *GetNameSafe(GetOwningActor()),
+			*Input.Set.ToString(), SlideSpeed / SlideTime, SlideSamples[SlideSamples.Num() / 2], SlideSamples.Num(), SlideRate / SlideTime);
 		SlideSamples.Reset();
-		SlideSpeed = SlideTime = 0.f;
+		SlideSpeed = SlideTime = SlideRate = 0.f;
 	}
 }

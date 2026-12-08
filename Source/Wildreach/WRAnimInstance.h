@@ -44,6 +44,7 @@ struct FWRLocoClipDesc
 	float Angle = 0.f;   // travel direction against the facing: 0 forward, 90 right, 180 back, -90 left
 	int32 Gait = 0;      // 0 walk, 1 run
 	float Speed = 0.f;   // cm/s at play rate 1; 0 = measure it from the clip's feet; < 0 = never speed-match (a wing flap)
+	int32 Way = 0;       // 0: which way by its feet; 1: as filed; -1: backward (a gait whose feet mislead the measure)
 };
 
 /** What a clip's feet say about it (measured once per clip, see WRAnimDetail). */
@@ -55,6 +56,10 @@ struct FWRClipGait
 	TArray<float> Plants;          // every foot's touch-down phase, lined up so FirstPlant is 0
 	float FirstPlantBackward = 0.f;  // the same for the clip played backward (a gait whose feet cycle the wrong way)
 	TArray<float> PlantsBackward;
+	FString Detail;                // each foot's planted slide (bone, steps, x y), for the warning when the way is off
+	bool bWayUnclear = false;      // the feet's slides cancel out: no way to tell which way it walks (Travel zero)
+	FVector2D Swing = FVector2D::ZeroVector;  // which way the lifted feet move (forward, for a gait that walks), mesh space
+	float StridePace = 0.f;        // pace from each foot's stride (its reach along the way) over its time planted, mesh units / s
 };
 
 /** A creature leg (the generated quadruped / hexapod skeleton: <leg>_upper, _lower, _foot; the foot runs ankle to toe). */
@@ -347,7 +352,8 @@ protected:  // (UWRHeroAnimInstance builds on these)
 	TArray<FName> SlideFeet;
 	TArray<FVector> SlidePrev;
 	TArray<float> SlideSamples;
-	float SlideSpeed = 0.f, SlideTime = 0.f;
+	float SlideSpeed = 0.f, SlideTime = 0.f, SlideRate = 0.f;
+	float LastRate = 1.f;   // the locomotion clips' play rate last step (wr.AnimFootSlide reports it)
 	bool SlideHave = false;
 	FLocoSet* FindSet(FName Name);
 

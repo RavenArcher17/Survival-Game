@@ -616,6 +616,8 @@ void AWRPlayerController::WRWalkTo(float X, float Y, float Radius)
 	WalkStart = WalkLastProgress = WalkNextLog = BotClock;
 	WalkBestDist = TNumericLimits<float>::Max();
 	WalkLastHere = FVector::ZeroVector;
+	WalkDetourUntil = -1.f;
+	WalkDetours = 0;
 	UE_LOG(LogWildreach, Log, TEXT("WALK start toward (%.0f, %.0f)"), X, Y);
 }
 
@@ -656,6 +658,39 @@ void AWRPlayerController::WRCreatureFace(FName Creature, float Yaw) { ServerComm
 void AWRPlayerController::WRCreatureAttack(FName Creature) { ServerCommand(FString::Printf(TEXT("creatureattack %s"), *Creature.ToString())); }
 void AWRPlayerController::WRCreatureFlinch(FName Creature) { ServerCommand(FString::Printf(TEXT("creatureflinch %s"), *Creature.ToString())); }
 void AWRPlayerController::WRCreatureFree(FName Creature) { ServerCommand(FString::Printf(TEXT("creaturefree %s"), *Creature.ToString())); }
+
+void AWRPlayerController::WRArtGhost(int32 bOn)
+{
+	AActor* Target = ArtCamTarget.Get();
+	if (!Target) return;
+	TArray<AActor*> Parts{ Target };
+	Target->GetAttachedActors(Parts, false, true);
+	int32 Count = 0;
+	for (AActor* Part : Parts)
+	{
+		TInlineComponentArray<UPrimitiveComponent*> Prims(Part);
+		for (UPrimitiveComponent* P : Prims)
+		{
+			// (Out of the depth pass too: left in it, the body still hid what's behind it and came out a black shape, and
+			// a dark creature matched its own silhouette, 12-08.)
+			P->SetRenderInMainPass(bOn == 0);
+			P->SetRenderInDepthPass(bOn == 0);
+			++Count;
+		}
+	}
+	UE_LOG(LogWildreach, Log, TEXT("ART %s: %d parts %s"), *GetNameSafe(Target), Count, bOn ? TEXT("not drawn (shadows kept)") : TEXT("drawn"));
+}
+
+void AWRPlayerController::WRArtHold(int32 bOn)
+{
+	AActor* Target = ArtCamTarget.Get();
+	if (!Target) return;
+	TArray<AActor*> Parts{ Target };
+	Target->GetAttachedActors(Parts, false, true);
+	// (Not quite 0: a tick's delta divides by it here and there.)
+	for (AActor* Part : Parts) Part->CustomTimeDilation = bOn ? 0.0001f : 1.f;
+	UE_LOG(LogWildreach, Log, TEXT("ART %s %s"), *GetNameSafe(Target), bOn ? TEXT("held still") : TEXT("let go"));
+}
 
 void AWRPlayerController::WRHideMe(int32 bHide)
 {
@@ -851,9 +886,16 @@ namespace WRArtMaskImpl
 	bool Maskable(const UPrimitiveComponent* P)
 	{
 		if (!P || !P->IsVisible() || !P->IsA<UMeshComponent>()) return false;
-		const UMaterialInterface* M = P->GetMaterial(0);
-		const EBlendMode B = M ? M->GetBlendMode() : BLEND_Opaque;
-		return B != BLEND_Translucent && B != BLEND_Additive && B != BLEND_Modulate;
+		// Any solid slot (only those draw into custom depth): a body whose first slot is its see-through glow is still a
+		// body (12-08: Raiju's and Sailbell's portraits had nothing in their masks, the glow being slot 0).
+		const int32 N = FMath::Max(1, P->GetNumMaterials());
+		for (int32 i = 0; i < N; ++i)
+		{
+			const UMaterialInterface* M = P->GetMaterial(i);
+			const EBlendMode B = M ? M->GetBlendMode() : BLEND_Opaque;
+			if (B != BLEND_Translucent && B != BLEND_Additive && B != BLEND_Modulate) return true;
+		}
+		return false;
 	}
 }
 
@@ -914,7 +956,7 @@ void AWRPlayerController::UpdateArtCam(float DeltaTime)
 	const float Size = FMath::Max3(Extent.X, Extent.Y, Extent.Z);
 	if (bArtCamFixed && DeltaTime > 0.f)
 	{
-		ArtCam->SetActorRotation((Origin - ArtCam->GetActorLocation()).Rotation());  // held in place, just watching
+		if (!bArtCamFrozen) ArtCam->SetActorRotation((Origin - ArtCam->GetActorLocation()).Rotation());  // held in place, just watching
 		return;
 	}
 	// Locked to where the subject is (it stays in frame however fast it runs); only the angle it looks from eases round
@@ -1776,10 +1818,13 @@ void AWRPlayerController::RunServerCommand(const FString& Command)
 	{
 		// Testing aid: a target that stays put (rooted) / a clean slate for the next one (training dummies too: a clear
 		// line of fire).
+		// ("clearcreatures all": every wild one on the map but the bosses, for a test of the ground alone. 12-08: on the Old
+		// Island a creature the map places itself fled a hunter onto the walk test's middle line and stood in its way.)
+		const bool bAll = Cmd == TEXT("clearcreatures") && Arg(1) == TEXT("all");
 		int32 Count = 0;
 		for (TActorIterator<AWRCreature> It(GetWorld()); It; ++It)
 		{
-			if ((Cmd == TEXT("hold") && It->IsA<AWRTrainingDummy>()) || It->IsTamed() || FVector::Dist(It->GetActorLocation(), Survivor->GetActorLocation()) > 3000.f)
+			if ((Cmd == TEXT("hold") && It->IsA<AWRTrainingDummy>()) || It->IsTamed() || (bAll ? It->IsA<AWRBoss>() : FVector::Dist(It->GetActorLocation(), Survivor->GetActorLocation()) > 3000.f))
 			{
 				continue;
 			}
@@ -1965,6 +2010,7 @@ void AWRPlayerController::RunServerCommand(const FString& Command)
 void AWRPlayerController::WRArtCamFix(int32 bFix)
 {
 	bArtCamFixed = bFix != 0;
+	bArtCamFrozen = bFix >= 2;
 }
 
 void AWRPlayerController::WRArtMask(int32 bOn)
@@ -1981,6 +2027,16 @@ void AWRPlayerController::WRArtMask(int32 bOn)
 			for (UPrimitiveComponent* P : Prims)
 			{
 				if (WRArtMaskImpl::Maskable(P) || (!bArtMask && P->bRenderCustomDepth)) P->SetRenderCustomDepth(bArtMask);
+				// Each part that goes in, and how big (12-08: half of a Hornwarden portrait was a flat green shape near the
+				// camera that came in with him).
+				if (bArtMask && P->bRenderCustomDepth)
+				{
+					const UMaterialInterface* M = P->GetMaterial(0);
+					const USceneComponent* Parent = P->GetAttachParent();
+					const FName Bone = Parent && Parent->GetAttachParent() ? Parent->GetAttachSocketName() : P->GetAttachSocketName();
+					UE_LOG(LogWildreach, Log, TEXT("ART mask %s / %s (%s, %s) %.0f cm across, scale %.2f, on %s"), *GetNameSafe(Part), *P->GetName(), *P->GetClass()->GetName(),
+						*GetNameSafe(M), P->Bounds.SphereRadius * 2.f, P->GetComponentScale().GetMax(), *Bone.ToString());
+				}
 			}
 		}
 	}
@@ -2267,6 +2323,7 @@ void AWRPlayerController::TickBot(float DeltaTime)
 		{
 			WalkBestDist = Dist;
 			WalkLastProgress = BotClock;
+			WalkDetours = 0;
 		}
 		if (Dist < WalkRadius)
 		{
@@ -2300,8 +2357,20 @@ void AWRPlayerController::TickBot(float DeltaTime)
 				WalkNextLog = BotClock + 30.f;
 				UE_LOG(LogWildreach, Log, TEXT("WALK %.0f s: at %s, %.0f m to go"), BotClock - WalkStart, *Here.ToCompactString(), Dist / 100.f);
 			}
-			SetControlRotation(FRotator(0.f, FMath::RadiansToDegrees(FMath::Atan2(To.Y, To.X)), 0.f));
-			Survivor->AddMovementInput(FVector(To.GetSafeNormal(), 0.f), 1.f);
+			// Held up a few seconds: step round it as a person would, to one side then the other, wider each time (12-08:
+			// the walker went straight at its target and a boss's 70 cm shrine-stone on the way stopped it for good). A wall
+			// or a cliff still stops it: four tries in the 15 s before it counts as stuck.
+			const float Held = BotClock - WalkLastProgress;
+			if (BotClock >= WalkDetourUntil && Held > 3.f * (WalkDetours + 1) && WalkDetours < 4)
+			{
+				WalkDetourYaw = (WalkDetours % 2 == 0 ? 1.f : -1.f) * (60.f + 15.f * (WalkDetours / 2));
+				WalkDetourUntil = BotClock + 1.5f;
+				++WalkDetours;
+				UE_LOG(LogWildreach, Log, TEXT("WALK held up at %s: stepping %.0f degrees off the line"), *Here.ToCompactString(), WalkDetourYaw);
+			}
+			const float Yaw = FMath::RadiansToDegrees(FMath::Atan2(To.Y, To.X)) + (BotClock < WalkDetourUntil ? WalkDetourYaw : 0.f);
+			SetControlRotation(FRotator(0.f, Yaw, 0.f));
+			Survivor->AddMovementInput(FRotator(0.f, Yaw, 0.f).Vector(), 1.f);
 		}
 		return;
 	}

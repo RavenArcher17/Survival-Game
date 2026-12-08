@@ -556,7 +556,9 @@ They run on the round island from map files of their own (WRBiome::FromMapFile),
   keeps east of the cleft, climbs at 16% (as the Storm's), up a notch cut along it from the plateau (GR_PASS: cut only,
   its sides steepening outward so they meet the spurs), and down a ramp raised under the coombe below the pass (fill
   only, ahead of the top); round the Lychgate Chapel's yard (it ran through the chapel) and 38 m off the Chapel of Nhal's
-  side (it ran through its nave). Toro the road runs over stand on its verge. The Wasteland road keeps to the Spine's
+  side (it ran through its nave). Toro the road runs over stand on its verge. Past the Chapel it swings north round the
+  Flue (12-08: it ran 113 m from the Flue's axis, over its hole, and the walk test's walker fell to the Fall Field), 176 m
+  from the axis at the nearest, 35 m clear of the hole. The Wasteland road keeps to the Spine's
   foot (the low valley at x -900 .. -1150) rather than the Withered Forest's 130-140 m shoulder.
 - **The walls eased** (look round 1): the map squeezes the Graveyard's width about 2x near its inner edge, so the Spine's
   face and Rootgrave came out as walls drawn as stretched stripes (half the face over 45 degrees, a fifth over 65), and

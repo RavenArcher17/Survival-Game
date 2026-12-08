@@ -949,7 +949,9 @@ namespace WRMapTab
 					const bool bLabel = MarkersFn || Cat == ECat::Camp || Cat == ECat::Shrine || Cat == ECat::Boss || Cat == ECat::Tame || Cat == ECat::Player || bHot;
 					if (!bLabel) continue;
 					const FSlateFontInfo F = bMajor ? WRUI::Title(13) : WRUI::Body(11, 800);
-					const FText T = FText::FromString(bMajor ? M.Name.ToUpper() : M.Name);
+					// (Alegreya Sans ExtraBold's space is 0.145 em: at 11 on a 1280x720 screen about a pixel and a half, and
+					// "Volcanic camp 1", "Obsidian Warden" read as one word, 12-08. Its labels take two.)
+					const FText T = FText::FromString(bMajor ? M.Name.ToUpper() : M.Name.Replace(TEXT(" "), TEXT("  ")));
 					const FVector2D TS = Measure(T, F);
 					const bool bSide = Cat == ECat::Tame || Cat == ECat::Player;
 					// Side names go seaward (left in the west half, right in the east), away from the bosses on the ridge.

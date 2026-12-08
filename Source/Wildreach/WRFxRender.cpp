@@ -143,7 +143,11 @@ public:
 					Centre + AxisX * HalfX + AxisY * HalfY,
 					Centre + AxisX * HalfX - AxisY * HalfY,
 					Centre - AxisX * HalfX - AxisY * HalfY };
-				const FVector2f UVs[4] = { FVector2f(U0, V0), FVector2f(U0 + CellUV, V0), FVector2f(U0 + CellUV, V0 + CellUV), FVector2f(U0, V0 + CellUV) };
+				// A little in from the cell's edges: far off, the atlas's smaller mips blend each cell with its neighbours,
+				// and a sprite's border took a sliver of the next one (12-08: the Eyrie's banner cloud, stretched by the
+				// wind, drew those slivers as two long pale lines across the sea).
+				const float In = CellUV * 0.04f;
+				const FVector2f UVs[4] = { FVector2f(U0 + In, V0 + In), FVector2f(U0 + CellUV - In, V0 + In), FVector2f(U0 + CellUV - In, V0 + CellUV - In), FVector2f(U0 + In, V0 + CellUV - In) };
 				const int32 Base = n * 4;
 				for (int32 k = 0; k < 4; ++k)
 				{

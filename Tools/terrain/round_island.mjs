@@ -90,8 +90,10 @@ const ROAD_VIA = {
 		// (east of Rootgrave's cleft, over its head to the pass, down the coombe and west along the Downs' foot to the
 		// crossroads: down the cleft, its 80 m dip and then the pass cut the road 100-170 m deep; GR_PASS in round_ground)
 		[-60, 2900], [-85, 2830], [-98, 2760], [-118, 2700], [-140, 2655], [-170, 2625], [-205, 2600], [-235, 2560], [-265, 2470],
-		[-300, 2380], [-330, 2290], [-370, 2200], [-405, 2110], [-440, 2020], [-480, 1950], [-560, 1890], [-700, 1840], [-900, 1800],
-		[-1100, 1760], [-1300, 1710]],
+		[-300, 2380], [-330, 2290], [-370, 2200], [-405, 2110], [-440, 2020], [-480, 1950],
+		// (north round the Flue, 176 m from its axis at the nearest, 35 m clear of its hole: the road ran 113 m from it,
+		// over the hole, and the walk test's walker fell 177 m to the Fall Field, 12-08)
+		[-560, 1880], [-690, 1795], [-850, 1742], [-1030, 1722], [-1300, 1700]],
 	// (slice 9: the Wasteland's: up the Quire past the Throat and the Hollow Colossus, through the Withered Forest to where
 	// the Spine's crest hasn't begun (its edge there ~110 m), and down the Spine's foot east of the forest's shoulder to the
 	// crossroads; straight in, it ran at the crest's 330 m and was graded through it in a trench up to 138 m deep, and

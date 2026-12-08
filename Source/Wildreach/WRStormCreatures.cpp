@@ -358,7 +358,9 @@ void UWRStormBody::TickServer(float DeltaTime)
 			}
 			if (C->GetAggroTarget() && CombatSince < 0.0) CombatSince = T;
 			// Storm return: after a minute of fighting, or when the storm ends, it leaps into the next strike near it.
-			if (!bReturning && !Has(WRStormFlag::Arriving) && ((CombatSince > 0.0 && T - CombatSince > WRTune(TEXT("creatureAI.raiju.returnSeconds"), 60.f)) || !bStorm))
+			// (creatureAI.raiju.leavesWithoutStorm 0, for its portrait on the stage: it stays out of a storm.)
+			if (!bReturning && !Has(WRStormFlag::Arriving) && ((CombatSince > 0.0 && T - CombatSince > WRTune(TEXT("creatureAI.raiju.returnSeconds"), 60.f))
+				|| (!bStorm && WRTune(TEXT("creatureAI.raiju.leavesWithoutStorm"), 1.f) > 0.f)))
 			{
 				bReturning = true;
 				ReturnCalledAt = T;

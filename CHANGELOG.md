@@ -2,6 +2,61 @@
 
 ## Unreleased
 
+### Going over it all again (12-08, Raven: "go until its all perfect")
+
+- **The Graveyard road goes round the Flue**: it ran 113 m from the Flue's axis, over its open hole, and the walk test's
+  walker dropped 177 m to the Fall Field. It swings north round it now, 35 m clear of the hole at the nearest
+  (Tools/terrain/round_island.mjs; the ground, map and every land's content re-run in the doc's order).
+- **The sea has a floor past the map's edge**: the edge's fall went unbuilt where it was under the shallow floor's
+  cut-off, and past the grid there was no floor at all, so the see-through sea showed a straight-sided slab from high up.
+  The whole edge band is built now, and a ring of floor runs on from it 25 km out under the rest of the sea, from the
+  edge's own depth down to 420 m (`sea.farFloorDepth`, `sea.farFloorEase`, `sea.farFloorReach`; its first build faced
+  down and was never drawn). The band's fall is gentle now (`edgeFall` 30 m over 600 m): 130 m over 240 m was a slope
+  shaded darker than the flat floor either side, a straight dark stripe along the edge in its own right.
+- **Hornwarden's mane keeps its size**: his rage raised it toward a bare scale of 1, but the bone it hangs off isn't
+  at scale 1, and it grew kilometres wide (a green wall across half his portrait). It rises from its own built size
+  now, as Sylvaroth's seed pods swell from theirs.
+- **The map's small names and the crafting stations read as words**: Alegreya Sans ExtraBold's space is 0.145 em, a pixel
+  and a half at 1280x720, and "Volcanic camp 1", "Obsidian Warden" and "Alchemy table" read as one word each. Those names
+  keep a wider space. The crafting page's category names are a size smaller in a little more room ("Materials" ran into
+  its 131), and a longer one would end in "..." short of its count.
+- **Creatures' feet that don't agree on a way say so quietly**: a run whose planted feet each slide a few centimetres
+  their own way (Glass Empress's walk and run, Glasstail's and Nullwing's runs) added up to nothing and read as 70-107
+  degrees off, a warning every run. When the slides cancel to under half their sum the way can't be told, the clip
+  plays as filed, and the log says so once (with each foot's slide, as the warning now does too).
+- **Five generated creatures walk the right way round**: the measure that turns a gait whose feet cycle backward read
+  some generated gaits wrong (its planted frames catch the wrong part of their stride). Played as filed and reversed,
+  their feet slid as fast as the body moved or nearly twice it; creatures.json `gaitWay` now says which way for the
+  Webspinner (backward: its feet slid at 2.7 times its speed, now 1.4), Mycomite, Stormkite, Sandhen and Gallowshrike
+  (as filed, about 1.2 down to 0.8-0.9). They and about twenty more generated spiders, bugs and birds still skate: their
+  strides are short for how fast they move, and their clips play at the fastest rate there is (`anim.maxRate`).
+- **Portraits for every creature and boss**: the ones without a painted portrait have one from the game's own body
+  now (Data/UI/Portraits). creatureportraits.ps1 refuses a run whose command line would pass Windows' 32,767
+  characters (117 creatures at once never started); the tall bosses get wider frames (their heads were cut off). The
+  mask takes a part with any solid material slot (Raiju's and Sailbell's first slot is their see-through glow, and
+  their masks were empty), a Gravehound stays up out of the soil for its picture, and a creature with parts sunk into
+  the ground (Sylvaroth's roots, Rodcrest's tail, the Lanterntoad's sac) gets a second shot from the same camera with
+  it not drawn but its shadow kept (WRArtGhost): where the two match, it's the floor in front of a sunk part, and
+  those pixels go (they came out as checker floor in the parts' shapes). Both shots are of one moment: the camera's
+  view frozen (WRArtCamFix 2) and the creature held still (WRArtHold: its pose, look parts and lights). The Raiju stays
+  without a storm for its picture (`creatureAI.raiju.leavesWithoutStorm 0`). The hidden survivor parks beside each
+  creature, on the stage (27 m behind it was off the 400 m floor, and it fell into the void every time). The Sailbell
+  has none yet: it floats far over where its model's middle is, and the camera found only its shadow.
+- **Big effect sprites fade into what they meet**: over a quarter of their size (`fx.softPerSize`), not 25 cm, so a
+  20-130 m smoke or dust card doesn't end in a hard line on the ground; and every sprite keeps 4% in from its atlas cell's
+  edges (far off, the atlas's small mips blend each cell with the next).
+- Tests: the walk test clears every creature on the way, bosses too (`WRCmd clearcreatures all`: one the Old Island's
+  map places itself stood in WalkB's way), and its walker steps round something small (a boss's 70 cm shrine-stone on
+  the way stopped it for good); four tries, a wall or a cliff still stops it. No shrine guards come in the walk test
+  (`shrines.guards 0`: the Bluefire shrine's three stood in WalkB's way). The crafting-time test waits for the
+  loading cover (it timed a craft across the island's load, 8.7 s). New: Tools/footslide.ps1 walks and runs every
+  creature on the stage, the art camera beside it (a body off screen doesn't update its pose), and lists how fast each
+  one's planted feet slide over the ground and at what play rate (wr.AnimFootSlide), the worst first; -Tune passes
+  tuning (`anim.autoReverse 0` plays every gait as filed, `anim.forceReverse 1` every one backward). The gait measure
+  logs each clip's stride pace and its swing's way beside its planted way. wr.CreatureFeetLog names what a foot found
+  well off the floor, and the portraits' mask log each part it takes in (scale, bone). wr.FxOnly draws only the effects
+  whose name has a word in.
+
 ### Menus that overlapped, and the test triage (12-07/08, Raven: "fix whatever the round island suites turn up ... i saw some overlapping buttons on a few menus like a back button was ontop of another")
 
 - **A new world's Back no longer sits on the Map choice**: the left column (name, the four kinds of world, the map)

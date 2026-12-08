@@ -244,6 +244,7 @@ USceneComponent* UWRForestBossBody::AddGroup(FName Bone, const FVector& WorldAt,
 	G.Kind = Kind;
 	G.BaseRot = Frame->GetRelativeRotation();
 	G.BaseLoc = Frame->GetRelativeLocation();
+	G.BaseScale = Frame->GetRelativeScale3D();
 	Groups.Add(G);
 	return Frame;
 }
@@ -283,6 +284,7 @@ UProceduralMeshComponent* UWRForestBossBody::AddMesh(FName Bone, const FVector& 
 	G.Kind = Kind;
 	G.BaseRot = Frame->GetRelativeRotation();
 	G.BaseLoc = Frame->GetRelativeLocation();
+	G.BaseScale = Frame->GetRelativeScale3D();
 	Groups.Add(G);
 	return P;
 }
@@ -315,6 +317,7 @@ UStaticMeshComponent* UWRForestBossBody::AddKitMesh(FName Bone, const FVector& W
 	G.Kind = Kind;
 	G.BaseRot = Frame->GetRelativeRotation();
 	G.BaseLoc = Frame->GetRelativeLocation();
+	G.BaseScale = Frame->GetRelativeScale3D();
 	Groups.Add(G);
 	return S;
 }
@@ -1062,7 +1065,9 @@ void UWRForestBossBody::TickLook(float DeltaTime)
 		for (FGroup& G : Groups)
 		{
 			if (G.Kind != FblMane || !G.Frame.IsValid()) continue;
-			const FVector Want(1.f, 1.f, 1.f + 0.45f * Raise);
+			// (Times its scale as built: the bone it hangs off needn't be at scale 1. Driven to a bare 1 it grew by the
+			// bone's scale; Hornwarden's mane came out kilometres wide and walled half his portrait in green, 12-08.)
+			const FVector Want = G.BaseScale * FVector(1.f, 1.f, 1.f + 0.45f * Raise);
 			G.Frame->SetRelativeScale3D(FMath::VInterpTo(G.Frame->GetRelativeScale3D(), Want, DeltaTime, 6.f));
 		}
 		return;
@@ -1082,7 +1087,7 @@ void UWRForestBossBody::TickLook(float DeltaTime)
 			if (G.Kind == FblPods)
 			{
 				const float Swell = 0.6f + 0.4f * FMath::Clamp(FMath::Fmod(Clock, 1.f), 0.f, 1.f);
-				G.Frame->SetRelativeScale3D(FVector(Swell));
+				G.Frame->SetRelativeScale3D(G.BaseScale * Swell);
 			}
 		}
 		for (UPointLightComponent* L : Lights)

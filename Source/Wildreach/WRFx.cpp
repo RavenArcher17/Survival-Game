@@ -28,6 +28,10 @@
 
 namespace WRFxDetail
 {
+	// wr.FxOnly <text> (testing): draw only the effects whose name has it in (empty: all). To find which effect makes a
+	// look (12-08: a bar across the sea from the Eyrie that went with the effects off).
+	static TAutoConsoleVariable<FString> CVarFxOnly(TEXT("wr.FxOnly"), TEXT(""), TEXT("Testing: draw only the effects whose name contains this (empty: all)."));
+
 	constexpr int32 HandleIndexBits = 12;
 	constexpr int32 HandleIndexMask = (1 << HandleIndexBits) - 1;
 
@@ -775,6 +779,8 @@ void UWRFxSubsystem::BuildSprites()
 	}
 	const float MaxDraw = WRTune(TEXT("fx.drawDistance"), 25000.f);
 	const double MaxDraw2 = FMath::Square(static_cast<double>(MaxDraw));
+	const float SoftPerSize = WRTune(TEXT("fx.softPerSize"), 0.25f);
+	const FString Only = WRFxDetail::CVarFxOnly.GetValueOnGameThread();
 	UWRFxSpriteComponent* Batches[2] = { P->Glow.Get(), P->Lit.Get() };
 	// A lit sprite's self-glow (smoke, steam, mist, cloud: their colour lifted so they read in shade) follows the daylight
 	// outdoors: at night it dims to fx.litNightGlow of itself. (12-07: constant, every steam vent and cloud bank glowed white
@@ -795,6 +801,7 @@ void UWRFxSubsystem::BuildSprites()
 			if (Pt.Age < 0.f) continue;
 			const FLayer& L = Layers[Pt.Layer];
 			const FEmitter* E = Pt.Emitter != INDEX_NONE ? &Emitters[Pt.Emitter] : nullptr;
+			if (!Only.IsEmpty() && (!E || !E->Name.ToString().Contains(Only))) continue;
 			const FVector Pos = E ? E->Xf.GetLocation() + Pt.Pos : Pt.Pos;
 			// A landmark effect with its own long reach (a row's "cull": the crater's plume, the Haboob Wall, the falls'
 			// mist) draws out to that reach, so it reads from across the land; everything else stops at drawDistance.
@@ -818,7 +825,10 @@ void UWRFxSubsystem::BuildSprites()
 			S.Color = ToColor(C);
 			S.Cell = L.Cell;
 			S.SortBias = L.SortBias;
-			S.Soft = L.Soft;
+			// A big sprite fades into what it meets over a share of its size (12-08: the eruption column's and banner
+			// clouds' 20-130 m cards cut the sea floor in hard straight lines over 25 cm, a bar across the sea from the
+			// Eyrie). Flat ones on the ground keep theirs.
+			S.Soft = L.bFlat ? L.Soft : FMath::Max(L.Soft, S.Size * SoftPerSize);
 			if (L.Stretch > 0.f)
 			{
 				S.Stretch = (E ? FVector3f(E->Velocity) : Pt.Vel) * L.Stretch;

@@ -360,7 +360,7 @@ private:
 	void ApplyTint();
 	void SetKindVisible(int32 Kind, bool bOn);
 	void TickSectors();
-	struct FGroup { TWeakObjectPtr<USceneComponent> Frame; int32 Kind = 0; FRotator BaseRot = FRotator::ZeroRotator; FVector BaseLoc = FVector::ZeroVector; bool bShown = true; };
+	struct FGroup { TWeakObjectPtr<USceneComponent> Frame; int32 Kind = 0; FRotator BaseRot = FRotator::ZeroRotator; FVector BaseLoc = FVector::ZeroVector; FVector BaseScale = FVector::OneVector; bool bShown = true; };
 	TArray<FGroup> Groups;
 	UPROPERTY(Transient) TArray<TObjectPtr<USceneComponent>> LookComps;
 	UPROPERTY(Transient) TArray<TObjectPtr<USceneComponent>> SectorFx;

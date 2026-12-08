@@ -34,7 +34,14 @@ $portraits = Join-Path $root 'Data\UI\Portraits'
 if ($Missing) { $Ids = @($Ids | Where-Object { -not (Test-Path (Join-Path $portraits "$_.png")) }) }
 if ($Ids.Count -eq 0) { 'nothing to shoot'; $lock.ReleaseMutex(); exit 0 }
 # The upright Mixamo bosses hunch, and the default frame cuts off their heads.
-$Wide = @{ vulkarn = 2.2; grimjaw = 2.2; obsidian_warden = 2.2; hornwarden = 3.2 }
+$Wide = @{ vulkarn = 2.2; grimjaw = 2.2; obsidian_warden = 2.2; hornwarden = 3.2
+	# (12-08: their heads were cut off at the portrait's top, Frostbound Thurs's shoulder at its side too)
+	ahrumet = 2.2; brannoch = 2.2; bodvildr = 2.2; hrimgerdr = 2.2; rime_witch = 2.2; frostbound_thurs = 2.5; old_tusker = 1.9
+	null_warden = 2.2; echo_warden = 2.2; bridge_sentinel = 2.0; bell_ringer = 2.0; ossuary_lord = 2.0
+	# (the Sailbell floats well over where its model's middle is: framed close, only its shadow was in the picture)
+	sailbell = 3.5 }
+$Sunk = @('sylvaroth', 'rodcrest', 'lanterntoad')
+$Matte = @('sailbell')
 $bosses = @($data.creatures | Where-Object { $_.archetype -eq 'boss' } | ForEach-Object { $_.id })
 $prefix = "pt$($stamp -replace '-', '')_"
 $cmds = @('WRBotPause 1', 'wait 1', 'WRHideMe 1', "WRHour $Hour", 'wait 3')
@@ -60,11 +67,29 @@ foreach ($id in $Ids) {
 	# A boss wakes when anyone alive comes within its aggro radius (up to 2500), hidden or not, and fights through the
 	# shots: park the survivor well outside it, and bring it back for the clear (which reaches 30 m round it). Others park
 	# past the HUD's 25 m nameplate range: a small creature's nameplate sits inside the frame (Glowmoth's did).
-	$park = if ($boss) { "$x $($y + 4500)" } else { "$($x - 2700) $y" }
+	# (Beside it, not behind: 27 m behind x -18000 was off the 400 m floor, and the hidden survivor fell into the void
+	# for every creature, 12-08.)
+	$park = if ($boss) { "$x $($y + 4500)" } else { "$x $($y + 2700)" }
 	$cmds += 'WRHideMe 1', "WRTeleport $park", 'wait 0.8', "WRSpawnAt $id $x $y", 'wait 0.5', "WRCreatureFace $id 0", $settle, 'WRHideMe 1', "WRTuneSet artCam.sizes $frame"
 	if ($Icons) {
 		# (three-quarters from the front-left; the 6th number turns the mask on: the creature alone in the picture's alpha)
-		$cmds += "WRArtCam $id -35", 'wait 1.5', "HighResShot 1600x900 0 0 0 0 1 filename=$prefix${id}_icon", 'wait 1'
+		# A see-through body draws nothing into the mask (custom depth takes only solid materials: Sailbell's glass float
+		# came out with no mask): it's shot bare, and cut out by where the bare shot differs from the plate below.
+		# A creature with parts sunk into the ground: the mask takes them in anyway (custom depth isn't hidden by the floor),
+		# and Sylvaroth's roots, Rodcrest's tail and the Lanterntoad's sac came out as checker floor in their shapes (12-08).
+		# A plate from the same camera with the creature not drawn, its shadow kept: where the two match, it's the floor.
+		# The view is frozen for both (WRArtCamFix 2: Sylvaroth's root mass changed its size between them and the camera
+		# reframed). (Then a throwaway masked shot: the next creature's mask must not be the first after an unmasked one.)
+		$plated = $Sunk -contains $id -or $Matte -contains $id
+		$cmds += "WRArtCam $id -35", $(if ($plated) { 'wait 2.5' } else { 'wait 1.5' })
+		# (and the creature held still for both: Sylvaroth's idle moved its shadow and its foxfire pulsed on the floor between
+		# them, and patches of floor stayed)
+		if ($plated) { $cmds += 'WRArtCamFix 2', 'WRArtHold 1', 'wait 0.3' }
+		$cmds += "HighResShot 1600x900 $(if ($Matte -contains $id) { '' } else { '0 0 0 0 1 ' })filename=$prefix${id}_icon", 'wait 1'
+		if ($plated) {
+			$cmds += 'WRArtGhost 1', 'wait 0.8', "HighResShot 1600x900 filename=$prefix${id}_plate", 'wait 1', 'WRArtGhost 0', 'WRArtHold 0', 'WRArtCamFix 0',
+				"HighResShot 640x360 0 0 0 0 1 filename=${prefix}warm_$id", 'wait 1'
+		}
 	} else {
 		$cmds += "WRArtCam $id 0", 'wait 1.2', "HighResShot 1600x900 filename=$prefix${id}_front", 'wait 1',
 			"WRArtCam $id 90", 'wait 1.5', "HighResShot 1600x900 filename=$prefix${id}_side", 'wait 1'
@@ -73,12 +98,17 @@ foreach ($id in $Ids) {
 }
 $cmds += 'wait 2'
 # Tighter framing than the art camera's default; burrowers stay up out of the ground.
-$tune = 'artCam.sizes:1.5,artCam.extra:60,creature.burrowHide:0'
+# (and a Gravehound doesn't lie down in the soil by day: the graveyard's night starts at 0 h)
+# (a Raiju stays though there's no storm: it left in a flash before its picture)
+$tune = 'artCam.sizes:1.5,artCam.extra:60,creature.burrowHide:0,graveyardLife.duskHour:0,creatureAI.raiju.leavesWithoutStorm:0'
 $gameArgs = "`"$project`" /Game/Maps/L_CreatureStage?WRName=$name -game -windowed -ResX=1600 -ResY=900 -unattended -nosound -nosplash -wrbot " +
 	"-wrworld=portraits -wrtune=$tune `"-ExecCmds=r.MotionBlurQuality 0`" `"-wrbotcmds=$($cmds -join '|')`" -abslog=`"$logs\game.log`""
+# (Windows takes a command line of 32,767 characters at most: 117 creatures at once came to more, the game never
+# started and every shot was missing, 12-08. About 30 creatures a run fit.)
+if ($gameArgs.Length + $ue.Length -gt 32000) { $lock.ReleaseMutex(); throw "creatureportraits: $($Ids.Count) creatures make a $($gameArgs.Length)-character command line, over Windows' limit: run them in batches of 30 or so" }
 $game = Start-Process $ue -ArgumentList $gameArgs -PassThru
 "shooting $($Ids.Count) creatures - game pid $($game.Id), log $logs\game.log"
-$last = Join-Path $shotDir "$prefix$($Ids[-1])_$(if ($Icons) { "icon" } else { "side" }).png"
+$last = Join-Path $shotDir "$prefix$($Ids[-1])_$(if (-not $Icons) { "side" } elseif ($Sunk -contains $Ids[-1] -or $Matte -contains $Ids[-1]) { "plate" } else { "icon" }).png"
 $deadline = (Get-Date).AddSeconds(120 + 16 * $Ids.Count)
 while ((Get-Date) -lt $deadline -and -not $game.HasExited -and -not (Test-Path $last)) { Start-Sleep -Seconds 3 }
 Start-Sleep -Seconds 3
@@ -93,13 +123,78 @@ if ($Icons) {
 	Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @'
 using System; using System.Drawing; using System.Drawing.Drawing2D; using System.Drawing.Imaging; using System.Runtime.InteropServices;
 public static class WRPortraitMaker {
-	public static string Make(string src, string dst, int size) {
+	public static string Make(string src, string dst, int size, string plate, bool matte) {
 		using (var img = new Bitmap(src)) {
 			int w = img.Width, h = img.Height;
 			var bits = img.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
 			var px = new byte[w * h * 4];
 			Marshal.Copy(bits.Scan0, px, 0, px.Length);
 			img.UnlockBits(bits);
+			// The plate (the same view without the creature drawn): a masked pixel that matches it is the floor in front of
+			// a sunk part, not the creature.
+			if (plate != null && System.IO.File.Exists(plate)) {
+				using (var pl = new Bitmap(plate)) {
+					if (pl.Width != w || pl.Height != h) return "the plate isn't the shot's size";
+					var pb = pl.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+					var pp = new byte[w * h * 4];
+					Marshal.Copy(pb.Scan0, pp, 0, pp.Length);
+					pl.UnlockBits(pb);
+					// Each pixel against the nearest-matching plate pixel within one either way (the two renders' edges, a
+					// checker's lines, land a pixel apart), then averaged over its 3 x 3 so their noise leaves no speckles. Only
+					// pixels of the mask count in the average: the masked shot paints the rest green (12-08: the sunk parts' rims
+					// and Sylvaroth's checker lines stayed).
+					var diff = new int[w * h];
+					for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+						int i = y * w + x, best = int.MaxValue;
+						if (px[i * 4 + 3] == 0 && !matte) continue;
+						for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) {
+							int nx = x + dx, ny = y + dy;
+							if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+							int q = ny * w + nx;
+							int d = Math.Abs(px[i * 4] - pp[q * 4]) + Math.Abs(px[i * 4 + 1] - pp[q * 4 + 1]) + Math.Abs(px[i * 4 + 2] - pp[q * 4 + 2]);
+							if (d < best) best = d;
+						}
+						diff[i] = best;
+					}
+					var gone = new bool[w * h];
+					for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+						int i = y * w + x;
+						if (px[i * 4 + 3] == 0 && !matte) continue;
+						int sum = 0, n = 0;
+						for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) {
+							int nx = x + dx, ny = y + dy;
+							if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+							int q = ny * w + nx;
+							if (px[q * 4 + 3] == 0 && !matte) continue;
+							sum += diff[q]; n++;
+						}
+						gone[i] = n > 0 && sum < 30 * n;
+					}
+					// Crumbs: a kept pixel in a 9 x 9 that's mostly floor goes too (Sylvaroth's checker corners came through as a
+					// grid of dots where his roots sink). Counted with summed-area tables.
+					if (!matte) {
+						var sg = new int[(w + 1) * (h + 1)];
+						var sm = new int[(w + 1) * (h + 1)];
+						for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+							int i = y * w + x, at = (y + 1) * (w + 1) + x + 1;
+							sg[at] = (gone[i] ? 1 : 0) + sg[at - 1] + sg[at - (w + 1)] - sg[at - (w + 1) - 1];
+							sm[at] = (px[i * 4 + 3] > 0 ? 1 : 0) + sm[at - 1] + sm[at - (w + 1)] - sm[at - (w + 1) - 1];
+						}
+						var crumb = new bool[w * h];
+						for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+							int i = y * w + x;
+							if (gone[i] || px[i * 4 + 3] == 0) continue;
+							int ax = Math.Max(0, x - 4), ay = Math.Max(0, y - 4), bx = Math.Min(w, x + 5), by = Math.Min(h, y + 5);
+							int g = sg[by * (w + 1) + bx] - sg[ay * (w + 1) + bx] - sg[by * (w + 1) + ax] + sg[ay * (w + 1) + ax];
+							int mm = sm[by * (w + 1) + bx] - sm[ay * (w + 1) + bx] - sm[by * (w + 1) + ax] + sm[ay * (w + 1) + ax];
+							crumb[i] = mm > 0 && g > mm * 0.6f;
+						}
+						for (int i = 0; i < w * h; i++) if (crumb[i]) gone[i] = true;
+					}
+					// (A matte: no mask to start from, the shot was bare; what differs from the plate is the creature.)
+					for (int i = 0; i < w * h; i++) px[i * 4 + 3] = gone[i] ? (byte)0 : matte ? (byte)255 : px[i * 4 + 3];
+				}
+			}
 			// The creature is the biggest patch of the mask; patches well clear of it go (a Glimmerfinch is a flock: the
 			// lead bird and its flock round it, and the frame took in the whole flock, the lead bird small in the middle).
 			var label = new int[w * h];
@@ -199,7 +294,8 @@ public static class WRPortraitMaker {
 		$src = Join-Path $shotDir "$prefix${id}_icon.png"
 		if (-not (Test-Path $src)) { "missing shot for $id"; continue }
 		$file = Join-Path $Out "$id.png"
-		$err = [WRPortraitMaker]::Make($src, $file, 256)
+		$plate = Join-Path $shotDir "$prefix${id}_plate.png"
+		$err = [WRPortraitMaker]::Make($src, $file, 256, $(if (Test-Path $plate) { $plate } else { $null }), ($Matte -contains $id -and (Test-Path $plate)))
 		if ($err) { "$id`: $err"; continue }
 		$made += $file
 		if ($Install -and -not (Test-Path (Join-Path $portraits "$id.png"))) { Copy-Item $file (Join-Path $portraits "$id.png") }

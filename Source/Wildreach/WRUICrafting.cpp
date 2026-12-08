@@ -1106,7 +1106,8 @@ private:
 					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 					[
 						SNew(SVerticalBox)
-						+ SVerticalBox::Slot().AutoHeight()[WRUI::Text(StationName(St), WRUI::Body(13, 800), bNear ? WRUI::Ink : WRUI::Ink2)]
+						// (Two spaces: ExtraBold's own is 0.145 em, and at 1280x720 "Alchemy table" read "Alchemytable", 12-08.)
+						+ SVerticalBox::Slot().AutoHeight()[WRUI::Text(FText::FromString(StationName(St).ToString().Replace(TEXT(" "), TEXT("  "))), WRUI::Body(13, 800), bNear ? WRUI::Ink : WRUI::Ink2)]
 						+ SVerticalBox::Slot().AutoHeight()[WRUI::Text(State, WRUI::Body(11, bCurrent ? 700 : 500), StateColor)]
 					]
 				]
@@ -1166,11 +1167,17 @@ private:
 				SNew(SOverlay)
 				+ SOverlay::Slot()[SNew(SImage).Image(WRUI::Image(TEXT("leather"))).ColorAndOpacity(bOn ? FLinearColor::White : FLinearColor(0.72f, 0.72f, 0.72f))]
 				+ SOverlay::Slot()[SNew(SImage).Image(WRUI::Box(FLinearColor::Transparent, 4.f, bOn ? WRUI::Brass : WRUI::Brass2, bOn ? 1.5f : 1.f))]
-				+ SOverlay::Slot().Padding(FMargin(12.f * U, 0.f, 12.f * U, 0.f))
+				+ SOverlay::Slot().Padding(FMargin(9.f * U, 0.f, 9.f * U, 0.f))
 				[
 					SNew(SHorizontalBox)
-					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.f, 0.f, 9.f * U, 0.f)[Glyph]
-					+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)[WRUI::Text(Name, WRUI::Title(13), bOn ? WRUI::Ink : WRUI::Ink2, true)]
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.f, 0.f, 7.f * U, 0.f)[Glyph]
+					// (12-08: "Materials" ran into its 131; the name, a size smaller in a little more room, fits whole now, and
+					// a longer one would end in "..." short of the count.)
+					+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center).Padding(0.f, 0.f, 4.f * U, 0.f)
+					[
+						SNew(STextBlock).Text(Name).Font(WRUI::Title(12)).ColorAndOpacity(bOn ? WRUI::Ink : WRUI::Ink2)
+						.ShadowOffset(FVector2D(1.f, 1.f)).ShadowColorAndOpacity(WRUI::Shadow).OverflowPolicy(ETextOverflowPolicy::Ellipsis)
+					]
 					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[WRUI::Text(FText::AsNumber(Count), WRUI::Body(12, 800), bOn ? WRUI::Brass : WRUI::Ink3)]
 				]
 			]

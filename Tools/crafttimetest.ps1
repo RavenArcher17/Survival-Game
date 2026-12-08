@@ -12,7 +12,9 @@ $name = 'Mason'
 $X = -132000; $Y = -56400; $G = 4794
 function Shot { if ($Shots) { @('wait 0.8', 'shot showui', 'wait 1.2') } else { @() } }
 $atForge = @("WRTeleport $($X + 150) $Y", 'wait 1.5', "WRLookAt $($X + 400) $Y $($G + 60)", 'wait 0.5', 'WRKey E', 'wait 1.5')
-$cmds = @('WRBotPause 1', 'WRFlow quiet on', 'WRFlow hints off', 'WRHour 11', 'wait 2', 'WRGive copper_ore 60', 'WRGive wood 30', 'WRGive stone 60',
+# (waitready: the island's loading first. 12-08 its timing ran while the island still came in, a 3 s frame among them
+# (the Old Island's villagers' hair made the loader finish 1,882 packages at once), and five 1 s crafts took 8.7 s.)
+$cmds = @('WRBotPause 1', 'WRFlow quiet on', 'WRFlow hints off', 'waitready 60', 'WRHour 11', 'wait 2', 'WRGive copper_ore 60', 'WRGive wood 30', 'WRGive stone 60',
 	"WRTeleport $($X - 600) $Y", 'wait 8', 'WRClearCreatures',
 	'WRGhost forge', "WRLookAt $($X + 400) $Y $G", 'wait 1', 'WRGhostPlace', 'wait 1.5') + $atForge +
 	# 1. Five ingots.

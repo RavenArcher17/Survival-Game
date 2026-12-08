@@ -279,6 +279,8 @@ namespace WRLandHfImpl
 				else { for (int32 i = 0; i < In; ++i) { Fall(i, j); Fall(N - 1 - i, j); } }
 			}
 			UE_LOG(LogWildreach, Log, TEXT("LAND %s: the sea floor falls to %.0f m over its last %.0f m (%d samples)"), *D.Id.ToString(), Deep, Band, Lowered);
+			D.EdgeBand = Band;
+			D.EdgeDeep = Deep;
 		}
 		D.bHeightfield = true;
 		const float Span = (D.HfN - 1) * D.HfStep;
@@ -2317,6 +2319,10 @@ namespace WRLandDeepSea
 	 *  (map metres) is one of theirs. The Old Island's lands (no map of their own) never keep one. */
 	static bool Keeps(const FWRLandDef& D, const FVector2D& Min, const FVector2D& Max)
 	{
+		// (12-08) The edge's band, all of it: under the shallow floor's cut-off it went unbuilt, and the floor ended in a
+		// straight line partway down its fall, nothing past it.
+		if (D.bHeightfield && D.EdgeBand > 0.f && (Min.X < D.MapBox.Min.X + D.EdgeBand || Min.Y < D.MapBox.Min.Y + D.EdgeBand
+			|| Max.X > D.MapBox.Max.X - D.EdgeBand || Max.Y > D.MapBox.Max.Y - D.EdgeBand)) return true;
 		if (D.Map.IsEmpty() || !D.bHeightfield || D.GridRows.Num() == 0 || D.GridCell <= 0.f) return false;
 		static const FName Kelp(TEXT("O4")), Reef(TEXT("O5"));
 		TArray<TCHAR, TInlineAllocator<4>> Letters;
@@ -2489,6 +2495,107 @@ void AWRLand::LodStart()
 		}
 	}
 	UE_LOG(LogWildreach, Log, TEXT("LAND %s: %d chunks above the sea floor, %d built solid at load where players first stand"), *LandId.ToString(), LodCells.Num(), Made);
+	if (GetNetMode() != NM_DedicatedServer && D.EdgeBand > 0.f) BuildFarFloor();
+}
+
+void AWRLand::BuildFarFloor()
+{
+	// The sea is see-through (the ocean's Opacity 0.6): past the grid's edge, with no floor under it, the water showed
+	// the empty fog there, and from high up (the Storm peaks' Eyrie) the grid's square stood out on the sea as a straight
+	// edge however deep the floor fell before it (12-07/08). A ring of floor from the edge out under the whole sea: at
+	// the edge exactly the band's depth (so the two meet on one line), easing down to sea.farFloorDepth further out.
+	const FWRLandDef& D = *Def();
+	if (!D.bHeightfield || D.HfN < 2) return;
+	// From each edge sample's own height (the band's fall, or deeper where the sea is: the Blue Wall's), easing down to
+	// sea.farFloorDepth. (12-08: a 130 m fall over the band's last 240 m was a 28 degree slope shaded darker than the
+	// flat floor either side of it, and the edge showed as a straight dark stripe instead: the fall is gentle now, 30 m
+	// over 600 m, and this floor eases on from it.)
+	const float FarDepth = WRTune(TEXT("sea.farFloorDepth"), -420.f);
+	const float Ease = FMath::Max(100.f, WRTune(TEXT("sea.farFloorEase"), 5000.f));
+	const FVector2D Lo = D.MapBox.Min, Hi = D.MapBox.Max;
+	// Out to the sea's own edge, not past it (a floor with no water over it would lie in the open far off).
+	const float SeaHalf = WRTune(TEXT("sea.extent"), 6553600.f) / 200.f;
+	const float GridHalf = FMath::Max(FMath::Max(FMath::Abs(Lo.X), FMath::Abs(Lo.Y)), FMath::Max(FMath::Abs(Hi.X), FMath::Abs(Hi.Y)));
+	const float Reach = FMath::Max(1000.f, FMath::Min(WRTune(TEXT("sea.farFloorReach"), 25000.f), SeaHalf - GridHalf - 300.f));
+	// The rings' distances out from the edge (m), closer together near it where the floor still bends.
+	TArray<float> Rings;
+	for (const float R : { 0.f, 150.f, 400.f, 900.f, 1800.f, 3500.f, 7000.f, 14000.f }) if (R < Reach) Rings.Add(R);
+	Rings.Add(Reach);
+	const int32 Seg = FMath::Max(8, FMath::RoundToInt((D.HfN - 1) * D.HfStep / FMath::Max(50.f, D.Chunk)));   // along each side
+	const bool bLayers = D.bLayered;
+	TArray<FVector> Verts;
+	TArray<FVector> Normals;
+	TArray<FLinearColor> Colours;
+	TArray<FVector2D> UV, UV1, UV2, UV3;
+	TArray<FProcMeshTangent> Tangents;
+	TArray<int32> Tris;
+	// Each side a strip from corner to corner, its square grown by r at each ring (the corners meet on the diagonals).
+	const FVector2D Corner[4] = { FVector2D(Lo.X, Lo.Y), FVector2D(Hi.X, Lo.Y), FVector2D(Hi.X, Hi.Y), FVector2D(Lo.X, Hi.Y) };
+	const FVector2D Out[4] = { FVector2D(-1, -1), FVector2D(1, -1), FVector2D(1, 1), FVector2D(-1, 1) };
+	for (int32 s = 0; s < 4; ++s)
+	{
+		const int32 A = s, B = (s + 1) % 4;
+		const int32 Base = Verts.Num();
+		for (int32 k = 0; k < Rings.Num(); ++k)
+		{
+			const float R = Rings[k];
+			for (int32 t = 0; t <= Seg; ++t)
+			{
+				const float F = float(t) / Seg;
+				const FVector2D OnEdge = FMath::Lerp(Corner[A], Corner[B], F);
+				const FVector2D M = FMath::Lerp(Corner[A] + Out[A] * R, Corner[B] + Out[B] * R, F);
+				// Its height, colour and mix from the edge's own sample there (the band's chunks end in the same).
+				const int32 SI = FMath::Clamp(FMath::RoundToInt((OnEdge.X - D.HfOrigin.X) / D.HfStep), 0, D.HfN - 1);
+				const int32 SJ = FMath::Clamp(FMath::RoundToInt((OnEdge.Y - D.HfOrigin.Y) / D.HfStep), 0, D.HfN - 1);
+				const float Edge = D.HfSample(SI, SJ);
+				const float Z = FMath::Lerp(Edge, FMath::Min(Edge, FarDepth), 1.f - FMath::Exp(-R / Ease));
+				float Rough = 0.9f;
+				FLinearColor C = D.HfGround(SI, SJ, FVector::UpVector, Rough);
+				C.A = 1.f - Rough;
+				Verts.Add(D.ToWorld(M, Z) - D.Origin);
+				Normals.Add(FVector::UpVector);
+				Colours.Add(C);
+				UV.Add(M / 4.f);
+				if (bLayers)
+				{
+					float L[6];
+					D.HfLayers(SI, SJ, L);
+					UV1.Add(FVector2D(L[0], L[1]));
+					UV2.Add(FVector2D(L[2], L[3]));
+					UV3.Add(FVector2D(L[4], L[5]));
+				}
+				Tangents.Add(FProcMeshTangent(FVector(1.f, 0.f, 0.f), false));
+			}
+		}
+		// Facing up: the edge runs A to B clockwise seen from above (x east, y south), the rings outward.
+		for (int32 k = 0; k + 1 < Rings.Num(); ++k)
+		{
+			for (int32 t = 0; t < Seg; ++t)
+			{
+				const int32 P = Base + k * (Seg + 1) + t, Q = P + 1, P2 = P + Seg + 1, Q2 = P2 + 1;
+				Tris.Append({ P, Q, Q2, P, Q2, P2 });
+			}
+		}
+	}
+	// Face every triangle up, wound as the chunks' are (A, C, E: seen from above their corners go one way, the cross of
+	// the first two sides points down in Unreal's left-handed axes). 12-08: wound the other way, it faced down, was culled
+	// from above, and past the edge the sea showed no floor again with the seam as straight as before.
+	for (int32 i = 0; i + 2 < Tris.Num(); i += 3)
+	{
+		const FVector N = FVector::CrossProduct(Verts[Tris[i + 1]] - Verts[Tris[i]], Verts[Tris[i + 2]] - Verts[Tris[i]]);
+		if (N.Z > 0.f) Swap(Tris[i + 1], Tris[i + 2]);
+	}
+	UProceduralMeshComponent* Mesh = NewObject<UProceduralMeshComponent>(this);
+	Mesh->SetupAttachment(RootComponent);
+	Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Mesh->SetCanEverAffectNavigation(false);
+	Mesh->SetCastShadow(false);
+	if (bLayers) Mesh->CreateMeshSection_LinearColor(0, Verts, Tris, Normals, UV, UV1, UV2, UV3, Colours, Tangents, false);
+	else Mesh->CreateMeshSection_LinearColor(0, Verts, Tris, Normals, UV, Colours, Tangents, false);
+	if (GroundMID) Mesh->SetMaterial(0, GroundMID);
+	else if (GroundMat) Mesh->SetMaterial(0, GroundMat);
+	Mesh->RegisterComponent();
+	UE_LOG(LogWildreach, Log, TEXT("LAND %s: the sea floor past the edge, on from the edge's own depth down to %.0f m, %.0f km out (%d triangles)"), *LandId.ToString(), FarDepth, Reach / 1000.f, Tris.Num() / 3);
 }
 
 void AWRLand::LodTick(float DeltaSeconds)

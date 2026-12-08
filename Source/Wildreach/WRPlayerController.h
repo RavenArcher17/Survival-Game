@@ -345,11 +345,20 @@ public:
 	UFUNCTION(Exec) void WRAnimDrive(float Angle, float Seconds, float Scale = 1.f, float TurnRate = 0.f);
 	/** Hold an attack input (light, heavy, block, dodge) for Seconds, as the bot does. */
 	UFUNCTION(Exec) void WRPress(FName Input, float Seconds = 0.05f);
-	/** Hold the art camera where it is (it keeps watching its subject but stops swinging round with its facing). */
+	/** Hold the art camera where it is (it keeps watching its subject but stops swinging round with its facing); 2: hold
+	 *  its aim too, the view frozen (two shots of one view: a portrait's plate). */
 	UFUNCTION(Exec) void WRArtCamFix(int32 bFix);
 	/** The art camera's subject draws into custom depth, so "HighResShot 1600x900 0 0 0 0 1" saves it cut out (the
 	 *  picture's alpha: creatureportraits.ps1 -Icons frames each portrait by it and lays it on a backdrop). */
 	UFUNCTION(Exec) void WRArtMask(int32 bOn);
+	/** Art checks: the art camera's subject (and what it carries) drawn or not, its shadow kept: a "plate" shot of the
+	 *  scene as it is round the subject. The mask takes a subject's parts under the floor too (custom depth isn't hidden
+	 *  by the scene): where the masked shot matches the plate, the floor shows there, not the creature (Sylvaroth's roots,
+	 *  Rodcrest's tail and the Lanterntoad's sac came out as checker floor in their shapes). */
+	UFUNCTION(Exec) void WRArtGhost(int32 bOn);
+	/** Art checks: the art camera's subject (and what it carries) held still, its own time all but stopped (pose, look
+	 *  parts, its lights), the rest of the world going on: a portrait's two shots of one moment. */
+	UFUNCTION(Exec) void WRArtHold(int32 bOn);
 	/** Art checks: set a tuning number on this machine only, e.g. WRTuneSet artCam.sizes 4 (frame one big subject wider). */
 	UFUNCTION(Exec) void WRTuneSet(const FString& Path, float Value);
 	/** Take Count screenshots (1280x720) Every seconds apart, named <Prefix>00, <Prefix>01, ... (animation captures). */
@@ -561,6 +570,9 @@ private:
 	float WaitWalkUntil = -1.f;   // a "waitwalk N" bot command's deadline (-1: none running)
 	FVector WalkLastHere = FVector::ZeroVector;   // where the last walk tick was (a jump from there: moved by the server)
 	float WalkNextLog = 0.f;
+	float WalkDetourUntil = -1.f;   // stepping round something small till then (WRWalkTo)
+	float WalkDetourYaw = 0.f;      // which way off the line (degrees)
+	int32 WalkDetours = 0;          // tries since the last progress (each the other side, wider)
 	float BotClock = 0.f;
 	float BotNextAttack = 0.f;
 	float BotNextDodge = 3.f;
@@ -573,6 +585,7 @@ private:
 	TArray<TPair<int32, float>> BotHeld;
 	float DriveAngle = 0.f, DriveUntil = 0.f, DriveScale = 1.f, DriveTurn = 0.f;  // WRAnimDrive
 	bool bArtCamFixed = false;
+	bool bArtCamFrozen = false;   // WRArtCamFix 2: its aim held too
 	bool bArtMask = false;
 	FString ShotSeqPrefix;  // WRShotSeq
 	int32 ShotSeqTaken = 0, ShotSeqCount = 0;

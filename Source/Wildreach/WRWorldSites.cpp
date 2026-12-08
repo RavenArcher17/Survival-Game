@@ -719,7 +719,9 @@ void AWRShrine::StepGuards()
 			bNear = P && FVector::Dist2D(P->GetActorLocation(), GetActorLocation()) < WRWorld::Num(TEXT("shrines.guardRange"), 12000.f);
 		}
 		double& Since = ClearedAt.FindOrAdd(this, -1.0);
-		if (bNear && Since < 0.0)
+		// (shrines.guards 0, tests: none come. The walk test's walker went by the Bluefire shrine and its three guards
+		// stood in the way, 12-08.)
+		if (bNear && Since < 0.0 && WRTune(TEXT("shrines.guards"), 1.f) > 0.f)
 		{
 			Since = Now;
 			const TArray<TSharedPtr<FJsonValue>>* List = nullptr;
