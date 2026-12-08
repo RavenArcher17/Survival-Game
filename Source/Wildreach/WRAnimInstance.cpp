@@ -159,7 +159,10 @@ namespace WRAnimDetail
 				{
 					const FVector2D Move = FVector2D(P[Next] - P[i]) / Step;
 					Rates.Add(Move.Size());
-					Travel -= Move.GetSafeNormal();  // the planted foot slides back as the body goes forward
+					// The planted foot slides back as the body goes forward: each step by how far it went, so a foot all but
+					// still (a slow waddle's) doesn't swing the way with its jitter (12-07: Nullwing's walk, 25 units a
+					// second, read as 105 degrees off when every tiny step counted the same).
+					Travel -= Move * Step;
 				}
 				if (Down[i] && !Down[(i + N - 1) % N] && Plant == INDEX_NONE)
 				{

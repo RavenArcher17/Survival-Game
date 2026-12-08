@@ -859,36 +859,46 @@ namespace WRWorldsUI
 					SNew(SWRPresetTile, [this, P]() { return NewValues->Base == P; }, [this, P]() { *NewValues = WRWorlds::PresetSettings(P); bNewChanged = false; }).Preset(P)
 				];
 			}
+			// The name and the kind of world on the left (in a scroll box: at a big interface size it scrolls rather than
+			// running on under the footer's Back, as the Map row once did at 1280x720); the map, then the rules, on the right.
 			Body->SetContent(
 				SNew(SHorizontalBox)
 				+ SHorizontalBox::Slot().AutoWidth()
 				[
 					SNew(SBox).WidthOverride(400.f * U)
 					[
-						SNew(SVerticalBox)
-						+ SVerticalBox::Slot().AutoHeight()[Label(LOCTEXT("WorldName", "Name"))]
-						+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 8.f * U, 0.f, 0.f)[SNew(SBox).HeightOverride(46.f * U)[NameBox.ToSharedRef()]]
-						+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 18.f * U, 0.f, 0.f)[Label(LOCTEXT("WorldKind", "Kind of world"))]
-						+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 8.f * U, 0.f, 0.f)[Tiles]
-						+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 18.f * U, 0.f, 0.f)[Label(LOCTEXT("WorldMap", "Map"))]
-						+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 8.f * U, 0.f, 0.f)
+						SNew(SScrollBox).ScrollBarThickness(FVector2D(5.f, 5.f))
+						+ SScrollBox::Slot()
 						[
-							SNew(SWRButton).Ghost(true).FontSize(13).MinHeight(44.f * U)
-								.Text_Lambda([this]() { return NewMap == TEXT("L_Wildreach") ? LOCTEXT("MapRound", "The round island (being built)") : LOCTEXT("MapOld", "The Old Island"); })
-								.OnClicked_Lambda([this]() { NewMap = NewMap == TEXT("L_Wildreach") ? TEXT("L_Island") : TEXT("L_Wildreach"); return FReply::Handled(); })
-						]
-						+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 6.f * U, 0.f, 0.f)
-						[
-							Muted(TAttribute<FText>::CreateLambda([this]() { return NewMap == TEXT("L_Wildreach")
-								? LOCTEXT("MapRoundInfo", "So far: Hearthmoot, its meadow and lake, and the first shape of the nine lands")
-								: LOCTEXT("MapOldInfo", "Every land as it plays today"); }), 12, true)
+							SNew(SVerticalBox)
+							+ SVerticalBox::Slot().AutoHeight()[Label(LOCTEXT("WorldName", "Name"))]
+							+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 8.f * U, 0.f, 0.f)[SNew(SBox).HeightOverride(46.f * U)[NameBox.ToSharedRef()]]
+							+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 18.f * U, 0.f, 0.f)[Label(LOCTEXT("WorldKind", "Kind of world"))]
+							+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 8.f * U, 0.f, 0.f)[Tiles]
 						]
 					]
 				]
 				+ SHorizontalBox::Slot().FillWidth(1.f).Padding(22.f * U, 0.f, 0.f, 0.f)
 				[
 					SNew(SVerticalBox)
-					+ SVerticalBox::Slot().AutoHeight()
+					+ SVerticalBox::Slot().AutoHeight()[Label(LOCTEXT("WorldMap", "Map"))]
+					+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 8.f * U, 0.f, 0.f)
+					[
+						SNew(SHorizontalBox)
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+						[
+							WRUI::MakeSegmented({ LOCTEXT("MapRound", "The round island"), LOCTEXT("MapOld", "The Old Island") },
+								[this]() { return NewMap == TEXT("L_Wildreach") ? 0 : 1; },
+								[this](int32 i) { NewMap = i == 0 ? TEXT("L_Wildreach") : TEXT("L_Island"); })
+						]
+						+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center).Padding(14.f * U, 0.f, 0.f, 0.f)
+						[
+							Muted(TAttribute<FText>::CreateLambda([this]() { return NewMap == TEXT("L_Wildreach")
+								? LOCTEXT("MapRoundInfo", "Hearthmoot and the lands around it, the sea, and the sky, crystal and fungal layers")
+								: LOCTEXT("MapOldInfo", "The first island: every land on one smaller map"); }), 12, true)
+						]
+					]
+					+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 18.f * U, 0.f, 0.f)
 					[
 						SNew(SHorizontalBox)
 						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Label(LOCTEXT("WorldRules", "Its rules"))]

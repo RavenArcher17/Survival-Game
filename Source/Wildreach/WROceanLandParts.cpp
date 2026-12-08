@@ -68,7 +68,7 @@ namespace WROceanParts
 		Part->SetStaticMesh(Mesh);
 		Part->SetupAttachment(C.A->GetRootComponent());
 		Part->SetRelativeTransform(FTransform(Rot, At, Scale));
-		static UMaterialInterface* Mat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Art/Gen/M_OceanRock.M_OceanRock"));
+		static UMaterialInterface* Mat = OcKeptMat(TEXT("/Game/Art/Gen/M_OceanRock.M_OceanRock"));
 		if (!C.B.bServer && Mat) for (int32 m = 0; m < FMath::Max(1, Part->GetNumMaterials()); ++m) Part->SetMaterial(m, Mat);
 		Part->SetCollisionProfileName(bCollide ? TEXT("BlockAll") : TEXT("NoCollision"));
 		Part->SetCanEverAffectNavigation(false);

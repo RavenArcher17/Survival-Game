@@ -112,13 +112,6 @@ namespace WRSporePathImpl
 		return Who && Who->CombatTarget.IsValid() && Who->CombatTarget->IsAlive() ? Who->CombatTarget.Get() : nullptr;
 	}
 	bool SpBoss(const AActor* Who) { return Cast<AWRBoss>(Who) != nullptr; }
-	float SpStrength(const AActor* Who)
-	{
-		const UWRPathComponent* P = UWRPathComponent::FindFor(Who);
-		if (!P || !P->IsActivePath(SpPathId)) return 0.f;
-		const float S = FMath::SmoothStep(0.08f, 1.f, FMath::Clamp(float(P->GetSpent(SpPathId)) / 100.f, 0.f, 1.f));
-		return P->GetMainPath() == SpPathId ? S : S * WRTune(TEXT("pathMarks.subScale"), 0.6f);
-	}
 }
 using namespace WRSporePathImpl;
 

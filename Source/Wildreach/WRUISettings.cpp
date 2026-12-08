@@ -554,17 +554,20 @@ namespace WRSettingsUI
 	/** A settings row: a name (and a line under it) on the left, a control on the right. */
 	TSharedRef<SWidget> SettingRow(const FText& Name, const FText& Sub, TSharedRef<SWidget> Control, float Height = 48.f)
 	{
-		TSharedRef<SVerticalBox> Names = SNew(SVerticalBox) + SVerticalBox::Slot().AutoHeight()[WRUI::Text(Name, WRUI::Body(14, 700), WRUI::Ink)];
+		// The name and its line end in an ellipsis when the control leaves them too little (12-07: at 1280x720 a new world's
+		// "A base that was just attacked waits this long unattacked first" ran on under its slider); the whole line on hover.
+		TSharedRef<SVerticalBox> Names = SNew(SVerticalBox) + SVerticalBox::Slot().AutoHeight()[Ellipsis(Name, WRUI::Body(14, 700), WRUI::Ink)];
 		if (!Sub.IsEmpty())
 		{
-			Names->AddSlot().AutoHeight()[Muted(Sub, 11)];
+			Names->AddSlot().AutoHeight()[Ellipsis(Sub, WRUI::Body(11, 500), WRUI::Ink3)];
+			Names->SetToolTipText(Sub);
 		}
 		return SNew(SBox).HeightOverride(Height * U)
 		[
 			SNew(SBorder).BorderImage(RowBrush()).Padding(FMargin(14.f * U, 0.f, 8.f * U, 0.f)).VAlign(VAlign_Center)
 			[
 				SNew(SHorizontalBox)
-				+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)[Names]
+				+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center).Padding(0.f, 0.f, 8.f * U, 0.f)[Names]
 				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Control]
 			]
 		];
@@ -2089,7 +2092,7 @@ namespace WRSettingsUI
 			Range(LOCTEXT("RuleOffline", "Offline raid protection"), LOCTEXT("RuleOfflineSub", "Less damage to bases while their owners are away"), TEXT("offlineProtection"), 0.f, 1.f, 0.05f, Percent);
 			// When it arms (cooks/cookpass-multiplayer.md 3.2): logging off mid-raid mustn't shield a base at once.
 			Range(LOCTEXT("RuleOfflineArm", "Protection arms after"), LOCTEXT("RuleOfflineArmSub", "How long after the last owner leaves before it starts"), TEXT("offlineArmMinutes"), 0.f, 60.f, 5.f, Minutes);
-			Range(LOCTEXT("RuleOfflineQuiet", "Quiet time after an attack"), LOCTEXT("RuleOfflineQuietSub", "A base that was just attacked waits this long unattacked first"), TEXT("offlineQuietMinutes"), 0.f, 60.f, 5.f, Minutes);
+			Range(LOCTEXT("RuleOfflineQuiet", "Quiet time after an attack"), LOCTEXT("RuleOfflineQuietSub", "A raided base can't be attacked again for this long"), TEXT("offlineQuietMinutes"), 0.f, 60.f, 5.f, Minutes);
 			Range(LOCTEXT("RuleClan", "Clan size limit"), LOCTEXT("RuleClanSub", "How many can share a clan"), TEXT("clanSizeLimit"), 0.f, 20.f, 1.f, Members);
 
 			Group(LOCTEXT("RulesSpeeds", "Speeds"), false);
@@ -2762,6 +2765,11 @@ TSharedRef<SWidget> WRUI::MakeSettings(APlayerController* PC, bool bInGame, FSim
 TSharedRef<SWidget> WRUI::MakeWorldRules(TSharedRef<FWRWorldSettings> Values, TFunction<void()> Changed)
 {
 	return SNew(WRSettingsUI::SWRWorldRules, Values, MoveTemp(Changed));
+}
+
+TSharedRef<SWidget> WRUI::MakeSegmented(const TArray<FText>& Options, TFunction<int32()> Get, TFunction<void(int32)> Set)
+{
+	return WRSettingsUI::Segmented(Options, MoveTemp(Get), MoveTemp(Set));
 }
 
 namespace WRSettingsUI

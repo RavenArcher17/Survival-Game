@@ -21,10 +21,14 @@ Remove-Item (Join-Path $db 'players\Walker.json') -ErrorAction SilentlyContinue
 Remove-Item (Join-Path $db 'world.json') -ErrorAction SilentlyContinue
 
 $plan = node (Join-Path $PSScriptRoot 'terrain\wildtest_points.mjs') | ConvertFrom-Json
-$cmds = @('WRBotPause 1', 'WRFlow quiet on', 'WRFlow hints off', 'wait 20', 'WRHour 12', 'WRCmd weather forest clear', 'WRCmd weather swamp clear', 'stat unit', 'wait 2')
+# (WRCmd unhurt: the walker takes no harm and nothing hunts it; the creatures live on the round island now and a
+# Rootcoil killed it at the forest's second walk, 12-07, the rest walking on from the Volcanic camp it woke at.)
+$cmds = @('WRBotPause 1', 'WRFlow quiet on', 'WRFlow hints off', 'wait 20', 'WRCmd unhurt', 'WRHour 12', 'WRCmd weather forest clear', 'WRCmd weather swamp clear', 'stat unit', 'wait 2')
 $i = 0
 foreach ($w in $plan.walks) {
-	$cmds += @("WRSay wild-walk-$i", "WRTeleport $($w.start)", 'wait 15', 'WRCmd heal')
+	# (a start with a height drops from there: "tp x y z", under a Sky island)
+	$tp = if (("$($w.start)" -split ' ').Count -ge 3) { "WRCmd tp $($w.start)" } else { "WRTeleport $($w.start)" }
+	$cmds += @("WRSay wild-walk-$i", $tp, 'wait 15', 'WRCmd heal')
 	foreach ($p in $w.pts) { $cmds += @("WRWalkTo $p", 'waitwalk 45') }
 	$i++
 }

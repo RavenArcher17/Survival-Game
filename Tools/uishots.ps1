@@ -4,8 +4,8 @@
 # what the game shows on its own, so a standalone client and no server.
 # -Flow shoots only the moments between play ($flowScreens: death and respawn, loading, banners, toasts, hints) on a
 # souls-penalty server, so the death screen shows a belongings bag; the full run ends with them too.
-#   uishots.ps1 [-Out <folder>] [-Only hud,wheel] [-MainMenu] [-Flow]
-param([string]$Out = '', [string[]]$Only = @(), [int]$Port = 7845, [switch]$MainMenu, [switch]$Flow)
+#   uishots.ps1 [-Out <folder>] [-Only hud,wheel] [-MainMenu] [-Flow] [-ResX 1280 -ResY 720]   (a small window shows what crowds)
+param([string]$Out = '', [string[]]$Only = @(), [int]$Port = 7845, [switch]$MainMenu, [switch]$Flow, [int]$ResX = 1600, [int]$ResY = 900)
 # One run at a time on this machine: each starts a server and a rendered client, and worktrees can run it side by side.
 $lock = New-Object System.Threading.Mutex($false, 'Global\WildreachUIShots')
 try { [void]$lock.WaitOne() } catch [System.Threading.AbandonedMutexException] { }
@@ -57,6 +57,12 @@ $screens = [ordered]@{
 	'settings_keys' = 'WRSettings cancel|WRSettings scroll 2000|wait 0.5'
 	'settings_video' = 'WRSettings video|wait 1'
 	'settings_audio' = 'WRSettings audio|wait 1'
+	# The journal's other tabs (empty-handed: a new player's Quests, Artifacts, Deeds and Clan) and the testers' panel.
+	'clan'         = 'WRMenu none 0|WRMenu clan 0|wait 1.5'
+	'quests'       = 'WRMenu quests 0|wait 1.5'
+	'artifacts'    = 'WRMenu artifacts 0|wait 1.5'
+	'deeds'        = 'WRMenu deeds 0|wait 1.5'
+	'god'          = 'WRMenu god 0|wait 1.5'
 	# A chest on flat ground far from the tame (E would pick your tame over the chest), wild creatures cleared; the
 	# resources stored, some taken back; then the "how many?" picker.
 	'storage'      = 'WRMenu none 0|WRTeleport -124800 -51600|wait 5|WRClearCreatures|WRLook 270 -8|WRGive copper_ingot 12|WRPlace storage_chest -124800 -51800 6525 0|wait 2|WRInteract|wait 1|WRUICmd storeall|wait 1|WRUICmd take 1 20|WRUICmd take 0 30|wait 1.5'
@@ -87,13 +93,22 @@ $selfShots = @('flow_death', 'flow_respawn')
 $menuScreens = [ordered]@{
 	'mainmenu'          = 'WRMainMenu|wait 4'
 	'mainmenu_settings' = 'WRMainMenu settings|wait 1.5'
+	'mainmenu_video'    = 'WRClick Video|wait 1'
+	'mainmenu_look'     = 'WRMainMenu look|wait 2'
+	# Choose a world and its pages (the first world is picked; Delete only asks, Keep it answers)
+	'worlds'            = 'WRMainMenu|wait 1|WRClick Host a game|wait 2'
+	'worlds_hosting'    = 'WRClick Hosting|wait 1.5'
+	'worlds_backups'    = 'WRClick Back|wait 1|WRClick Backups|wait 1.5'
+	'worlds_delete'     = 'WRClick Back|wait 1|WRClick Delete|wait 1'
+	'worlds_new'        = 'WRClick Keep it|wait 1|WRClick New world|wait 1.5'
 }
 if ($MainMenu) { $screens = $menuScreens }
 elseif ($Flow) { $screens = $flowScreens }
 else { foreach ($f in $flowScreens.GetEnumerator()) { $screens[$f.Key] = $f.Value } }
 if ($Only.Count -gt 0) { $Only = $Only | ForEach-Object { $_ -split ',' } }
 # (the front end is the round island since 11-29: its island takes ~45 s to come in on a first run, under the loading screen)
-$cmds = if ($MainMenu) { @('WRBotPause 1', 'wait 50') } else { @('WRBotPause 1', 'WRFlow quiet on', 'WRFlow hints off', 'wait 3',
+# (in game: until the loading cover is gone, at most 90 s; at 1280x720 the first four screens were the loading screen)
+$cmds = if ($MainMenu) { @('WRBotPause 1', 'wait 50') } else { @('WRBotPause 1', 'WRFlow quiet on', 'WRFlow hints off', 'waitready 90', 'wait 2',
 	'WRGive wood 80', 'WRGive stone 50', 'WRGive fiber 30', 'WRGive hide 8', 'WRGive raw_meat 6', 'WRGive berries 8',
 	'WRGive copper_ore 12', 'WRGive tin_ore 4', 'WRGive kibble 3', 'WRGive narcotic 2', 'WRGive cooked_meat 2',
 	'WRGive hunting_bow 1', 'WRGive stone_arrow 20', 'WRGive tranq_arrow 10', 'WRGive stone_hatchet 1', 'WRGive stone_pick 1',
@@ -119,11 +134,11 @@ if ($MainMenu) {
 	$s = Start-Process node -ArgumentList "`"$logs\feed.mjs`"" -PassThru -WindowStyle Hidden
 	# (the game's own front-end map, as a player's game starts: DefaultEngine.ini GameDefaultMap, its package)
 	$front = ((Get-Content (Join-Path $root 'Config\DefaultEngine.ini') | Where-Object { $_ -match '^GameDefaultMap=' } | Select-Object -First 1) -replace '^GameDefaultMap=', '' -replace '\.\w+$', '').Trim()
-	$c = Start-Process $ue -ArgumentList "`"$project`" ${front}?Path=fire?WRName=${name}?Body=f -game -windowed -ResX=1600 -ResY=900 -unattended -nosound -wrbot -wrworld=uishotsmenu -wrupdatefeed=http://127.0.0.1:$feedPort/latest `"-ini:GameUserSettings:[Wildreach.Menu]:Name=$name,[Wildreach.Menu]:Body=f,[Wildreach.Menu]:Path=fire`" `"-ExecCmds=t.MaxFPS 60`" `"-wrbotcmds=$($cmds -join '|')`" -abslog=`"$logs\client.log`"" -PassThru
+	$c = Start-Process $ue -ArgumentList "`"$project`" ${front}?Path=fire?WRName=${name}?Body=f -game -windowed -ResX=$ResX -ResY=$ResY -unattended -nosound -wrbot -wrworld=uishotsmenu -wrupdatefeed=http://127.0.0.1:$feedPort/latest `"-ini:GameUserSettings:[Wildreach.Menu]:Name=$name,[Wildreach.Menu]:Body=f,[Wildreach.Menu]:Path=fire`" `"-ExecCmds=t.MaxFPS 60`" `"-wrbotcmds=$($cmds -join '|')`" -abslog=`"$logs\client.log`"" -PassThru
 } else {
 	$s = Start-Process $ue -ArgumentList "`"$project`" /Game/Maps/L_Island -server -nullrhi -unattended -nosound -port=$Port -wrworld=uishots $tune -abslog=`"$logs\server.log`"" -PassThru -WindowStyle Hidden
 	Start-Sleep -Seconds 30
-	$c = Start-Process $ue -ArgumentList "`"$project`" 127.0.0.1:${Port}?Path=fire?WRName=${name}?Body=f -game -windowed -ResX=1600 -ResY=900 -unattended -nosound -wrbot `"-ExecCmds=t.MaxFPS 60`" `"-wrbotcmds=$($cmds -join '|')`" -abslog=`"$logs\client.log`"" -PassThru
+	$c = Start-Process $ue -ArgumentList "`"$project`" 127.0.0.1:${Port}?Path=fire?WRName=${name}?Body=f -game -windowed -ResX=$ResX -ResY=$ResY -unattended -nosound -wrbot `"-ExecCmds=t.MaxFPS 60`" `"-wrbotcmds=$($cmds -join '|')`" -abslog=`"$logs\client.log`"" -PassThru
 }
 # Every screen's commands run (even with -Only), so the time allowed grows with the whole list.
 $deadline = (Get-Date).AddSeconds(240 + 12 * $screens.Count + $(if ($screens.Contains('flow_death')) { 120 } else { 0 }))

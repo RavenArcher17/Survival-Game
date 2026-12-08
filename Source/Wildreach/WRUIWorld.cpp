@@ -12,6 +12,7 @@
 #include "WRInventory.h"
 #include "WRPlayerController.h"
 #include "WRPlayerState.h"
+#include "WRPathLook.h"
 #include "WRSound.h"
 #include "WRSurvival.h"
 #include "WRTuning.h"
@@ -710,18 +711,29 @@ namespace WRUIWorldScreens
 				const FName Id(*StrIn(M, TEXT("id")));
 				FString Village;
 				for (const auto& Vg : ArrOf(WRWorld::Data(), TEXT("villages"))) if (StrIn(Vg->AsObject(), TEXT("id")) == StrIn(M, TEXT("village"))) Village = StrIn(Vg->AsObject(), TEXT("name"));
+				// Ten of the twelve keep no village (Vesna at her climbers' camp, Maren at the Shrine of the Edge...): their
+				// path's land, for where to find them (12-07: "Find Vesna Groza at the Great Shrine in ." for those ten).
+				const FName PathId(*StrIn(M, TEXT("path")));
+				// (the land's own name, "the Crystal caves", not the path picker's short one: "in the Crystal" read oddly)
+				FString Land = StrIn(WRWorld::Obj(FString(TEXT("biomes.")) + StrIn(M, TEXT("biome"))), TEXT("name"));
+				if (Land.IsEmpty()) Land = WRPathLook::BiomeName(PathId);
+				// Its path's colour, lifted where it's too dark to read on the panel (Blood & curse's deep red).
+				FLinearColor NameColour = WRPathLook::Color(PathId);
+				if (NameColour.GetLuminance() < 0.2f) NameColour = FMath::Lerp(NameColour, FLinearColor::White, 0.35f);
+				const FString Who = StrIn(M, TEXT("name"));
 				const TArray<TSharedPtr<FJsonValue>> List = ArrOf(WRWorld::Obj(TEXT("quests")), Id.ToString());
 				const FWRQuestRep* Q = Log ? Log->QuestWith(Id) : nullptr;
 				const int32 Index = Q ? Q->Index : 0;
 				const TSharedPtr<FJsonObject> Row = List.IsValidIndex(Index) ? List[Index]->AsObject() : nullptr;
 				FString State;
-				if (!Q) State = FString::Printf(TEXT("Not met yet. Find %s at the Great Shrine in %s."), *StrIn(M, TEXT("name")), *Village);
+				if (!Q) State = !Village.IsEmpty() ? FString::Printf(TEXT("Not met yet. Find %s at the Great Shrine in %s."), *Who, *Village)
+					: FString::Printf(TEXT("Not met yet. Find %s in the %s."), *Who, *Land);
 				else if (!Row.IsValid()) State = TEXT("Everything they teach, learned.");
-				else if (!Q->bTaken) State = FString::Printf(TEXT("Next: %s. Go back to %s to take it."), *StrIn(Row, TEXT("title")), *Village);
+				else if (!Q->bTaken) State = FString::Printf(TEXT("Next: %s. Go back to %s to take it."), *StrIn(Row, TEXT("title")), Village.IsEmpty() ? *Who : *Village);
 				else
 				{
 					const int32 Need = IntIn(Row, TEXT("count"), 1);
-					State = Q->Progress >= Need ? FString::Printf(TEXT("%s: done. Hand it in at %s."), *StrIn(Row, TEXT("title")), *Village)
+					State = Q->Progress >= Need ? (Village.IsEmpty() ? FString::Printf(TEXT("%s: done. Take it back to %s."), *StrIn(Row, TEXT("title")), *Who) : FString::Printf(TEXT("%s: done. Hand it in at %s."), *StrIn(Row, TEXT("title")), *Village))
 						: FString::Printf(TEXT("%s: %s  (%d / %d)"), *StrIn(Row, TEXT("title")), *StrIn(Row, TEXT("task")), Q->Progress, Need);
 				}
 				const FString Path = StrIn(M, TEXT("path"));
@@ -733,8 +745,8 @@ namespace WRUIWorldScreens
 						+ SVerticalBox::Slot().AutoHeight()
 						[
 							SNew(SHorizontalBox)
-							+ SHorizontalBox::Slot().FillWidth(1.f)[WRUI::Text(FText::FromString(StrIn(M, TEXT("name"))), WRUI::Title(17), Path == TEXT("frost") ? WRUI::Frost : WRUI::Ember)]
-							+ SHorizontalBox::Slot().AutoWidth()[WRUI::Text(FText::FromString(FString::Printf(TEXT("%s path  ·  %s  ·  %d / %d"), *Path, *Village, FMath::Min(Index, List.Num()), List.Num())), WRUI::Body(12, 500), WRUI::Ink3)]
+							+ SHorizontalBox::Slot().FillWidth(1.f)[WRUI::Text(FText::FromString(Who), WRUI::Title(17), NameColour)]
+							+ SHorizontalBox::Slot().AutoWidth()[WRUI::Text(FText::FromString(FString::Printf(TEXT("%s path  ·  %s  ·  %d / %d"), *WRPathLook::Name(PathId), Village.IsEmpty() ? *Land : *Village, FMath::Min(Index, List.Num()), List.Num())), WRUI::Body(12, 500), WRUI::Ink3)]
 						]
 						+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 4.f * U, 0.f, 0.f)[WRUI::Text(FText::FromString(State), WRUI::Body(14), WRUI::Ink, false, true)]
 					]
@@ -748,6 +760,8 @@ namespace WRUIWorldScreens
 				const TArray<TSharedPtr<FJsonValue>> Tiers = ArrOf(Factions, TEXT("tiers"));
 				for (const auto& KV : Factions->Values)
 				{
+					// (the factions' own settings, "tiers" and the numbers beside it, aren't factions: AsObject on them logs an error)
+					if (!KV.Value.IsValid() || KV.Value->Type != EJson::Object) continue;
 					const TSharedPtr<FJsonObject> F = KV.Value->AsObject();
 					if (!F.IsValid() || !F->HasField(TEXT("name")) || !WRBiome::IsContentLive(FName(*StrIn(F, TEXT("biome"))))) continue;
 					const FName Id(*KV.Key);

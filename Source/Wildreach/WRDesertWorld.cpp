@@ -67,16 +67,6 @@ namespace WRDesertWorldImpl
 		UWRWorldSystems* WS = Pawn ? Pawn->GetWorld()->GetSubsystem<UWRWorldSystems>() : nullptr;
 		if (PS && WS) WS->QuestEvent(PS, Type, What, Count);
 	}
-	/** A tamed creature of this species belonging to Who within Range cm (a Scarab digger's nose for buried things). */
-	bool DwOwnsTameNear(const AActor* Who, FName Species, const FVector& At, float Range)
-	{
-		if (!Who) return false;
-		for (TActorIterator<AWRCreature> It(Who->GetWorld()); It; ++It)
-		{
-			if (It->IsTamed() && It->IsAlive() && It->CreatureId == Species && It->GetTameOwner() == DwPlayerOf(Who) && FVector::DistSquared(It->GetActorLocation(), At) < Range * Range) return true;
-		}
-		return false;
-	}
 	/** Holds a digging tool (a pick of any kind, or a shovel) in the bag. */
 	bool DwHasDigger(const AActor* Who)
 	{

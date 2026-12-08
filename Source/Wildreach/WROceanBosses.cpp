@@ -1292,7 +1292,11 @@ bool UWROceanArenas::Place(FName BossId)
 	{
 		const TArray<FVector> Route = D.ArenaPoints(TEXT("reef_tyrant"), TEXT("route"));
 		if (Route.Num() == 0) return true;
-		Start = FVector(Route[0].X, Route[0].Y, WRTide::SurfaceAt(World, Route[0]) - 600.f);
+		// 6 m down, but never under the reef: where its route starts on the round island the floor is 3 m down, and it was
+		// born in the rock and rescued (12-07, lifetest). Two metres over the floor there, still under the surface.
+		const float Surface = WRTide::SurfaceAt(World, Route[0]);
+		const float Floor = WRLand::GroundZAt(Route[0], Surface - 1000.f);
+		Start = FVector(Route[0].X, Route[0].Y, FMath::Min(FMath::Max(Surface - 600.f, Floor + 200.f), Surface - 100.f));
 	}
 	else if (BossId == TEXT("thalassor"))
 	{

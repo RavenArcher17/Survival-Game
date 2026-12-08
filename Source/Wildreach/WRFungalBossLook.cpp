@@ -46,16 +46,6 @@ namespace WRFungalBossLookImpl
 		for (int32 k = 0; k <= 8; ++k) { const float T = k / 8.f; Pts.Add(Top + FVector(FMath::Sin(T * 3.f + Seed) * Len * 0.04f, FMath::Cos(T * 2.3f + Seed) * Len * 0.04f, -T * Len)); }
 		M.Tube(Pts, R, 6, C, A);
 	}
-	USceneComponent* FlMake(AActor* Owner, USceneComponent* Parent, FWRToolMesh& M, UMaterialInterface* Mat)
-	{
-		UProceduralMeshComponent* P = NewObject<UProceduralMeshComponent>(Owner);
-		P->SetupAttachment(Parent);
-		P->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		P->RegisterComponent();
-		M.ApplyTo(P);
-		if (Mat) P->SetMaterial(0, Mat);
-		return P;
-	}
 }
 using namespace WRFungalBossLookImpl;
 

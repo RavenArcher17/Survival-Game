@@ -352,7 +352,7 @@ namespace WROceanParts
 		Part->SetStaticMesh(Mesh);
 		Part->SetupAttachment(C.A->GetRootComponent());
 		Part->SetRelativeTransform(FTransform(Rot, At, Scale));
-		static UMaterialInterface* OceanRock = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Art/Gen/M_OceanRock.M_OceanRock"));
+		static UMaterialInterface* OceanRock = OcKeptMat(TEXT("/Game/Art/Gen/M_OceanRock.M_OceanRock"));
 		if (!C.B.bServer && OceanRock) for (int32 m = 0; m < FMath::Max(1, Part->GetNumMaterials()); ++m) Part->SetMaterial(m, OceanRock);
 		Part->SetCollisionProfileName(bCollide ? TEXT("BlockAll") : TEXT("NoCollision"));
 		Part->SetCanEverAffectNavigation(false);
@@ -461,9 +461,9 @@ namespace WROceanParts
 			Part = NewObject<UInstancedStaticMeshComponent>(C.A);
 			Part->SetStaticMesh(Mesh);
 			Part->SetupAttachment(C.A->GetRootComponent());
-			static UMaterialInterface* Paint = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Art/Gen/M_OceanPaint.M_OceanPaint"));
-			static UMaterialInterface* RockM = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Art/Gen/M_OceanRock.M_OceanRock"));
-			static UMaterialInterface* KelpM = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Art/Gen/M_OceanKelp.M_OceanKelp"));
+			static UMaterialInterface* Paint = OcKeptMat(TEXT("/Game/Art/Gen/M_OceanPaint.M_OceanPaint"));
+			static UMaterialInterface* RockM = OcKeptMat(TEXT("/Game/Art/Gen/M_OceanRock.M_OceanRock"));
+			static UMaterialInterface* KelpM = OcKeptMat(TEXT("/Game/Art/Gen/M_OceanKelp.M_OceanKelp"));
 			UMaterialInterface* M = Mat == 1 ? RockM : Mat == 2 ? KelpM : Paint;
 			if (!C.B.bServer && M) for (int32 m = 0; m < FMath::Max(1, Part->GetNumMaterials()); ++m) Part->SetMaterial(m, M);
 			Part->SetCollisionProfileName(bCollide ? TEXT("BlockAll") : TEXT("NoCollision"));

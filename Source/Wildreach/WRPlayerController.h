@@ -347,6 +347,9 @@ public:
 	UFUNCTION(Exec) void WRPress(FName Input, float Seconds = 0.05f);
 	/** Hold the art camera where it is (it keeps watching its subject but stops swinging round with its facing). */
 	UFUNCTION(Exec) void WRArtCamFix(int32 bFix);
+	/** The art camera's subject draws into custom depth, so "HighResShot 1600x900 0 0 0 0 1" saves it cut out (the
+	 *  picture's alpha: creatureportraits.ps1 -Icons frames each portrait by it and lays it on a backdrop). */
+	UFUNCTION(Exec) void WRArtMask(int32 bOn);
 	/** Art checks: set a tuning number on this machine only, e.g. WRTuneSet artCam.sizes 4 (frame one big subject wider). */
 	UFUNCTION(Exec) void WRTuneSet(const FString& Path, float Value);
 	/** Take Count screenshots (1280x720) Every seconds apart, named <Prefix>00, <Prefix>01, ... (animation captures). */
@@ -570,6 +573,7 @@ private:
 	TArray<TPair<int32, float>> BotHeld;
 	float DriveAngle = 0.f, DriveUntil = 0.f, DriveScale = 1.f, DriveTurn = 0.f;  // WRAnimDrive
 	bool bArtCamFixed = false;
+	bool bArtMask = false;
 	FString ShotSeqPrefix;  // WRShotSeq
 	int32 ShotSeqTaken = 0, ShotSeqCount = 0;
 	float ShotSeqEvery = 0.125f, ShotSeqNext = 0.f;

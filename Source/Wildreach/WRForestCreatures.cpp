@@ -177,13 +177,6 @@ namespace WRForestCrImpl
 		if (AWRPlayerController* PC = P ? Cast<AWRPlayerController>(P->GetController()) : nullptr) PC->ClientNotify(Text);
 	}
 
-	float HealthFrac(const AWRCharacterBase* C)
-	{
-		if (const AWRCreature* Cr = Cast<AWRCreature>(C)) return Cr->GetHealthFraction();
-		const UWRAttributeSet* A = C ? C->GetAttributes() : nullptr;
-		return A && A->GetMaxHealth() > 0.f ? A->GetHealth() / A->GetMaxHealth() : 1.f;
-	}
-
 	float Difficulty() { return FMath::Max(0.1f, WRTune(TEXT("server.creatureDifficulty"), 1.f)); }
 
 	/** The nearest living, visible survivor within Range of At (not held in anything's grip). */

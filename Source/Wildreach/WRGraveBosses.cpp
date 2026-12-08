@@ -206,11 +206,6 @@ namespace WRGraveBossImpl
 		if (!Buildup.IsNone() && Amount > 0.f) Hit.Buildups.Add(Buildup, Amount);
 		UWRCombatLibrary::ApplyHit(Victim, Hit);
 	}
-	float GbHealthFraction(const AWRBoss* Boss)
-	{
-		const UWRAttributeSet* A = Boss->GetAttributes();
-		return A ? A->GetHealth() / FMath::Max(1.f, A->GetMaxHealth()) : 1.f;
-	}
 	void GbSetHealth(AWRBoss* Boss, float Fraction)
 	{
 		UWRAttributeSet* A = Boss->GetAttributes();

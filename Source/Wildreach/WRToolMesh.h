@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 
 class UProceduralMeshComponent;
+class UStaticMesh;
 class UMaterialInterface;
 
 /**
@@ -46,6 +47,10 @@ struct WILDREACH_API FWRToolMesh
 	/** Puts the mesh in a procedural mesh component's section 0 with M_HeldTool (or a vertex-colour-free fallback). */
 	void ApplyTo(UProceduralMeshComponent* Comp) const;
 	static UMaterialInterface* Material();
+	/** The mesh as a static mesh built at runtime, one material slot (Mat, else Material()): for a look that never changes
+	 *  once built. A procedural mesh keeps every vertex on the CPU in doubles (position, normal, tangent, four UV sets: 148
+	 *  bytes); a static mesh's copy packs it to about 30. Transient, owned by Outer. Null when there's nothing to build. */
+	UStaticMesh* ToStaticMesh(UObject* Outer, UMaterialInterface* Mat = nullptr) const;
 
 	// Builders (public for the fishing line and future tools).
 	/** A turned part along Axis from Start: Profile = (t 0..1 along Length, radius across Y, radius across Z). bCaps: flat

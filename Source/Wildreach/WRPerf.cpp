@@ -21,6 +21,9 @@
 #include "Misc/ConfigCacheIni.h"
 #include "Misc/CommandLine.h"
 #include "PipelineStateCache.h"
+#include "Engine/StaticMesh.h"
+#include "Components/StaticMeshComponent.h"
+#include "StaticMeshResources.h"
 #include "ProceduralMeshComponent.h"
 #include "RHIStats.h"
 #include "RenderTimer.h"
@@ -297,6 +300,25 @@ namespace WRPerfDetail
 			}
 			const auto Mb = [](const FCost& K) { return double(K.Verts * int64(sizeof(FProcMeshVertex)) + K.Indices * 4) / (1024.0 * 1024.0); };
 			UE_LOG(LogWildreach, Log, TEXT("MESHMEM all: %d components, %lld verts, %lld indices, %.0f MB"), All.Comps, All.Verts, All.Indices, Mb(All));
+			// The looks frozen into static meshes at runtime (FWRToolMesh::ToStaticMesh, perf.freezeLooks): their render data's
+			// CPU side, each mesh once.
+			{
+				TSet<const UStaticMesh*> Seen;
+				int64 Verts = 0, Bytes = 0;
+				int32 Comps = 0;
+				for (TObjectIterator<UStaticMeshComponent> It; It; ++It)
+				{
+					const UStaticMeshComponent* C = *It;
+					const UStaticMesh* SM = C && C->GetWorld() == World ? C->GetStaticMesh() : nullptr;
+					if (!SM || !SM->HasAnyFlags(RF_Transient) || !Cast<AActor>(SM->GetOuter())) continue;   // (built for an actor, its outer)
+					++Comps;
+					if (Seen.Contains(SM)) continue;
+					Seen.Add(SM);
+					if (const FStaticMeshRenderData* RD = SM->GetRenderData(); RD && RD->LODResources.Num() > 0) Verts += RD->LODResources[0].GetNumVertices();
+					Bytes += const_cast<UStaticMesh*>(SM)->GetResourceSizeBytes(EResourceSizeMode::Exclusive);
+				}
+				UE_LOG(LogWildreach, Log, TEXT("MESHMEM frozen looks: %d components, %d meshes, %lld verts, %.0f MB"), Comps, Seen.Num(), Verts, double(Bytes) / (1024.0 * 1024.0));
+			}
 			for (TMap<FString, FCost>* M : { &ByClass, &ByActor })
 			{
 				M->ValueSort([&Mb](const FCost& A, const FCost& B) { return Mb(A) > Mb(B); });

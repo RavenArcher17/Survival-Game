@@ -3296,18 +3296,6 @@ namespace WRSwampVharraLocal
 		M.Grid(First, NLat + 1, NLon + 1, false);
 	}
 
-	/** A colour as the vertex colour wants it: linear, with its roughness. */
-	FColor VhVc(const TCHAR* Hex, float Rough, float Mul = 1.f)
-	{
-		const FLinearColor L = FLinearColor::FromSRGBColor(FColor::FromHex(Hex)) * Mul;
-		return FWRToolMesh::Pack(L, Rough);
-	}
-	FColor VhVcLerp(const FColor& A, const FColor& B, float T)
-	{
-		T = FMath::Clamp(T, 0.f, 1.f);
-		return FColor(uint8(FMath::Lerp(float(A.R), float(B.R), T)), uint8(FMath::Lerp(float(A.G), float(B.G), T)), uint8(FMath::Lerp(float(A.B), float(B.B), T)), uint8(FMath::Lerp(float(A.A), float(B.A), T)));
-	}
-
 	/** The hood skull's radius U of the way from its base to its tip: swelling a little behind the eyes, tapering, the tip
 	 *  rounded off where the three plates meet. */
 	float VhHoodRadius(float U, float Rb, float Rf)

@@ -393,9 +393,17 @@ void SWRButton::Construct(const FArguments& InArgs)
 					const FLinearColor Fill = bDown ? FLinearColor(0.f, 0.f, 0.f, 0.18f) : FLinearColor(1.f, 0.85f, 0.6f, 0.08f * H);
 					return WRUI::Box(Fill, 4.f, bPrimary ? WRUI::Brass : FMath::Lerp(WRUI::Brass2, WRUI::Brass, H), bPrimary ? 1.5f : 1.f);
 				})]
+				// (12-07: a label wider than its button, a long reason in a filled row, drew out past both its sides over the
+				// buttons beside it; it ends in an ellipsis inside its own face now, never over a neighbour)
 				+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center).Padding(FMargin(18.f, 6.f))
 				[
-					WRUI::Text(InArgs._Text, WRUI::Title(InArgs._FontSize), TAttribute<FSlateColor>::CreateLambda([this]() { return IsEnabled() ? WRUI::Ink : WRUI::Ink3; }), true)
+					SNew(STextBlock)
+					.Text(InArgs._Text)
+					.Font(WRUI::Title(InArgs._FontSize))
+					.ColorAndOpacity(TAttribute<FSlateColor>::CreateLambda([this]() { return IsEnabled() ? WRUI::Ink : WRUI::Ink3; }))
+					.ShadowOffset(FVector2D(1.f, 1.f))
+					.ShadowColorAndOpacity(WRUI::Shadow)
+					.OverflowPolicy(ETextOverflowPolicy::Ellipsis)
 				]
 			]
 		]

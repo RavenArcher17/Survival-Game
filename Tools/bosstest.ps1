@@ -11,10 +11,13 @@ $db = Join-Path (Split-Path $project) 'Saved\Worlds\bosstest'
 Remove-Item (Join-Path $db 'players\Hero.json'), (Join-Path $db 'players\Helper.json'), (Join-Path $db 'world.json') -ErrorAction SilentlyContinue
 $tune = '-wrtune=bosses.damageScale:0.05,bosses.partChance:1'
 
+# Vulkarn: frost x1.5 (45%), 25% and the helper's 3% leave it at 27%; with artifact modifiers on, 4% more takes it under
+# bosses.phase3At (25%) for phase 3, its plunge (invulnerable: the 30% then lands on nothing), and the kill.
 $fight = { param($id, $extra) @("WRSpawn $id 1", 'wait 7', 'WRHeal', 'WRBossDmgPct 30 none', 'wait 3', 'WRBossDmgPct 25 none', 'wait 6') + $extra + @('WRHeal', 'WRBossDmg 9999999 none', 'wait 8') }
 $hero = @('WRBotPause 1', 'WRTeleport 0 4200', 'wait 2', 'WRSpawn vulkarn 1', 'wait 14', 'WRHeal', 'WRBossDmgPct 30 frost', 'wait 3', 'WRBossDmgPct 25 none', 'wait 8',
-	'WRHeal', 'WRArtifacts 1', 'WRBossDmg 10 none', 'wait 2', 'WRBossDmgPct 30 none', 'wait 6', 'WRHeal', 'WRBossDmg 9999999 none', 'wait 8', 'WRArtifacts 0')
-$hero += & $fight 'skaldrith' @('WRBossDmg 10 fire', 'WRBossDmg 10 fire', 'WRBossDmg 10 fire', 'wait 3')
+	'WRHeal', 'WRArtifacts 1', 'WRBossDmgPct 4 none', 'wait 2', 'WRBossDmgPct 30 none', 'wait 6', 'WRHeal', 'WRBossDmg 9999999 none', 'wait 8', 'WRArtifacts 0')
+# (Skaldrith's take-off is its transition move: it can take 6 s to land as phase 2 starts; airborne 14 s after.)
+$hero += & $fight 'skaldrith' @('wait 3', 'WRBossDmg 10 fire', 'WRBossDmg 10 fire', 'WRBossDmg 10 fire', 'wait 3')
 $hero += & $fight 'obsidian_warden' @('WRBossDmgPct 30 frost', 'WRBossDmgPct 30 frost', 'wait 2')
 $hero += & $fight 'ignessa' @('wait 6')
 $hero += & $fight 'grimjaw' @('wait 4', 'WRBossDmgPct 0 none')

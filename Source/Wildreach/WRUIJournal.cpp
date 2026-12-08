@@ -18,6 +18,7 @@
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/SOverlay.h"
+#include "Widgets/Text/STextBlock.h"
 
 #define LOCTEXT_NAMESPACE "WRUI"
 
@@ -57,13 +58,13 @@ public:
 		{
 			const EWRMenu Menu = T.Menu;
 			const FName Action(T.Action);
-			Strip->AddSlot().AutoWidth().Padding(0.f, 0.f, 6.f * U, 0.f)
+			Strip->AddSlot().AutoWidth().Padding(0.f, 0.f, 4.f * U, 0.f)
 			[
 				SNew(SButton).ButtonStyle(FCoreStyle::Get(), "NoBorder").Cursor(EMouseCursor::Hand)
 				.OnClicked_Lambda([this, Menu]() { if (PC.IsValid() && !IsOn(Menu)) PC->SetMenu(Menu); return FReply::Handled(); })   // (the open tab's key closes the journal; clicking it doesn't)
 				[
 					SNew(SVerticalBox)
-					+ SVerticalBox::Slot().AutoHeight().Padding(14.f * U, 8.f * U, 14.f * U, 6.f * U)
+					+ SVerticalBox::Slot().AutoHeight().Padding(11.f * U, 8.f * U, 11.f * U, 6.f * U)
 					[
 						SNew(SHorizontalBox)
 						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
@@ -102,11 +103,20 @@ public:
 							[
 								SNew(SWRPanel).Kind(EWRPanel::Leather).Padding(FMargin(18.f * U, 0.f))
 								[
+									// The tabs at their own width; your name and level in what's left, ending in an ellipsis
+									// when that's too little (12-07: the strip was the slot that gave way, and squeezed, its nine
+									// tabs ran on under the name: Clan's key under "Snapper · Level 3 · Fire" at 1280x720).
 									SNew(SHorizontalBox)
-									+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)[Strip]
-									+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.f, 0.f, 14.f * U, 0.f)
+									+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Strip]
+									+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center).HAlign(HAlign_Right).Padding(12.f * U, 0.f, 14.f * U, 0.f)
 									[
-										WRUI::Text(TAttribute<FText>::CreateLambda([this]() { return WhoLine(); }), WRUI::Caps(13), WRUI::Ink2, true)
+										SNew(STextBlock)
+										.Text(TAttribute<FText>::CreateLambda([this]() { return WhoLine(); }))
+										.Font(WRUI::Caps(13))
+										.ColorAndOpacity(WRUI::Ink2)
+										.ShadowOffset(FVector2D(1.f, 1.f))
+										.ShadowColorAndOpacity(WRUI::Shadow)
+										.OverflowPolicy(ETextOverflowPolicy::Ellipsis)
 									]
 									+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 									[

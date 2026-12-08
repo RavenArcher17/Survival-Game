@@ -89,8 +89,12 @@ public:
 
 	UFUNCTION() void OnRep_Flags();
 
-	/** A tester in god mode with this power on. */
-	bool Has(uint16 Flag) const { return bTester && bArmed && (Flags & Flag) != 0; }
+	/** A test's walker ("unhurt", a dev command: editor and bot runs): no harm and unseen, without god mode. Server only.
+	 *  (12-07: on the round island a Rootcoil, Ssarrok and Nhal killed the walk suites' walkers, and their walks went on
+	 *  from the Volcanic camp they woke at, kilometres off.) */
+	bool bBotUnhurt = false;
+	/** A tester in god mode with this power on (or a test's unhurt walker: invulnerable and unseen). */
+	bool Has(uint16 Flag) const { return (bTester && bArmed && (Flags & Flag) != 0) || (bBotUnhurt && (Flag & (EWRGodFlag::Invulnerable | EWRGodFlag::Unseen)) != 0); }
 	/** Anything on that the head tag shows (a power, or the world's AI frozen). */
 	bool AnyOn() const { return bTester && bArmed && (Flags != 0 || bAIFrozen); }
 	/** A verified tester who has typed "god-mode" (the panel, the badge, moderation). */

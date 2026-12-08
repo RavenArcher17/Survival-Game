@@ -108,25 +108,6 @@ namespace WRWorldImpl
 		if (O.IsValid()) for (const TPair<FString, TSharedPtr<FJsonValue>>& KV : O->Values) Out.Add(FName(*KV.Key), FMath::RoundToInt(KV.Value->AsNumber()));
 		return Out;
 	}
-	/** An item -> [min, max] table rolled. */
-	TMap<FName, int32> WRoll(const TSharedPtr<FJsonObject>& O)
-	{
-		TMap<FName, int32> Out;
-		if (!O.IsValid()) return Out;
-		for (const TPair<FString, TSharedPtr<FJsonValue>>& KV : O->Values)
-		{
-			const TArray<TSharedPtr<FJsonValue>>* A = nullptr;
-			if (KV.Value->TryGetArray(A) && A->Num() >= 2) Out.Add(FName(*KV.Key), FMath::RandRange(int32((*A)[0]->AsNumber()), int32((*A)[1]->AsNumber())));
-			else Out.Add(FName(*KV.Key), FMath::RoundToInt(KV.Value->AsNumber()));
-		}
-		return Out;
-	}
-	/** item -> chance: one each that comes up. */
-	void WBonus(const TSharedPtr<FJsonObject>& O, TMap<FName, int32>& Into)
-	{
-		if (!O.IsValid()) return;
-		for (const TPair<FString, TSharedPtr<FJsonValue>>& KV : O->Values) if (FMath::FRand() < KV.Value->AsNumber()) Into.FindOrAdd(FName(*KV.Key)) += 1;
-	}
 
 	double WGameHours(const UObject* Ctx) { const AWRGameState* GS = AWRGameState::Get(Ctx); return GS ? GS->GetTotalHours() : 0.0; }
 	float WServerNow(const UObject* Ctx) { return UWRWeatherSubsystem::Now(Ctx); }

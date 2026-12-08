@@ -45,11 +45,6 @@ namespace WRCrystalHazImpl
 		const AGameStateBase* GS = W ? W->GetGameState() : nullptr;
 		return GS ? float(GS->GetServerWorldTimeSeconds()) : (W ? W->GetTimeSeconds() : 0.f);
 	}
-	void CzTell(const AActor* Pawn, const FString& Text)
-	{
-		const APawn* P = Cast<APawn>(Pawn);
-		if (AWRPlayerController* PC = P ? Cast<AWRPlayerController>(P->GetController()) : nullptr) PC->ClientNotify(Text);
-	}
 	UMaterialInstanceDynamic* CzGlowMID(UObject* Outer, const FLinearColor& Col, float Rest)
 	{
 		UMaterialInterface* Mat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Terrain/M_CrystalGlow.M_CrystalGlow"));

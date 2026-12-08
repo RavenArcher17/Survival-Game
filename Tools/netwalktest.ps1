@@ -9,7 +9,8 @@ $ue = 'C:\Program Files\Epic Games\UE_5.8\Engine\Binaries\Win64\UnrealEditor.exe
 $project = (Resolve-Path (Join-Path $PSScriptRoot '..\Wildreach.uproject')).Path
 $out = Join-Path $env:TEMP ("wildreach-netwalk-" + (Get-Date -Format 'yyyyMMdd-HHmmss'))
 New-Item -ItemType Directory -Force $out | Out-Null
-Remove-Item (Join-Path (Split-Path $project) 'Saved\Worlds\netwalktest\world.json') -ErrorAction SilentlyContinue
+# A fresh world (as walktest: its portals and their escaped bosses were kept run to run, 12-07).
+Remove-Item (Join-Path (Split-Path $project) 'Saved\Worlds\netwalktest\*') -Recurse -Force -ErrorAction SilentlyContinue
 # Each walks about 150 m across its land's ground and back.
 $walkers = @(
 	@{ Name = 'NetDesert'; Cmds = 'WRBotPause 1|wait 5|WRTeleport -72720 -664080|wait 12|WRWalkTo -58000 -664080|wait 40|WRWalkTo -72720 -664080|wait 40' },

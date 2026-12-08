@@ -56,6 +56,7 @@
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
+#include "Widgets/Layout/SScrollBox.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/SLeafWidget.h"
 #include "Widgets/SOverlay.h"
@@ -830,6 +831,22 @@ namespace WRMapTab
 			const auto IsFree = [&Taken](const FSlateRect& R) { return !Taken.ContainsByPredicate([&R](const FSlateRect& O) { return FSlateRect::DoRectanglesIntersect(R, O); }); };
 			// The first spot round a marker (centre C, size D) where a name of size TS is clear of what's there: below or
 			// above first, then the sides and corners, then the same a little farther out. That spot is taken then.
+			// (TryPlaceName: the same, false and nothing taken when no spot is clear.)
+			const auto TryPlaceName = [&Taken, &IsFree](const FVector2D& C, float D, const FVector2D& TS, const FVector2D& Pad, bool bBelowFirst, FVector2D& Out)
+			{
+				for (const float Extra : { 0.f, 14.f })
+				{
+					const float R = D * 0.5f + 4.f + Extra, K = R * 0.7f;
+					const FVector2D Below = C + FVector2D(-TS.X * 0.5f, R), Above = C + FVector2D(-TS.X * 0.5f, -R - TS.Y);
+					const FVector2D Right = C + FVector2D(R + 4.f, -TS.Y * 0.5f), Left = C + FVector2D(-R - 4.f - TS.X, -TS.Y * 0.5f);
+					const FVector2D BR = C + FVector2D(K, K), BL = C + FVector2D(-K - TS.X, K), AR = C + FVector2D(K, -K - TS.Y), AL = C + FVector2D(-K - TS.X, -K - TS.Y);
+					for (const FVector2D& Try : bBelowFirst ? TArray<FVector2D>{ Below, Above, Right, Left, BR, BL, AR, AL } : TArray<FVector2D>{ Above, Below, Left, Right, AL, AR, BL, BR })
+					{
+						if (IsFree(FSlateRect(Try - Pad, Try + TS + Pad))) { Taken.Add(FSlateRect(Try - Pad, Try + TS + Pad)); Out = Try; return true; }
+					}
+				}
+				return false;
+			};
 			const auto PlaceName = [&Taken, &IsFree](const FVector2D& C, float D, const FVector2D& TS, const FVector2D& Pad, bool bBelowFirst)
 			{
 				TArray<FVector2D> Tries;
@@ -849,10 +866,12 @@ namespace WRMapTab
 				Taken.Add(FSlateRect(Pos - Pad, Pos + TS + Pad));
 				return Pos;
 			};
-			if (MarkersFn)
+			// (12-07: the journal's map put every camp's, shrine's and boss's name under its marker whatever was there; zoomed
+			// out on the Old Island, Vulkarn's and Skaldrith's ran into one, and three camps' names were stacked on a village's.)
 			{
 				for (const FMarker& M : All)
 				{
+					if (!MarkersFn && !S.bShow[static_cast<int32>(M.Cat)]) continue;
 					const FVector2D C = ToLocal(M.World, Size);
 					const bool bChosen = !Pick.IsEmpty() && M.Key == Pick;
 					const float R = LookFor(M).Size * U * (bChosen ? 0.65f : 0.5f) + (bChosen ? 12.f : 0.f);
@@ -883,6 +902,12 @@ namespace WRMapTab
 				for (int32 i = 0; i <= 64; ++i) { const float A = 2.f * PI * i / 64.f; Ring.Add(FVector2f(C + FVector2D(FMath::Cos(A), FMath::Sin(A)) * R)); }
 				FSlateDrawElement::MakeLines(Out, L, Geo.ToPaintGeometry(), Ring, ESlateDrawEffect::None, WRUI::Alpha(M.bMine ? WRUI::Brass : WRUI::Bad, 0.75f), true, 2.f);
 			}
+			// Names, gathered with the markers and placed after them, the ones that matter most first: what you point at or
+			// chose, the great bosses, the rest of the bosses, people and tames, shrines and villages, camps. Each takes the
+			// first clear spot round its marker; when none is clear, a lesser name waits for the pointer (all of them stay
+			// on the death screen, where every place to wake is named).
+			struct FLabel { FText T; FSlateFontInfo F; FVector2D C; float D = 0.f; FVector2D TS; FVector2D SidePos; bool bSide = false; bool bMajor = false; bool bMust = false; int32 Rank = 9; FLinearColor TextC; };
+			TArray<FLabel> Labels;
 			// Markers, small things first so bosses sit on top.
 			const ECat Order[] = { ECat::Cave, ECat::Pass, ECat::Claim, ECat::Shrine, ECat::Camp, ECat::Boss, ECat::Base, ECat::Bed, ECat::Tame, ECat::Player };
 			for (const ECat Cat : Order)
@@ -929,16 +954,30 @@ namespace WRMapTab
 					const bool bSide = Cat == ECat::Tame || Cat == ECat::Player;
 					// Side names go seaward (left in the west half, right in the east), away from the bosses on the ridge.
 					const float SideX = M.World.X < 0.f ? -D * 0.5f - 5.f - TS.X : D * 0.5f + 5.f;
-					FVector2D Pos = bSide ? C + FVector2D(SideX, -TS.Y * 0.5f) : C + FVector2D(-TS.X * 0.5f, D * 0.5f + 3.f);
-					if (MarkersFn) Pos = PlaceName(C, D, TS, FVector2D(6.f, 1.f), true);
 					FLinearColor TextC = bChosen ? Hex(TEXT("F0D49B")) : bMajor ? Hex(TEXT("FFB7A0")) : Cat == ECat::Camp ? Hex(TEXT("E2F2D2")) : M.Kind == TEXT("mini-boss") ? Hex(TEXT("F4D99C")) : Cat == ECat::Tame || Cat == ECat::Base ? Hex(TEXT("F0D49B")) : WRUI::Ink;
 					TextC.A *= M.Alpha;
-					if (!bSide)
-					{
-						Box(L + 4, Pos - FVector2D(6.f, 1.f), TS + FVector2D(12.f, 2.f), bMajor ? WRUI::Box(FLinearColor(0.09f, 0.025f, 0.01f, 0.8f), 3.f, WRUI::Alpha(Hex(TEXT("EC6A48")), 0.45f), 1.f) : WRUI::Box(FLinearColor(0.03f, 0.035f, 0.03f, 0.65f), 3.f));
-					}
-					Text(L + 5, T, F, Pos, TextC, true);
+					FLabel& Lb = Labels.AddDefaulted_GetRef();
+					Lb.T = T; Lb.F = F; Lb.C = C; Lb.D = D; Lb.TS = TS; Lb.SidePos = C + FVector2D(SideX, -TS.Y * 0.5f); Lb.bSide = bSide; Lb.bMajor = bMajor; Lb.TextC = TextC;
+					Lb.bMust = MarkersFn || bHot || bMajor;
+					Lb.Rank = bHot ? 0 : bMajor ? 1 : Cat == ECat::Boss ? 2 : bSide ? 3 : Cat == ECat::Shrine ? 4 : Cat == ECat::Camp ? 5 : 6;
 				}
+			}
+			Labels.StableSort([](const FLabel& A, const FLabel& B) { return A.Rank < B.Rank; });
+			for (const FLabel& Lb : Labels)
+			{
+				FVector2D Pos;
+				const FVector2D Pad(Lb.bSide ? 2.f : 6.f, 1.f);
+				if (Lb.bSide && IsFree(FSlateRect(Lb.SidePos - Pad, Lb.SidePos + Lb.TS + Pad))) { Pos = Lb.SidePos; Taken.Add(FSlateRect(Pos - Pad, Pos + Lb.TS + Pad)); }
+				else if (!TryPlaceName(Lb.C, Lb.D, Lb.TS, Pad, true, Pos))
+				{
+					if (!Lb.bMust) continue;
+					Pos = Lb.bSide ? Lb.SidePos : PlaceName(Lb.C, Lb.D, Lb.TS, Pad, true);
+				}
+				if (!Lb.bSide)
+				{
+					Box(L + 4, Pos - FVector2D(6.f, 1.f), Lb.TS + FVector2D(12.f, 2.f), Lb.bMajor ? WRUI::Box(FLinearColor(0.09f, 0.025f, 0.01f, 0.8f), 3.f, WRUI::Alpha(Hex(TEXT("EC6A48")), 0.45f), 1.f) : WRUI::Box(FLinearColor(0.03f, 0.035f, 0.03f, 0.65f), 3.f));
+				}
+				Text(L + 5, Lb.T, Lb.F, Pos, Lb.TextC, true);
 			}
 			// Your pins: a dark brass-rimmed badge with its glyph; the label under it once zoomed in (or hovered).
 			if (!MarkersFn && PC.IsValid())
@@ -1032,10 +1071,11 @@ namespace WRMapTab
 			Box(L + 10, FVector2D::ZeroVector, Size, WRUI::Box(FLinearColor::Transparent, 3.f, FLinearColor(0.f, 0.f, 0.f, 0.22f), 30.f));
 			Box(L + 10, FVector2D::ZeroVector, Size, WRUI::Box(FLinearColor::Transparent, 3.f, FLinearColor(0.f, 0.f, 0.f, 0.3f), 12.f));
 			Box(L + 10, FVector2D::ZeroVector, Size, WRUI::Box(FLinearColor::Transparent, 3.f, FLinearColor::Black, 1.f));
-			// Scale bar: 0 · half · whole, the longest of 1 km / 500 / 200 / 100 / 50 m that fits a short bar at this zoom.
+			// Scale bar: 0 · half · whole, the longest of 10 / 5 / 2 / 1 km, 500 / 200 / 100 / 50 m that fits a short bar at this
+			// zoom (12-07: it stopped at 1 km, a bar 40 px long on the whole Old Island, its "500 m" and "1 km" run together).
 			{
-				float Metres = 1000.f;
-				for (const float Try : { 1000.f, 500.f, 200.f, 100.f, 50.f })
+				float Metres = 10000.f;
+				for (const float Try : { 10000.f, 5000.f, 2000.f, 1000.f, 500.f, 200.f, 100.f, 50.f })
 				{
 					Metres = Try;
 					if (Try * 100.f / MapSize() * Img <= 200.f * U) break;
@@ -1044,10 +1084,15 @@ namespace WRMapTab
 				const FVector2D Base(18.f * U, Size.Y - 16.f * U - 8.f * U);
 				const FSlateFontInfo F = WRUI::Body(11, 700);
 				Text(L + 11, FText::FromString(TEXT("0")), F, Base + FVector2D(0.f, -18.f * U), WRUI::Ink2, true);
-				const auto Label = [](float M) { return FText::FromString(M >= 1000.f ? FString::Printf(TEXT("%.0f km"), M / 1000.f) : FString::Printf(TEXT("%.0f m"), M)); };
+				const auto Label = [](float M) { return FText::FromString(M >= 1000.f ? (FMath::IsNearlyEqual(FMath::Fmod(M, 1000.f), 0.f) ? FString::Printf(TEXT("%.0f km"), M / 1000.f) : FString::Printf(TEXT("%.1f km"), M / 1000.f)) : FString::Printf(TEXT("%.0f m"), M)); };
 				const FText Half = Label(Metres * 0.5f), One = Label(Metres);
-				Text(L + 11, Half, F, Base + FVector2D(Km * 0.5f - Measure(Half, F).X * 0.5f, -18.f * U), WRUI::Ink2, true);
-				Text(L + 11, One, F, Base + FVector2D(Km - Measure(One, F).X, -18.f * U), WRUI::Ink, true);
+				const float ZeroW = Measure(FText::FromString(TEXT("0")), F).X, HalfW = Measure(Half, F).X, OneW = Measure(One, F).X;
+				// The half mark only with room either side of it; the whole one never over the 0.
+				if (Km * 0.5f - HalfW * 0.5f > ZeroW + 6.f * U && Km - OneW > Km * 0.5f + HalfW * 0.5f + 6.f * U)
+				{
+					Text(L + 11, Half, F, Base + FVector2D(Km * 0.5f - HalfW * 0.5f, -18.f * U), WRUI::Ink2, true);
+				}
+				Text(L + 11, One, F, Base + FVector2D(FMath::Max(Km - OneW, ZeroW + 6.f * U), -18.f * U), WRUI::Ink, true);
 				Box(L + 11, Base - FVector2D(1.f), FVector2D(Km + 2.f, 8.f * U + 2.f), WRUI::White(), FLinearColor::Black);
 				for (int32 i = 0; i < 4; ++i)
 				{
@@ -1796,9 +1841,16 @@ namespace WRMapTab
 					]
 				];
 			}
-			Box->AddSlot().FillHeight(1.f)[SNullWidget::NullWidget];
+			// What it says scrolls; its two buttons stay at the panel's foot. (12-07: at 1280x720 a boss's card, its drops and
+			// their note, ran taller than the panel, and Show on map and Whole island drew over the mouse hints under it.)
+			return SNew(SVerticalBox)
+			+ SVerticalBox::Slot().FillHeight(1.f)
+			[
+				SNew(SScrollBox).ScrollBarThickness(FVector2D(4.f, 4.f))
+				+ SScrollBox::Slot()[Box]
+			]
 			// SWRButton's leather tile would size it to 256 units in an auto-height slot: give it its height.
-			Box->AddSlot().AutoHeight().Padding(0.f, 10.f * U, 0.f, 0.f)
+			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 10.f * U, 0.f, 0.f)
 			[
 				SNew(SBox).HeightOverride(44.f * U)
 				[
@@ -1815,7 +1867,6 @@ namespace WRMapTab
 					]
 				]
 			];
-			return Box;
 		}
 
 		TSharedRef<SWidget> Controls()

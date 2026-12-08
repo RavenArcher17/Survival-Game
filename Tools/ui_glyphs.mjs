@@ -413,6 +413,9 @@ const masks = {
 	tide_wave: [F("M2 15.5c3-1 4.5-6.5 9-7 3.4-.4 5 2 4 3.8-1 1.6-3.4 1-3.2-.7 2.6 0 4.2-3.6 2.4-6-2-2.6-7.6-1.6-10.6 3.2C2.6 11 2 13.2 2 15.5z"), S("M2 19.5q2.5-2 5 0t5 0 5 0 5 0", 1.6)],
 	// The Spore path's mark (cooks/biome-fungal.md 2.17): a deepcap's puff of spores.
 	spore_puff: [F(circ(12, 13.5, 6.2)), F(circ(5.5, 6.5, 2.4) + circ(18.5, 5.5, 2) + circ(19.5, 15.5, 1.6) + circ(4.5, 17.5, 1.8) + circ(12, 3.5, 1.4))],
+	// The Sun & sand path's mark (Data/paths/sun.json; 12-07: named but never drawn, so the main menu's grid showed the
+	// path with no glyph): the sun's disc and its rays over a dune's crest.
+	sun_disc: [F(circ(12, 10, 4.4)), S("M12 1.5v2.6M1.6 10h2.6M19.8 10h2.6M4.5 2.5l1.9 1.9M19.5 2.5l-1.9 1.9", 1.8), S("M2 21.2c3.2-2.8 6.6-3.8 10-2.4 3.2 1.3 6.6.4 10-1.8", 1.9)],
 };
 // Survival (WRSurvival): Rested, unlit, corruption and each weather on the HUD and its toasts.
 const cloud = (dx, dy, k) => `M${6 * k + dx} ${14 * k + dy}a${4 * k} ${4 * k} 0 0 1 ${0.5 * k} ${-8 * k}a${5.5 * k} ${5.5 * k} 0 0 1 ${10.5 * k} ${1.5 * k}a${3.3 * k} ${3.3 * k} 0 0 1 ${1 * k} ${6.5 * k}z`;
@@ -433,7 +436,7 @@ Object.assign(masks, {
 	weather_wind: [S("M3 7h9.5a2.6 2.6 0 1 0-2.6-2.6M3 11.5h15a3 3 0 1 1-3 3M3 16h6.5M12 19.5h5", 2)],
 	weather_overcast: [F(cloud(-2.5, -3, 0.9)), F(cloud(3.5, 2.5, 0.85))],
 });
-const maskPx = { flame: 48, snowflake: 48, blood_drop: 48, void_eye: 48, leaf: 48, hexafoil: 48, tide_wave: 48, spore_puff: 48, lock: 32, check: 32, plus: 32, diamond: 32, diamond_line: 32, ring: 96, mouse_left: 40, mouse_wheel: 40, mouse_right: 40 };
+const maskPx = { flame: 48, snowflake: 48, blood_drop: 48, void_eye: 48, leaf: 48, hexafoil: 48, tide_wave: 48, spore_puff: 48, sun_disc: 48, lock: 32, check: 32, plus: 32, diamond: 32, diamond_line: 32, ring: 96, mouse_left: 40, mouse_wheel: 40, mouse_right: 40 };
 for (const [id, ops] of Object.entries(masks)) glyphs.push({ id: id, kind: "mask", px: maskPx[id] || 40, ops });
 
 // ---------- full colour

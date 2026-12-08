@@ -122,12 +122,21 @@ namespace WRUIPortalScreens
 			// Who comes: everyone within 10 m is asked as you step in.
 			Body->AddSlot().AutoHeight().Padding(0.f, 14.f * U, 0.f, 4.f * U)[Heading(LOCTEXT("PortalParty", "WHO COMES WITH YOU"))];
 			Body->AddSlot().AutoHeight()[WRUI::Text(TAttribute<FText>::CreateLambda([this]() { return FText::FromString(PartyLine()); }), WRUI::Body(13), WRUI::Ink2, false, true)];
-			Body->AddSlot().AutoHeight().Padding(0.f, 18.f * U, 0.f, 0.f)
+			// Why you can't go in yet, over the buttons (it was the Enter button's own label: "All folds are full (8 of 8):
+			// one frees when a run ends" ran out past the button over Back, 12-07).
+			Body->AddSlot().AutoHeight().Padding(0.f, 14.f * U, 0.f, 0.f)
+			[
+				SNew(SBox).Visibility_Lambda([this]() { return WRPortals::EnterBlock(PC.Get(), Portal.Get()).IsEmpty() ? EVisibility::Collapsed : EVisibility::Visible; })
+				[
+					WRUI::Text(TAttribute<FText>::CreateLambda([this]() { return FText::FromString(WRPortals::EnterBlock(PC.Get(), Portal.Get())); }), WRUI::Body(13, 700), WRUI::Warn, false, true)
+				]
+			];
+			Body->AddSlot().AutoHeight().Padding(0.f, 10.f * U, 0.f, 0.f)
 			[
 				SNew(SHorizontalBox)
 				+ SHorizontalBox::Slot().FillWidth(1.f).Padding(0.f, 0.f, 8.f * U, 0.f)
 				[
-					PButton(TAttribute<FText>::CreateLambda([this]() { const FString Why = WRPortals::EnterBlock(PC.Get(), Portal.Get()); return Why.IsEmpty() ? LOCTEXT("PortalEnter", "Enter the fold") : FText::FromString(Why); }),
+					PButton(LOCTEXT("PortalEnter", "Enter the fold"),
 						[this]()
 						{
 							AWRPlayerController* P2 = PC.Get();

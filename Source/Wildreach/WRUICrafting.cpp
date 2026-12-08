@@ -132,7 +132,8 @@ namespace WRCraftUI
 				for (const TSharedPtr<FJsonValue>& V : *List)
 				{
 					const TSharedPtr<FJsonObject> O = V->AsObject();
-					if (!O.IsValid()) continue;
+					FString Id;
+					if (!O.IsValid() || !O->TryGetStringField(TEXT("id"), Id)) continue;   // a comment row ("_tools": ...)
 					FItemExtra X;
 					O->TryGetStringField(TEXT("note"), X.Note);
 					const TSharedPtr<FJsonObject>* Tool = nullptr;
@@ -141,7 +142,7 @@ namespace WRCraftUI
 						(*Tool)->TryGetStringField(TEXT("kind"), X.ToolKind);
 						(*Tool)->TryGetNumberField(TEXT("yield"), X.Yield);
 					}
-					Extras.Add(FName(*O->GetStringField(TEXT("id"))), X);
+					Extras.Add(FName(*Id), X);
 				}
 			}
 		}

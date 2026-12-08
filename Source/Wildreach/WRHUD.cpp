@@ -448,6 +448,12 @@ void AWRHUD::DrawWorldBars(const AWRCharacterBase* Self)
 		{
 			continue;
 		}
+		// An engaged boss wears its bar and name across the top of the screen (WRUIHud, the same 45 m): not a second, small
+		// one over its head (12-07: "Vulkarn, the Forge Giant" over its head lay across the top bar's own name).
+		if (const AWRBoss* Boss = Cast<AWRBoss>(Other); Boss && Boss->bEngaged && Boss->IsAlive() && FVector::Dist(Boss->GetActorLocation(), Self->GetActorLocation()) < 4500.f)
+		{
+			continue;
+		}
 		// Bars within ui.names.barCm; other players' names by Settings > Interface > Names over players: Always (out to
 		// farCm, the name alone past the bar range), Near (nearCm), Off (no name; the bar still shows close by).
 		const float Dist = FVector::Dist(Other->GetActorLocation(), Self->GetActorLocation());

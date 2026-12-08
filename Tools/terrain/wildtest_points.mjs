@@ -11,6 +11,9 @@ const cave = (id) => L.caves.find((c) => c.id === id);
 const shape = (c, role) => c.shapes.find((s) => s.role === role);
 const cm = (p) => `${Math.round(p[0] * 100)} ${Math.round(p[1] * 100)}`;
 const to = (p, r = 150) => `${cm(p)} ${r}`;
+// A start dropped from just over a point (wildtest.ps1: "tp x y z"): a Sky island floats 750 m over the Hollow Root's
+// door, and a teleport dropped from the sky stood the walker on it (12-07).
+const cmz = (p, up = 4) => `${cm(p)} ${Math.round((p[2] + up) * 100)}`;
 // every k-th point of a line, and its last
 const every = (pts, k) => pts.filter((_, i) => i % k === 0 || i === pts.length - 1);
 const walks = [];
@@ -27,7 +30,7 @@ const walks = [];
 	const n = way.p.findIndex((p) => Math.hypot(p[0] - hall.c[0], p[1] - hall.c[1]) < 3);
 	const pts = way.p.slice(1, (n > 0 ? n : 8) + 1);
 	// (into the hall, past its doorway, is there: a pillar of roots stands across the way to its middle)
-	walks.push({ name: "the Hollow Root's door down to the Root Hall", start: cm(c.mouth), pts: pts.map((p, i) => to(p, i === pts.length - 1 ? Math.round(Math.min(hall.r[0], hall.r[1]) * 85) : 150)), floorCm: Math.round(hall.c[2] * 100) });
+	walks.push({ name: "the Hollow Root's door down to the Root Hall", start: cmz(c.mouth), pts: pts.map((p, i) => to(p, i === pts.length - 1 ? Math.round(Math.min(hall.r[0], hall.r[1]) * 85) : 150)), floorCm: Math.round(hall.c[2] * 100) });
 }
 // The Alder Grotto: in at its mouth by the Great Falls, down to its hall.
 {

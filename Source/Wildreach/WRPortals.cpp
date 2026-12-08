@@ -61,13 +61,6 @@ namespace WRPortalsSys
 		return nullptr;
 	}
 	AWRPlayerController* PsControllerOf(AWRPlayerState* PS) { return PS ? Cast<AWRPlayerController>(PS->GetOwner()) : nullptr; }
-	FString PsNameOf(const AActor* Who)
-	{
-		const APawn* P = Cast<APawn>(Who);
-		const APlayerState* PS = P ? P->GetPlayerState() : Cast<APlayerState>(Who);
-		if (!PS) if (const AController* C = Cast<AController>(Who)) PS = C->PlayerState;
-		return PS ? PS->GetPlayerName() : FString();
-	}
 	double PsGameHours(const UObject* Ctx) { const AWRGameState* GS = AWRGameState::Get(Ctx); return GS ? GS->GetTotalHours() : 0.0; }
 
 	/** Survivors (alive) and their names. */

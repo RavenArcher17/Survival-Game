@@ -5,6 +5,9 @@
 #include "WRToolMesh.h"
 #include "Wildreach.h"
 #include "ProceduralMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "MeshDescription.h"
+#include "StaticMeshAttributes.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 
@@ -610,6 +613,66 @@ UMaterialInterface* FWRToolMesh::Material()
 		if (Mat) Mat->AddToRoot();
 	}
 	return Mat;
+}
+
+UStaticMesh* FWRToolMesh::ToStaticMesh(UObject* Outer, UMaterialInterface* Mat) const
+{
+	if (Verts.Num() == 0 || Tris.Num() < 3) return nullptr;
+	FMeshDescription MD;
+	FStaticMeshAttributes Attr(MD);
+	Attr.Register();
+	TVertexAttributesRef<FVector3f> Pos = Attr.GetVertexPositions();
+	TVertexInstanceAttributesRef<FVector3f> Nrm = Attr.GetVertexInstanceNormals();
+	TVertexInstanceAttributesRef<FVector3f> Tan = Attr.GetVertexInstanceTangents();
+	TVertexInstanceAttributesRef<float> Sgn = Attr.GetVertexInstanceBinormalSigns();
+	TVertexInstanceAttributesRef<FVector4f> Col = Attr.GetVertexInstanceColors();
+	TVertexInstanceAttributesRef<FVector2f> Uv = Attr.GetVertexInstanceUVs();
+	TPolygonGroupAttributesRef<FName> Slots = Attr.GetPolygonGroupMaterialSlotNames();
+	Uv.SetNumChannels(1);
+	MD.ReserveNewVertices(Verts.Num());
+	MD.ReserveNewVertexInstances(Verts.Num());
+	MD.ReserveNewTriangles(Tris.Num() / 3);
+	MD.ReserveNewPolygons(Tris.Num() / 3);
+	MD.ReserveNewEdges(Tris.Num());
+	const FPolygonGroupID Grp = MD.CreatePolygonGroup();
+	static const FName Slot(TEXT("Look"));
+	Slots[Grp] = Slot;
+	TArray<FVertexInstanceID> Ids;
+	Ids.Reserve(Verts.Num());
+	for (int32 i = 0; i < Verts.Num(); ++i)
+	{
+		const FVertexID V = MD.CreateVertex();
+		Pos[V] = FVector3f(Verts[i]);
+		const FVertexInstanceID I = MD.CreateVertexInstance(V);
+		const FVector3f N = Normals.IsValidIndex(i) ? FVector3f(Normals[i]).GetSafeNormal() : FVector3f::UpVector;
+		Nrm[I] = N;
+		Tan[I] = FVector3f::CrossProduct(N, FMath::Abs(N.Z) < 0.9f ? FVector3f::UpVector : FVector3f::ForwardVector).GetSafeNormal();
+		Sgn[I] = 1.f;
+		// (the procedural mesh sent these bytes to the GPU as they are; the static build writes Color.ToFColor(true), so
+		// they go in sRGB-decoded and come out the same bytes: M_HeldTool reads colour and roughness packed in them)
+		Col[I] = FVector4f(FLinearColor::FromSRGBColor(Colors.IsValidIndex(i) ? Colors[i] : FColor::White));
+		Uv.Set(I, 0, UVs.IsValidIndex(i) ? FVector2f(UVs[i]) : FVector2f::ZeroVector);
+		Ids.Add(I);
+	}
+	for (int32 t = 0; t + 2 < Tris.Num(); t += 3)
+	{
+		if (!Ids.IsValidIndex(Tris[t]) || !Ids.IsValidIndex(Tris[t + 1]) || !Ids.IsValidIndex(Tris[t + 2])) continue;
+		const FVertexInstanceID Tri[3] = { Ids[Tris[t]], Ids[Tris[t + 1]], Ids[Tris[t + 2]] };
+		MD.CreateTriangle(Grp, Tri);
+	}
+	UStaticMesh* SM = NewObject<UStaticMesh>(Outer, NAME_None, RF_Transient);
+	TArray<FStaticMaterial> Mats;
+	Mats.Add(FStaticMaterial(Mat ? Mat : Material(), Slot));
+	SM->SetStaticMaterials(Mats);
+	UStaticMesh::FBuildMeshDescriptionsParams Params;
+	Params.bFastBuild = true;
+	Params.bCommitMeshDescription = false;
+	Params.bMarkPackageDirty = false;
+	Params.bBuildSimpleCollision = false;
+	Params.bAllowCpuAccess = false;
+	TArray<const FMeshDescription*> Ptrs{ &MD };
+	SM->BuildFromMeshDescriptions(Ptrs, Params);
+	return SM;
 }
 
 void FWRToolMesh::ApplyTo(UProceduralMeshComponent* Comp) const

@@ -682,8 +682,9 @@ void SWRMainMenu::Construct(const FArguments& InArgs)
 	FString SavedBody;
 	GConfig->GetString(MenuSection, TEXT("Body"), SavedBody, GGameUserSettingsIni);
 	Body = SavedBody.IsEmpty() ? NAME_None : FName(*SavedBody);
-	// A failure is shown on the card; with none, a crash on the last run asks once to be sent.
-	if (CardKind == 0 && !WRReport::PendingCrash().IsEmpty())
+	// A failure is shown on the card; with none, a crash on the last run asks once to be sent. Not in a bot run: no one
+	// is there to answer it, and it stood over the menu screens a test after a crashed one meant to picture (12-07).
+	if (CardKind == 0 && !FParse::Param(FCommandLine::Get(), TEXT("wrbot")) && !WRReport::PendingCrash().IsEmpty())
 	{
 		CardKind = 2;
 		CardTitle = TEXT("Wildreach closed unexpectedly");

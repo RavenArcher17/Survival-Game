@@ -114,11 +114,6 @@ namespace WRCrystalBossImpl
 		if (!Buildup.IsNone() && Amount > 0.f) Hit.Buildups.Add(Buildup, Amount);
 		UWRCombatLibrary::ApplyHit(Victim, Hit);
 	}
-	float CbHealthFraction(const AWRBoss* Boss)
-	{
-		const UWRAttributeSet* A = Boss->GetAttributes();
-		return A ? A->GetHealth() / FMath::Max(1.f, A->GetMaxHealth()) : 1.f;
-	}
 	FVector CbHitFrom(const AActor* Boss, const FWRHit& Hit)
 	{
 		if (!Hit.ImpactPoint.IsZero()) return Hit.ImpactPoint;

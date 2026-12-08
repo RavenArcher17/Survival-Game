@@ -74,14 +74,6 @@ namespace WRSunPathImpl
 	/** Server: who was blind before this blow (the proc's flash shows on the onset only). */
 	TSet<TWeakObjectPtr<const AActor>>& SuWasBlind() { static TSet<TWeakObjectPtr<const AActor>> S; return S; }
 	bool SuBoss(const AActor* Who) { return Cast<AWRBoss>(Who) != nullptr; }
-	float SuStrength(const AActor* Who)
-	{
-		const UWRPathComponent* P = UWRPathComponent::FindFor(Who);
-		if (!P || !P->IsActivePath(SuPathId)) return 0.f;
-		const float Max = FMath::Max(1.f, SuT(TEXT("lookMaxPoints"), 60.f));
-		const float S = FMath::SmoothStep(0.08f, 1.f, FMath::Clamp(float(P->GetSpent(SuPathId)) / Max, 0.f, 1.f));
-		return P->GetMainPath() == SuPathId ? S : S * WRTune(TEXT("pathMarks.subScale"), 0.6f);
-	}
 	/** The biome whose weather falls on a point (a land's, else the island's two halves). */
 	FName SuWeatherBiome(const AActor* Who)
 	{

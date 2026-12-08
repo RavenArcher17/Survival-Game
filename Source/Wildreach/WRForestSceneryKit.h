@@ -462,14 +462,36 @@ namespace WRForestLook
 				FWRBuildLook::Spawn(Act, Act->NightRoot, Night, Cloth, false);
 				Act->NightRoot->SetVisibility(false, true);
 			}
-			if (M.Verts.Num() > 0)
+			// The code meshes as static meshes built here (12-07, memory: the round island's procedural meshes held 2.6 GB of
+			// vertices on the CPU, the scenery's 1.4 GB of it; a static mesh's copy is a fifth the size). perf.freezeLooks 0
+			// builds the procedural meshes as before, to compare.
+			const bool bFreeze = WRTune(TEXT("perf.freezeLooks"), 1.f) > 0.f;
+			const auto Part = [this, bFreeze](const FWRToolMesh& Mesh, UMaterialInterface* Mat)
 			{
+				if (bFreeze)
+				{
+					if (UStaticMesh* SM = Mesh.ToStaticMesh(Act, Mat))
+					{
+						UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(Act);
+						C->SetMobility(EComponentMobility::Movable);
+						C->SetupAttachment(Act->GetRootComponent());
+						C->SetStaticMesh(SM);
+						C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+						C->SetCanEverAffectNavigation(false);
+						C->SetCastShadow(true);
+						C->SetCullDistance(Cull);
+						C->RegisterComponent();
+						return;
+					}
+				}
 				UProceduralMeshComponent* P = NewObject<UProceduralMeshComponent>(Act);
 				P->SetupAttachment(Act->GetRootComponent());
 				P->RegisterComponent();
-				M.ApplyTo(P);
+				Mesh.ApplyTo(P);
+				if (Mat) P->SetMaterial(0, Mat);
 				P->SetCullDistance(Cull);
-			}
+			};
+			if (M.Verts.Num() > 0) Part(M, nullptr);
 			if (MB.Verts.Num() > 0)
 			{
 				UMaterialInterface* Bark = WRTreeKit::ScanBarkMaterial();
@@ -484,12 +506,7 @@ namespace WRForestLook
 					}
 					for (FVector2D& Uv : MB.UVs) Uv = FVector2D(Uv.X * 12.f / 150.f, Uv.Y * 2.f);
 				}
-				UProceduralMeshComponent* P = NewObject<UProceduralMeshComponent>(Act);
-				P->SetupAttachment(Act->GetRootComponent());
-				P->RegisterComponent();
-				MB.ApplyTo(P);
-				if (Bark) P->SetMaterial(0, Bark);
-				P->SetCullDistance(Cull);
+				Part(MB, Bark);
 			}
 		}
 

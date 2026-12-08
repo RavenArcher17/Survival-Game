@@ -20,6 +20,7 @@
 #include "Fonts/FontMeasure.h"
 #include "GameFramework/GameStateBase.h"
 #include "Widgets/Layout/SSpacer.h"
+#include "Widgets/Layout/SScrollBox.h"
 #include "Widgets/Input/SEditableTextBox.h"
 #include "Widgets/Layout/SWrapBox.h"
 
@@ -475,14 +476,17 @@ namespace WRUIClaimScreen
 
 		TSharedRef<SWidget> RightColumn()
 		{
-			return SNew(SVerticalBox)
-				+ SVerticalBox::Slot().AutoHeight()[OwnerCard()]
-				+ SVerticalBox::Slot().FillHeight(1.f)[SNew(SSpacer)]
-				+ SVerticalBox::Slot().AutoHeight()[UpkeepCard()]
-				+ SVerticalBox::Slot().FillHeight(1.f)[SNew(SSpacer)]
-				+ SVerticalBox::Slot().AutoHeight()[UpgradeCard()]
-				+ SVerticalBox::Slot().FillHeight(1.f)[SNew(SSpacer)]
-				+ SVerticalBox::Slot().AutoHeight()[RulesBlock()];
+			// (12-07: at 1280x720 the four ran taller than the window and the upkeep warning hung out under its foot: they
+			// scroll now, a fixed gap between them)
+			return SNew(SScrollBox).ScrollBarThickness(FVector2D(4.f, 4.f))
+				+ SScrollBox::Slot()
+				[
+					SNew(SVerticalBox)
+					+ SVerticalBox::Slot().AutoHeight()[OwnerCard()]
+					+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 12.f * U, 0.f, 0.f)[UpkeepCard()]
+					+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 12.f * U, 0.f, 0.f)[UpgradeCard()]
+					+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 12.f * U, 0.f, 0.f)[RulesBlock()]
+				];
 		}
 
 		/** The claim's name (cooks/cookpass-multiplayer.md 3.7): shown on the Hearth's wake label and in raid notices; its

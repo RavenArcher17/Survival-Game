@@ -72,4 +72,7 @@ namespace WRUI
 	 * runs after each edit.
 	 */
 	WILDREACH_API TSharedRef<SWidget> MakeWorldRules(TSharedRef<FWRWorldSettings> Values, TFunction<void()> Changed);
+
+	/** A row of choices, one lit (the settings window's segmented rows: window mode, quality...). Get says which. */
+	WILDREACH_API TSharedRef<SWidget> MakeSegmented(const TArray<FText>& Options, TFunction<int32()> Get, TFunction<void(int32)> Set);
 }

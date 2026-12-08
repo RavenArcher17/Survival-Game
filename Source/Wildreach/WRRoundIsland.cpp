@@ -1203,11 +1203,17 @@ void AWRRoundIsland::PlaceLife()
 		const FWRCreatureDef* Def = FWRCreatureRegistry::Get().Find(Kind);
 		if (!Def) { UE_LOG(LogWildreach, Warning, TEXT("ROUND life: no creature %s"), *Kind.ToString()); return; }
 		if (Held(Def, At)) return;
+		// The world's creature numbers (World settings) scale each pack, as they scale the Old Island's wildlife: at 2 a
+		// pair is four, at 0.5 one, and a lone animal's den stands empty half the time (the dens never read it before:
+		// the setting did nothing here).
+		const float Numbers = FMath::Max(0.1f, FWRTuning::Get().Num(TEXT("server.creatureNumbers"), 1.f));
+		const int32 Count = FMath::FloorToInt(FMath::RandRange(Def->PackMin, FMath::Max(Def->PackMin, Def->PackMax)) * Numbers + FMath::FRand());
+		if (Count <= 0) return;
 		const FTransform T(At);
 		AWRCreatureSpawner* Sp = GetWorld()->SpawnActorDeferred<AWRCreatureSpawner>(AWRCreatureSpawner::StaticClass(), T, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
 		if (!Sp) return;
 		Sp->CreatureId = Kind;
-		Sp->Count = FMath::RandRange(Def->PackMin, FMath::Max(Def->PackMin, Def->PackMax));
+		Sp->Count = Count;
 		// (by the body: 1.2 m an animal put a mammoth pack in a 6 m circle)
 		Sp->Radius = FMath::Max(250.f, FMath::Max(120.f, Def->Radius * 1.7f) * Sp->Count);
 		Sp->RespawnSeconds = Respawn;

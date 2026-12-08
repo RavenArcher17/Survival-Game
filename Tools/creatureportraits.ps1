@@ -5,8 +5,13 @@
 #   (no ids: every creature with art; -Frame: the camera's distance in model sizes for every one of them, wider for a
 #   giant: the frame's fixed margin is a smaller share of a big model)
 # -> <Out>\<nn>_<id>.png, the paths printed at the end. One run at a time machine-wide (shares uishots' lock).
+# -Icons: the UI's portraits instead (the death screen's killer, banners: WRUIStyle::Portrait): one three-quarter view
+# each, cut out by its custom-depth mask (WRArtMask), framed by its own outline and laid on a soft grey backdrop with a
+# shadow, as the painted ones are, 256 x 256 -> <Out>\<id>.png; with -Install, copied to Data\UI\Portraits where a
+# creature has none yet (a hand-made one is never replaced). -Missing: only the creatures with no portrait.
 [CmdletBinding(PositionalBinding = $false)]
-param([string]$Out = '', [double]$Hour = 10, [double]$Frame = 0, [Parameter(ValueFromRemainingArguments = $true)][string[]]$Ids)
+param([string]$Out = '', [double]$Hour = 10, [double]$Frame = 0, [switch]$Icons, [switch]$Install, [switch]$Missing, [switch]$Keep,
+	[Parameter(ValueFromRemainingArguments = $true)][string[]]$Ids)
 $lock = New-Object System.Threading.Mutex($false, 'Global\WildreachUIShots')
 try { [void]$lock.WaitOne() } catch [System.Threading.AbandonedMutexException] { }
 $env:UE_SKIP_UBT_SDK_SETUP = '1'
@@ -25,11 +30,17 @@ $data = Get-Content (Join-Path $root 'Data\creatures.json') -Raw | ConvertFrom-J
 if (-not $Ids -or $Ids.Count -eq 0) {
 	$Ids = @($data.creatures | Where-Object { $_.mesh } | ForEach-Object { $_.id })
 }
+$portraits = Join-Path $root 'Data\UI\Portraits'
+if ($Missing) { $Ids = @($Ids | Where-Object { -not (Test-Path (Join-Path $portraits "$_.png")) }) }
+if ($Ids.Count -eq 0) { 'nothing to shoot'; $lock.ReleaseMutex(); exit 0 }
 # The upright Mixamo bosses hunch, and the default frame cuts off their heads.
 $Wide = @{ vulkarn = 2.2; grimjaw = 2.2; obsidian_warden = 2.2; hornwarden = 3.2 }
 $bosses = @($data.creatures | Where-Object { $_.archetype -eq 'boss' } | ForEach-Object { $_.id })
 $prefix = "pt$($stamp -replace '-', '')_"
 $cmds = @('WRBotPause 1', 'wait 1', 'WRHideMe 1', "WRHour $Hour", 'wait 3')
+# (A first masked shot comes out with no mask, its alpha a copy of the red: a throwaway one first. 12-08: Nullwing, first
+# in two runs, came out as the whole frame both times.)
+if ($Icons) { $cmds += 'WRArtMask 1', "HighResShot 640x360 0 0 0 0 1 filename=${prefix}warmup", 'wait 1.5' }
 # Where each one stands (away from the ramp, which runs along y < 0). Creatures share one spot, each removed before the
 # next (the clear reaches 30 m round the hidden survivor). A boss raises arena walls that stay, so each boss gets its own
 # spot, every one further toward +X: the front camera looks toward +X, so earlier walls stay behind it.
@@ -50,10 +61,15 @@ foreach ($id in $Ids) {
 	# shots: park the survivor well outside it, and bring it back for the clear (which reaches 30 m round it). Others park
 	# past the HUD's 25 m nameplate range: a small creature's nameplate sits inside the frame (Glowmoth's did).
 	$park = if ($boss) { "$x $($y + 4500)" } else { "$($x - 2700) $y" }
-	$cmds += 'WRHideMe 1', "WRTeleport $park", 'wait 0.8', "WRSpawnAt $id $x $y", 'wait 0.5', "WRCreatureFace $id 0", $settle, 'WRHideMe 1', "WRTuneSet artCam.sizes $frame",
-		"WRArtCam $id 0", 'wait 1.2', "HighResShot 1600x900 filename=$prefix${id}_front", 'wait 1',
-		"WRArtCam $id 90", 'wait 1.5', "HighResShot 1600x900 filename=$prefix${id}_side", 'wait 1',
-		"WRTeleport $($x - 1200) $y", 'wait 0.3', 'WRClearCreatures', 'wait 0.5'
+	$cmds += 'WRHideMe 1', "WRTeleport $park", 'wait 0.8', "WRSpawnAt $id $x $y", 'wait 0.5', "WRCreatureFace $id 0", $settle, 'WRHideMe 1', "WRTuneSet artCam.sizes $frame"
+	if ($Icons) {
+		# (three-quarters from the front-left; the 6th number turns the mask on: the creature alone in the picture's alpha)
+		$cmds += "WRArtCam $id -35", 'wait 1.5', "HighResShot 1600x900 0 0 0 0 1 filename=$prefix${id}_icon", 'wait 1'
+	} else {
+		$cmds += "WRArtCam $id 0", 'wait 1.2', "HighResShot 1600x900 filename=$prefix${id}_front", 'wait 1',
+			"WRArtCam $id 90", 'wait 1.5', "HighResShot 1600x900 filename=$prefix${id}_side", 'wait 1'
+	}
+	$cmds += "WRTeleport $($x - 1200) $y", 'wait 0.3', 'WRClearCreatures', 'wait 0.5'
 }
 $cmds += 'wait 2'
 # Tighter framing than the art camera's default; burrowers stay up out of the ground.
@@ -62,7 +78,7 @@ $gameArgs = "`"$project`" /Game/Maps/L_CreatureStage?WRName=$name -game -windowe
 	"-wrworld=portraits -wrtune=$tune `"-ExecCmds=r.MotionBlurQuality 0`" `"-wrbotcmds=$($cmds -join '|')`" -abslog=`"$logs\game.log`""
 $game = Start-Process $ue -ArgumentList $gameArgs -PassThru
 "shooting $($Ids.Count) creatures - game pid $($game.Id), log $logs\game.log"
-$last = Join-Path $shotDir "$prefix$($Ids[-1])_side.png"
+$last = Join-Path $shotDir "$prefix$($Ids[-1])_$(if ($Icons) { "icon" } else { "side" }).png"
 $deadline = (Get-Date).AddSeconds(120 + 16 * $Ids.Count)
 while ((Get-Date) -lt $deadline -and -not $game.HasExited -and -not (Test-Path $last)) { Start-Sleep -Seconds 3 }
 Start-Sleep -Seconds 3
@@ -70,8 +86,130 @@ if (-not $game.HasExited) { Stop-Process -Id $game.Id -Force }
 Start-Sleep -Seconds 2
 Remove-Item (Join-Path $root 'Saved\Worlds\portraits\world.json'), (Join-Path $root "Saved\Worlds\portraits\players\$name.json") -ErrorAction SilentlyContinue
 
-# One picture per creature: its name, the front view, then the side view.
 Add-Type -AssemblyName System.Drawing
+if ($Icons) {
+	# Each portrait: the creature cut out by the shot's alpha (its mask), a square round its outline with a little room,
+	# on a grey backdrop lighter in the middle, a soft shadow at its feet, 256 x 256 as the hand-made ones.
+	Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @'
+using System; using System.Drawing; using System.Drawing.Drawing2D; using System.Drawing.Imaging; using System.Runtime.InteropServices;
+public static class WRPortraitMaker {
+	public static string Make(string src, string dst, int size) {
+		using (var img = new Bitmap(src)) {
+			int w = img.Width, h = img.Height;
+			var bits = img.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+			var px = new byte[w * h * 4];
+			Marshal.Copy(bits.Scan0, px, 0, px.Length);
+			img.UnlockBits(bits);
+			// The creature is the biggest patch of the mask; patches well clear of it go (a Glimmerfinch is a flock: the
+			// lead bird and its flock round it, and the frame took in the whole flock, the lead bird small in the middle).
+			var label = new int[w * h];
+			var sizes = new System.Collections.Generic.List<int> { 0 };
+			var boxes = new System.Collections.Generic.List<int[]> { null };
+			var stack = new System.Collections.Generic.Stack<int>();
+			for (int i = 0; i < w * h; i++) {
+				if (label[i] != 0 || px[i * 4 + 3] < 128) continue;
+				int id = sizes.Count, n = 0;
+				var box = new int[] { w, h, -1, -1 };
+				label[i] = id; stack.Push(i);
+				while (stack.Count > 0) {
+					int p = stack.Pop(), x = p % w, y = p / w; n++;
+					if (x < box[0]) box[0] = x; if (y < box[1]) box[1] = y; if (x > box[2]) box[2] = x; if (y > box[3]) box[3] = y;
+					for (int d = 0; d < 8; d++) {
+						int nx = x + (d == 0 || d == 4 || d == 5 ? 1 : d == 1 || d == 6 || d == 7 ? -1 : 0);
+						int ny = y + (d == 2 || d == 4 || d == 6 ? 1 : d == 3 || d == 5 || d == 7 ? -1 : 0);
+						if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+						int q = ny * w + nx;
+						if (label[q] == 0 && px[q * 4 + 3] >= 128) { label[q] = id; stack.Push(q); }
+					}
+				}
+				sizes.Add(n); boxes.Add(box);
+			}
+			if (sizes.Count < 2) return "no mask";
+			int main = 1;
+			for (int c = 2; c < sizes.Count; c++) if (sizes[c] > sizes[main]) main = c;
+			var mb = boxes[main];
+			int pad = (int)(Math.Max(mb[2] - mb[0], mb[3] - mb[1]) * 0.15f);
+			var keep = new bool[sizes.Count];
+			for (int c = 1; c < sizes.Count; c++) {
+				var b = boxes[c];
+				keep[c] = b[2] >= mb[0] - pad && b[0] <= mb[2] + pad && b[3] >= mb[1] - pad && b[1] <= mb[3] + pad;
+			}
+			int x0 = w, y0 = h, x1 = -1, y1 = -1, solid = 0, dropped = 0;
+			for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+				int i = y * w + x;
+				if (px[i * 4 + 3] < 128) {
+					// a soft edge pixel takes its nearest patch's verdict: off unless it touches a kept one
+					bool near = false;
+					for (int d = 0; d < 4 && !near; d++) {
+						int nx = x + (d == 0 ? 1 : d == 1 ? -1 : 0), ny = y + (d == 2 ? 1 : d == 3 ? -1 : 0);
+						if (nx >= 0 && ny >= 0 && nx < w && ny < h && keep[label[ny * w + nx]]) near = true;
+					}
+					if (!near) px[i * 4 + 3] = 0;
+					continue;
+				}
+				if (!keep[label[i]]) { px[i * 4 + 3] = 0; dropped++; continue; }
+				solid++;
+				if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+			}
+			if (solid > w * h * 0.9) return "mask covers the whole picture";
+			// A mask that's a picture, not a shape (half its pixels neither in nor out): the mask wasn't ready for this shot.
+			int soft = 0;
+			for (int i = 0; i < w * h; i++) { byte a = px[i * 4 + 3]; if (a > 24 && a < 232) soft++; }
+			if (soft > w * h * 0.25) return "the mask is soft all over (not ready when the shot was taken)";
+			bits = img.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.WriteOnly, PixelFormat.Format32bppArgb);
+			Marshal.Copy(px, 0, bits.Scan0, px.Length);
+			img.UnlockBits(bits);
+			float bw = x1 - x0 + 1, bh = y1 - y0 + 1;
+			float side = Math.Max(bw, bh) * 1.2f;
+			float cx = (x0 + x1) / 2f, cy = (y0 + y1) / 2f + side * 0.03f;
+			var from = new RectangleF(cx - side / 2f, cy - side / 2f, side, side);
+			float k = size / side;
+			using (var pic = new Bitmap(size, size, PixelFormat.Format32bppArgb))
+			using (var g = Graphics.FromImage(pic)) {
+				g.SmoothingMode = SmoothingMode.AntiAlias; g.InterpolationMode = InterpolationMode.HighQualityBicubic; g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+				g.Clear(Color.FromArgb(58, 58, 60));
+				using (var path = new GraphicsPath()) {
+					path.AddEllipse(-size * 0.35f, -size * 0.45f, size * 1.7f, size * 1.7f);
+					using (var b = new PathGradientBrush(path)) {
+						b.CenterPoint = new PointF(size * 0.5f, size * 0.42f);
+						b.CenterColor = Color.FromArgb(150, 150, 152);
+						b.SurroundColors = new[] { Color.FromArgb(58, 58, 60) };
+						g.FillRectangle(b, 0, 0, size, size);
+					}
+				}
+				float feet = (y1 - from.Y) * k, sw = bw * k * 0.85f, sh = Math.Max(6f, sw * 0.16f);
+				using (var path = new GraphicsPath()) {
+					path.AddEllipse(size / 2f - sw / 2f + (cx - (from.X + side / 2f)) * k, feet - sh * 0.6f, sw, sh);
+					using (var b = new PathGradientBrush(path)) {
+						b.CenterColor = Color.FromArgb(120, 0, 0, 0);
+						b.SurroundColors = new[] { Color.FromArgb(0, 0, 0, 0) };
+						g.FillPath(b, path);
+					}
+				}
+				g.DrawImage(img, new RectangleF(0, 0, size, size), from, GraphicsUnit.Pixel);
+				pic.Save(dst, ImageFormat.Png);
+			}
+		}
+		return null;
+	}
+}
+'@
+	$made = @()
+	foreach ($id in $Ids) {
+		$src = Join-Path $shotDir "$prefix${id}_icon.png"
+		if (-not (Test-Path $src)) { "missing shot for $id"; continue }
+		$file = Join-Path $Out "$id.png"
+		$err = [WRPortraitMaker]::Make($src, $file, 256)
+		if ($err) { "$id`: $err"; continue }
+		$made += $file
+		if ($Install -and -not (Test-Path (Join-Path $portraits "$id.png"))) { Copy-Item $file (Join-Path $portraits "$id.png") }
+	}
+	if (-not $Keep) { Remove-Item (Join-Path $shotDir "$prefix*.png") -ErrorAction SilentlyContinue }   # -Keep: the raw shots stay (a mask to look at)
+	"$($made.Count) of $($Ids.Count) portraits in $Out$(if ($Install) { ' (new ones copied to Data\UI\Portraits)' })"
+	$lock.ReleaseMutex()
+	exit 0
+}
+# One picture per creature: its name, the front view, then the side view.
 $W = 1200; $H = 675; $bar = 64
 $font = New-Object System.Drawing.Font 'Segoe UI', 26, ([System.Drawing.FontStyle]::Bold)
 $small = New-Object System.Drawing.Font 'Segoe UI', 20
@@ -100,6 +238,6 @@ for ($i = 0; $i -lt $Ids.Count; $i++) {
 	$g.Dispose(); $pic.Dispose()
 	$made += $file
 }
-Remove-Item (Join-Path $shotDir "$prefix*.png") -ErrorAction SilentlyContinue
+if (-not $Keep) { Remove-Item (Join-Path $shotDir "$prefix*.png") -ErrorAction SilentlyContinue }   # -Keep: the raw shots stay (a mask to look at)
 $made
 "$($made.Count) of $($Ids.Count) creatures in $Out"

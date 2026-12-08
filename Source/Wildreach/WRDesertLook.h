@@ -217,20 +217,31 @@ namespace WRDesertLook
 			}
 			const FLinearColor Fc = bDry ? DsFrondDryC() : DsFrondC() * (0.9f + 0.2f * B.Rand(f + Seed));
 			B.M.Tube(Rach, 4.f * Scale + 1.f, 4, Fc, 0.8f);
-			// (look round 1, 11-26: four thin leaflets a side read as bare sticks from any distance) The leaflets as two
-			// ranks of blades along the rachis, a V down and out from it, broad near the crown and narrowing to the tip.
-			const FSurf Leaf = FSurf::Cloth(Fc * 1.05f);
-			for (int32 k = 0; k < 5; ++k)
+			// The leaflets: a comb of slender blades along the rachis, two ranks folded up in a V (the date palm's way), each
+			// reaching forward toward the tip and drooping at its end, longest mid-frond; the dry fronds' hang limp. Both
+			// faces drawn (the code mesh's material is one-sided). (Look 12-07: five broad planks a side, round 1's fix
+			// for bare sticks, read as a broken umbrella's ribs up close.)
+			const FColor Lc = FWRToolMesh::Pack(Fc * 1.05f, 0.8f);
+			constexpr int32 NL = 16;
+			for (int32 l = 0; l < NL; ++l)
 			{
-				const FVector Seg = Rach[k + 1] - Rach[k];
-				const float SegLen = Seg.Size();
-				if (SegLen < 1.f) continue;
-				const FRotator Along = Seg.Rotation();
-				const float Wd = (95.f - k * 15.f) * Scale;
+				const float T = 0.08f + 0.9f * (l + 0.5f) / NL;
+				const float Ft = T * 5.f;
+				const int32 Si = FMath::Min(4, int32(Ft));
+				const FVector P = FMath::Lerp(Rach[Si], Rach[Si + 1], Ft - Si);
+				const FVector Along = (Rach[Si + 1] - Rach[Si]).GetSafeNormal();
+				const FVector Across = FVector::CrossProduct(Along, FVector::UpVector).GetSafeNormal();
+				if (Across.IsNearlyZero()) continue;
+				const FVector FrondUp = FVector::CrossProduct(Across, Along).GetSafeNormal();
+				const float Ll = (bDry ? 55.f : 78.f) * Scale * (0.45f + 0.55f * FMath::Sin(PI * (0.12f + 0.88f * T))) * (0.9f + 0.2f * B.Rand(Seed * 53 + f * 17 + l));
+				const float Wl = 6.f * Scale + 2.f;
 				for (int32 sd = -1; sd <= 1; sd += 2)
 				{
-					const FRotator R(Along.Pitch, Along.Yaw, sd * -38.f);
-					B.K.Add(Leaf, FVector(SegLen + 6.f, Wd, 2.f), Rach[k] + Seg * 0.5f + R.RotateVector(FVector(0.f, sd * Wd * 0.5f, 0.f)), R);
+					const FVector Dir = (Across * float(sd) + Along * 0.55f + FrondUp * (bDry ? -0.6f : 0.4f)).GetSafeNormal();
+					const FVector Tip = P + Dir * Ll - FVector(0.f, 0.f, Ll * (0.15f + 0.3f * T));
+					const FVector A = P - Along * Wl, Bv = P + Along * Wl;
+					B.M.Tri(A, Bv, Tip, Lc, FVector2D::ZeroVector, FVector2D::ZeroVector, FVector2D::ZeroVector);
+					B.M.Tri(A, Tip, Bv, Lc, FVector2D::ZeroVector, FVector2D::ZeroVector, FVector2D::ZeroVector);
 				}
 			}
 		}

@@ -3816,6 +3816,12 @@ void AWRCreatureSpawner::BeginPlay()
 		return;
 	}
 	const FWRCreatureDef* Def = FWRCreatureRegistry::Get().Find(CreatureId);
+	// Tests of the ground alone (walktest: -wrtune=creature.mapSpawners:0) keep the map's packs in, as wildlife.enabled 0
+	// keeps the roaming ones: a grazer that wandered onto a walker's line stopped it on a slope. Bosses still come.
+	if (WRTune(TEXT("creature.mapSpawners"), 1.f) <= 0.f && !(Def && Def->Archetype == TEXT("boss")))
+	{
+		return;
+	}
 	// On a map with lands of its own (the round island) a cave's floor and the underground ways are solid only near a
 	// player: a spawner that put its creatures out at once (a cave's pack) far from everyone dropped them through, and they
 	// fell for kilometres between rescues (12-01, the creatures pass). There they come out when a player comes near, as

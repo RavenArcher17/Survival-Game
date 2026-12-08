@@ -898,35 +898,43 @@ private:
 		}
 		else
 		{
-			// No subclass yet: the other paths are offered at a boss altar.
+			// No subclass yet: one chip saying where a subclass comes from, the other paths' glyphs in it (each its name on
+			// hover). (12-07: a chip a path, "Arcane · subclass, locked: offer at a boss altar", was made for two paths; with
+			// twelve, eleven of them ran on far past the board, under the node panel on its right.)
+			TSharedRef<SHorizontalBox> Glyphs = SNew(SHorizontalBox);
 			for (const FWRPathDef& D : FWRPathRegistry::Get().All())
 			{
 				if (D.Id == Main) continue;
 				const FPathColours PC2 = ColoursFor(D.Id);
-				Row->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(12.f * U, 0.f, 0.f, 0.f)
+				Glyphs->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(Glyphs->NumSlots() > 0 ? 7.f * U : 0.f, 0.f, 0.f, 0.f)
 				[
-					SNew(SBorder).BorderImage(WRUI::Box(WRUI::Alpha(PC2.Main, 0.07f), 17.f * U, WRUI::Alpha(PC2.Main, 0.35f), 1.f)).Padding(FMargin(14.f * U, 0.f))
-					.ToolTipText(LOCTEXT("SubTip", "A subclass comes from an altar: make an offering at a boss altar of the other biome."))
+					SNew(SBox).WidthOverride(15.f * U).HeightOverride(15.f * U)
+					.ToolTipText(FText::Format(LOCTEXT("SubOne", "{0}: offer at one of its boss altars to take it as your subclass"), FText::FromString(D.Name)))
 					[
-						SNew(SBox).HeightOverride(34.f * U)
-						[
-							SNew(SHorizontalBox)
-							+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
-							[
-								SNew(SBox).WidthOverride(15.f * U).HeightOverride(15.f * U)[SNew(SImage).Image(Glyph(WRPathLook::Glyph(D.Id))).ColorAndOpacity(WRUI::Alpha(PC2.Main, 0.7f))]
-							]
-							+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8.f * U, 0.f)
-							[
-								WRUI::Text(FText::Format(LOCTEXT("SubLocked", "{0} · subclass, locked: offer at a boss altar"), FText::FromString(D.Name)), WRUI::Body(13, 700), WRUI::Alpha(PC2.Main, 0.7f))
-							]
-							+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
-							[
-								SNew(SBox).WidthOverride(13.f * U).HeightOverride(13.f * U)[SNew(SImage).Image(Glyph(TEXT("lock"))).ColorAndOpacity(WRUI::Alpha(PC2.Main, 0.7f))]
-							]
-						]
+						SNew(SImage).Image(Glyph(WRPathLook::Glyph(D.Id))).ColorAndOpacity(WRUI::Alpha(PC2.Main, 0.8f))
 					]
 				];
 			}
+			Row->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(12.f * U, 0.f, 0.f, 0.f)
+			[
+				SNew(SBorder).BorderImage(WRUI::Box(FLinearColor(1.f, 1.f, 1.f, 0.03f), 17.f * U, WRUI::Alpha(WRUI::Ink3, 0.35f), 1.f)).Padding(FMargin(14.f * U, 0.f))
+				.ToolTipText(LOCTEXT("SubTip", "A subclass comes from an altar: make an offering at a boss altar of the other path's land."))
+				[
+					SNew(SBox).HeightOverride(34.f * U)
+					[
+						SNew(SHorizontalBox)
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+						[
+							SNew(SBox).WidthOverride(13.f * U).HeightOverride(13.f * U)[SNew(SImage).Image(Glyph(TEXT("lock"))).ColorAndOpacity(WRUI::Ink3)]
+						]
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8.f * U, 0.f, 12.f * U, 0.f)
+						[
+							WRUI::Text(LOCTEXT("SubNone", "No subclass yet: offer at a boss altar"), WRUI::Body(13, 700), WRUI::Ink2)
+						]
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Glyphs]
+					]
+				]
+			];
 		}
 		return Row;
 	}

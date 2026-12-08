@@ -2,6 +2,98 @@
 
 ## Unreleased
 
+### Menus that overlapped, and the test triage (12-07/08, Raven: "fix whatever the round island suites turn up ... i saw some overlapping buttons on a few menus like a back button was ontop of another")
+
+- **A new world's Back no longer sits on the Map choice**: the left column (name, the four kinds of world, the map)
+  ran on past the window's foot at 1280x720 and the footer's Back drew over the Map button. The map is a two-way choice
+  ("The round island" / "The Old Island") at the head of the right column now, over the rules; the left column scrolls
+  if a big interface size ever makes it too tall. The map lines say what each is today (the round island's read "So far:
+  Hearthmoot ... the first shape of the nine lands").
+- **No button's label draws over its neighbour**: a label wider than its button ran out past both its sides (the
+  portal card's Enter button took the refusal as its label: "All folds are full (8 of 8): one frees when a run ends"
+  lay over Back). Labels end in an ellipsis inside their own face; the portal card says why you can't go in on a line of
+  its own over the buttons.
+- **The journal's tabs no longer run under your name**: with Quests, Artifacts and Deeds the tabs were nine, and at
+  1280x720 Clan's key sat under "Snapper · Level 3 · Fire". The tabs keep their width; the name line takes what's left
+  and ends in an ellipsis when that's too little.
+- **The Paths tab's subclass line fits**: with no subclass yet it listed all eleven other paths as long "Arcane ·
+  subclass, locked: offer at a boss altar" chips that ran on under the node panel. One chip now ("No subclass yet:
+  offer at a boss altar") with each path's glyph in it, its name on hover.
+- **The map's place card and the claim window scroll**: a boss's card (portrait, drops, their note) ran taller than the
+  map's side panel and its Show on map / Whole island buttons drew over the mouse hints; the claim window's upkeep
+  warning hung below its edge. Both scroll now, the buttons kept at the foot.
+- **Map names keep clear of each other**: the journal's map put every camp's, shrine's and boss's name under its marker
+  whatever was there (zoomed out on the Old Island, Vulkarn's and Skaldrith's ran into one and three camps' names lay on
+  Emberwick's). Names take the first clear spot round their marker, the ones that matter most first (what you point at,
+  great bosses, bosses, people and tames, shrines, camps); a lesser one that finds none waits for the pointer. The scale
+  bar steps on to 2, 5 and 10 km (it stopped at 1 km, 40 px long on the whole island, "500 m" and "1 km" run together)
+  and drops its half mark when there's no room.
+- **A boss's name shows once in its fight**: its floating nameplate sat on top of the boss bar. It hides while the bar
+  is up.
+- **The inventory's light slot fits its column**: "A torch or lantern goes here" was cut to "A torch or l"; it wraps.
+- **The quests page says where every master is**: ten of the twelve keep no village, and their line read "Find Vesna
+  Groza at the Great Shrine in ." (and "lightning path ·  · 0/11"). It names their land now ("Find Vesna Groza in the
+  Storm peaks"), "go back to" them by name, and each name is in its path's colour (all but Frost's were Fire's).
+- **Two log errors gone**: the crafting page read items.json's comment rows as items (8 "Field id was not found" each
+  time the journal first opened), and the quests page read the factions' own settings as factions ("Json Value of type
+  'Number' used as a 'Object'").
+- **Sun & sand has its glyph** on the main menu's path grid (Data/paths/sun.json named `sun_disc`, never drawn): a sun
+  over a dune's crest (Tools/ui_glyphs.mjs).
+- **The menu pictures cover every screen**: uishots.ps1 shoots the world list and its Hosting, Backups, Delete and New
+  world pages, the main menu's Video and Look pages, and the journal's Clan, Quests, Artifacts and Deeds tabs and the
+  testers' panel; -ResX/-ResY shoot a small window (1280x720 shows what crowds). (WRMenu quests/artifacts/deeds.)
+- **Switching worlds no longer crashes**: the Ocean's scenery kept its materials in static pointers the garbage collector
+  didn't know about; after a world change they pointed at freed memory (the worlds test died on its second world). They
+  are rooted now (OcKeptMat).
+- **The Old Island's cliff panels are soft again**: the round island's cliff crags became solid (11-22), and the same
+  kinds on the Old Island, laid over its steep ground as looks only, some across walked passes, became walls too (a
+  24 m crag stood between the middle spawn and the pass). They collide on the round island only, as its scripts keep
+  them off its roads.
+- **Creature numbers count on the round island**: its 207 dens (most of its animals) never read the world's Creature
+  numbers; each den's pack scales with it now (x2 a pair is four, x0.5 one, a lone animal's den empty half the time).
+- **Desert palms have real fronds**: each frond a comb of 16 slender leaflets a side folded up in a V and drooping at
+  the tips (they were five broad planks a side, a broken umbrella's ribs).
+- **Portraits from the game's own bodies**: creatureportraits.ps1 -Icons cuts each creature out by a custom-depth mask
+  (WRArtMask), frames it by its own outline and lays it on the painted portraits' grey backdrop with a soft shadow
+  (-Install fills only the missing ones; -Missing shoots only those).
+- **The scenery takes 0.75 GB less memory**: the round island's generated meshes kept 3.5 GB on the CPU (a procedural
+  mesh keeps every vertex for good, in doubles), 1.5 GB of it the lands' finished scenery (desert, graveyard, fungal, sky,
+  forest, ocean and crystal pieces, which never change once built). Those are built as static meshes at runtime now
+  (FWRToolMesh::ToStaticMesh): 0.75 GB for the same 8 million vertices, the pictures the same from every spot checked
+  (old growth, palms, acacias). `perf.freezeLooks 0` builds them the old way to compare; wr.MeshMem counts them too.
+- **The sea floor falls away at the map's edge**: the ground's grid stops 6.6 km out, over a sea floor only 30 m down,
+  and from high up (the Storm peaks' Eyrie, a Sky island) its edge showed out at sea as a pale flat slab with a straight
+  side. Its last 240 m now fall away to 160 m deep (`edgeFall` in the land file), so the edge sinks into the dark water.
+- **The Reef Tyrant starts in the water**: its route's first point lay under the sea floor there, and it began each world
+  inside the rock (a warning every run). It starts 6 m under the surface, at least 2 m over the floor.
+- **The settings' rule captions fit**: a long one ran on under its slider ("...waits this long unattac"); they end in
+  "..." when there's no room, the whole line on hover, and that one is shorter ("A raided base can't be attacked again for
+  this long").
+- **The quests page's lands read right**: "Find Ilmari in the Crystal" names the Crystal caves (the world's own land
+  names), and a master whose path colour is too dark to read on the page (Ruslana's Blood red) is lifted toward white.
+- **Creatures' feet read the right way**: the check that finds which way a walk clip's planted feet slide counted every
+  sampled step the same, so a slow waddle's jitter swung it (Nullwing's walk read as 105 degrees off and warned every
+  run); each step counts by how far the foot moved. Nullwing's walk now plays the right way round.
+- **Portraits**: creatureportraits.ps1 -Icons takes a throwaway shot first (the first masked shot of a run came out
+  with no mask, its alpha a copy of the red: Nullwing's icon was the whole frame twice), keeps only the creature's own
+  patch of the mask (a Glimmerfinch is a flock, and its icon took in the whole flock round a tiny lead bird), and refuses
+  a mask that's soft all over. The mask leaves out see-through parts (a glow card put its whole square in).
+- **The crash card waits for a person**: after a test run that crashed, the next bot run's main menu opened on "Wildreach
+  closed unexpectedly" and every menu picture showed it. Bot runs don't ask; the next run you start does.
+- Cleanup: 14 functions nothing called (the layers' and older lands'), Data/preload_code.json regenerated (113 assets),
+  HANDOFF's round island section brought to today, two deprecated engine calls (GetMovementBase), wr.Pick takes a reach.
+- Tests: the sky test's noon check reads the ground's own exposure floor (the Volcanic's is 3.5); the walk test names
+  what blocked a walker and keeps the map's packs out (`creature.mapSpawners 0`: a basaltback stood in WalkB's way); the
+  boss test's Vulkarn and Skaldrith steps match their phases; the round island and alltests runners no longer hold the
+  shared lock around suites that take it themselves (it deadlocked demolish for 90 minutes). The round island's walk
+  suites keep their walker unhurt (`WRCmd unhurt`, a dev command for editor and bot runs: no harm, nothing hunts it):
+  with the creatures living there now a Rootcoil, Ssarrok and Nhal killed it mid-run and its walks went on from the
+  Volcanic camp it woke at. The Hollow Root's walk drops in from just over its door: a Sky island floats 750 m above
+  it, and the teleport stood the walker on that. The walk test starts on a fresh world (the one it reused had kept 44
+  portals and 8 bosses that had walked off from their arenas). uishots.ps1 waits for the loading cover to lift
+  (`waitready`) before its first picture; creatureportraits.ps1 -Keep keeps the raw shots; spotshots.ps1 -Tune passes
+  tuning to both server and client.
+
 ### Every item has an icon (12-07, the same loop)
 
 - **597 item icons drawn**: 605 of the 1161 items had no picture and showed the unknown "?" in every bag, chest, trade

@@ -4,6 +4,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Materials/MaterialInterface.h"
 #include "WROceanLook.h"
 #include "WROceanTypes.h"
 #include "WROceanWorld.h"
@@ -45,6 +46,14 @@ namespace WROceanParts
 	void OcNoteWay(FBuild& B, const FVector& LocalA, const FVector& LocalB);
 	/** A made shape (/Game/Art/Gen, Tools/art/ocean_meshes.py) on the piece, in M_Rock tinted (or the kit's material as
 	 *  *Kit). */
+	/** A material of the Ocean's made shapes, loaded once and kept: a plain static pointer outlived a change of world
+	 *  (the Old Island's, then the round island's), the garbage collector freed it, and the next build crashed. */
+	inline UMaterialInterface* OcKeptMat(const TCHAR* Path)
+	{
+		UMaterialInterface* M = LoadObject<UMaterialInterface>(nullptr, Path);
+		if (M) M->AddToRoot();
+		return M;
+	}
 	void OcGen(FOcCtx& C, const TCHAR* Name, const FVector& At, const FRotator& Rot, const FVector& Scale, const FLinearColor& Tint, bool bCollide, const FSurf* KitSurf = nullptr, bool bShadow = true);
 	/** A boulder of the rock set fitted to Size, its bottom at Base sunk Sink, turned; one instanced part per rock and tint
 	 *  (M_Rock tinted, or the kit's material as *Kit). */

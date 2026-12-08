@@ -34,6 +34,9 @@
 #include "AbilitySystemComponent.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/ShapeComponent.h"
+#include "Components/MeshComponent.h"
+#include "Materials/MaterialInterface.h"
 #include "Camera/CameraActor.h"
 #include "EngineUtils.h"
 #include "LandscapeProxy.h"
@@ -837,6 +840,21 @@ void AWRPlayerController::WRArtCam(FName Creature, float Yaw)
 	ArtCamYaw = Yaw;
 	SetViewTarget(ArtCam);
 	UpdateArtCam(0.f);
+	if (bArtMask) WRArtMask(1);  // a new subject goes into the mask too
+}
+
+namespace WRArtMaskImpl
+{
+	/** A part that goes into the portrait's mask: a visible mesh (body, tack, hair, a held weapon) drawn solid. Not a
+	 *  collision shape, a sprite or a see-through card (a glow, a wing blur): one of those put its whole square of the
+	 *  frame into the mask (12-07, Nullwing's icon came out as the frame inside a frame). */
+	bool Maskable(const UPrimitiveComponent* P)
+	{
+		if (!P || !P->IsVisible() || !P->IsA<UMeshComponent>()) return false;
+		const UMaterialInterface* M = P->GetMaterial(0);
+		const EBlendMode B = M ? M->GetBlendMode() : BLEND_Opaque;
+		return B != BLEND_Translucent && B != BLEND_Additive && B != BLEND_Modulate;
+	}
 }
 
 void AWRPlayerController::UpdateArtCam(float DeltaTime)
@@ -845,6 +863,21 @@ void AWRPlayerController::UpdateArtCam(float DeltaTime)
 	if (!Target || !ArtCam)
 	{
 		return;
+	}
+	// The mask (WRArtMask) takes the subject's parts as they come: a body still loading shows its art a moment after the
+	// mask was set (12-07: Nullwing's did, and its icon came out as the whole frame).
+	if (bArtMask && DeltaTime > 0.f)
+	{
+		TArray<AActor*> Parts{ const_cast<AActor*>(Target) };
+		Target->GetAttachedActors(Parts, false, true);
+		for (AActor* Part : Parts)
+		{
+			TInlineComponentArray<UPrimitiveComponent*> Prims(Part);
+			for (UPrimitiveComponent* P : Prims)
+			{
+				if (!P->bRenderCustomDepth && WRArtMaskImpl::Maskable(P)) P->SetRenderCustomDepth(true);
+			}
+		}
 	}
 	// Far enough to fit the whole creature, a little above it, swinging with its facing so the angle stays put.
 	FVector Origin, Extent;
@@ -1496,6 +1529,16 @@ void AWRPlayerController::RunServerCommand(const FString& Command)
 		ASC->SetNumericAttributeBase(UWRAttributeSet::GetHungerAttribute(), 100.f);
 		ASC->SetNumericAttributeBase(UWRAttributeSet::GetThirstAttribute(), 100.f);
 	}
+	else if (Cmd == TEXT("unhurt"))
+	{
+		// A walk suite's walker: nothing harms it or hunts it, so a walk tests the ground, not who it meets on the way.
+		if (UWRGodComponent* G = UWRGodComponent::For(this))
+		{
+			G->bBotUnhurt = Arg(1) != TEXT("0");
+			Result = G->bBotUnhurt ? TEXT("unhurt on") : TEXT("unhurt off");
+		}
+		else Result = TEXT("no god component");
+	}
 	else if (Cmd == TEXT("killme") && Survivor) { Survivor->Die(nullptr); }
 	else if (Cmd == TEXT("goto") && Survivor)
 	{
@@ -1924,6 +1967,25 @@ void AWRPlayerController::WRArtCamFix(int32 bFix)
 	bArtCamFixed = bFix != 0;
 }
 
+void AWRPlayerController::WRArtMask(int32 bOn)
+{
+	bArtMask = bOn != 0;
+	if (AActor* Target = ArtCamTarget.Get())
+	{
+		// The subject and what it carries (tack, a held weapon): every visible part goes into the mask.
+		TArray<AActor*> Parts{ Target };
+		Target->GetAttachedActors(Parts, false, true);
+		for (AActor* Part : Parts)
+		{
+			TInlineComponentArray<UPrimitiveComponent*> Prims(Part);
+			for (UPrimitiveComponent* P : Prims)
+			{
+				if (WRArtMaskImpl::Maskable(P) || (!bArtMask && P->bRenderCustomDepth)) P->SetRenderCustomDepth(bArtMask);
+			}
+		}
+	}
+}
+
 void AWRPlayerController::WRTuneSet(const FString& Path, float Value)
 {
 	FWRTuning::Get().Set(Path, Value);
@@ -2131,6 +2193,22 @@ void AWRPlayerController::TickBot(float DeltaTime)
 			// Until the walk (WRWalkTo) ends, arrived or stuck, at most N s: a walk test needn't sit out a fixed wait.
 			if (WaitWalkUntil < 0.f) WaitWalkUntil = BotClock + FMath::Max(1.f, FCString::Atof(*Cmd.RightChop(8)));
 			if (bWalking && BotClock < WaitWalkUntil)
+			{
+				BotCmdQueue.Insert(Cmd, 0);
+				BotCmdResume = BotClock + 0.25f;
+				break;
+			}
+			WaitWalkUntil = -1.f;
+			BotCmdResume = BotClock + 0.5f;
+			break;
+		}
+		if (Cmd.StartsWith(TEXT("waitready")))
+		{
+			// Until the loading cover is gone (the island in, its art unpacked, the shaders made), at most N s: pictures
+			// taken on fixed waits caught the loading screen at 1280x720 (uishots' first four, 12-07).
+			if (WaitWalkUntil < 0.f) WaitWalkUntil = BotClock + FMath::Max(1.f, FCString::Atof(*Cmd.RightChop(9)));
+			const FWRFlow* Flow = UI.IsValid() ? UI->GetFlow() : nullptr;
+			if (Flow && Flow->GetCover() != FWRFlow::ECover::None && BotClock < WaitWalkUntil)
 			{
 				BotCmdQueue.Insert(Cmd, 0);
 				BotCmdResume = BotClock + 0.25f;

@@ -614,7 +614,7 @@ bool WRGod::IsDevCommand(const TArray<FString>& Args)
 		TEXT("creaturefree"), TEXT("creaturehp"), TEXT("equip"), TEXT("give"), TEXT("hazard"), TEXT("hearthlevel"), TEXT("hitpiece"),
 		TEXT("hitplayer"), TEXT("hold"), TEXT("hour"), TEXT("hurtpack"), TEXT("packs"), TEXT("raid"), TEXT("saveworld"), TEXT("skill"),
 		TEXT("skillstat"), TEXT("skillxp"), TEXT("spawnat"), TEXT("starve"), TEXT("tamedev"), TEXT("tamestat"), TEXT("torpor"), TEXT("tp"),
-		TEXT("water"), TEXT("wear"), TEXT("weather"), TEXT("wildlife") };
+		TEXT("water"), TEXT("wear"), TEXT("weather"), TEXT("wildlife"), TEXT("unhurt") };
 	return Dev.Contains(Args[0]);
 }
 

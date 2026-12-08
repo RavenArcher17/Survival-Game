@@ -1401,16 +1401,18 @@ namespace WRInvTab
 					.OnClicked_Lambda([this](const FPointerEvent& Ev) { ClickedEquipSlot(Ev, e); })
 					.OnDropped_Lambda([this](EWRSlotKind From, int32 Idx) { DroppedOnEquipSlot(From, Idx, e); })
 				]
-				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(10.f * U, 0.f, 0.f, 0.f)
+				// What's left of the column, wrapped (12-07: a fixed 150 ran past the equipment column at 1280x720, its "A torch
+				// or lantern goes here" cut to "A torch or l").
+				+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center).Padding(10.f * U, 0.f, 0.f, 0.f)
 				[
-					SNew(SBox).WidthOverride(150.f * U)
+					SNew(SBox).MaxDesiredWidth(150.f * U)
 					[
 						SNew(SVerticalBox)
 						+ SVerticalBox::Slot().AutoHeight()[WRUI::Text(LOCTEXT("SlotLight", "Light"), WRUI::Caps(11), WRUI::Ink2)]
 						+ SVerticalBox::Slot().AutoHeight()
 						[
 							WRUI::Text(TAttribute<FText>::CreateLambda([this]() { const FWRItemDef* D = DefOf(StackAt(EWRSlotKind::Equipment, e)); return D ? FText::FromString(D->Name) : LOCTEXT("NoLight", "A torch or lantern goes here"); }),
-								WRUI::Body(12, 700), TAttribute<FSlateColor>::CreateLambda([this]() { return FSlateColor(DefOf(StackAt(EWRSlotKind::Equipment, e)) ? WRUI::Ink : WRUI::Ink3); }))
+								WRUI::Body(12, 700), TAttribute<FSlateColor>::CreateLambda([this]() { return FSlateColor(DefOf(StackAt(EWRSlotKind::Equipment, e)) ? WRUI::Ink : WRUI::Ink3); }), false, true)
 						]
 						+ SVerticalBox::Slot().AutoHeight()
 						[
@@ -1428,7 +1430,7 @@ namespace WRInvTab
 								return FText::FromString(bOn ? FString::Printf(TEXT("Lit · %d min left"), Min)
 									: S->Durability > 0.f ? FString::Printf(TEXT("Out · %d min left · %s to light"), Min, *Key)
 									: FString::Printf(TEXT("Empty · needs tallow · %s"), *Key));
-							}), WRUI::Body(11, 500), WRUI::Ink3)
+							}), WRUI::Body(11, 500), WRUI::Ink3, false, true)
 						]
 					]
 				];

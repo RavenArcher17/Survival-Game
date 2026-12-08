@@ -82,7 +82,12 @@ function Show($s) { if ($s) { "hour {0:N2}: sun {1:N1} deg {2:N2} lux, moon {3:N
 $start = $skies | Select-Object -First 1
 Check 'a new world starts at clock.startHour (8:00, day 1; the bot joins a few game minutes in)' ($start -and $start.day -eq 1 -and $start.hour -ge 8 -and $start.hour -lt 8.6) (Show $start)
 $noon = Near 12; $dusk = Near 19.7; $night = Near 0
-Check 'noon: the sun is high and bright, no moon' ($noon -and $noon.sun -gt 55 -and $noon.sunLux -gt 5 -and $noon.moonLux -eq 0 -and $noon.ev -lt 0) (Show $noon)  # by day the camera may brighten further than at night (floor sky.dayMinEV100, -2)
+# By day the exposure floor is the ground's own (WRSky): sky.dayMinEV100 in the open, sky.volcanicDayMinEV100 over the
+# Volcanic's black rock (not opened up to grey), where the bot's hut stands on L_Island.
+$sky = (Get-Content (Join-Path $root 'Data\tuning.json') -Raw | ConvertFrom-Json).sky
+$onLava = Select-String -Path "$out\client.log" -Pattern 'SKY ground biome volcanic' -Quiet
+$dayFloor = if ($onLava) { [double]$sky.volcanicDayMinEV100 } else { [double]$sky.dayMinEV100 }
+Check 'noon: the sun is high and bright, no moon, the ground''s day exposure floor' ($noon -and $noon.sun -gt 55 -and $noon.sunLux -gt 5 -and $noon.moonLux -eq 0 -and [math]::Abs($noon.ev - $dayFloor) -lt 0.3) ("{0}; day floor {1} ({2})" -f (Show $noon), $dayFloor, $(if ($onLava) { 'Volcanic ground' } else { 'open ground' }))
 Check 'sunset: the sun is low in the west and still up' ($dusk -and $dusk.sun -gt 0 -and $dusk.sun -lt 12 -and $dusk.sunLux -gt 0) (Show $dusk)
 Check 'midnight: the sun is down and off, the moon is up and lights the island' ($night -and $night.sun -lt -40 -and $night.sunLux -eq 0 -and $night.moon -gt 40 -and $night.moonLux -gt 0.2) (Show $night)
 Check 'midnight: exposure keeps the night dark (min EV100 at sky.nightMinEV100)' ($night -and $night.ev -gt 0) (Show $night)

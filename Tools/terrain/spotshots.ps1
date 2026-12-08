@@ -3,7 +3,9 @@
 # (bot commands, wr.Cam X Y Z Yaw Pitch for a free camera, WRHour, ...); a scene picture follows each spot.
 #   spotshots.ps1 -Port 7871 -Out <folder> -Spots 'lava_day=WRHour 12;wr.Cam -40000 85000 9000 90 -20', 'lava_night=WRHour 0.5'
 # -Ui takes "shot showui" pictures (HUD included) instead of HighResShot. -Map L_Wildreach shoots the round island's map.
-param([int]$Port = 7838, [string]$Out = '', [string[]]$Spots = @(), [switch]$Ui, [int]$Res = 1600, [string]$Map = 'L_Island')
+param([int]$Port = 7838, [string]$Out = '', [string[]]$Spots = @(), [switch]$Ui, [int]$Res = 1600, [string]$Map = 'L_Island', [string]$Tune = '')
+# -Tune key:value,key:value: tuning overrides for both (-wrtune), e.g. perf.freezeLooks:0 to compare a look built the old way.
+$tuneArg = if ($Tune) { " -wrtune=$Tune" } else { '' }
 $lock = New-Object System.Threading.Mutex($false, 'Global\WildreachUIShots')
 try { [void]$lock.WaitOne() } catch [System.Threading.AbandonedMutexException] { }
 $env:UE_SKIP_UBT_SDK_SETUP = '1'
@@ -28,9 +30,9 @@ foreach ($s in $Spots) {
 	$labels += $label
 }
 $cmds += 'wait 2'
-$s = Start-Process $ue -ArgumentList "`"$project`" /Game/Maps/$Map -server -nullrhi -unattended -nosound -port=$Port -wrworld=spotshots -abslog=`"$logs\server.log`"" -PassThru -WindowStyle Hidden
+$s = Start-Process $ue -ArgumentList "`"$project`" /Game/Maps/$Map -server -nullrhi -unattended -nosound -port=$Port -wrworld=spotshots$tuneArg -abslog=`"$logs\server.log`"" -PassThru -WindowStyle Hidden
 Start-Sleep -Seconds 30
-$c = Start-Process $ue -ArgumentList "`"$project`" 127.0.0.1:${Port}?Path=fire?WRName=${name} -game -windowed -ResX=$Res -ResY=$h -unattended -nosound -wrbot `"-ExecCmds=t.MaxFPS 60`" `"-wrbotcmds=$($cmds -join '|')`" -abslog=`"$logs\client.log`"" -PassThru
+$c = Start-Process $ue -ArgumentList "`"$project`" 127.0.0.1:${Port}?Path=fire?WRName=${name} -game -windowed -ResX=$Res -ResY=$h -unattended -nosound -wrbot$tuneArg `"-ExecCmds=t.MaxFPS 60`" `"-wrbotcmds=$($cmds -join '|')`" -abslog=`"$logs\client.log`"" -PassThru
 $deadline = (Get-Date).AddSeconds(180 + 25 * $labels.Count)
 while ((Get-Date) -lt $deadline -and -not $c.HasExited) {
 	Start-Sleep -Seconds 5

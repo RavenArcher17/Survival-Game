@@ -252,6 +252,34 @@ namespace WRLandHfImpl
 		D.HfHeights.SetNumUninitialized(int32(Count));
 		for (int64 k = 0; k < Count; ++k) D.HfHeights[int32(k)] = uint16(Bytes[int32(k * 2)]) | (uint16(Bytes[int32(k * 2 + 1)]) << 8);
 		if (bSurface) D.HfSurface = TArray<uint8>(Bytes.GetData() + Count * 2, int32(Count));
+		// The sea floor falls away over the heightfield's last band ("edgeFall": [band m, depth m]). The ground stops at its
+		// edge, and where its floor was still shallow there the clear water showed a straight-edged shelf with nothing past
+		// it, a slab on the sea from the Eyrie (12-07). Underwater samples only, eased down toward the depth; land never moves.
+		if (const TArray<TSharedPtr<FJsonValue>>* EF = nullptr; J->TryGetArrayField(TEXT("edgeFall"), EF) && EF->Num() >= 2)
+		{
+			const float Band = FMath::Max(D.HfStep, float((*EF)[0]->AsNumber()));
+			const float Deep = float((*EF)[1]->AsNumber());
+			const int32 N = D.HfN, In = FMath::Min(N / 2, FMath::CeilToInt(Band / D.HfStep));
+			int32 Lowered = 0;
+			const auto Fall = [&](int32 i, int32 j)
+			{
+				const int32 Edge = FMath::Min(FMath::Min(i, j), FMath::Min(N - 1 - i, N - 1 - j));
+				if (Edge >= In) return;
+				uint16& U = D.HfHeights[j * N + i];
+				const float H = (float(U) - D.HfOffset) / D.HfUnits;
+				if (H >= 0.f || Deep >= H) return;
+				const float T = 1.f - float(Edge) / float(In);
+				const float S = T * T * (3.f - 2.f * T);
+				U = uint16(FMath::Clamp(FMath::RoundToInt(D.HfOffset + FMath::Lerp(H, Deep, S) * D.HfUnits), 0, 65535));
+				++Lowered;
+			};
+			for (int32 j = 0; j < N; ++j)
+			{
+				if (j < In || j >= N - In) { for (int32 i = 0; i < N; ++i) Fall(i, j); }
+				else { for (int32 i = 0; i < In; ++i) { Fall(i, j); Fall(N - 1 - i, j); } }
+			}
+			UE_LOG(LogWildreach, Log, TEXT("LAND %s: the sea floor falls to %.0f m over its last %.0f m (%d samples)"), *D.Id.ToString(), Deep, Band, Lowered);
+		}
 		D.bHeightfield = true;
 		const float Span = (D.HfN - 1) * D.HfStep;
 		D.MapBox = FBox2D(D.HfOrigin, D.HfOrigin + FVector2D(Span, Span));

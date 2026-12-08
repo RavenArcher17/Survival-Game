@@ -165,7 +165,8 @@ namespace WRSkyDetail
 		}
 	}
 
-	/** wr.Pick FracX FracY: what lies along the view's ray through that point of the screen (0..1 across, 0..1 down). */
+	/** wr.Pick FracX FracY [Metres]: what lies along the view's ray through that point of the screen (0..1 across, 0..1
+	 *  down), out to Metres (120 by default; a far shape needs more). */
 	static void Pick(const TArray<FString>& Args, UWorld* World)
 	{
 		APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr;
@@ -175,7 +176,7 @@ namespace WRSkyDetail
 		const FVector2D Px(FCString::Atof(*Args[0]) * W, FCString::Atof(*Args[1]) * H);
 		FVector O, Dir;
 		if (!UGameplayStatics::DeprojectScreenToWorld(PC, Px, O, Dir)) return;
-		const float Reach = 12000.f;
+		const float Reach = Args.Num() > 2 ? FMath::Max(1.f, FCString::Atof(*Args[2])) * 100.f : 12000.f;
 		const FVector E = O + Dir * Reach;
 		FHitResult Hit;
 		FCollisionQueryParams Q(SCENE_QUERY_STAT(WRPick), true);

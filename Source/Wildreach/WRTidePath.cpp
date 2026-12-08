@@ -79,14 +79,6 @@ namespace WRTidePathImpl
 	TMap<TWeakObjectPtr<AWRCharacterBase>, FTpShield>& TpShields() { static TMap<TWeakObjectPtr<AWRCharacterBase>, FTpShield> M; return M; }
 	/** Server: Flash freeze's per-target wait. */
 	TMap<TWeakObjectPtr<const AActor>, double>& TpFroze() { static TMap<TWeakObjectPtr<const AActor>, double> M; return M; }
-	float TpStrength(const AActor* Who)
-	{
-		const UWRPathComponent* P = UWRPathComponent::FindFor(Who);
-		if (!P || !P->IsActivePath(TpPathId)) return 0.f;
-		const float Max = FMath::Max(1.f, TpT(TEXT("lookMaxPoints"), 60.f));
-		const float S = FMath::SmoothStep(0.08f, 1.f, FMath::Clamp(float(P->GetSpent(TpPathId)) / Max, 0.f, 1.f));
-		return P->GetMainPath() == TpPathId ? S : S * WRTune(TEXT("pathMarks.subScale"), 0.6f);
-	}
 	bool TpSoaked(const AActor* Who) { return TpTagged(Who, WRTags::Status_Soak); }
 }
 using namespace WRTidePathImpl;

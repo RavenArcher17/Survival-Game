@@ -739,7 +739,7 @@ void AWRSkyLift::Tick(float DeltaSeconds)
 	// The pawl holds it the moment nobody is cranking: the cranker left the winch and the cage. (Standing on the cage counts
 	// wherever the server last placed you: a client's survivor moves here only when its moves arrive, so through a hitch on
 	// that machine it trails the rising cage by metres, and the pawl caught a rider who never left it, 12-02.)
-	const auto OnCage = [this](const AWRCharacterBase* Who) { const UPrimitiveComponent* B = Who ? Who->GetMovementBase() : nullptr; return B && B->GetOwner() == this; };
+	const auto OnCage = [this](const AWRCharacterBase* Who) { const UPrimitiveComponent* B = Who ? Cast<UPrimitiveComponent>(Who->GetMovementBaseObject()) : nullptr; return B && B->GetOwner() == this; };
 	AWRCharacterBase* C = Cranker.Get();
 	if (!C || !C->IsAlive() || !(Near(C->GetActorLocation()) || OnCage(C)))
 	{
@@ -2099,7 +2099,7 @@ FString UWRSkyWorld::Command(AWRPlayerController* PC, const TArray<FString>& Arg
 			Cage = FString::Printf(TEXT("; %s's cage at %.2f (floor %.1f m), moving %d, you %.0f cm over its floor"), *It->LiftId.ToString(), Pos, (It->GetActorLocation().Z + It->Rise * Pos) / 100.f,
 				It->bMoving ? 1 : 0, P.Z - (It->GetActorLocation().Z + It->Rise * Pos));
 		}
-		if (Verb == TEXT("where")) Cage += FString::Printf(TEXT("; on %s"), Me->GetMovementBase() ? *Me->GetMovementBase()->GetName() : TEXT("nothing"));
+		if (Verb == TEXT("where")) Cage += FString::Printf(TEXT("; on %s"), Me->GetMovementBaseObject() ? *Me->GetMovementBaseObject()->GetName() : TEXT("nothing"));
 		return FString::Printf(TEXT("sky at %s: in the Sky %d, zone %s, biome %s, island %s, ground %s, in the Flue %d, lift %.0f%s"), *At.ToCompactString(), WRSkyIsles::Contains(At) ? 1 : 0,
 			*Z, *WRBiome::At(PC, At).ToString(), I ? *I->Id.ToString() : TEXT("-"), bGround ? *FString::Printf(TEXT("%.0f m"), Gz / 100.f) : TEXT("-"),
 			WRSkyIsles::InFlue(At) ? 1 : 0, WRSkyIsles::LiftAt(PC, At), *Cage);

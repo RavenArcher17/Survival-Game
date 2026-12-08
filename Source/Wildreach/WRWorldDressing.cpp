@@ -736,7 +736,11 @@ void AWRDressing::Build(const TSharedPtr<FJsonObject>& Instances)
 		{
 			return false;  // pack not installed: fall back to the shapes
 		}
-		if (bServer && !A.bCollision)
+		// The cliffs' crags are solid on the round island, whose scripts keep them off its roads and passes (11-22); the
+		// Old Island laid its cliffs over its steep ground as looks only, some across its walked passes (a 24 m crag
+		// stood in the way from the middle spawn to the pass): there they stay soft, as they always were.
+		const bool bCollide = A.bCollision && (WRLand::OwnLandMap() || !KindName.EndsWith(TEXT("_cliff")));
+		if (bServer && !bCollide)
 		{
 			return true;
 		}
@@ -789,7 +793,7 @@ void AWRDressing::Build(const TSharedPtr<FJsonObject>& Instances)
 				}
 				Transforms.Emplace(Rot, Ground + FVector(0.f, 0.f, Lift - A.Sink * S), Scale);
 			}
-			UHierarchicalInstancedStaticMeshComponent* Part = MakeMeshPart(Meshes[m], A.bCollision, A.Cull);
+			UHierarchicalInstancedStaticMeshComponent* Part = MakeMeshPart(Meshes[m], bCollide, A.Cull);
 			if (A.bShadow) Part->SetCastShadow(true);
 			if (A.Tinted.Num() == 10) Part->SetNumCustomDataFloats(10);
 			{
