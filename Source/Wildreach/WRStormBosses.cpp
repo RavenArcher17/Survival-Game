@@ -1104,6 +1104,7 @@ void FWRStormBoss::ReleaseCarried(AWRBoss* Boss, bool bDrop)
 		return;
 	}
 	Who->DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
+	Who->SetDownClear(Boss);
 	Who->SetActorEnableCollision(true);
 	Who->GetCharacterMovement()->SetMovementMode(MOVE_Falling);
 	Who->Status->ClearStatus(WRTags::Status_Staggered);
@@ -1996,7 +1997,7 @@ void FWRStormBoss::HitLanded(AWRBoss* Boss, AWRCharacterBase* Victim, FName Atta
 		Victim->SetActorEnableCollision(false);
 		Victim->GetCharacterMovement()->DisableMovement();
 		Victim->AttachToActor(Boss, FAttachmentTransformRules::KeepWorldTransform);
-		Victim->SetActorRelativeLocation(FVector(Boss->GetSimpleCollisionRadius() * 0.2f, 0.f, -Boss->GetSimpleCollisionHalfHeight() - Victim->GetSimpleCollisionHalfHeight()));
+		Victim->SetActorRelativeLocation(FVector(Boss->GetSimpleCollisionRadius() * 0.2f, 0.f, -Boss->GetSimpleCollisionHalfHeight() - Victim->BodyHalfHeight()));
 		Victim->Status->Stagger(Boss->Tune(TEXT("boneDropMaxCarry"), 4.f) + 0.5f);
 		Boss->StrikeEnds = SbNow(Boss);
 		if (UWRStormBody* Body = UWRStormBody::Get(Boss)) Body->Set(WRStormFlag::Grounded, false);
@@ -2290,7 +2291,7 @@ bool FWRStormBoss::TickBeat(AWRCreatureAI* AI, AWRCreature* Self, UWRStormBody* 
 			Other->SetActorEnableCollision(false);
 			Other->GetCharacterMovement()->DisableMovement();
 			Other->AttachToActor(Self, FAttachmentTransformRules::KeepWorldTransform);
-			Other->SetActorRelativeLocation(FVector(0.f, 0.f, -Self->GetSimpleCollisionHalfHeight() - Other->GetSimpleCollisionHalfHeight()));
+			Other->SetActorRelativeLocation(FVector(0.f, 0.f, -Self->GetSimpleCollisionHalfHeight() - Other->BodyHalfHeight()));
 			WRSound::Voice(Self, TEXT("attack"));
 		}
 		return true;
@@ -2303,6 +2304,7 @@ bool FWRStormBoss::TickBeat(AWRCreatureAI* AI, AWRCreature* Self, UWRStormBody* 
 			Body->BeatStep = 12;
 			Body->BeatUntil = 0.0;
 			Other->DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
+			Other->SetDownClear(Self);
 			Other->SetActorEnableCollision(true);
 			Other->GetCharacterMovement()->SetMovementMode(MOVE_Falling);
 			if (UWRStormBody* Prey = UWRStormBody::Get(Other)) Prey->SnatchedBy = nullptr;

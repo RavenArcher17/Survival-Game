@@ -209,6 +209,12 @@ void AWRCharacterBase::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	UpdateVisuals(DeltaSeconds);
+	// Where it last stood free, for a grab's release to sweep out from (SetDownClear).
+	if (HasAuthority() && GetActorEnableCollision() && !GetAttachParentActor() && GetCharacterMovement() && GetCharacterMovement()->MovementMode != MOVE_None)
+	{
+		LastFreeAt = GetActorLocation();
+		bHasFreeAt = true;
+	}
 	// The Wind path's movement (every machine the same: Lift's jump, the air hop, the air dash's airtime).
 	WRWind::TickMovement(this, DeltaSeconds);
 
@@ -367,6 +373,183 @@ void AWRCharacterBase::SetCombatTag(const FGameplayTag& Tag, bool bOn)
 			AbilitySystem->RemoveLooseGameplayTag(Tag);
 		}
 	}
+}
+
+namespace WRSetDownImpl
+{
+	// A standing body's room, a touch smaller than its capsule so resting on the floor or brushing a wall still fits.
+	static FCollisionShape Room(const AWRCharacterBase* C)
+	{
+		return FCollisionShape::MakeCapsule(FMath::Max(5.f, C->BodyRadius() - 3.f), FMath::Max(10.f, C->BodyHalfHeight() - 5.f));
+	}
+	static FCollisionQueryParams Query(const AWRCharacterBase* C, const AActor* Holder)
+	{
+		FCollisionQueryParams Params(SCENE_QUERY_STAT(WRSetDown), false, C);
+		if (Holder) Params.AddIgnoredActor(Holder);
+		return Params;
+	}
+	static bool Fits(const AWRCharacterBase* C, const AActor* Holder, const FVector& At)
+	{
+		return AWRCharacterBase::BodyFitsAt(C->GetWorld(), At, C->BodyRadius(), C->BodyHalfHeight(), Query(C, Holder));
+	}
+	// Where a body stood: the holder's own floor, with this body's feet on it (a holder shorter than it has its middle
+	// lower than this body's).
+	static FVector Stood(const AWRCharacterBase* C, const AActor* Holder)
+	{
+		return Holder->GetActorLocation() + FVector(0.f, 0.f, C->BodyHalfHeight() + 5.f - Holder->GetSimpleCollisionHalfHeight());
+	}
+	// A spot in the open from where the holder stood (not through a wall into the next passage or out of the cave).
+	static bool InSight(const AWRCharacterBase* C, const AActor* Holder, const FVector& At)
+	{
+		FHitResult Hit;
+		return !Holder || !C->GetWorld()->LineTraceSingleByChannel(Hit, Stood(C, Holder), At, ECC_Pawn, Query(C, Holder));
+	}
+	// Room there and in the open from the holder: a body wholly inside a thick wall touches none of the cave's one-sided
+	// surfaces, and the room test alone passed it (12-08: let go 42 cm into the Sinkroot squeeze, it fell through the floor).
+	static bool Clear(const AWRCharacterBase* C, const AActor* Holder, const FVector& At)
+	{
+		return Fits(C, Holder, At) && InSight(C, Holder, At);
+	}
+}
+
+float AWRCharacterBase::BodyRadius() const
+{
+	return GetCapsuleComponent() ? GetCapsuleComponent()->GetScaledCapsuleRadius() : 34.f;
+}
+
+float AWRCharacterBase::BodyHalfHeight() const
+{
+	return GetCapsuleComponent() ? GetCapsuleComponent()->GetScaledCapsuleHalfHeight() : 88.f;
+}
+
+bool AWRCharacterBase::BodyFitsAt(const UWorld* World, const FVector& At, float Radius, float HalfHeight, const FCollisionQueryParams& Params)
+{
+	if (!World) return true;
+	const FCollisionShape FitShape = FCollisionShape::MakeCapsule(FMath::Max(5.f, Radius - 3.f), FMath::Max(10.f, HalfHeight - 5.f));
+	if (World->OverlapBlockingTestByChannel(At, FQuat::Identity, ECC_Pawn, FitShape, Params)) return false;
+	// Every way out: a one-sided surface only answers a sweep that starts in it and moves into it (sunk 60 cm into a floor,
+	// a sweep up out of it reports nothing).
+	for (const FVector& Dir : { FVector(0.f, 0.f, -1.f), FVector(1.f, 0.f, 0.f), FVector(-1.f, 0.f, 0.f), FVector(0.f, 1.f, 0.f), FVector(0.f, -1.f, 0.f), FVector(0.f, 0.f, 1.f) })
+	{
+		FHitResult Hit;
+		if (World->SweepSingleByChannel(Hit, At, At + Dir * 2.f, FQuat::Identity, ECC_Pawn, FitShape, Params) && Hit.bStartPenetrating) return false;
+	}
+	return true;
+}
+
+FVector AWRCharacterBase::StandOnFloor(const AActor* Holder, const FVector& At) const
+{
+	// The first surface under its middle, if it's above its feet: its feet are in the floor (a hold puts a body by the
+	// holder's own feet, and a holder standing lower sinks it: 12-08, a Rootcoil held the walker 65 cm into the Sinkroot's
+	// floor, which holds from above only, and let go it fell through). A ray, as a sweep that starts in a surface passes it.
+	const UWorld* World = GetWorld();
+	const float HH = BodyHalfHeight();
+	FHitResult Floor;
+	if (World && World->LineTraceSingleByChannel(Floor, At, At - FVector(0.f, 0.f, HH + 20.f), ECC_Pawn, WRSetDownImpl::Query(this, Holder)) && Floor.ImpactPoint.Z > At.Z - HH + 2.f)
+	{
+		return FVector(At.X, At.Y, Floor.ImpactPoint.Z + HH + 5.f);
+	}
+	return At;
+}
+
+FVector AWRCharacterBase::FreeWayTo(const AActor* Holder, const FVector& Want) const
+{
+	const UWorld* World = GetWorld();
+	if (!World || !bHasFreeAt) return Want;
+	const FCollisionQueryParams Params = WRSetDownImpl::Query(this, Holder);
+	FVector Spot = Want;
+	FHitResult Hit;
+	if (World->SweepSingleByChannel(Hit, LastFreeAt, Want, FQuat::Identity, ECC_Pawn, WRSetDownImpl::Room(this), Params))
+	{
+		Spot = Hit.bStartPenetrating ? LastFreeAt : Hit.Location;
+	}
+	// A ray down the middle of the way as well: it meets a surface whichever way it faces, where a sweep passes one seen
+	// from behind (12-08: the Sinkroot squeeze's side let a sweep from the chamber through into the rock beyond, where
+	// there's no floor that faces up, and a body let go there fell 25 m).
+	FHitResult Ray;
+	if (World->LineTraceSingleByChannel(Ray, LastFreeAt, Want, ECC_Pawn, Params))
+	{
+		const FVector Dir = (Want - LastFreeAt).GetSafeNormal();
+		const float Short = FMath::Max(0.f, Ray.Distance - BodyRadius() - 10.f);
+		if (Short < FVector::Dist(LastFreeAt, Spot)) Spot = LastFreeAt + Dir * Short;
+	}
+	return Spot;
+}
+
+FVector AWRCharacterBase::ClearSpotFrom(const AActor* Holder, const FVector& Want) const
+{
+	const UWorld* World = GetWorld();
+	if (!World || !Holder || WRSetDownImpl::Clear(this, Holder, Want))
+	{
+		return Want;
+	}
+	// Out from where the holder stands toward the spot, stopping short of whatever is in the way.
+	const FVector From = WRSetDownImpl::Stood(this, Holder);
+	FHitResult Hit;
+	if (!World->SweepSingleByChannel(Hit, From, Want, FQuat::Identity, ECC_Pawn, WRSetDownImpl::Room(this), WRSetDownImpl::Query(this, Holder)))
+	{
+		return Want;
+	}
+	return Hit.bStartPenetrating ? From : Hit.Location;
+}
+
+void AWRCharacterBase::SetDownClear(const AActor* Holder)
+{
+	UWorld* World = GetWorld();
+	const FVector At = GetActorLocation();
+	if (!World) return;
+	// Out from where it last stood free toward where it was let go: a sweep that starts in the open stops at the first rock
+	// face it meets, as the movement's own do. (A body wholly inside the rock sees every surface from behind, and no test
+	// of the spot itself finds the rock: 12-08, let go in the Sinkroot squeeze's rock, every overlap and sweep there
+	// said it fitted, and it fell through into the Iron Seam.)
+	if (bHasFreeAt && FVector::Dist(LastFreeAt, At) < WRTune(TEXT("grab.setDownReach"), 6000.f))
+	{
+		const FVector Spot = StandOnFloor(Holder, FreeWayTo(Holder, At));
+		if (Spot.Equals(At, 1.f))
+		{
+			// A clear way there from the open, and its feet over the floor: it's in the open too.
+			UE_LOG(LogWildreach, Verbose, TEXT("SETDOWN %s let go at %s by %s: a clear way from where it stood free (%s)"), *GetName(), *At.ToCompactString(), Holder ? *Holder->GetName() : TEXT("nothing"), *LastFreeAt.ToCompactString());
+			return;
+		}
+		SetActorLocation(Spot, false, nullptr, ETeleportType::TeleportPhysics);
+		UE_LOG(LogWildreach, Log, TEXT("SETDOWN %s let go at %s by %s (it stood free at %s): set down %.0f cm off at %s"), *GetName(), *At.ToCompactString(),
+			Holder ? *Holder->GetName() : TEXT("nothing"), *LastFreeAt.ToCompactString(), FVector::Dist(At, Spot), *Spot.ToCompactString());
+		return;
+	}
+	UE_LOG(LogWildreach, Log, TEXT("SETDOWN %s let go at %s: no free place on record (%s, %.0f m off)"), *GetName(), *At.ToCompactString(), bHasFreeAt ? TEXT("too far") : TEXT("none"), bHasFreeAt ? FVector::Dist(LastFreeAt, At) / 100.f : 0.f);
+	if (WRSetDownImpl::Clear(this, Holder, At))
+	{
+		return;
+	}
+	FVector Spot = ClearSpotFrom(Holder, At);
+	if (!WRSetDownImpl::Clear(this, Holder, Spot))
+	{
+		// Back toward the holder is blocked too (a smaller holder in a squeeze): the nearest room round where it was let
+		// go, up a little first, then out in rings; and last of all, on top of the holder.
+		bool bFound = false;
+		const float R = BodyRadius();
+		for (int32 Ring = 0; Ring <= 3 && !bFound; ++Ring)
+		{
+			const float Out = Ring * (R + 40.f);
+			const int32 Ways = Ring == 0 ? 1 : 8;
+			for (int32 W = 0; W < Ways && !bFound; ++W)
+			{
+				const float A = W * UE_TWO_PI / Ways;
+				for (const float Up : { 0.f, 60.f, 140.f })
+				{
+					const FVector Try = At + FVector(FMath::Cos(A) * Out, FMath::Sin(A) * Out, Up);
+					if (WRSetDownImpl::Fits(this, Holder, Try) && WRSetDownImpl::InSight(this, Holder, Try)) { Spot = Try; bFound = true; break; }
+				}
+			}
+		}
+		if (!bFound && Holder)
+		{
+			Spot = Holder->GetActorLocation() + FVector(0.f, 0.f, Holder->GetSimpleCollisionHalfHeight() + BodyHalfHeight() + 20.f);
+		}
+	}
+	SetActorLocation(Spot, false, nullptr, ETeleportType::TeleportPhysics);
+	UE_LOG(LogWildreach, Log, TEXT("SETDOWN %s let go in rock at %s by %s: set down %.0f cm away at %s"), *GetName(), *At.ToCompactString(),
+		Holder ? *Holder->GetName() : TEXT("nothing"), FVector::Dist(At, Spot), *Spot.ToCompactString());
 }
 
 void AWRCharacterBase::MulticastStanceBreak_Implementation(bool bBroken)

@@ -118,6 +118,33 @@ public:
 	bool IsSwinging() const;
 	/** A combat window / state tag: the server's replicates (TagOnly); the owning client adds its own copy at once. */
 	void SetCombatTag(const FGameplayTag& Tag, bool bOn);
+
+	// --- Grabs and carries: held with its collision off, so it can be drawn into rock ---
+	/** The nearest spot to Want on the line out from the holder's middle where this body fits (Want itself when it's
+	 *  clear; the holder's middle when even the first step out is blocked). */
+	FVector ClearSpotFrom(const AActor* Holder, const FVector& Want) const;
+	/** Just let go by whatever held it: swept out from where it last stood free toward where it was let go, so it stops at
+	 *  the first rock face on the way (a grab in a cave never leaves it in the wall); with no such place, set down where it
+	 *  fits (back toward the holder, or the nearest spot that does). */
+	void SetDownClear(const AActor* Holder);
+	/** Its capsule's size whether its collision is on or not (GetSimpleCollisionRadius / HalfHeight read 0 while it's
+	 *  off, as it is in a grab or a saddle: the grabs held bodies and the set-down tested them as 5 cm across, 12-08). */
+	float BodyRadius() const;
+	float BodyHalfHeight() const;
+	/** Server: the last place it was free (moving under its own movement, collision on, attached to nothing: the movement
+	 *  keeps a body out of the rock there). A grab's release sweeps out from here. */
+	FVector LastFreeAt = FVector::ZeroVector;
+	bool bHasFreeAt = false;
+	/** Server: as far as a body gets from where it last stood free toward Want before it meets rock (Want when the way is
+	 *  clear, or when it has stood nowhere free yet). */
+	FVector FreeWayTo(const AActor* Holder, const FVector& Want) const;
+	/** At, raised to stand on the floor under its middle when its feet are in it (else At). */
+	FVector StandOnFloor(const AActor* Holder, const FVector& At) const;
+	/** Room for a standing body (a capsule) at At, a touch smaller so resting on a floor still fits: no overlap, and no short
+	 *  sweep any way out starts in a surface (the caves' generated rock is one-sided: a sweep that starts in a surface and
+	 *  moves into it says so, as the movement's does). A body wholly inside the rock sees every surface from behind and
+	 *  passes both, so a release doesn't lean on this (SetDownClear sweeps from where it stood free). */
+	static bool BodyFitsAt(const UWorld* World, const FVector& At, float Radius, float HalfHeight, const FCollisionQueryParams& Params);
 	/** This machine: the last time a press was refused for stamina (the HUD flashes the bar). */
 	double StaminaRefusedAt = -100.0;
 	/** Worn + held kg over the equip load max, x100 (server sets it; the owner's roll and HUD read it). */

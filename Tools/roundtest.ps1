@@ -32,8 +32,10 @@ $rooms = @("WRTeleport $($pts.seller)", "wait 5", "WRGive meadow_oats 6", "wait 
 $avenue = @('-5244 -6976', '-10593 -14777', '-15668 -22766', '-23500 -34800')
 # Both start in Hearthmoot whatever their paths: a Fire or Frost newcomer wakes in their own land's camp since those were
 # built (11-20), so each is brought to the plaza first.
+# (The city's frames are taken 30 s after arriving: the first seconds there run about 40 ms while its people and
+# buildings come in, and settle at about 16; 12-08.)
 $walker = @('WRBotPause 1', 'WRFlow quiet on', 'WRFlow hints off', 'wait 20', 'WRTeleport 0 3000', 'wait 5', 'WRHour 12', 'stat unit', 'wait 2',
-	'WRLook 270 -5', 'wait 3', 'wr.FrameStats 6', 'wait 8') + $rooms +
+	'WRLook 270 -5', 'wait 30', 'wr.FrameStats 6', 'wait 8') + $rooms +
 	@($avenue | ForEach-Object { "WRWalkTo $_"; 'wait 45' }) +
 	@('WRTeleport -66000 -97000', 'wait 6', 'WRWalkTo -77000 -113900', 'wait 40',
 	'WRLook 56 -3', 'wait 2', 'wr.FrameStats 6', 'wait 8',

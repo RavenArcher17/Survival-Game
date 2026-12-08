@@ -258,6 +258,29 @@ namespace WRSkyDetail
 	static FAutoConsoleCommandWithWorldAndArgs HideClassCommand(TEXT("wr.HideClass"),
 		TEXT("wr.HideClass Name [0|1]: hides (or shows) every drawn thing whose class name holds Name (look checks)."),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&HideClass));
+
+	/** Frame-cost checks: an actor class's ticks off (and its components') and back, to see what they cost (wr.FrameStats). */
+	static void TickClass(const TArray<FString>& Args, UWorld* World)
+	{
+		if (!World || Args.Num() < 1) return;
+		const bool bOn = Args.Num() > 1 && Args[1] == TEXT("1");
+		int32 Actors = 0, Comps = 0;
+		for (TActorIterator<AActor> It(World); It; ++It)
+		{
+			if (!It->GetClass()->GetName().Contains(Args[0])) continue;
+			It->SetActorTickEnabled(bOn);
+			++Actors;
+			TInlineComponentArray<UActorComponent*> Parts(*It);
+			for (UActorComponent* C : Parts)
+			{
+				if (C && C->PrimaryComponentTick.bCanEverTick) { C->SetComponentTickEnabled(bOn); ++Comps; }
+			}
+		}
+		UE_LOG(LogWildreach, Log, TEXT("TICKCLASS %s: %d actors, %d components %s"), *Args[0], Actors, Comps, bOn ? TEXT("ticking") : TEXT("stopped"));
+	}
+	static FAutoConsoleCommandWithWorldAndArgs TickClassCommand(TEXT("wr.TickClass"),
+		TEXT("wr.TickClass Name [0|1]: stops (or starts) the ticks of every actor whose class name holds Name, and its components' (frame-cost checks)."),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&TickClass));
 	static FAutoConsoleCommandWithWorldAndArgs PickCommand(TEXT("wr.Pick"),
 		TEXT("wr.Pick FracX FracY: logs what lies along the view's ray through that point of the screen (look checks)."),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&Pick));

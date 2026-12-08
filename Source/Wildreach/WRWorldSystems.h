@@ -434,6 +434,13 @@ public:
 	FVector WorkAt = FVector::ZeroVector;
 	/** Server, masters: there was ground under WorkAt (till then held there, not falling: a layer's floor cooks after them). */
 	bool bGroundedAtWork = false;
+	/** Server, masters: walking back to WorkAt, the nearest it got and how long since it got nearer (a slope it can't
+	 *  climb, someone standing in the way: it rests where it is a while rather than walking at it for ever). */
+	FVector WorkGoal = FVector::ZeroVector;
+	float WorkNearest = 0.f;
+	float WorkNoNearer = 0.f;
+	double WorkRestUntil = 0.0;
+	bool bWorkStuckSaid = false;
 	FRotator WorkFacing = FRotator::ZeroRotator;
 	FName WorkClip;
 	float WorkEvery = 3.f;

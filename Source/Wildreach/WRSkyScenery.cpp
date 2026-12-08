@@ -77,6 +77,22 @@ void AWRSkyScenery::Tick(float DeltaSeconds)
 		FRotator R;
 		PC->GetPlayerViewPoint(View, R);
 	}
+	// Far from everyone (the isles seen from below, 40 km off) the slow swings, turns and flaps step twice a second: every
+	// step moves each part of each piece, and 108 pieces doing it every frame were 1.5 ms of every frame in Hearthmoot.
+	{
+		float NearSq = FVector::DistSquared(View, GetActorLocation());
+		if (GetNetMode() == NM_DedicatedServer)
+		{
+			NearSq = TNumericLimits<float>::Max();
+			for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+			{
+				if (const APawn* P = It->Get() ? It->Get()->GetPawn() : nullptr) NearSq = FMath::Min(NearSq, FVector::DistSquared(P->GetActorLocation(), GetActorLocation()));
+			}
+		}
+		const float NearRange = WRTune(TEXT("skyWorld.nearTickRange"), 30000.f);
+		const float Every = NearSq > NearRange * NearRange ? WRTune(TEXT("skyWorld.farTickSeconds"), 0.5f) : 0.f;
+		if (!FMath::IsNearlyEqual(PrimaryActorTick.TickInterval, Every)) SetActorTickInterval(Every);
+	}
 	if (Swing)
 	{
 		if (Kind == TEXT("great_kite") || Kind == TEXT("kite_field"))

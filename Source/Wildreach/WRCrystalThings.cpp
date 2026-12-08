@@ -890,8 +890,31 @@ void UWRCrystalWorld::StepVenn(float Dt)
 		// of it is a world yaw on the Old Island; a map file turns it with the shrine's hall.
 		const float Edge = CtTn(TEXT("crystalWorld.venn.nightRadius"), 420.f);
 		const FVector Dir = FRotator(0.f, CtTn(TEXT("crystalWorld.venn.nightYaw"), 230.f) + FWRCrystalData::Get().TurnAt(Sh->Hall), 0.f).Vector();
-		Spot = FVector(Sh->At.X, Sh->At.Y, Sh->At.Z + 100.f) + Dir * Edge;
+		const FVector Middle(Sh->At.X, Sh->At.Y, Sh->At.Z + 100.f);
+		Spot = Middle + Dir * Edge;
 		Face = (-Dir).Rotation();
+		// Floor she can stand on, in toward the middle from there: on the round island 4.2 m out is the hall's steep side,
+		// and she slid off it and walked back at it all night ("stuck and failed to move" every second). None: her bench.
+		const float Half = Venn->GetSimpleCollisionHalfHeight(), Rad = Venn->GetSimpleCollisionRadius();
+		const FCollisionQueryParams Q(SCENE_QUERY_STAT(WRVennSpot), false, Venn);
+		bool bStand = false;
+		for (float R = Edge; R >= 0.f && !bStand; R -= 60.f)
+		{
+			const FVector Try = Middle + Dir * R;
+			FHitResult Floor, Wall;
+			if (!World->LineTraceSingleByChannel(Floor, Try + FVector(0.f, 0.f, 150.f), Try - FVector(0.f, 0.f, 400.f), ECC_WorldStatic, Q)) continue;
+			if (Floor.ImpactNormal.Z < CtTn(TEXT("crystalWorld.venn.floorSlope"), 0.8f)) continue;
+			const FVector Stand = Floor.ImpactPoint + FVector(0.f, 0.f, Half + 5.f);
+			if (!AWRCharacterBase::BodyFitsAt(World, Stand, Rad, Half, Q)) continue;
+			if (World->LineTraceSingleByChannel(Wall, Middle, Stand, ECC_WorldStatic, Q)) continue;
+			Spot = Stand;
+			bStand = true;
+		}
+		if (!bStand)
+		{
+			Spot = VennHome;
+			Face = VennFace;
+		}
 	}
 	const float Unseen = CtTn(TEXT("crystalWorld.venn.unseen"), 3000.f);
 	for (FConstPlayerControllerIterator It = World->GetPlayerControllerIterator(); It; ++It)
@@ -906,7 +929,7 @@ void UWRCrystalWorld::StepVenn(float Dt)
 	Venn->WorkFacing = Face;
 	Venn->WorkSound = Phase == 1 ? FName(TEXT("crystal.fork")) : FName(TEXT("world.anvil_soft"));
 	Venn->WorkEvery = Phase == 1 ? CtTn(TEXT("crystalWorld.venn.forkEvery"), 9.f) : 3.5f;
-	UE_LOG(LogWildreach, Log, TEXT("CRYSTAL Saga Venn goes to %s"), Phase == 1 ? TEXT("the hexafoil's edge") : TEXT("her bench"));
+	UE_LOG(LogWildreach, Log, TEXT("CRYSTAL Saga Venn goes to %s at %s"), Phase == 1 && Spot != VennHome ? TEXT("the hexafoil's edge") : TEXT("her bench"), *Spot.ToCompactString());
 }
 
 // ================================================================================================ the nodes' crystals

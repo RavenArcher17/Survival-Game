@@ -1077,14 +1077,36 @@ void AWRSkyStones::Tick(float DeltaSeconds)
 	const FWRSkyIsleData& D = FWRSkyIsleData::Get();
 	const float S = Now(this);
 	const float Tell = Tn(TEXT("hazards.sky.stone.tell"), 1.f);
+	// Who could see a stone bob: this machine's view, and on the server every player. A stone at rest with nobody near
+	// keeps still (each bob moved its block and its look: five lines of them, every frame, were 1.5 ms of every frame in
+	// Hearthmoot, 40 km off; 12-08). Set off, it always drops and rises.
+	TArray<FVector, TInlineAllocator<8>> Eyes;
+	if (const APlayerController* PC = GetWorld()->GetFirstPlayerController())
+	{
+		FVector V;
+		FRotator R;
+		PC->GetPlayerViewPoint(V, R);
+		Eyes.Add(V);
+	}
+	if (HasAuthority())
+	{
+		for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+		{
+			if (const APawn* P = It->Get() ? It->Get()->GetPawn() : nullptr) Eyes.Add(P->GetActorLocation());
+		}
+	}
+	const float BobRange = Tn(TEXT("hazards.sky.stone.bobRange"), 20000.f);
+	const float Total = DropTotal();
 	for (int32 k = 0; k < Parts.Num() && k < Stones.Num(); ++k)
 	{
 		const float At = SetOffAt.IsValidIndex(k) ? SetOffAt[k] : -1000.f;
 		const float Since = S - At;
 		const FVector Home = D.Stones[Stones[k]].At;
 		// A gentle float when at rest (they bob a hand's width), the drop when set off.
+		bool bSeen = Since >= 0.f && Since <= Total;
+		for (int32 e = 0; e < Eyes.Num() && !bSeen; ++e) bSeen = FVector::DistSquared(Eyes[e], Home) < BobRange * BobRange;
 		const float Bob = 4.f * FMath::Sin(S * 0.8f + k);
-		if (Parts[k]) Parts[k]->SetWorldLocation(Home - FVector(0, 0, DropAt(Since) - Bob));
+		if (Parts[k] && bSeen) Parts[k]->SetWorldLocation(Home - FVector(0, 0, DropAt(Since) - Bob));
 		// The tell: the keel's glow flickers and dims, dust trickles, it groans (every machine, once per set-off).
 		const bool bTelling = Since >= 0.f && Since < Tell + 0.4f + Tn(TEXT("hazards.sky.stone.sinkSeconds"), 6.f);
 		if (Glows.IsValidIndex(k) && Glows[k])

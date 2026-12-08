@@ -2693,11 +2693,11 @@ void FWRSwampAI::StartHold(AWRCreature* Self, UWRSwampBody* Body, AWRCharacterBa
 	Victim->GetCharacterMovement()->DisableMovement();
 	Victim->SetActorEnableCollision(false);
 	Victim->AttachToActor(Self, FAttachmentTransformRules::KeepWorldTransform);
-	const float SelfHalf = Self->GetSimpleCollisionHalfHeight(), VicHalf = Victim->GetSimpleCollisionHalfHeight();
+	const float SelfHalf = Self->GetSimpleCollisionHalfHeight(), VicHalf = Victim->BodyHalfHeight();
 	if (bRoll)
 	{
 		// In the jaws, crosswise, at the snout; dragged down under the surface by the water.
-		Victim->SetActorRelativeLocation(FVector(Self->GetSimpleCollisionRadius() + Victim->GetSimpleCollisionRadius() * 0.5f + 40.f, 0.f, -SelfHalf + VicHalf - (bUnder ? SwcT(TEXT("murkjaw.underDepth"), 120.f) : 0.f)));
+		Victim->SetActorRelativeLocation(FVector(Self->GetSimpleCollisionRadius() + Victim->BodyRadius() * 0.5f + 40.f, 0.f, -SelfHalf + VicHalf - (bUnder ? SwcT(TEXT("murkjaw.underDepth"), 120.f) : 0.f)));
 		Victim->SetActorRelativeRotation(FRotator(0.f, 90.f, 0.f));
 	}
 	else
@@ -2732,11 +2732,12 @@ void FWRSwampAI::Release(AWRCreature* Self, UWRSwampBody* Body, bool bThrow)
 	}
 	V->DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
 	const FVector Fwd = Self->GetActorForwardVector().GetSafeNormal2D();
-	FVector At = Self->GetActorLocation() + Fwd * (Self->GetSimpleCollisionRadius() + V->GetSimpleCollisionRadius() + 50.f);
-	At.Z = FMath::Max(At.Z, SwcFeet(Self).Z + V->GetSimpleCollisionHalfHeight() + 20.f);
+	FVector At = Self->GetActorLocation() + Fwd * (Self->GetSimpleCollisionRadius() + V->BodyRadius() + 50.f);
+	At.Z = FMath::Max(At.Z, SwcFeet(Self).Z + V->BodyHalfHeight() + 20.f);
 	V->SetActorLocation(At, false, nullptr, ETeleportType::TeleportPhysics);
+	V->SetDownClear(Self);
 	V->SetActorRelativeRotation(FRotator::ZeroRotator);
-	V->SetActorRotation(FRotator(0.f, (Self->GetActorLocation() - At).Rotation().Yaw, 0.f));
+	V->SetActorRotation(FRotator(0.f, (Self->GetActorLocation() - V->GetActorLocation()).Rotation().Yaw, 0.f));
 	V->SetActorHiddenInGame(false);
 	V->SetActorEnableCollision(true);
 	V->GetCharacterMovement()->SetMovementMode(MOVE_Falling);

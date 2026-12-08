@@ -2058,14 +2058,15 @@ void AWRCreature::ServerDismount_Implementation()
 FVector AWRCreature::DismountSpot(const AWRCharacter* Who) const
 {
 	UWorld* World = GetWorld();
-	const float RiderRadius = Who ? Who->GetSimpleCollisionRadius() : 34.f;
-	const float RiderHalf = Who ? Who->GetSimpleCollisionHalfHeight() : 90.f;
+	// (Its capsule's own size: a rider's collision is off in the seat, and GetSimpleCollision* read 0 then: a body set
+	// down with its middle 5 cm over the ground, its legs in it.)
+	const float RiderRadius = Who ? Who->BodyRadius() : 34.f;
+	const float RiderHalf = Who ? Who->BodyHalfHeight() : 90.f;
 	const float Clear = WRTune(TEXT("tame.mountEase.clear"), 60.f);
 	const float Reach = GetSimpleCollisionRadius() + RiderRadius + Clear;
 	const FVector Feet = GetActorLocation() - FVector(0.f, 0.f, GetSimpleCollisionHalfHeight());
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(WRDismount), false, this);
 	Params.AddIgnoredActor(Who);
-	const FCollisionShape Body = FCollisionShape::MakeCapsule(RiderRadius, RiderHalf);
 	for (const FVector& Dir : { -GetActorRightVector(), GetActorRightVector(), -GetActorForwardVector(), GetActorForwardVector() })
 	{
 		const FVector Probe = Feet + Dir * Reach;
@@ -2074,7 +2075,7 @@ FVector AWRCreature::DismountSpot(const AWRCharacter* Who) const
 		if (!World->LineTraceSingleByChannel(Ground, Probe + FVector(0.f, 0.f, 120.f), Probe - FVector(0.f, 0.f, 150.f), ECC_Visibility, Params)) continue;
 		const FVector Stand = Ground.ImpactPoint + FVector(0.f, 0.f, RiderHalf + 5.f);
 		// Room for a standing body there, and a clear line to it from its back (not through a wall).
-		if (World->OverlapBlockingTestByChannel(Stand, FQuat::Identity, ECC_Pawn, Body, Params)) continue;
+		if (!AWRCharacterBase::BodyFitsAt(World, Stand, RiderRadius, RiderHalf, Params)) continue;
 		FHitResult Wall;
 		if (World->LineTraceSingleByChannel(Wall, GetActorLocation(), Stand, ECC_Visibility, Params)) continue;
 		if (FWRMachines::LavaNear(Stand, 150.f)) continue;

@@ -327,6 +327,7 @@ namespace WRSwampVharraLocal
 		else
 		{
 			Victim->DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
+			Victim->SetDownClear(Holder);
 			Victim->SetActorEnableCollision(true);
 			Victim->GetCharacterMovement()->SetMovementMode(MOVE_Falling);
 			if (Victim->Status) Victim->Status->ClearStatus(WRTags::Status_Staggered);

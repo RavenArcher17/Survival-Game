@@ -53,6 +53,30 @@
 - **Big effect sprites fade into what they meet**: over a quarter of their size (`fx.softPerSize`), not 25 cm, so a
   20-130 m smoke or dust card doesn't end in a hard line on the ground; and every sprite keeps 4% in from its atlas cell's
   edges (far off, the atlas's small mips blend each cell with the next).
+- **Hearthmoot runs about 4 ms a frame faster**: 16.1 ms settled at the plaza, 12.3 now (the game thread; the GPU was
+  10). The Sky's five lines of falling stones moved every stone, its block and its look, every frame for a hand's-width
+  bob, 40 km off; a stone at rest keeps still now unless someone is within 200 m (`hazards.sky.stone.bobRange`), and
+  set off it always drops and rises. The Sky's vanes, kites, banners and the Fallen Span stepped every frame from any
+  range; past 300 m from everyone they step twice a second (`skyWorld.nearTickRange`, `skyWorld.farTickSeconds`).
+  Each was about 1.5 ms (found by stopping each kind's ticks in turn, wr.TickClass).
+- **A grab holds you at your own height, and lets you go on the floor**: a held body's collision is off, and an actor's
+  collision size reads 0 while it's off, so every grab that placed you by your own size placed you as if you were no
+  height at all. The Rootcoil's coils held you with your middle 20 cm over its feet, your legs 65 cm into the floor; in
+  the Sinkroot the floor (one-sided, as all the caves' rock is) let the walker through when it let go, and it was
+  stuck in the rock beside the squeeze for good (the wild suite's one failure). The Mossmaul's hug, the swamp's jaws
+  and their spitting out, Kharvox's carry, the storm kites' snatch, a Hiveback's cling and getting off a mount (your
+  middle 5 cm over the ground) all read the body's own capsule now. And whatever lets go of you (the hugs and coils,
+  the swamp's mouths and holds, Vharra, Lyrathis, Kharvox, the kites, the Graveyard's and the Forest's bosses) sets you
+  down out from the last place you stood free: as far toward where it let go as a body gets before rock, and standing
+  on the floor under you (`grab.setDownReach`; let go in the rock where the walker was stuck, it comes out 2.2 m back
+  on the hall's floor and walks on). The coils draw you in only as far as there's room (`forest.holdRoom`).
+- **The world's masters don't walk at a wall all night**: one that 4 s bring no nearer its spot (a slope it can't climb,
+  a wall, a player in the way) rests where it stands a minute and tries again (`world.masterStuckSeconds`,
+  `world.masterRetrySeconds`). Saga Venn, by the Great Shrine's bench on the round island, walked at its hall's steep
+  side from the moment she was placed, "stuck and failed to move" in the server log every second (300 lines in five
+  minutes; none now: she works from a metre off her bench). A master whose spot isn't floor to stand on works from the
+  nearest that is within 3 m (`world.masterFloorSlope`), and Venn's place at the hexafoil's edge at night comes in
+  toward its middle to floor she can stand on (`crystalWorld.venn.floorSlope`).
 - Tests: the walk test clears every creature on the way, bosses too (`WRCmd clearcreatures all`: one the Old Island's
   map places itself stood in WalkB's way), and its walker steps round something small (a boss's 70 cm shrine-stone on
   the way stopped it for good); four tries, a wall or a cliff still stops it. No shrine guards come in the walk test
@@ -64,7 +88,12 @@
   logs each clip's stride pace and its swing's way beside its planted way. wr.CreatureFeetLog names what a foot found
   well off the floor, and the portraits' mask log each part it takes in (scale, bone). Effects: wr.FxOnly draws only
   those whose name has a word in, wr.FxList logs each one near the view (sprites, nearest, size), wr.FxAt plays one at a
-  point; each sprite knows its effect.
+  point; each sprite knows its effect. The round island test takes the city's frame times 30 s after arriving (the
+  first seconds run about 40 ms while its people and buildings come in). wr.TickClass Name 0|1 stops and starts the
+  ticks of every actor whose class name holds Name (and its components'), to see what they cost. `WRCmd setdown x y z`
+  lets the survivor go there as a grab does (the nearest creature the holder) and logs what the queries there see;
+  `WRCmd floorscan x y z [m] [step]` drops a ray and a body-sized sweep over a grid and logs each point where a body would
+  pass a floor the ray finds.
 
 ### Menus that overlapped, and the test triage (12-07/08, Raven: "fix whatever the round island suites turn up ... i saw some overlapping buttons on a few menus like a back button was ontop of another")
 

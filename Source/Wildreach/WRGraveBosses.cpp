@@ -541,6 +541,7 @@ void FWRGraveBoss::ReleaseGrab(AWRBoss* Boss, FWRGraveBossState& St, bool bThrow
 	}
 	if (!V) return;
 	V->DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
+	V->SetDownClear(Boss);
 	V->SetActorEnableCollision(true);
 	V->GetCharacterMovement()->SetMovementMode(MOVE_Falling);
 	if (V->Status) V->Status->ClearStatus(WRTags::Status_Staggered);
@@ -548,6 +549,7 @@ void FWRGraveBoss::ReleaseGrab(AWRBoss* Boss, FWRGraveBossState& St, bool bThrow
 	{
 		// Dropped in front of it (the Knell's last ring leaves you stunned a moment; the cage's door swings you out).
 		V->SetActorLocation(Boss->GetActorLocation() + Boss->GetActorForwardVector() * (Boss->GetSimpleCollisionRadius() + 120.f), false, nullptr, ETeleportType::TeleportPhysics);
+		V->SetDownClear(Boss);
 		V->LaunchCharacter(Boss->GetActorForwardVector() * 400.f + FVector(0.f, 0.f, 200.f), true, true);
 		if (How == TEXT("knell") && V->Status) V->Status->Stagger(0.5f);
 	}

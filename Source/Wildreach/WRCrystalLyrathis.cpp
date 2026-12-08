@@ -1010,6 +1010,7 @@ void FWRCrystalBoss::ReleaseGrasp(AWRBoss* Boss, FWRCrystalBossState& St, bool b
 	St.HeldFree = 0.f;
 	if (!V) return;
 	V->DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
+	V->SetDownClear(Boss);
 	V->SetActorEnableCollision(true);
 	V->GetCharacterMovement()->SetMovementMode(MOVE_Falling);
 	if (V->Status) V->Status->ClearStatus(WRTags::Status_Staggered);

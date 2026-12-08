@@ -1638,6 +1638,7 @@ void FWRForestBoss::ReleaseGrab(AWRBoss* Boss, FWRForestBossState& St, bool bThr
 		return;
 	}
 	V->DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
+	V->SetDownClear(Boss);
 	V->SetActorEnableCollision(true);
 	V->GetCharacterMovement()->SetMovementMode(MOVE_Falling);
 	if (V->Status) V->Status->ClearStatus(WRTags::Status_Staggered);

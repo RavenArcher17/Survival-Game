@@ -221,6 +221,30 @@ void AWRWorldNpc::Tick(float DeltaSeconds)
 			if (GetWorld()->LineTraceSingleByChannel(Hit, WorkAt + FVector(0.f, 0.f, 150.f), WorkAt - FVector(0.f, 0.f, 400.f), ECC_WorldStatic, Q))
 			{
 				bGroundedAtWork = true;
+				// Floor it can stand on: a spot on a steep side or against a wall (Saga Venn's bench by the Great Shrine on
+				// the round island: on the hall's 60-degree side, walking at it for ever) moves to the nearest floor within 3 m.
+				const float Rad = GetCapsuleComponent()->GetScaledCapsuleRadius();
+				const float Flat = WRTune(TEXT("world.masterFloorSlope"), 0.75f);
+				const auto Stands = [&](const FHitResult& H) { return H.ImpactNormal.Z >= Flat && AWRCharacterBase::BodyFitsAt(GetWorld(), H.ImpactPoint + FVector(0.f, 0.f, Half + 5.f), Rad, Half, Q); };
+				if (!Stands(Hit))
+				{
+					bool bFound = false;
+					for (float R = 60.f; R <= 300.f && !bFound; R += 60.f)
+					{
+						for (int32 W = 0; W < 8 && !bFound; ++W)
+						{
+							const FVector Try = WorkAt + FRotator(0.f, W * 45.f, 0.f).Vector() * R;
+							FHitResult H;
+							if (GetWorld()->LineTraceSingleByChannel(H, Try + FVector(0.f, 0.f, 150.f), Try - FVector(0.f, 0.f, 400.f), ECC_WorldStatic, Q) && Stands(H))
+							{
+								UE_LOG(LogWildreach, Log, TEXT("WORLD %s's work spot %s isn't floor to stand on: works %.0f cm off at %s"), *NpcId.ToString(), *WorkAt.ToCompactString(), R, *H.ImpactPoint.ToCompactString());
+								WorkAt = H.ImpactPoint;
+								Hit = H;
+								bFound = true;
+							}
+						}
+					}
+				}
 				SetActorLocation(Hit.ImpactPoint + FVector(0.f, 0.f, Half + 5.f));
 				GetCharacterMovement()->SetMovementMode(MOVE_Walking);
 			}
@@ -233,7 +257,23 @@ void AWRWorldNpc::Tick(float DeltaSeconds)
 		}
 		// Keep to the work spot (a shove from a player walks them back).
 		const FVector Off = WorkAt - GetActorLocation();
-		if (bGroundedAtWork && Off.Size2D() > 60.f) AddMovementInput(Off.GetSafeNormal2D(), 0.6f);
+		const double WorkNow = GetWorld()->GetTimeSeconds();
+		if (WorkGoal != WorkAt) { WorkGoal = WorkAt; WorkNearest = TNumericLimits<float>::Max(); WorkNoNearer = 0.f; WorkRestUntil = 0.0; bWorkStuckSaid = false; }
+		if (bGroundedAtWork && Off.Size2D() > 60.f && WorkNow >= WorkRestUntil)
+		{
+			AddMovementInput(Off.GetSafeNormal2D(), 0.6f);
+			// No nearer in 4 s (its spot on a slope it can't climb, a wall or a player between): it rests where it stands
+			// a minute, then tries again.
+			if (Off.Size2D() < WorkNearest - 20.f) { WorkNearest = Off.Size2D(); WorkNoNearer = 0.f; }
+			else if ((WorkNoNearer += DeltaSeconds) > WRTune(TEXT("world.masterStuckSeconds"), 4.f))
+			{
+				if (!bWorkStuckSaid) UE_LOG(LogWildreach, Log, TEXT("WORLD %s can't get to its work spot %s (%.0f cm off): rests at %s"), *NpcId.ToString(), *WorkAt.ToCompactString(), Off.Size2D(), *GetActorLocation().ToCompactString());
+				bWorkStuckSaid = true;
+				WorkRestUntil = WorkNow + WRTune(TEXT("world.masterRetrySeconds"), 60.f);
+				WorkNearest = TNumericLimits<float>::Max();
+				WorkNoNearer = 0.f;
+			}
+		}
 		const FRotator Want = Nearest ? FRotator(0.f, (Nearest->GetActorLocation() - GetActorLocation()).Rotation().Yaw, 0.f) : WorkFacing;
 		if (Off.Size2D() <= 60.f) SetActorRotation(FMath::RInterpTo(GetActorRotation(), Want, DeltaSeconds, 3.f));
 		WorkClock -= DeltaSeconds;

@@ -3528,19 +3528,26 @@ void FWRForestAI::BeginHold(AWRCreature* Self, AWRCharacterBase* Victim)
 	if (bHug)
 	{
 		// Crushed to the chest, lifted off the ground as it stands tall.
-		Victim->SetActorRelativeLocation(FVector(R + Victim->GetSimpleCollisionRadius() * 0.5f, 0.f, HH * WRForestCrImpl::Tn(TEXT("mossmaul.hugLift"), 0.35f)));
+		Victim->SetActorRelativeLocation(FVector(R + Victim->BodyRadius() * 0.5f, 0.f, HH * WRForestCrImpl::Tn(TEXT("mossmaul.hugLift"), 0.35f)));
 		Victim->SetActorRelativeRotation(FRotator(0.f, 180.f, 0.f));
 	}
 	else
 	{
 		// In the coils where they slid round you (the coil look is drawn there).
-		Victim->SetActorRelativeLocation(FVector(R + WRForestCrImpl::Tn(TEXT("rootcoil.holdForward"), 220.f), 0.f, -HH + Victim->GetSimpleCollisionHalfHeight() + 20.f));
+		Victim->SetActorRelativeLocation(FVector(R + WRForestCrImpl::Tn(TEXT("rootcoil.holdForward"), 220.f), 0.f, -HH + Victim->BodyHalfHeight() + 20.f));
 		Victim->SetActorRelativeRotation(FRotator(0.f, 180.f, 0.f));
 		// The squeeze takes the wind out of you: stamina -30.
 		if (UWRAttributeSet* A = Victim->GetAttributes(); A && Victim->GetAbilitySystemComponent())
 		{
 			Victim->GetAbilitySystemComponent()->SetNumericAttributeBase(UWRAttributeSet::GetStaminaAttribute(), FMath::Max(0.f, A->GetStamina() - WRForestCrImpl::Tn(TEXT("rootcoil.constrictStamina"), 30.f)));
 		}
+	}
+	// In a cave the held spot can be in the wall: drawn in only as far as there's room (`forest.holdRoom` 0 turns it off,
+	// to test the setting down on release).
+	if (const FVector Want = Victim->GetActorLocation(), Fit = Victim->StandOnFloor(Self, Victim->FreeWayTo(Self, Want)); !Fit.Equals(Want, 1.f) && WRForestCrImpl::Tn(TEXT("forest.holdRoom"), 1.f) > 0.f)
+	{
+		Victim->SetActorLocation(Fit, false, nullptr, ETeleportType::TeleportPhysics);
+		UE_LOG(LogWildreach, Log, TEXT("FOREST %s holds %s %.0f cm off its reach: rock or floor there"), *Self->GetName(), *Victim->GetName(), FVector::Dist(Want, Fit));
 	}
 	Self->SetAggroTarget(Victim);
 	WRFx::Broadcast(Self, TEXT("forest.cr_grab"), Victim->GetActorLocation(), FRotator::ZeroRotator, 1.f, NAME_None);
@@ -3570,9 +3577,10 @@ void FWRForestAI::ReleaseHold(AWRCreature* Self, bool bThrow)
 	V->DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
 	const FVector Fwd = Self->GetActorForwardVector().GetSafeNormal2D();
 	FVector At = V->GetActorLocation();
-	At.Z = FMath::Max(At.Z, WRForestCrImpl::Feet(Self).Z + V->GetSimpleCollisionHalfHeight() + 20.f);
+	At.Z = FMath::Max(At.Z, WRForestCrImpl::Feet(Self).Z + V->BodyHalfHeight() + 20.f);
 	V->SetActorLocation(At, false, nullptr, ETeleportType::TeleportPhysics);
-	V->SetActorRotation(FRotator(0.f, (Self->GetActorLocation() - At).Rotation().Yaw, 0.f));
+	V->SetDownClear(Self);   // (never left in the rock of a cave wall)
+	V->SetActorRotation(FRotator(0.f, (Self->GetActorLocation() - V->GetActorLocation()).Rotation().Yaw, 0.f));
 	V->SetActorEnableCollision(true);
 	V->GetCharacterMovement()->SetMovementMode(MOVE_Falling);
 	V->Status->ClearStatus(WRTags::Status_Staggered);
@@ -3626,7 +3634,7 @@ void FWRForestAI::Cling(AWRCreature* Bee, AWRCharacterBase* Victim)
 	const float R = Victim->GetSimpleCollisionRadius(), H = Victim->GetSimpleCollisionHalfHeight();
 	static const FVector Around[] = { FVector(0.f, -1.f, 0.35f), FVector(0.f, 1.f, 0.35f), FVector(-1.f, 0.f, 0.5f), FVector(1.f, 0.f, 0.15f) };
 	const FVector Dir = Around[Slot % 4];
-	Bee->SetActorRelativeLocation(FVector(Dir.X * (R + Bee->GetSimpleCollisionRadius() * 0.5f), Dir.Y * (R + Bee->GetSimpleCollisionRadius() * 0.5f), Dir.Z * H));
+	Bee->SetActorRelativeLocation(FVector(Dir.X * (R + Bee->BodyRadius() * 0.5f), Dir.Y * (R + Bee->BodyRadius() * 0.5f), Dir.Z * H));
 	Bee->SetActorRelativeRotation(FRotator(0.f, (-FVector(Dir.X, Dir.Y, 0.f)).Rotation().Yaw, 0.f));
 	WRSound::Broadcast(Bee, TEXT("forest.heat_ball"));
 	if (!bWasp) WRForestCrImpl::Tell(Victim, TEXT("Hivebacks cling to you, buzzing hot: roll to shake one off, or fire to burn them all off"));

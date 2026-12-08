@@ -56,6 +56,7 @@
 #include "WRForestCreatures.h"
 #include "Kismet/GameplayStatics.h"
 #include "WorldPartition/WorldPartitionStreamingSource.h"
+#include "Engine/OverlapResult.h"
 
 AWRPlayerController::AWRPlayerController()
 {
@@ -1991,6 +1992,70 @@ void AWRPlayerController::RunServerCommand(const FString& Command)
 		const FVector Dest = bHit ? Ground.ImpactPoint + FVector(0.f, 0.f, 120.f) : bFromZ ? Top : FVector(Top.X, Top.Y, 1000.f);
 		Survivor->TeleportTo(Dest, Survivor->GetActorRotation());
 		Result = FString::Printf(TEXT("at %s (ground %s)"), *Dest.ToCompactString(), bHit ? TEXT("found") : TEXT("NOT found"));
+	}
+	else if (Cmd == TEXT("floorscan") && Survivor)
+	{
+		// Testing aid: "floorscan x y z [half-width m] [step m]": over a grid round (x, y), a ray and a body-sized sweep
+		// straight down from z, 8 m deep; logs each point where the ray finds a floor the body would pass through (a
+		// collision hole: the ray meets a surface whichever way it faces, the body only one that faces it).
+		const FVector C(FCString::Atof(*Arg(1)), FCString::Atof(*Arg(2)), FCString::Atof(*Arg(3)));
+		const float Half = (Arg(4).IsEmpty() ? 6.f : FCString::Atof(*Arg(4))) * 100.f, Step = (Arg(5).IsEmpty() ? 0.5f : FCString::Atof(*Arg(5))) * 100.f;
+		const FCollisionShape Body = FCollisionShape::MakeCapsule(Survivor->GetSimpleCollisionRadius() * 0.5f, Survivor->GetSimpleCollisionRadius() * 0.5f);
+		FCollisionQueryParams Q(SCENE_QUERY_STAT(WRFloorScan), false, Survivor);
+		int32 Points = 0, Holes = 0;
+		for (float dy = -Half; dy <= Half + 1.f; dy += Step) for (float dx = -Half; dx <= Half + 1.f; dx += Step)
+		{
+			const FVector Top = C + FVector(dx, dy, 0.f), Bottom = Top - FVector(0.f, 0.f, 800.f);
+			FHitResult Ray, Sw;
+			if (!GetWorld()->LineTraceSingleByChannel(Ray, Top, Bottom, ECC_Pawn, Q)) continue;
+			++Points;
+			const bool bSw = GetWorld()->SweepSingleByChannel(Sw, Top, Bottom, FQuat::Identity, ECC_Pawn, Body, Q);
+			if (!bSw || Sw.bStartPenetrating || Sw.ImpactPoint.Z < Ray.ImpactPoint.Z - 40.f)
+			{
+				++Holes;
+				UE_LOG(LogWildreach, Log, TEXT("FLOORSCAN hole at %s: ray floor %.0f (%s), body %s"), *FVector(Top.X, Top.Y, 0.f).ToCompactString(), Ray.ImpactPoint.Z,
+					Ray.GetComponent() ? *Ray.GetComponent()->GetName() : TEXT("?"), !bSw ? TEXT("falls through") : Sw.bStartPenetrating ? TEXT("starts in something") : *FString::Printf(TEXT("lands at %.0f"), Sw.ImpactPoint.Z));
+			}
+		}
+		Result = FString::Printf(TEXT("%d points with a floor, %d holes"), Points, Holes);
+	}
+	else if (Cmd == TEXT("setdown") && Survivor)
+	{
+		// Testing aid for a grab's release: "setdown x y z" puts the survivor there as a grab leaves it (collision off,
+		// held), then lets go as a grab does (WRCharacterBase::SetDownClear), the nearest creature within 15 m standing in for
+		// the holder. x y z in rock: it must come out where it fits.
+		AActor* Holder = nullptr;
+		float Best = 1500.f;
+		for (TActorIterator<AWRCreature> It(GetWorld()); It; ++It)
+		{
+			const float D = FVector::Dist(It->GetActorLocation(), Survivor->GetActorLocation());
+			if (It->IsAlive() && D < Best) { Best = D; Holder = *It; }
+		}
+		const FVector At(FCString::Atof(*Arg(1)), FCString::Atof(*Arg(2)), FCString::Atof(*Arg(3)));
+		Survivor->SetActorEnableCollision(false);
+		Survivor->GetCharacterMovement()->DisableMovement();
+		Survivor->SetActorLocation(At, false, nullptr, ETeleportType::TeleportPhysics);
+		{
+			// What the queries see there: what the body's capsule overlaps, and the first thing each way out from its middle.
+			TArray<FOverlapResult> Over;
+			FCollisionQueryParams Q(SCENE_QUERY_STAT(WRSetDownProbe), false, Survivor);
+			GetWorld()->OverlapMultiByChannel(Over, At, FQuat::Identity, ECC_Pawn, FCollisionShape::MakeCapsule(Survivor->BodyRadius(), Survivor->BodyHalfHeight()), Q);
+			FString Seen;
+			for (const FOverlapResult& O : Over) Seen += FString::Printf(TEXT(" %s%s"), O.GetComponent() ? *O.GetComponent()->GetName() : TEXT("?"), O.bBlockingHit ? TEXT("(blocks)") : TEXT(""));
+			for (const FVector& Dir : { FVector::UpVector, -FVector::UpVector, FVector::ForwardVector, -FVector::ForwardVector, FVector::RightVector, -FVector::RightVector })
+			{
+				FHitResult H;
+				if (GetWorld()->LineTraceSingleByChannel(H, At, At + Dir * 400.f, ECC_Pawn, Q))
+					Seen += FString::Printf(TEXT(" | %s %.0f cm %s (%s)"), *Dir.ToCompactString(), H.Distance, H.GetComponent() ? *H.GetComponent()->GetName() : TEXT("?"), FVector::DotProduct(H.ImpactNormal, Dir) < 0.f ? TEXT("its face") : TEXT("its back"));
+			}
+			UE_LOG(LogWildreach, Log, TEXT("SETDOWN probe at %s: a body %s there; overlaps%s"), *At.ToCompactString(),
+				AWRCharacterBase::BodyFitsAt(GetWorld(), At, Survivor->BodyRadius(), Survivor->BodyHalfHeight(), Q) ? TEXT("fits") : TEXT("doesn't fit"),
+				Seen.IsEmpty() ? TEXT(" nothing") : *Seen);
+		}
+		Survivor->SetDownClear(Holder);
+		Survivor->SetActorEnableCollision(true);
+		Survivor->GetCharacterMovement()->SetMovementMode(MOVE_Falling);
+		Result = FString::Printf(TEXT("let go at %s by %s: now at %s"), *At.ToCompactString(), Holder ? *Holder->GetName() : TEXT("nothing"), *Survivor->GetActorLocation().ToCompactString());
 	}
 	else if (Cmd == TEXT("gotoaltar") && Survivor)
 	{
