@@ -1288,6 +1288,9 @@ void UWRSkyLife::BeatBlooms()
 	// in again upwind (the next bloom crosses the same bridge the same way).
 	// Collected first, destroyed after: destroying one takes its body out of Live while the loop is still walking it
 	// ("Array has changed during ranged-for iteration"; a skipped element or a bad read in Shipping).
+	// (skyLife.sailbell.takeIn 0, tests and portraits: one spawned outside the Sky stays; on the creature stage it was gone
+	// before its picture, 12-08.)
+	if (SlTn(TEXT("sailbell.takeIn"), 1.f) <= 0.f) return;
 	TArray<AWRCreature*> Gone;
 	for (const TWeakObjectPtr<UWRSkyBody>& W : UWRSkyBody::Live)
 	{

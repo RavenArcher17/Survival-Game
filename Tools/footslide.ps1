@@ -36,7 +36,7 @@ if ($cur.Count) { $groups += , $cur }
 # Every creature up and about on the stage: burrowers out of the ground, a Gravehound not lying in the soil by day, a
 # Raiju staying without a storm (each went unmeasured, 12-08).
 # (-Tune adds more, e.g. anim.autoReverse:0; PowerShell's names ignore case, so the game's is $gameTune)
-$gameTune = 'creature.burrowHide:0,graveyardLife.duskHour:0,creatureAI.raiju.leavesWithoutStorm:0' + $(if ($Tune) { ",$Tune" } else { '' })
+$gameTune = 'creature.burrowHide:0,graveyardLife.duskHour:0,creatureAI.raiju.leavesWithoutStorm:0,skyLife.sailbell.takeIn:0' + $(if ($Tune) { ",$Tune" } else { '' })
 $rows = @()
 $g = 0
 foreach ($group in $groups) {

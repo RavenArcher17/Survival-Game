@@ -40,8 +40,9 @@
   those pixels go (they came out as checker floor in the parts' shapes). Both shots are of one moment: the camera's
   view frozen (WRArtCamFix 2) and the creature held still (WRArtHold: its pose, look parts and lights). The Raiju stays
   without a storm for its picture (`creatureAI.raiju.leavesWithoutStorm 0`). The hidden survivor parks beside each
-  creature, on the stage (27 m behind it was off the 400 m floor, and it fell into the void every time). The Sailbell
-  has none yet: it floats far over where its model's middle is, and the camera found only its shadow.
+  creature, on the stage (27 m behind it was off the 400 m floor, and it fell into the void every time). A Sailbell out
+  of the Sky isn't taken in for its picture (`skyLife.sailbell.takeIn 0`: it was gone before the camera found it, and
+  the picture was the hidden survivor's view of its shadow); the art camera says when it finds none of a creature.
 - **No bar across the sea from the Eyrie**: the sea's tiles and the effects' sprites are all see-through, sorted object
   by object, so a nearer sea tile drew over Galvara's cloud and a further one under it, and the cloud came out cut in
   the tiles' straight edges: a long pale bar on the sea. The sea draws first now, and sprites under its surface go in

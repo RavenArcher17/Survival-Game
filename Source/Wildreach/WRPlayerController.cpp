@@ -851,14 +851,29 @@ void AWRPlayerController::WRArtCam(FName Creature, float Yaw)
 		ArtCamTarget = GetPawn();  // the player's own body (art checks)
 		BestDist = 0.f;
 	}
+	AWRCreature* AnyOfId = nullptr;
 	for (TActorIterator<AWRCreature> It(GetWorld()); It && Self && BestDist > 0.f; ++It)
 	{
 		const float Dist = FVector::Dist(It->GetActorLocation(), Self->GetActorLocation());
-		if (It->CreatureId == Creature && (It->IsAlive() || It->IsHarvestableBody()) && Dist < BestDist)  // a body too (art checks)
+		if (It->CreatureId != Creature) continue;
+		if (!AnyOfId) AnyOfId = *It;
+		if ((It->IsAlive() || It->IsHarvestableBody()) && Dist < BestDist)  // a body too (art checks)
 		{
 			BestDist = Dist;
 			ArtCamTarget = *It;
 		}
+	}
+	// None alive nor a body, but one there: that one, and say so (12-08: the Sailbell's portrait showed only its shadow,
+	// the camera left on the hidden survivor's view).
+	if (!ArtCamTarget.IsValid() && AnyOfId)
+	{
+		ArtCamTarget = AnyOfId;
+		UE_LOG(LogWildreach, Log, TEXT("ART cam: no %s alive or a body; framing %s anyway (health %.0f)"), *Creature.ToString(), *AnyOfId->GetName(),
+			AnyOfId->GetAttributes() ? AnyOfId->GetAttributes()->GetHealth() : -1.f);
+	}
+	else if (!ArtCamTarget.IsValid() && Creature != TEXT("me"))
+	{
+		UE_LOG(LogWildreach, Log, TEXT("ART cam: no %s here"), *Creature.ToString());
 	}
 	if (!ArtCamTarget.IsValid())
 	{

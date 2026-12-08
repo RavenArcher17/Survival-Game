@@ -38,10 +38,8 @@ $Wide = @{ vulkarn = 2.2; grimjaw = 2.2; obsidian_warden = 2.2; hornwarden = 3.2
 	# (12-08: their heads were cut off at the portrait's top, Frostbound Thurs's shoulder at its side too)
 	ahrumet = 2.2; brannoch = 2.2; bodvildr = 2.2; hrimgerdr = 2.2; rime_witch = 2.2; frostbound_thurs = 2.5; old_tusker = 1.9
 	null_warden = 2.2; echo_warden = 2.2; bridge_sentinel = 2.0; bell_ringer = 2.0; ossuary_lord = 2.0
-	# (the Sailbell floats well over where its model's middle is: framed close, only its shadow was in the picture)
-	sailbell = 3.5 }
+	sailbell = 2.2 }
 $Sunk = @('sylvaroth', 'rodcrest', 'lanterntoad')
-$Matte = @('sailbell')
 $bosses = @($data.creatures | Where-Object { $_.archetype -eq 'boss' } | ForEach-Object { $_.id })
 $prefix = "pt$($stamp -replace '-', '')_"
 $cmds = @('WRBotPause 1', 'wait 1', 'WRHideMe 1', "WRHour $Hour", 'wait 3')
@@ -73,19 +71,17 @@ foreach ($id in $Ids) {
 	$cmds += 'WRHideMe 1', "WRTeleport $park", 'wait 0.8', "WRSpawnAt $id $x $y", 'wait 0.5', "WRCreatureFace $id 0", $settle, 'WRHideMe 1', "WRTuneSet artCam.sizes $frame"
 	if ($Icons) {
 		# (three-quarters from the front-left; the 6th number turns the mask on: the creature alone in the picture's alpha)
-		# A see-through body draws nothing into the mask (custom depth takes only solid materials: Sailbell's glass float
-		# came out with no mask): it's shot bare, and cut out by where the bare shot differs from the plate below.
 		# A creature with parts sunk into the ground: the mask takes them in anyway (custom depth isn't hidden by the floor),
 		# and Sylvaroth's roots, Rodcrest's tail and the Lanterntoad's sac came out as checker floor in their shapes (12-08).
 		# A plate from the same camera with the creature not drawn, its shadow kept: where the two match, it's the floor.
 		# The view is frozen for both (WRArtCamFix 2: Sylvaroth's root mass changed its size between them and the camera
 		# reframed). (Then a throwaway masked shot: the next creature's mask must not be the first after an unmasked one.)
-		$plated = $Sunk -contains $id -or $Matte -contains $id
+		$plated = $Sunk -contains $id
 		$cmds += "WRArtCam $id -35", $(if ($plated) { 'wait 2.5' } else { 'wait 1.5' })
 		# (and the creature held still for both: Sylvaroth's idle moved its shadow and its foxfire pulsed on the floor between
 		# them, and patches of floor stayed)
 		if ($plated) { $cmds += 'WRArtCamFix 2', 'WRArtHold 1', 'wait 0.3' }
-		$cmds += "HighResShot 1600x900 $(if ($Matte -contains $id) { '' } else { '0 0 0 0 1 ' })filename=$prefix${id}_icon", 'wait 1'
+		$cmds += "HighResShot 1600x900 0 0 0 0 1 filename=$prefix${id}_icon", 'wait 1'
 		if ($plated) {
 			$cmds += 'WRArtGhost 1', 'wait 0.8', "HighResShot 1600x900 filename=$prefix${id}_plate", 'wait 1', 'WRArtGhost 0', 'WRArtHold 0', 'WRArtCamFix 0',
 				"HighResShot 640x360 0 0 0 0 1 filename=${prefix}warm_$id", 'wait 1'
@@ -99,8 +95,9 @@ foreach ($id in $Ids) {
 $cmds += 'wait 2'
 # Tighter framing than the art camera's default; burrowers stay up out of the ground.
 # (and a Gravehound doesn't lie down in the soil by day: the graveyard's night starts at 0 h)
-# (a Raiju stays though there's no storm: it left in a flash before its picture)
-$tune = 'artCam.sizes:1.5,artCam.extra:60,creature.burrowHide:0,graveyardLife.duskHour:0,creatureAI.raiju.leavesWithoutStorm:0'
+# (a Raiju stays though there's no storm: it left in a flash before its picture; and a Sailbell outside the Sky isn't
+# taken in: it was gone before its own)
+$tune = 'artCam.sizes:1.5,artCam.extra:60,creature.burrowHide:0,graveyardLife.duskHour:0,creatureAI.raiju.leavesWithoutStorm:0,skyLife.sailbell.takeIn:0'
 $gameArgs = "`"$project`" /Game/Maps/L_CreatureStage?WRName=$name -game -windowed -ResX=1600 -ResY=900 -unattended -nosound -nosplash -wrbot " +
 	"-wrworld=portraits -wrtune=$tune `"-ExecCmds=r.MotionBlurQuality 0`" `"-wrbotcmds=$($cmds -join '|')`" -abslog=`"$logs\game.log`""
 # (Windows takes a command line of 32,767 characters at most: 117 creatures at once came to more, the game never
@@ -108,7 +105,7 @@ $gameArgs = "`"$project`" /Game/Maps/L_CreatureStage?WRName=$name -game -windowe
 if ($gameArgs.Length + $ue.Length -gt 32000) { $lock.ReleaseMutex(); throw "creatureportraits: $($Ids.Count) creatures make a $($gameArgs.Length)-character command line, over Windows' limit: run them in batches of 30 or so" }
 $game = Start-Process $ue -ArgumentList $gameArgs -PassThru
 "shooting $($Ids.Count) creatures - game pid $($game.Id), log $logs\game.log"
-$last = Join-Path $shotDir "$prefix$($Ids[-1])_$(if (-not $Icons) { "side" } elseif ($Sunk -contains $Ids[-1] -or $Matte -contains $Ids[-1]) { "plate" } else { "icon" }).png"
+$last = Join-Path $shotDir "$prefix$($Ids[-1])_$(if (-not $Icons) { "side" } elseif ($Sunk -contains $Ids[-1]) { "plate" } else { "icon" }).png"
 $deadline = (Get-Date).AddSeconds(120 + 16 * $Ids.Count)
 while ((Get-Date) -lt $deadline -and -not $game.HasExited -and -not (Test-Path $last)) { Start-Sleep -Seconds 3 }
 Start-Sleep -Seconds 3
@@ -123,7 +120,7 @@ if ($Icons) {
 	Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @'
 using System; using System.Drawing; using System.Drawing.Drawing2D; using System.Drawing.Imaging; using System.Runtime.InteropServices;
 public static class WRPortraitMaker {
-	public static string Make(string src, string dst, int size, string plate, bool matte) {
+	public static string Make(string src, string dst, int size, string plate) {
 		using (var img = new Bitmap(src)) {
 			int w = img.Width, h = img.Height;
 			var bits = img.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
@@ -146,7 +143,7 @@ public static class WRPortraitMaker {
 					var diff = new int[w * h];
 					for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
 						int i = y * w + x, best = int.MaxValue;
-						if (px[i * 4 + 3] == 0 && !matte) continue;
+						if (px[i * 4 + 3] == 0) continue;
 						for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) {
 							int nx = x + dx, ny = y + dy;
 							if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
@@ -159,20 +156,20 @@ public static class WRPortraitMaker {
 					var gone = new bool[w * h];
 					for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
 						int i = y * w + x;
-						if (px[i * 4 + 3] == 0 && !matte) continue;
+						if (px[i * 4 + 3] == 0) continue;
 						int sum = 0, n = 0;
 						for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) {
 							int nx = x + dx, ny = y + dy;
 							if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
 							int q = ny * w + nx;
-							if (px[q * 4 + 3] == 0 && !matte) continue;
+							if (px[q * 4 + 3] == 0) continue;
 							sum += diff[q]; n++;
 						}
 						gone[i] = n > 0 && sum < 30 * n;
 					}
 					// Crumbs: a kept pixel in a 9 x 9 that's mostly floor goes too (Sylvaroth's checker corners came through as a
 					// grid of dots where his roots sink). Counted with summed-area tables.
-					if (!matte) {
+					{
 						var sg = new int[(w + 1) * (h + 1)];
 						var sm = new int[(w + 1) * (h + 1)];
 						for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
@@ -191,8 +188,7 @@ public static class WRPortraitMaker {
 						}
 						for (int i = 0; i < w * h; i++) if (crumb[i]) gone[i] = true;
 					}
-					// (A matte: no mask to start from, the shot was bare; what differs from the plate is the creature.)
-					for (int i = 0; i < w * h; i++) px[i * 4 + 3] = gone[i] ? (byte)0 : matte ? (byte)255 : px[i * 4 + 3];
+					for (int i = 0; i < w * h; i++) if (gone[i]) px[i * 4 + 3] = 0;
 				}
 			}
 			// The creature is the biggest patch of the mask; patches well clear of it go (a Glimmerfinch is a flock: the
@@ -295,7 +291,7 @@ public static class WRPortraitMaker {
 		if (-not (Test-Path $src)) { "missing shot for $id"; continue }
 		$file = Join-Path $Out "$id.png"
 		$plate = Join-Path $shotDir "$prefix${id}_plate.png"
-		$err = [WRPortraitMaker]::Make($src, $file, 256, $(if (Test-Path $plate) { $plate } else { $null }), ($Matte -contains $id -and (Test-Path $plate)))
+		$err = [WRPortraitMaker]::Make($src, $file, 256, $(if (Test-Path $plate) { $plate } else { $null }))
 		if ($err) { "$id`: $err"; continue }
 		$made += $file
 		if ($Install -and -not (Test-Path (Join-Path $portraits "$id.png"))) { Copy-Item $file (Join-Path $portraits "$id.png") }
