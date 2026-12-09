@@ -340,7 +340,7 @@ FString WRWorlds::Create(const FString& Name, const FWRWorldSettings& Settings, 
 	Info.Name = Shown.IsEmpty() ? Id : Shown;
 	Info.Created = Info.LastPlayed = FDateTime::UtcNow();
 	Info.Version = SWRMainMenu::GameVersion();
-	Info.Map = Map.IsEmpty() ? FString(TEXT("L_Island")) : Map;
+	Info.Map = Map.IsEmpty() ? FWRTuning::Get().Str(TEXT("world.newWorldMap"), TEXT("L_Wildreach")) : Map;
 	if (!WriteSettings(Id, Settings) || !WriteInfo(Info))
 	{
 		UE_LOG(LogWildreach, Warning, TEXT("WORLDS couldn't make the world '%s' in %s"), *Info.Name, *Dir(Id));

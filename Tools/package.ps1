@@ -25,6 +25,11 @@ $extra = @(if ($SkipEditorBuild) { '-nocompileeditor' }) + @(if ($SkipCook) { '-
 	-stage -pak -archive "-archivedirectory=$Out" -utf8output -unattended 2>&1 | Tee-Object -FilePath $log -Append | Select-String -Pattern 'BUILD SUCCESSFUL|BUILD FAILED|ERROR|Error:' | Select-Object -Last 20
 if ($LASTEXITCODE -ne 0) { "[$(Get-Date -Format 'HH:mm:ss')] FAILED (exit $LASTEXITCODE), see $log"; exit 1 }
 
+# Every asset the code or Data names by path must be in the cook (DirectoriesToAlwaysCook, Config/DefaultGame.ini):
+# one left out draws nothing in the shipped game and no editor run shows it.
+& node (Join-Path $PSScriptRoot 'cookcheck.mjs') $Out 2>&1 | Tee-Object -FilePath $log -Append
+if ($LASTEXITCODE -ne 0) { "[$(Get-Date -Format 'HH:mm:ss')] FAILED: assets named by path are missing from the cook (list above); add their folder to DirectoriesToAlwaysCook"; exit 1 }
+
 # The game reads its numbers from Data\*.json next to the project folder (tuning, items, creatures, ...).
 $game = Join-Path $Out 'Windows\Wildreach'
 Copy-Item (Join-Path $root 'Data') $game -Recurse -Force

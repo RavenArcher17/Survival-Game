@@ -58,8 +58,10 @@ namespace WRWorlds
 	/** Every world on the menu's list, last played first. */
 	WILDREACH_API TArray<FWRWorldInfo> List();
 	WILDREACH_API bool Read(const FString& Id, FWRWorldInfo& Out);
-	/** A new world: its folder (named after it, made unique), info.json and settings.json. Returns its id. */
-	WILDREACH_API FString Create(const FString& Name, const FWRWorldSettings& Settings, const FString& Map = TEXT("L_Island"));
+	/** A new world: its folder (named after it, made unique), info.json and settings.json. Returns its id. On Map, or with
+	 *  none on world.newWorldMap (the round island), as the New world form starts: the boot check made its world on the Old
+	 *  Island until 12-09, so it never played the map players start on. */
+	WILDREACH_API FString Create(const FString& Name, const FWRWorldSettings& Settings, const FString& Map = FString());
 	/** The map a world plays on (its info.json "map"; the Old Island's for worlds from before maps). */
 	WILDREACH_API FString MapOf(const FString& Id);
 	WILDREACH_API bool Rename(const FString& Id, const FString& NewName);

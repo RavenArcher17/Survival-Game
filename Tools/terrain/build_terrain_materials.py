@@ -626,7 +626,7 @@ if want("iceblock"):
     # (seracs, ice boulders, the tube's walls; they were the engine's flat shape material in pale blue). The caves' ice
     # without their vertex data: level strata of pale and deep blue bent by noise, deeper knots, now and then a band of
     # grit, scalloped; snow lying on the faces turned up (and everywhere with "Snow" 1: the drifts). "Tint" shifts it.
-    begin("/Game/Terrain/M_IceBlock", ISM)
+    begin("/Game/Terrain/M_IceBlock", ISM + (unreal.MaterialUsage.MATUSAGE_NANITE,))   # seracs/ice blocks are Nanite (12-09: cooked games drew the default material)
     mat.set_editor_property("tangent_space_normal", False)
     wp = expr(unreal.MaterialExpressionWorldPosition)
     n, w = tri_weights()

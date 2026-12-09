@@ -2,6 +2,33 @@
 
 ## Unreleased
 
+### The packaged game checked (12-09, Raven: "What's next")
+
+Nothing had been packaged since 0.8.2: a Development package of everything since (C:\Dev\WildreachBuild11..14) and the
+boot check on a copy of it found these.
+
+- **Lakes, rivers, falls and pond scum have their water in a packaged game**: the code loads them by name
+  (`/Game/WaterMaterials/Materials/M_Lake`, `M_River`, `MIC_Waterfall_Arc`, `MIC_PondScum`, the round island's lake
+  `M_Water_Opaque`) and no map holds them, so the cook left them out: 0.8.2 went to players with only `M_Ocean` from
+  that pack. The swamp's sedge (`MI_SwampSedge`, named in Data/forest_art.json) likewise. Both folders are in
+  `DirectoriesToAlwaysCook` now (the package grew ~0.1 GB).
+- **Every package checks itself for that**: the new `Tools/cookcheck.mjs <package folder>` reads every literal asset path
+  (`/Game/`, `/Engine/`, a plugin's mount) in Source/Wildreach and Data/*.json and looks each up in the package's
+  IoStore containers (`UnrealPak -List`); `package.ps1` runs it after the cook and fails with the list when any is
+  missing (2346 named, all in now).
+- **Seracs and ice blocks in their ice**: `M_IceBlock` had no Nanite usage, so on the Nanite serac and ice-block meshes a
+  cooked game drew the default material (the editor's logs said so in 73 runs). It has the flag now
+  (`Tools/terrain/fix_rock_nanite.py` takes `WR_NANITE_MATS`; `build_terrain_materials.py` sets it when it rebuilds).
+- **The boot check plays the round island**: `WRWorlds::Create` with no map made the world on the Old Island, and the
+  Freedom35 boot check (`-F35Boot`) is the one caller that gives none, so it never tested the map players start on. It
+  takes `world.newWorldMap` now, as the New world form does.
+- **Packaged survivors' faces move**: the hero face rig (`/MetaHumanCharacter/Face/ABP_Face`, Data/player_art.json
+  `faceAnim`) was never in a package since 0.8.0 (its `PAL_HeroRuntime` label didn't get it cooked), so a packaged
+  head only followed the body (no blinks, no jaw). Its folder is cooked now, without the 110 MB ARKit capture
+  mapping (16 packages, no visible size change).
+- The Old Island no longer logs "Data file missing: island_world.json" on every start (only the round island has a
+  per-map world file).
+
 ### Going over it all again (12-08, Raven: "go until its all perfect")
 
 - **The Graveyard road goes round the Flue**: it ran 113 m from the Flue's axis, over its open hole, and the walk test's

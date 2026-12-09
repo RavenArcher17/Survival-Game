@@ -123,7 +123,9 @@ namespace WRWorldImpl
 		if (!PerMap.Contains(Map))
 		{
 			const FString Short = Map.StartsWith(TEXT("L_")) ? Map.Mid(2).ToLower() : Map.ToLower();
-			PerMap.Add(Map, Map.IsEmpty() ? nullptr : FWRTuning::LoadDataFile(Short + TEXT("_world.json")));
+			// (a map without one, the Old Island, just has none: no "Data file missing" warning for it)
+			const FString File = Short + TEXT("_world.json");
+			PerMap.Add(Map, Map.IsEmpty() || !FPaths::FileExists(FPaths::Combine(FWRTuning::DataDir(), File)) ? nullptr : FWRTuning::LoadDataFile(File));
 		}
 		return PerMap.FindRef(Map);
 	}

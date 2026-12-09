@@ -891,7 +891,9 @@ missing cooked platform data". `Tools\check_setup.ps1` FAILs without it.
 - **Full-screen UI widgets must be `SelfHitTestInvisible`**, or an empty layer eats every click (0.4.0 shipped with no
   menu taking a click). Only tests that click for real (`menus`, `base`, `clan`...) catch it.
 - **Anything loaded by path** (creature art, dressing meshes) must be under a `DirectoriesToAlwaysCook` entry in
-  `Config/DefaultGame.ini`, or the packaged game won't have it.
+  `Config/DefaultGame.ini`, or the packaged game won't have it. `Tools/cookcheck.mjs <package folder>` lists every
+  such path (Source and Data, /Game/ and plugin mounts) missing from a package; `package.ps1` runs it and fails on any
+  (0.8.2 shipped without the lake/river materials, and every package since 0.8.0 without the hero face rig).
 - **Adding a Fab pack**: a "complete project" pack can overwrite `Config/Default*.ini` and drop a `.uproject` in the
   root. Run `Tools\check_setup.ps1` (or `git diff -- Config`) after adding any pack.
 - **The Barghest pack's mane and tail** (`SK_BARGHEST_MANE`, `SK_BARGHEST_TAIL`, `BARGHEST_MANE_Anim`,
