@@ -134,6 +134,7 @@ void UWRLagSubsystem::Tick(float DeltaTime)
 		FHeld Due = MoveTemp(Held[i]);
 		Held.RemoveAtSwap(i);
 		AWRCharacterBase* Target = Due.Target.Get();
+		Due.Hit.Instigator = Due.By.Get();
 		const EWRHitResult Result = Target && Target->IsAlive() ? UWRCombatLibrary::ApplyHit(Target, Due.Hit) : EWRHitResult::Ignored;
 		if (Due.OnResolved)
 		{
@@ -298,6 +299,7 @@ void UWRLagSubsystem::Hold(AWRCharacterBase* Target, const FWRHit& Hit, TFunctio
 	FHeld& H = Held.AddDefaulted_GetRef();
 	H.Target = Target;
 	H.Hit = Hit;
+	H.By = Hit.Instigator;
 	// It saw the blow land Seen later; a defence pressed then reaches us One after that.
 	H.Hit.JudgeTime = Now + Seen;
 	H.ResolveAt = Now + FMath::Min(Seen + One + 0.02f, WRTune(TEXT("net.rewindMax"), 0.25f) + 0.1f);

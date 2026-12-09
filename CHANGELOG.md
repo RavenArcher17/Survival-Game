@@ -127,6 +127,24 @@
   island has its own eighteen pairs.)
 - **New worlds start on the round island**: the New world form starts on it (`world.newWorldMap`); the Old Island is
   one click away on the same row.
+- **A spit still in the air when its creature goes no longer crashes the server**: a thrown blow kept who threw it
+  where the garbage collector couldn't see, so a creature removed mid-flight (a test clearing them; a despawn) left a
+  pointer to freed memory, and a fire spit landing near a spore cloud called through it. The projectile's blow is
+  watched now and its thrower clears when they go, and so are the Forest bosses' lobs, the thorn shots and the Swamp
+  bosses' shots; a blow held back for a laggy player's defence keeps its thrower as a weak pointer.
+- **The roaming wildlife spends at most 5 ms a step finding ways** (`wildlife.searchBudgetMs`): packs that would look
+  for a way after that choose next step instead (from a different pack each step, so it's never the same ones), and
+  a hunt under way keeps its old way meanwhile. Many choosing at once (a fast clock, the step after a world loads)
+  cost one step 32-58 ms; the step log counts the ways found and the choices held over. Each way is far quicker to
+  find too: a search no longer clears the whole 365 x 365 walk map first (a cell counts only if this search reached
+  it), skips the dearer copies of a cell it has already reached, and a hunter looks over the packs from one list made
+  at the step's start (each pack's kind looked up once a step, not once per hunter; the nearest first). The roam
+  test's fast clock: 10.6 ms a step on average and 32 at most before, 1.1 and 2.1 now, nothing held over.
+- **The Old Island has its Crevasse Maze again**: round 14 cut the round island's crevasses into its glacier, and the
+  Old Island, whose land has none to cut, was left with only a warning where the maze stood. It has round 13's rows of
+  fluted ice there again, with their ice and snow bridges, poles, drifts and seracs. The island's trees stood in its
+  crevasses (the Old Island's dressing was laid out before its places): the field and its tails are cleared of them now
+  (`places.mazeTreeClearing` 38 m; a place can ask for its own clearing once the dressing is built).
 - Tests: the walk test clears every creature on the way, bosses too (`WRCmd clearcreatures all`: one the Old Island's
   map places itself stood in WalkB's way), and its walker steps round something small (a boss's 70 cm shrine-stone on
   the way stopped it for good); four tries, a wall or a cliff still stops it. No shrine guards come in the walk test

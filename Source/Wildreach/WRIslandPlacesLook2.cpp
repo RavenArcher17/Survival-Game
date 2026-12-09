@@ -754,6 +754,176 @@ namespace WRIsleT
 		S.Lamp(C - FVector(0, 0, 60.f), Lin(110, 180, 240), 1800.f, 900.f, true);
 	}
 
+	/** The Old Island's maze (its land has no crevasse field to cut: round 13's rows of fluted ice, kept for that map when
+	 *  round 14 cut the round island's into its glacier). */
+	void CrevasseMazeRows(FWRIsleSite& S, const FPal& P)
+	{
+		// Rows of glacier ice with crevasses 4.4 m wide between them (too far to jump), crossed by bridges. The Rime-folk's
+		// safe line runs along column 1: its crossings are old ice bridges that hold, marked by willow poles with red rags.
+		// Everywhere else the crossings are snow bridges: one creaks and drops 0.9 s after the first step (keep running and
+		// you're over; stop and you fall into the crevasse, and walk out along its floor). The outer rows rise out of the
+		// glacier as snow slopes you walk up; each row's ends run down into it as snow tails, the crevasses pinching out.
+		// (Round 12, Raven: "The maze looks like shit". It was separate cubes, a pile of dice from the air; then one level
+		// slab per row on ground falling 1 m in 2.4, 15 m tall at its foot. Now the field lies on the slope's own plane,
+		// the rows running down it, so each row is level across and the bridges between them are too: rows of fluted ice,
+		// battered out with depth, snow on their crowned tops (SM_CrevasseRow, Tools/art/make_meshes.py crevasse_row),
+		// arched snow and ice bridges (snow_bridge).)
+		const int32 Rows = 6, Cols = 5;
+		const float PitchX = 840.f, PitchY = 520.f, Block = 400.f, X0 = -2100.f, Y0 = -1040.f;
+		const int32 Safe = 1;
+		const auto YAt = [&](int32 c) { return Y0 + PitchY * c; };
+		// (12-09: the Old Island's trees, laid out before its places, stood in the crevasses: the field and its tails clear)
+		if (S.Sys) S.Sys->ClearDressing(FVector2D(S.World.GetLocation()), WRTune(TEXT("places.mazeTreeClearing"), 3800.f));
+		// Seeded 0..1 / -1..1 for a row, a column, a piece (the kit hashes 5 cm cells of a place: indices a metre apart;
+		// round 12 fed it row numbers, so every row drew the same and the decoys all fell on one column).
+		const auto Rn = [&](int32 A, int32 B, int32 C, int32 Salt) { return S.R(FVector(A * 100.f, B * 100.f, C * 100.f), Salt); };
+		const auto Jn = [&](int32 A, int32 B, int32 C, int32 Salt) { return S.J(FVector(A * 100.f, B * 100.f, C * 100.f), Salt); };
+		// The ground's plane under the field (least squares over 60 x 50 m; the grid is centred, so it parts by axis).
+		double Sxx = 0.0, Syy = 0.0, Sz = 0.0, Sxz = 0.0, Syz = 0.0;
+		int32 Nn = 0;
+		for (int32 i = 0; i <= 8; ++i)
+			for (int32 j = 0; j <= 8; ++j)
+			{
+				const float X = -3000.f + 750.f * i, Y = -2500.f + 625.f * j, Z = S.Gz(X, Y);
+				Sxx += X * X; Syy += Y * Y; Sz += Z; Sxz += X * Z; Syz += Y * Z; ++Nn;
+			}
+		const float Gx = float(Sxz / Sxx), Gy = float(Syz / Syy), C0 = float(Sz / Nn);
+		// The rows (the field's Y) run down the slope, turned as little as can be from the place's own frame; on near flat
+		// ground they keep it.
+		float Yaw = 0.f;
+		if (FMath::Sqrt(Gx * Gx + Gy * Gy) > 0.04f)
+		{
+			Yaw = FMath::RadiansToDegrees(FMath::Atan2(Gx, -Gy));
+			if (Yaw > 90.f) Yaw -= 180.f;
+			else if (Yaw < -90.f) Yaw += 180.f;
+		}
+		const float YawR = FMath::DegreesToRadians(Yaw);
+		const float SlopeY = -Gx * FMath::Sin(YawR) + Gy * FMath::Cos(YawR);
+		const float Tilt = FMath::Atan(SlopeY), CosT = FMath::Cos(Tilt);
+		const FQuat QF = FQuat(FVector::UpVector, YawR) * FQuat(FVector::ForwardVector, Tilt);
+		const FRotator RF = QF.Rotator();
+		const FVector Origin(0.f, 0.f, C0);
+		// the field's frame -> the place's
+		const auto F = [&](float X, float Y, float Z) { return Origin + QF.RotateVector(FVector(X, Y, Z)); };
+		// The ground's height off the plane (in the field's frame) under a field point.
+		const auto Off = [&](float X, float Y) { const FVector P0 = F(X, Y, 0.f); return (S.Gz(P0.X, P0.Y) - P0.Z) * CosT; };
+		// The field's foot: the ground's mean off the plane under its rows. The rows run 41 m, 4 m tall; past the
+		// crevasses' ends they spread and join, falling away as one slope (one mesh per row, the surface there the
+		// field's own: rows of their own heights met in seams down it).
+		const float RowHalf = 2050.f;
+		float Base[Rows], Ht[Rows], Xr[Rows], Wr[Rows];
+		float BaseAll = 0.f;
+		for (int32 r = 0; r < Rows; ++r)
+		{
+			const float X = X0 + PitchX * r;
+			float Sum = 0.f;
+			int32 Ns = 0;
+			for (int32 k = 0; k <= 10; ++k)
+				for (const float Dx : { -Block * 0.5f, 0.f, Block * 0.5f }) { Sum += Off(X + Dx, -RowHalf + RowHalf * 0.2f * k); ++Ns; }
+			BaseAll += Sum / Ns / Rows;
+			Ht[r] = 400.f;
+			Xr[r] = X0 + PitchX * r;
+			Wr[r] = Block;
+		}
+		for (int32 r = 0; r < Rows; ++r) Base[r] = BaseAll;
+		// a row's top at its lips (the crown is 16 cm higher at its middle, ~10 cm 80 cm in from a lip)
+		const auto TopF = [&](int32 r) { return Base[r] + Ht[r]; };
+		for (int32 r = 0; r < Rows; ++r)
+		{
+			const float X = Xr[r];
+			const FString Mesh = FString::Printf(TEXT("/Game/Art/Gen/SM_CrevasseRow_%d.SM_CrevasseRow_%d"), r, r);
+			// (the mesh collides as it's drawn: its tops, its tails and the outer rows' slopes are walked on)
+			// (Snow 0.15: its tops white under the wind's breakup, the walls blue)
+			if (!S.Shape(*Mesh, F(X, 0.f, Base[r]), RF, FVector(Wr[r] / 400.f, 1.f, Ht[r] / 400.f), true, false, FLinearColor::White, 0.15f))
+			{
+				const FVector Half(Wr[r] * 0.5f, RowHalf, (Ht[r] + 150.f) * 0.5f);
+				S.Solid(F(X, 0.f, Base[r] + Ht[r] - Half.Z), Half, RF);
+			}
+			// the safe line's willow pole on each row, stood upright in the snow on its top
+			const FVector Pole = F(X + Wr[r] * 0.3f, YAt(Safe) + Block * 0.35f, TopF(r) + 10.f * Ht[r] / 400.f);
+			S.K.Rod(P.Willow, Pole - FVector(0, 0, 25.f), Pole + FVector(0, 0, 210.f), 5.f);
+			S.K.Add(P.Red, FVector(4.f, 24.f, 40.f), Pole + FVector(4.f, 12.f, 190.f), FRotator(0.f, Yaw, 10.f));
+		}
+		for (int32 r = 0; r + 1 < Rows; ++r)
+		{
+			const float Xm = (Xr[r] + Wr[r] * 0.5f + Xr[r + 1] - Wr[r + 1] * 0.5f) * 0.5f;
+			// The crossings: the safe line's ice bridge, and snow bridges (two on every other crevasse, one between), each
+			// at its own place along it: none line up across the field but the safe line's (16 on a grid read as a lattice
+			// from the air). A bridge's ends lie on the two rows' tops 80 cm in from their lips (a few cm into the snow),
+			// pitched between them.
+			static const int32 Others[4] = { 0, 2, 3, 4 };
+			const int32 Da = FMath::Min(3, int32(4.f * Rn(r, 0, 92, 93)));
+			const int32 Decoy0 = Others[Da];
+			const int32 Decoy1 = r % 2 == 0 ? Others[(Da + 1 + FMath::Min(2, int32(3.f * Rn(r, 0, 94, 95)))) % 4] : -1;
+			for (int32 c = 0; c < Cols; ++c)
+			{
+				const bool bSafe = c == Safe;
+				if (!bSafe && c != Decoy0 && c != Decoy1) continue;
+				const float Ea = TopF(r) + 6.f, Eb = TopF(r + 1) + 6.f;
+				const float Pitch = FMath::Atan((Eb - Ea) / 600.f);
+				const FQuat QB = QF * FQuat(FVector::RightVector, -Pitch);
+				// (the snow bridges each a little off the column's line, as they fell; the safe line straight between its poles)
+				const float Yb = YAt(c) + (bSafe ? 0.f : 120.f * Jn(r, c, 90, 91));
+				const FVector At = F(Xm, Yb, (Ea + Eb) * 0.5f);
+				const FVector Half(300.f, bSafe ? 145.f : 118.f, 25.f);   // (a snow bridge's narrow middle)
+				const FVector BoxAt = At + QB.RotateVector(FVector(0.f, 0.f, -Half.Z - 4.f));
+				const TCHAR* Mesh = bSafe ? TEXT("/Game/Art/Gen/SM_IceBridge_A.SM_IceBridge_A") : (c + r) % 4 == 0 ? TEXT("/Game/Art/Gen/SM_SnowBridge_A.SM_SnowBridge_A") : TEXT("/Game/Art/Gen/SM_SnowBridge_B.SM_SnowBridge_B");
+				// (ice: its snow only on its top, the blue under it shows; snow: white through)
+				UStaticMeshComponent* Look = S.Shape(Mesh, At, QB.Rotator(), FVector(1.f), false, false, FLinearColor::White, bSafe ? 0.f : 1.f);
+				if (bSafe)
+				{
+					S.Solid(BoxAt, Half, QB.Rotator());
+					continue;
+				}
+				FWRIsleHazard& H2 = S.Hazard(FWRIsleHazard::EKind::SnowBridge, BoxAt, 160.f);
+				H2.Half = Half;
+				H2.Rot = (S.World.GetRotation() * QB).Rotator();
+				if (Look) H2.Whole.Add(Look);
+				H2.Solid.Add(S.Solid(BoxAt, Half, QB.Rotator()));
+			}
+			// Each end of the crevasse filled by a drift, a ramp up to the rows' tops (Tools/art/make_meshes.py
+			// crevasse_fill; it collides: you climb out up it). Sized to the gap and the lower row's top.
+			{
+				const float Gap = (Xr[r + 1] - Wr[r + 1] * 0.5f) - (Xr[r] + Wr[r] * 0.5f);
+				const float Bf = (Base[r] + Base[r + 1]) * 0.5f, Hf = FMath::Min(TopF(r), TopF(r + 1)) - Bf;
+				for (const float Sd : { -1.f, 1.f })
+				{
+					const FQuat QE = Sd > 0.f ? QF : QF * FQuat(FVector::UpVector, PI);
+					if (!S.Shape(TEXT("/Game/Art/Gen/SM_CrevasseFill_A.SM_CrevasseFill_A"), F(Xm, Sd * RowHalf, Bf), QE.Rotator(), FVector((Gap + 40.f) / 480.f, 1.f, Hf / 400.f), true, false, FLinearColor::White, 1.f))
+						S.Solid(F(Xm, Sd * (RowHalf - 400.f), Bf + Hf * 0.25f), FVector(Gap * 0.5f, 400.f, Hf * 0.25f), (QE * FQuat(FVector::ForwardVector, Sd * FMath::Atan(Hf / 800.f))).Rotator());
+				}
+			}
+			// The crevasse's floor: dark old ice under the snow that fell in, laid along the ground in eight pieces, and a
+			// few blocks of ice broken off the walls.
+			for (int32 k = 0; k < 8; ++k)
+			{
+				const float Y = -1890.f + 540.f * k;
+				const FVector G0 = F(Xm, Y, 0.f);
+				S.K.Add(P.DeepIce.Dim(0.3f), FVector(300.f, 540.f, 24.f), FVector(G0.X, G0.Y, S.Gz(G0.X, G0.Y) + 2.f), RF);
+			}
+			static const TCHAR* Chunks[3] = { TEXT("/Game/Art/Gen/SM_IceBlock_A.SM_IceBlock_A"), TEXT("/Game/Art/Gen/SM_IceBlock_B.SM_IceBlock_B"), TEXT("/Game/Art/Gen/SM_IceBlock_C.SM_IceBlock_C") };
+			for (int32 k = 0; k < 2; ++k)
+			{
+				const float Y = -1500.f + 3000.f * Rn(r, k, 70, 71);
+				const FVector G0 = F(Xm + 60.f * Jn(r, k, 72, 73), Y, 0.f);
+				const float Sc = 0.22f + 0.14f * Rn(r, k, 74, 75);
+				S.Shape(Chunks[(r + k) % 3], FVector(G0.X, G0.Y, S.Gz(G0.X, G0.Y) - 30.f), FRotator(25.f * Jn(r, k, 76, 77), 360.f * Rn(r, k, 78, 79), 30.f * Jn(r, k, 80, 81)), FVector(Sc), false, false, FLinearColor::White, 0.f);
+			}
+		}
+		// Round the field the glacier breaks into a few seracs, most below it (down the slope), one or two off its sides
+		// beyond the slopes up to it.
+		static const TCHAR* Seracs[4] = { TEXT("/Game/Art/Gen/SM_Serac_A.SM_Serac_A"), TEXT("/Game/Art/Gen/SM_Serac_B.SM_Serac_B"), TEXT("/Game/Art/Gen/SM_Serac_C.SM_Serac_C"), TEXT("/Game/Art/Gen/SM_Serac_D.SM_Serac_D") };
+		const FVector2D SeracAt[6] = { { -1800.f, 5300.f }, { 700.f, 5900.f }, { 2900.f, 5200.f }, { -5300.f, -900.f }, { 5300.f, 1400.f }, { 400.f, -5600.f } };
+		for (int32 i = 0; i < 6; ++i)
+		{
+			const FVector A = F(SeracAt[i].X + 150.f * Jn(i, 0, 60, 61), SeracAt[i].Y + 150.f * Jn(i, 0, 62, 63), 0.f);
+			const float Sc = 0.45f + 0.3f * Rn(i, 0, 64, 65);
+			const float G = S.Gz(A.X, A.Y);
+			S.Shape(Seracs[i % 4], FVector(A.X, A.Y, G - 60.f), FRotator(0.f, 360.f * Rn(i, 0, 66, 67), 0.f), FVector(Sc), false, false, FLinearColor::White, 0.75f);
+			S.Solid(FVector(A.X, A.Y, G + 300.f * Sc), FVector(170.f * Sc, 120.f * Sc, 330.f * Sc));
+		}
+	}
+
 	void CrevasseMaze(FWRIsleSite& S, const FPal& P)
 	{
 		// Five crevasses 4.4 m wide and 4.5 m deep (too far to jump), running down the glacier's slope 8.4 m apart, crossed
@@ -771,7 +941,7 @@ namespace WRIsleT
 		if (L) for (const FWRLandCrevasses& F : L->Crevasses) if (F.Id == TEXT("crevasse_maze")) { Field = &F; break; }
 		if (!Field || Field->Slots.Num() == 0)
 		{
-			UE_LOG(LogWildreach, Warning, TEXT("ISLE PLACES crevasse maze: no crevasses in the land (round_ground.mjs)"));
+			CrevasseMazeRows(S, P);   // the Old Island: no crevasses in its land
 			return;
 		}
 		// The field's frame in the place's: U across the crevasses, V down them; its middle.

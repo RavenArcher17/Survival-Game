@@ -131,6 +131,9 @@ public:
 	/** How many places were built and how many still wait for their ground. */
 	int32 Built = 0;
 	int32 PendingCount() const { return Pending.Num(); }
+	/** A place's own clearing in the island's trees and rocks (cm), made once that dressing is built: the Old Island's
+	 *  was laid out before its places, and the Crevasse Maze had trees standing in its crevasses. */
+	void ClearDressing(const FVector2D& At, float Radius) { Clearings.Add(FVector(At, Radius)); }
 
 private:
 	struct FPending
@@ -156,6 +159,7 @@ private:
 	bool bServer = false, bDraw = false;
 	bool bPoisAdded = false;
 	TArray<FPending> Pending;
+	TArray<FVector> Clearings;   // x, y, radius: waiting for the dressing (ClearDressing)
 	TWeakObjectPtr<AWRIslandPlacesActor> Owner;
 	TWeakObjectPtr<AWRIsleState> State;
 	float ServerAccum = 0.f, LookAccum = 0.f;

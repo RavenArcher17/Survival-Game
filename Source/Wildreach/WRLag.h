@@ -65,6 +65,7 @@ private:
 	{
 		TWeakObjectPtr<AWRCharacterBase> Target;
 		FWRHit Hit;
+		TWeakObjectPtr<AActor> By;   // Hit.Instigator, watched: a plain struct's pointer isn't cleared when it goes
 		double ResolveAt = 0.0;
 		TFunction<void(EWRHitResult)> OnResolved;
 	};

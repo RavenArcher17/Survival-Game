@@ -222,7 +222,7 @@ private:
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UProjectileMovementComponent> Movement;
 	UPROPERTY(Transient) TObjectPtr<UProceduralMeshComponent> Model;
 	UPROPERTY(Transient) TObjectPtr<USceneComponent> Trail;
-	FWRHit Hit;
+	UPROPERTY(Transient) FWRHit Hit;   // a UPROPERTY: its Instigator clears if the shooter is gone
 	TWeakObjectPtr<AActor> Spitter;
 	bool bSpent = false;
 };

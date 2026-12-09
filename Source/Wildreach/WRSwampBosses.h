@@ -336,8 +336,8 @@ public:
 	UPROPERTY(Replicated) FVector_NetQuantize10 Velocity = FVector::ZeroVector;
 	UPROPERTY(Replicated) float Gravity = 0.f;
 	UPROPERTY(Replicated) float LaunchAt = 0.f;
-	/** Server: its blow, and the range it gives up at. */
-	FWRHit Hit;
+	/** Server: its blow (a UPROPERTY: its Instigator clears if the boss is gone), and the range it gives up at. */
+	UPROPERTY(Transient) FWRHit Hit;
 	float MaxRange = 3000.f;
 	float Radius = 60.f;
 	TFunction<void(const FVector&)> OnLanded;

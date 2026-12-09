@@ -745,6 +745,16 @@ void UWRIslandPlaces::Tick(float DeltaTime)
 			UE_LOG(LogWildreach, Log, TEXT("PLACES: built %d places, %d hazards, %d lights and motions"), Built, Hazards.Num(), Anims.Num());
 		}
 	}
+	// Places' own clearings, once the island's dressing is there (every machine: it's drawn and gathered from).
+	if (Clearings.Num() > 0)
+	{
+		AWRDressing* Dressing = UWRDressingSubsystem::FindDressing(GetWorld());
+		if (Dressing && Dressing->GetInstanceCount() > 0)
+		{
+			for (const FVector& C : Clearings) Dressing->ClearCircle(FVector2D(C.X, C.Y), C.Z);
+			Clearings.Reset();
+		}
+	}
 	if (bServer) StepServer(DeltaTime);
 	if (bDraw)
 	{

@@ -293,19 +293,36 @@ namespace WRWildlifeImpl
 		{
 			struct FOpen { float Cost; int32 Index; };
 			const auto Lower = [](const FOpen& A, const FOpen& B) { return A.Cost < B.Cost; };
+			// A cell's cost so far counts only if this search stamped it: no clearing all N x N cells for every search
+			// (12-09: 133k of them, a good share of a short search's time).
 			static TArray<float> Spent;
 			static TArray<int32> Came;
-			Spent.Init(TNumericLimits<float>::Max(), N * N);
-			Came.SetNumUninitialized(N * N);
+			static TArray<uint32> Stamp;
+			static uint32 Gen = 0;
+			static TArray<FOpen> Open;
+			if (Stamp.Num() != N * N)
+			{
+				Stamp.Init(0u, N * N);
+				Spent.SetNumUninitialized(N * N);
+				Came.SetNumUninitialized(N * N);
+				Gen = 0;
+			}
+			if (++Gen == 0)
+			{
+				Stamp.Init(0u, N * N);
+				Gen = 1;
+			}
+			const auto SpentOf = [](int32 Index) { return Stamp[Index] == Gen ? Spent[Index] : TNumericLimits<float>::Max(); };
 			const int32 GoalX = Goal % N, GoalY = Goal / N;
 			const auto Guess = [GoalX, GoalY, this](int32 Index)
 			{
 				const int32 Dx = FMath::Abs(Index % N - GoalX), Dy = FMath::Abs(Index / N - GoalY);
 				return (Dx + Dy) + (1.414f - 2.f) * FMath::Min(Dx, Dy);
 			};
-			TArray<FOpen> Open;
+			Open.Reset();
 			Open.HeapPush(FOpen{ Guess(Start), Start }, Lower);
 			Spent[Start] = 0.f;
+			Stamp[Start] = Gen;
 			Came[Start] = INDEX_NONE;
 			while (Open.Num() > 0)
 			{
@@ -320,6 +337,10 @@ namespace WRWildlifeImpl
 				}
 				const int32 X = Top.Index % N, Y = Top.Index / N;
 				const float Here = Spent[Top.Index];
+				if (Top.Cost > Here + Guess(Top.Index) + 0.001f)
+				{
+					continue;   // an older, dearer entry for a cell already reached more cheaply
+				}
 				for (int32 Dy = -1; Dy <= 1; ++Dy)
 				{
 					for (int32 Dx = -1; Dx <= 1; ++Dx)
@@ -335,9 +356,10 @@ namespace WRWildlifeImpl
 							continue;
 						}
 						const float Cost = Here + (Dx && Dy ? 1.414f : 1.f);
-						if (Cost < Spent[Next])
+						if (Cost < SpentOf(Next))
 						{
 							Spent[Next] = Cost;
+							Stamp[Next] = Gen;
 							Came[Next] = Top.Index;
 							Open.HeapPush(FOpen{ Cost + Guess(Next), Next }, Lower);
 						}
@@ -454,7 +476,29 @@ namespace WRWildlifeImpl
 		double NextLogAt = 0.0;
 		int32 Caught = 0, Missed = 0, NewPacks = 0, Retired = 0, Moved = 0;
 		float StepMs = 0.f;
+		/** A step's time for finding ways (wildlife.searchBudgetMs): once it's spent, the rest choose next step. */
+		bool bStepping = false, bOutOfTime = false;
+		double StepBegan = 0.0;
+		int32 Searches = 0, HeldOver = 0;
+		/** Each pack with anything left, its kind and where it was as the step began: what a hunter looks over (its kind
+		 *  looked up once a step, not once for every hunter). */
+		struct FSnap { AWRCreatureSpawner* Pack; const FWRCreatureDef* Def; FVector2D At; };
+		TArray<FSnap> Snap;
 	} G;
+
+	/** May this pack search for a way now? Not once the step's time for it is spent (it chooses next step instead):
+	 *  many packs choosing at once (a fast clock, a world just loaded) cost one step 30-60 ms before (12-09). */
+	bool MaySearch()
+	{
+		if (G.bStepping && (G.bOutOfTime || (FPlatformTime::Seconds() - G.StepBegan) * 1000.0 > WRTune(TEXT("wildlife.searchBudgetMs"), 5.f)))
+		{
+			G.bOutOfTime = true;
+			++G.HeldOver;
+			return false;
+		}
+		++G.Searches;
+		return true;
+	}
 
 	/** The way a pack's size is rolled: mostly small, now and then the whole range. */
 	int32 RollPack(const FWRCreatureDef& Def, float Roll)
@@ -561,6 +605,10 @@ namespace WRWildlifeImpl
 				continue;
 			}
 			++Searches;
+			if (!MaySearch())
+			{
+				return false;
+			}
 			if (M.Route(R, From, To, Pack.Path))
 			{
 				Pack.Doing = EWRPackDoing::Travelling;
@@ -590,9 +638,9 @@ namespace WRWildlifeImpl
 			const float Min = WRTune(TEXT("wildlife.grazeMinDistance"), 20000.f), Max = WRTune(TEXT("wildlife.grazeMaxDistance"), 80000.f);
 			bOff = PickGoal(Pack, Def, R.Feeding, Here, Min, Max) || PickGoal(Pack, Def, R.All, Here, Min, Max);
 		}
-		if (!bOff)
+		if (!bOff && !G.bOutOfTime)
 		{
-			Pack.NextThinkAt = G.Clock + 60.0;  // try again in a minute
+			Pack.NextThinkAt = G.Clock + 60.0;  // try again in a minute (out of the step's time: next step)
 		}
 	}
 
@@ -608,24 +656,36 @@ namespace WRWildlifeImpl
 	/** A hungry hunter goes after the nearest prey in sight. False: nothing to go after. */
 	bool Hunt(AWRCreatureSpawner& Pack, const FWRCreatureDef& Def)
 	{
+		if (G.bOutOfTime)
+		{
+			// The step's time is spent: no look round for quarry either, a hunt under way goes on its old way.
+			const AWRCreatureSpawner* Was = Pack.Quarry.Get();
+			return Pack.Doing == EWRPackDoing::Hunting && Pack.Path.Num() > 0 && Was && Was->Count > 0;
+		}
 		const FVector2D Here(Pack.GetActorLocation());
 		const FRange& R = Map().RangeOf(Def);
 		const int32 HereCell = Map().Nearest(R, Here);
 		AWRCreatureSpawner* Best = nullptr;
 		double BestDist = WRTune(TEXT("wildlife.huntSight"), 50000.f);
-		for (const TWeakObjectPtr<AWRCreatureSpawner>& Other : G.Packs)
+		if (HereCell == INDEX_NONE)
 		{
-			AWRCreatureSpawner* P = Other.Get();
-			const FWRCreatureDef* PreyDef = P && P != &Pack && P->Count > 0 ? FWRCreatureRegistry::Get().Find(P->CreatureId) : nullptr;
-			if (HereCell == INDEX_NONE || !PreyDef || PreyDef->Archetype == TEXT("burrower") || !FWRCreatureDef::CanHunt(Def, *PreyDef))
+			Pack.Quarry = nullptr;
+			return false;
+		}
+		for (const FState::FSnap& Other : G.Snap)
+		{
+			// (nearer than the best so far first: a sum, before the kinds are compared)
+			AWRCreatureSpawner* P = Other.Pack;
+			const double DSq = FVector2D::DistSquared(Here, Other.At);
+			if (DSq >= BestDist * BestDist || P == &Pack || !IsValid(P) || P->Count <= 0
+				|| Other.Def->Archetype == TEXT("burrower") || !FWRCreatureDef::CanHunt(Def, *Other.Def))
 			{
 				continue;
 			}
-			const double D = FVector2D::Distance(Here, FVector2D(P->GetActorLocation()));
-			if (D < BestDist)
+			const double D = FMath::Sqrt(DSq);
 			{
 				// Only what it can get to: the prey's on ground this hunter walks, on the same piece of it.
-				const int32 PreyCell = Map().Nearest(R, FVector2D(P->GetActorLocation()), 2);
+				const int32 PreyCell = Map().Nearest(R, Other.At, 2);
 				if (PreyCell != INDEX_NONE && R.Piece[PreyCell] == R.Piece[HereCell])
 				{
 					BestDist = D;
@@ -642,6 +702,13 @@ namespace WRWildlifeImpl
 		// A new way only when it has moved on: a search each step for every hunter would add up.
 		if (Pack.Quarry.Get() != Best || Pack.Path.Num() == 0 || FVector2D::Distance(There, Pack.QuarryWas) > WRTune(TEXT("wildlife.rehuntDistance"), 10000.f))
 		{
+			if (!MaySearch())
+			{
+				// No time left this step: after the same quarry the old way, else it looks again next step.
+				if (Pack.Quarry.Get() != Best || Pack.Path.Num() == 0) return false;
+				Pack.Doing = EWRPackDoing::Hunting;
+				return true;
+			}
 			if (!Map().Route(Map().RangeOf(Def), Here, There, Pack.Path))
 			{
 				Pack.FedUntil = G.Clock + 300.0;  // no way there: try again later
@@ -675,9 +742,10 @@ namespace WRWildlifeImpl
 			StayAWhile(Pack);
 		}
 		// Hunters hunt when hungry, and by night unless they sleep through it.
-		if (Def.Diet == TEXT("carnivore") && G.Clock >= Pack.FedUntil && (bNight || Def.Activity == TEXT("diurnal")) && Hunt(Pack, Def))
+		if (Def.Diet == TEXT("carnivore") && G.Clock >= Pack.FedUntil && (bNight || Def.Activity == TEXT("diurnal")))
 		{
-			return;
+			// (Out of the step's time for ways: as it was until next step, not given up.)
+			if (Hunt(Pack, Def) || G.bOutOfTime) return;
 		}
 		if (Pack.Doing == EWRPackDoing::Hunting)
 		{
@@ -1187,9 +1255,22 @@ void WRWildlife::Step(UWorld* World, float RealSeconds)
 	G.Moved = 0;
 	// Where a step's time goes (the log line): the packs' choices (paths found), their walking, the region check.
 	double ThinkS = 0.0, AdvanceS = 0.0, RegionsS = 0.0;
-	for (const TWeakObjectPtr<AWRCreatureSpawner>& P : TArray<TWeakObjectPtr<AWRCreatureSpawner>>(G.Packs))
+	G.bStepping = true;
+	G.bOutOfTime = false;
+	G.StepBegan = Began;
+	// From a different pack each step, so the ones that wait when the time for ways runs out aren't always the same.
+	const TArray<TWeakObjectPtr<AWRCreatureSpawner>> Order(G.Packs);
+	const int32 First = Order.Num() > 0 ? FMath::RandHelper(Order.Num()) : 0;
+	G.Snap.Reset();
+	for (const TWeakObjectPtr<AWRCreatureSpawner>& P : Order)
 	{
 		AWRCreatureSpawner* Pack = P.Get();
+		const FWRCreatureDef* Def = Pack && Pack->Count > 0 ? FWRCreatureRegistry::Get().Find(Pack->CreatureId) : nullptr;
+		if (Def) G.Snap.Add({ Pack, Def, FVector2D(Pack->GetActorLocation()) });
+	}
+	for (int32 Nth = 0; Nth < Order.Num(); ++Nth)
+	{
+		AWRCreatureSpawner* Pack = Order[(First + Nth) % Order.Num()].Get();
 		const FWRCreatureDef* Def = Pack ? FWRCreatureRegistry::Get().Find(Pack->CreatureId) : nullptr;
 		if (!Def)
 		{
@@ -1256,6 +1337,9 @@ void WRWildlife::Step(UWorld* World, float RealSeconds)
 		RegionsS = FPlatformTime::Seconds() - T0;
 	}
 
+	G.bStepping = false;
+	G.bOutOfTime = false;
+	G.Snap.Reset();
 	G.StepMs = static_cast<float>((FPlatformTime::Seconds() - Began) * 1000.0);
 	const double Now = World->GetTimeSeconds();
 	if (Now >= G.NextLogAt)
@@ -1263,11 +1347,11 @@ void WRWildlife::Step(UWorld* World, float RealSeconds)
 		G.NextLogAt = Now + WRTune(TEXT("wildlife.logSeconds"), 300.f);
 		float Target = 0.f;
 		for (const FRegion& R : G.Regions) Target += TargetOf(R);
-		UE_LOG(LogWildreach, Log, TEXT("WILDLIFE step: %d packs (%d in view), %d animals of %.0f; %d travelling, %d grazing, %d hunting, %d resting; since last: %d caught, %d missed, %d new packs, %d thinned; choosing %.2f, walking %.2f, regions %.2f of %.2f ms"),
-			G.Packs.Num(), Active, Animals, Target, Travelling, Grazing, Hunting, Resting, G.Caught, G.Missed, G.NewPacks, G.Retired,
+		UE_LOG(LogWildreach, Log, TEXT("WILDLIFE step: %d packs (%d in view), %d animals of %.0f; %d travelling, %d grazing, %d hunting, %d resting; since last: %d caught, %d missed, %d new packs, %d thinned, %d ways found for, %d held to a next step; choosing %.2f, walking %.2f, regions %.2f of %.2f ms"),
+			G.Packs.Num(), Active, Animals, Target, Travelling, Grazing, Hunting, Resting, G.Caught, G.Missed, G.NewPacks, G.Retired, G.Searches, G.HeldOver,
 			ThinkS * 1000.0, AdvanceS * 1000.0, RegionsS * 1000.0, G.StepMs);
 		LogRegions();
-		G.Caught = G.Missed = G.NewPacks = G.Retired = 0;
+		G.Caught = G.Missed = G.NewPacks = G.Retired = G.Searches = G.HeldOver = 0;
 	}
 }
 

@@ -83,7 +83,8 @@ private:
 	FName Kind;
 	FName PickupItem;
 
-	FWRHit Hit;
+	/** A UPROPERTY so the collector clears its Instigator when the caster is gone (a creature removed while its spit flew). */
+	UPROPERTY(Transient) FWRHit Hit;
 	bool bSpent = false;
 	float SplashRadius = 0.f;
 };

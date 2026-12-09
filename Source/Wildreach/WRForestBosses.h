@@ -245,8 +245,8 @@ public:
 	/** Apex over the straight line (cm): 0 = a straight fall (branches). */
 	UPROPERTY(ReplicatedUsing=OnRep_Launch) float Arc = 400.f;
 
-	/** Server: what it does where it lands. */
-	FWRHit Hit;
+	/** Server: what it does where it lands (a UPROPERTY: its Instigator clears if the thrower is gone). */
+	UPROPERTY(Transient) FWRHit Hit;
 	float Radius = 300.f;
 	float EntangleSeconds = 0.f;
 	TWeakObjectPtr<AWRBoss> Thrower;
