@@ -68,6 +68,10 @@ Check 'kibble tames it with a bonus (from 94%)' ((Count $log 'tamed by Tamer \(e
 Check 'a stolen egg hatches a tame' ((Said 'Kilnmite egg hatched') -eq 1)
 Check 'waking up loses the progress' ((Count $log 'woke up \([1-9]\d*% tamed, 0% kept\)') -ge 1)
 Check 'the tames survive a restart' ((Count "$out\server2.log" 'WORLD loaded .* 3 tames') -eq 1) ((Select-String -Path "$out\server2.log" -Pattern 'WORLD loaded.*' | Select-Object -First 1).Matches.Value)
+# (12-09: every tame was saved with only its kind, owner and place, its genes, bond, tack and packs lost)
+$saved = try { @((Get-Content (Join-Path $db 'world.json') -Raw | ConvertFrom-Json).tames) } catch { @() }
+$whole = @($saved | Where-Object { $_.genes -and $null -ne $_.bond -and $null -ne $_.hunger })
+Check 'each saved tame keeps its genes, bond and care' ($saved.Count -ge 3 -and $whole.Count -eq $saved.Count) "$($whole.Count) of $($saved.Count) whole"
 $errors = @(Select-String -Path "$out\server.log", "$out\client.log" -Pattern 'Error:|Ensure condition failed|Accessed None')
 # The engine's Dataflow plugin logs a struct warning as an error on some starts: not the game's.
 $errors = @($errors | Where-Object { $_.Line -notmatch 'FDataflowToolNodeSnapshot' })

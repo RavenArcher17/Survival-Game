@@ -2062,7 +2062,9 @@ TSharedRef<FJsonObject> FWRTaming::WholeTame(const AWRCreature* Tame)
 	O->SetBoolField(TEXT("stay"), Tame->TameOrder == EWRTameOrder::Stay);
 	O->SetBoolField(TEXT("aggressive"), Tame->bTameAggressive);
 	O->SetNumberField(TEXT("bonus"), Tame->TameBonus);
-	for (const TPair<FString, TSharedPtr<FJsonValue>>& F : SaveTame(Tame)->Values) O->SetField(F.Key, F.Value);
+	// (held in a local: the temporary from SaveTame dies before a loop over its Values runs, C++20)
+	const TSharedRef<FJsonObject> Saved = SaveTame(Tame);
+	for (const TPair<FString, TSharedPtr<FJsonValue>>& F : Saved->Values) O->SetField(F.Key, F.Value);
 	return O;
 }
 

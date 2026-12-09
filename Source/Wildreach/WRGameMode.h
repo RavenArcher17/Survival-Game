@@ -72,6 +72,14 @@ private:
 	double EarlyStartsUntil = 0.0;
 	void StepEarlyStarts();
 
+	/** A saved tame on a map with lands of its own waits for their ground: put out at world start, before the round
+	 *  island's ground was built, it fell through into a cave under it (12-09). Kept in the world save while it waits. */
+	TArray<TSharedPtr<class FJsonObject>> PendingTames;
+	FTimerHandle PendingTamesTimer;
+	double PendingTamesSince = 0.0;
+	void StepPendingTames();
+	class AWRCreature* SpawnSavedTame(const TSharedPtr<class FJsonObject>& O);
+
 	FTimerHandle AutosaveTimer;
 	FTimerHandle WorldSaveTimer;
 	FTimerHandle UndergroundTimer;

@@ -511,13 +511,18 @@ void AWRGameMode::FinishWorldSave(TArray<TSharedPtr<FJsonValue>>&& Pieces)
 			O->SetBoolField(TEXT("stay"), It->TameOrder == EWRTameOrder::Stay);
 			O->SetBoolField(TEXT("aggressive"), It->bTameAggressive);
 			O->SetNumberField(TEXT("bonus"), It->TameBonus);
-			// Its genes, bond, tree, tack, packs, growth, care and breeding (cooks/build-taming.md 2.9).
-			for (const TPair<FString, TSharedPtr<FJsonValue>>& F : FWRTaming::SaveTame(*It)->Values) O->SetField(F.Key, F.Value);
+			// Its genes, bond, tree, tack, packs, growth, care and breeding (cooks/build-taming.md 2.9). (Held in a local:
+			// looping over SaveTame(...)->Values went over an object already freed, as the temporary dies before the loop
+			// in C++20, and every tame was saved without any of it: 12-09.)
+			const TSharedRef<FJsonObject> Whole = FWRTaming::SaveTame(*It);
+			for (const TPair<FString, TSharedPtr<FJsonValue>>& F : Whole->Values) O->SetField(F.Key, F.Value);
 			const FVector L = It->GetActorLocation();
 			O->SetNumberField(TEXT("x"), L.X); O->SetNumberField(TEXT("y"), L.Y); O->SetNumberField(TEXT("z"), L.Z - It->GetSimpleCollisionHalfHeight());
 			Tames.Add(MakeShared<FJsonValueObject>(O));
 		}
 	}
+	// (those still waiting for their ground go back in as they were read)
+	for (const TSharedPtr<FJsonObject>& O : PendingTames) Tames.Add(MakeShared<FJsonValueObject>(O));
 	Root->SetArrayField(TEXT("tames"), Tames);
 	// The fallen ledger: dead tames whose collars can still be brought back (cooks/cookpass-taming.md 3.10).
 	if (const UWRTamingSubsystem* TameSub = UWRTamingSubsystem::Get(GetWorld())) Root->SetObjectField(TEXT("fallenTames"), TameSub->FallenToJson());
@@ -635,22 +640,23 @@ void AWRGameMode::LoadWorld()
 	AWRBuildPiece::RecomputeSupport(GetWorld(), FVector::ZeroVector, 1.0e7f);
 	const TArray<TSharedPtr<FJsonValue>>* Tames = nullptr;
 	int32 LoadedTames = 0;
+	PendingTames.Reset();
 	if (Root->TryGetArrayField(TEXT("tames"), Tames))
 	{
+		// (a map with lands of its own: they wait for the ground, StepPendingTames)
+		const bool bWait = WRLand::OwnLandMap();
 		for (const TSharedPtr<FJsonValue>& V : *Tames)
 		{
-			const TSharedPtr<FJsonObject> O = V->AsObject();
-			const FVector L(O->GetNumberField(TEXT("x")), O->GetNumberField(TEXT("y")), O->GetNumberField(TEXT("z")));
-			if (AWRCreature* Tame = AWRCreature::SpawnCreature(GetWorld(), FName(*O->GetStringField(TEXT("id"))), L, FRotator::ZeroRotator))
-			{
-				Tame->CompleteTame(O->GetStringField(TEXT("owner")), false);
-				Tame->TameOrder = O->GetBoolField(TEXT("stay")) ? EWRTameOrder::Stay : EWRTameOrder::Follow;
-				Tame->bTameAggressive = O->GetBoolField(TEXT("aggressive"));
-				Tame->ApplyTameBonus(O->HasField(TEXT("bonus")) ? O->GetNumberField(TEXT("bonus")) : 0.f);  // older saves: none
-				FWRTaming::LoadTame(Tame, O);
-				++LoadedTames;
-			}
+			const TSharedPtr<FJsonObject> O = V.IsValid() ? V->AsObject() : nullptr;
+			if (!O.IsValid()) continue;
+			if (bWait) { PendingTames.Add(O); ++LoadedTames; }
+			else if (SpawnSavedTame(O)) ++LoadedTames;
 		}
+	}
+	if (PendingTames.Num() > 0)
+	{
+		PendingTamesSince = FPlatformTime::Seconds();
+		GetWorldTimerManager().SetTimer(PendingTamesTimer, FTimerDelegate::CreateWeakLambda(this, [this]() { StepPendingTames(); }), 0.25f, true);
 	}
 	const TSharedPtr<FJsonObject>* FallenObj = nullptr;
 	if (UWRTamingSubsystem* TameSub = UWRTamingSubsystem::Get(GetWorld()); TameSub && Root->TryGetObjectField(TEXT("fallenTames"), FallenObj)) TameSub->FallenFromJson(*FallenObj);
@@ -674,7 +680,48 @@ void AWRGameMode::LoadWorld()
 	{
 		State->SetTotalHours(ClockHours);
 	}
-	UE_LOG(LogWildreach, Log, TEXT("WORLD loaded %d pieces, %d tames, day %d %05.2f"), Loaded, LoadedTames, State ? State->GetDay() : 0, State ? State->GetHour() : -1.f);
+	UE_LOG(LogWildreach, Log, TEXT("WORLD loaded %d pieces, %d tames%s, day %d %05.2f"), Loaded, LoadedTames,
+		PendingTames.Num() > 0 ? *FString::Printf(TEXT(" (%d waiting for their ground)"), PendingTames.Num()) : TEXT(""), State ? State->GetDay() : 0, State ? State->GetHour() : -1.f);
+}
+
+AWRCreature* AWRGameMode::SpawnSavedTame(const TSharedPtr<FJsonObject>& O)
+{
+	const FVector L(O->GetNumberField(TEXT("x")), O->GetNumberField(TEXT("y")), O->GetNumberField(TEXT("z")));
+	AWRCreature* Tame = AWRCreature::SpawnCreature(GetWorld(), FName(*O->GetStringField(TEXT("id"))), L, FRotator::ZeroRotator);
+	if (!Tame) return nullptr;
+	Tame->CompleteTame(O->GetStringField(TEXT("owner")), false);
+	Tame->TameOrder = O->GetBoolField(TEXT("stay")) ? EWRTameOrder::Stay : EWRTameOrder::Follow;
+	Tame->bTameAggressive = O->GetBoolField(TEXT("aggressive"));
+	Tame->ApplyTameBonus(O->HasField(TEXT("bonus")) ? O->GetNumberField(TEXT("bonus")) : 0.f);  // older saves: none
+	FWRTaming::LoadTame(Tame, O);
+	return Tame;
+}
+
+void AWRGameMode::StepPendingTames()
+{
+	// Every land's ground first (a content land's once its ground land's is in), or a minute at most.
+	UWorld* World = GetWorld();
+	int32 Lands = 0;
+	bool bReady = true;
+	for (TActorIterator<AWRLand> It(World); It; ++It)
+	{
+		++Lands;
+		if (!It->IsGroundReady()) { bReady = false; break; }
+	}
+	const double Waited = FPlatformTime::Seconds() - PendingTamesSince;
+	const bool bGaveUp = Waited > WRTune(TEXT("world.tameGroundWaitSeconds"), 60.f);
+	if ((!bReady || Lands == 0) && !bGaveUp) return;
+	const TArray<TSharedPtr<FJsonObject>> Out = MoveTemp(PendingTames);
+	PendingTames.Reset();
+	int32 Spawned = 0;
+	for (const TSharedPtr<FJsonObject>& O : Out)
+	{
+		// (solid under it now: a far-detail land builds collision only under bodies, a few times a second)
+		WRLand::SolidAt(World, FVector(O->GetNumberField(TEXT("x")), O->GetNumberField(TEXT("y")), O->GetNumberField(TEXT("z"))));
+		Spawned += SpawnSavedTame(O) != nullptr;
+	}
+	UE_LOG(LogWildreach, Log, TEXT("WORLD %d of %d tames out on their ground after %.1f s%s"), Spawned, Out.Num(), Waited, bGaveUp ? TEXT(" (gave up waiting for it)") : TEXT(""));
+	GetWorldTimerManager().ClearTimer(PendingTamesTimer);   // (last: it ends this lambda)
 }
 
 FString AWRGameMode::PlayerSavePath(const FString& PlayerName)

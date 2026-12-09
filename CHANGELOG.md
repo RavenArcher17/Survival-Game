@@ -140,6 +140,15 @@
   it), skips the dearer copies of a cell it has already reached, and a hunter looks over the packs from one list made
   at the step's start (each pack's kind looked up once a step, not once per hunter; the nearest first). The roam
   test's fast clock: 10.6 ms a step on average and 32 at most before, 1.1 and 2.1 now, nothing held over.
+- **Tames come back whole after a restart**: the world save wrote each tame's kind, owner and place, and nothing else.
+  Its genes, level, bond, role tree, saddle, barding, packs, growth, care, breeding, name and the undead mark were lost
+  every time (since 11-14): the loop copying them read an object already freed (a temporary from `SaveTame`, gone before
+  the loop ran in C++20), and every tame came back with fresh wild genes. The stable's and the fallen ledger's copies
+  (`WholeTame`) had the same fault. The tame test now checks that each saved tame has its genes, bond and care.
+- **Saved tames on the round island wait for its ground**: put out at world start, before the land's ground was built,
+  a bound Marrowgoat fell through by its altar into a cave 46 m down and wandered off under the Graveyard. They wait now
+  until every land's ground is in (a minute at most), the ground under each made solid first; a world save in the
+  meantime keeps them as they were read.
 - **The Old Island has its Crevasse Maze again**: round 14 cut the round island's crevasses into its glacier, and the
   Old Island, whose land has none to cut, was left with only a warning where the maze stood. It has round 13's rows of
   fluted ice there again, with their ice and snow bridges, poles, drifts and seracs. The island's trees stood in its
