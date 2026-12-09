@@ -15,6 +15,7 @@ class USpringArmComponent;
 class UInputAction;
 class UInputMappingContext;
 struct FInputActionValue;
+struct FWRTameWay;
 
 /** One creature definition from Data/creatures.json. */
 struct FWRCreatureDef
@@ -830,6 +831,9 @@ private:
 	float FlankAngle = 0.f;
 	FVector WanderGoal = FVector::ZeroVector;
 	float WanderClock = 0.f;
+	/** A tame's way round walls to its owner, its post or a call (WRTameWay). */
+	TSharedPtr<FWRTameWay> TameWay;
+	FWRTameWay& Way();
 };
 
 /** What a roaming pack is up to, in view or not (WRWildlife). */

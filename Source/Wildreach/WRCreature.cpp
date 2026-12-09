@@ -54,6 +54,7 @@
 #include "WRWater.h"
 #include "WRMachine.h"
 #include "WRWildlife.h"
+#include "WRTameWay.h"
 #include "WRAttackRows.h"
 #include "AbilitySystemComponent.h"
 #include "Camera/CameraComponent.h"
@@ -3662,6 +3663,12 @@ void AWRCreatureAI::TickSiege(AWRCreature* Self, float DeltaSeconds)
 	}
 }
 
+FWRTameWay& AWRCreatureAI::Way()
+{
+	if (!TameWay.IsValid()) TameWay = MakeShared<FWRTameWay>();
+	return *TameWay;
+}
+
 void AWRCreatureAI::TickTame(AWRCreature* Self, float DeltaSeconds)
 {
 	Self->SpeedBoost = 1.f;
@@ -3683,11 +3690,13 @@ void AWRCreatureAI::TickTame(AWRCreature* Self, float DeltaSeconds)
 		{
 			const bool bRun = To.Size2D() > WRTune(TEXT("tame.call.runFrom"), 2000.f);
 			if (Move) Move->bWantsToSprint = bRun;
-			// Easing in over the last few metres (it brakes, not stops dead).
-			Self->AddMovementInput(To.GetSafeNormal2D(), FMath::Clamp(To.Size2D() / 600.f, 0.35f, 1.f));
+			// Easing in over the last few metres (it brakes, not stops dead), round any wall between (WRTameWay).
+			const FVector Dir = Way().Toward(Self, Goal, Stable ? 60.f : WRTune(TEXT("tame.call.stop"), 120.f), Stable ? nullptr : CallTo);
+			if (!Dir.IsNearlyZero()) Self->AddMovementInput(Dir, FMath::Clamp(To.Size2D() / 600.f, 0.35f, 1.f));
 			return;
 		}
 		if (Move) Move->bWantsToSprint = false;
+		Way().Settle();
 		if (!Stable)
 		{
 			// Arrived: stand alongside, facing the way its rider faces.
@@ -3809,10 +3818,13 @@ void AWRCreatureAI::TickTame(AWRCreature* Self, float DeltaSeconds)
 	if (To.Size2D() > Stop)
 	{
 		TickBeat(Self, false);
-		Self->AddMovementInput(To.GetSafeNormal2D(), To.Size2D() > 1200.f ? 1.f : 0.7f);
+		// Round any wall, fence or rock between (WRTameWay): it used to stand pushing into the first one.
+		const FVector Dir = Way().Toward(Self, Goal, Stop, Self->TameOrder == EWRTameOrder::Follow ? OwnerBody : nullptr);
+		if (!Dir.IsNearlyZero()) Self->AddMovementInput(Dir, To.Size2D() > 1200.f ? 1.f : 0.7f);
 	}
 	else
 	{
+		Way().Settle();
 		// Standing by its owner or on Stay: its calm beats (a hungry one grazes and sniffs more).
 		TickBeat(Self, !Self->GetRider() && !Self->IsBaby() && Self->GetVelocity().Size2D() < 30.f);
 	}

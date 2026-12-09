@@ -154,11 +154,26 @@
   fluted ice there again, with their ice and snow bridges, poles, drifts and seracs. The island's trees stood in its
   crevasses (the Old Island's dressing was laid out before its places): the field and its tails are cleared of them now
   (`places.mazeTreeClearing` 38 m; a place can ask for its own clearing once the dressing is built).
+- **Tames find their way round walls** (Raven: "Yes, path round walls"): following you, walking back to where they were
+  told to stay, or called, a tame went straight at the spot and stood pushing into the first wall, fence or rock between
+  (left in a walled yard, it never came out to you at camp). Now it looks ahead as it walks: when something steep is in
+  the stretch it will walk, or it makes no headway for a moment, it searches a small grid over the ground around it
+  (WRTameWay: cells tested as the search reaches them, the ground under each, room for its body, a sweep in from the
+  cell before so a boulder's inside doesn't read as open; a climb or a drop it can walk) and walks the way found corner
+  to corner. A goal past the grid gets the edge cell nearest it and it looks again from there; a spot where it got stuck
+  is kept out of its searches for a while; a tame shut in goes straight as before for a few seconds at a time. A slice of
+  each search per tick (2 ms a tame, 4 ms a frame for all of them). Its owner and what they hold aren't in its way, nor a
+  low stone it steps over. Flying and swimming tames go straight. On the arena, out of a U of palisades facing away
+  from its owner: 0.9 thousand cells, 4 ms; round Hearthmoot's great hall to its door: 1.3 thousand cells, 20 ms over a
+  third of a second; a walk through the old growth: no searches, it kept 3.2 to 3.4 m behind at every stop
+  (`tame.way.*`, `enabled 0` for the old straight walk).
 - Tests: the walk test clears every creature on the way, bosses too (`WRCmd clearcreatures all`: one the Old Island's
   map places itself stood in WalkB's way), and its walker steps round something small (a boss's 70 cm shrine-stone on
   the way stopped it for good); four tries, a wall or a cliff still stops it. No shrine guards come in the walk test
   (`shrines.guards 0`: the Bluefire shrine's three stood in WalkB's way). The crafting-time test waits for the
-  loading cover (it timed a craft across the island's load, 8.7 s). New: Tools/footslide.ps1 walks and runs every
+  loading cover (it timed a craft across the island's load, 8.7 s). New: Tools/followtest.ps1 (in alltests as follow): a tame
+  tamed inside a U of palisades, its owner behind the back wall, must come out and round to them, then follow 85 m on
+  past the walls the other way (with `-Off` the first check fails, as it would have before). Tools/footslide.ps1 walks and runs every
   creature on the stage, the art camera beside it (a body off screen doesn't update its pose), and lists how fast each
   one's planted feet slide over the ground and at what play rate (wr.AnimFootSlide), the worst first; -Tune passes
   tuning (`anim.autoReverse 0` plays every gait as filed, `anim.forceReverse 1` every one backward). The gait measure

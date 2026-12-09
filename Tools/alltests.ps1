@@ -23,6 +23,7 @@ $tests = @(
 	@{ name = 'buildaim'; script = 'buildaimtest.ps1'; what = 'placing: follows the camera, turns freely, real shapes, finer snaps, foundations at an angle' },
 	@{ name = 'sky'; script = 'skytest.ps1'; what = 'day and night, the clock, lights' },
 	@{ name = 'tame'; script = 'tametest.ps1'; what = 'food, riding, tranq knockout, narcotic, kibble, eggs, waking, saved tames' },
+	@{ name = 'follow'; script = 'followtest.ps1'; what = 'a following tame finds its way out of a walled pocket round to its owner, and on past the walls' },
 	@{ name = 'boss'; script = 'bosstest.ps1'; what = 'the six bosses' },
 	@{ name = 'bosschase'; script = 'bosschasetest.ps1'; what = 'a boss chases you past its arena floor, then walks home when you leave' },
 	@{ name = 'social'; script = 'socialtest.ps1'; what = 'PvP preset, clans, death bags, life skills' },
