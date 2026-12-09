@@ -120,7 +120,7 @@ private:
 	FName LookFor;
 	/** The flags the look was built for (Raised, Riftborn): a change rebuilds it. */
 	uint16 LookFlags = 0;
-	struct FGroup { TWeakObjectPtr<USceneComponent> Frame; int32 Kind = 0; FRotator BaseRot = FRotator::ZeroRotator; float Phase = 0.f; };
+	struct FGroup { TWeakObjectPtr<USceneComponent> Frame; int32 Kind = 0; FRotator BaseRot = FRotator::ZeroRotator; FVector BaseScale = FVector::OneVector; float Phase = 0.f; };   // (BaseScale: its scale against its bone, which may not be 1)
 	TArray<FGroup> Groups;
 	UPROPERTY(Transient) TArray<TObjectPtr<USceneComponent>> LookComps;
 	UPROPERTY(Transient) TArray<TObjectPtr<UMaterialInstanceDynamic>> TintMats;

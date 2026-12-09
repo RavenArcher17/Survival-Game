@@ -1106,10 +1106,10 @@ namespace WROceanParts
 			for (int32 q = 0; q < 8; ++q) B.SegBox(InAt(q / 8.f, Zw - q * H / 8.f - 20.f), InAt((q + 1) / 8.f, Zw - (q + 1) * H / 8.f - 20.f), 100.f, 25.f);
 			OcNoteWay(B, Foot + FVector(0, 0, 112.f), Top + FVector(0, 0, 112.f));
 			OcNoteWay(B, Top + FVector(0, 0, 112.f), Top - Radial * 250.f + FVector(0, 0, 112.f));
-			// The mirror plinth: a stone drum on the walkway with a bronze trunnion yoke (the dish is the mirror's own).
+			// The mirror plinth: a stone drum on the walkway (the dish and its turning yoke are the mirror's own, AWRSunMirror;
+			// a fixed bronze bar stood here under a dish that hung in the air, till 12-08).
 			const FVector Pl = Radial * (R + Thick * 0.5f) - Tangent * 500.f + FVector(0, 0, Flat + H);
 			B.K.Add(OcLime(1.0f), FVector(160.f, 160.f, 90.f), Pl + FVector(0, 0, 45.f), FRotator::ZeroRotator, EWRLookMesh::Cylinder);
-			B.K.Add(OcBronze(), FVector(30.f, 220.f, 30.f), Pl + FVector(0, 0, 110.f), Ry + FRotator(0, 90.f, 0));
 			B.Box(Pl + FVector(0, 0, 45.f), FVector(80.f, 80.f, 45.f));
 		}
 		// The flat's eight stilt-tower stumps are AWROceanBossProp towers (WROceanBosses: Thalassor's breach breaks them);

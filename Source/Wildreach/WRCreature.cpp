@@ -1986,6 +1986,14 @@ FString AWRCreature::Order(AWRPlayerController* Player, const FString& Command)
 			return FString::Printf(TEXT("Release %s for good? Pick Release again within %.0f s (its saddle, barding and packs drop)"), *TameName(), WRTune(TEXT("tame.releaseConfirmSeconds"), 5.f));
 		}
 		ReleaseArmedBy.Reset();
+		// The bone altar's dead let go go back to bones (kept undead, the next to tame it had one without the rite).
+		if (TameRep.bUndead)
+		{
+			if (Rider.IsValid()) Dismount();
+			DropTack();
+			WRNecro::Crumble(this, false);
+			return TEXT("Let go, it falls back to bones");
+		}
 		TameRep.bSoulbound = false;
 		TameRep.Name.Reset();
 		if (Rider.IsValid()) Dismount();

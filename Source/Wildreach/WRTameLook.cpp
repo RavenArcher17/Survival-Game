@@ -548,9 +548,10 @@ void AWRCreature::RefreshTameLook()
 		}
 	}
 
-	// Mutations: one overlay over its own texture, every morph it carries mixed in (pale, dark, bands, a glow line).
+	// Mutations: one overlay over its own texture, every morph it carries mixed in (pale, dark, bands, a glow line). Not on
+	// an undead tame: the dead keep the grave's grey overlay (UWRGraveBody), not the living colours.
 	UMeshComponent* Body = SealBody ? static_cast<UMeshComponent*>(SealBody) : (Skel && Skel->GetSkeletalMeshAsset() ? static_cast<UMeshComponent*>(Skel) : nullptr);
-	if (Body && TameRep.MorphKinds.Num() > 0 && MorphMaterial())
+	if (Body && TameRep.MorphKinds.Num() > 0 && !TameRep.bUndead && MorphMaterial())
 	{
 		if (!MorphMat)
 		{

@@ -135,7 +135,11 @@ namespace WRSkyDetail
 			return;
 		}
 		static TWeakObjectPtr<ACameraActor> Camera;
-		if (Args.Num() < 5)
+		// wr.Cam rel DX DY DZ Yaw Pitch: from that far off the survivor (a probe that doesn't know the ground's height).
+		TArray<FString> A = Args;
+		FVector Base = FVector::ZeroVector;
+		if (A.Num() >= 6 && A[0] == TEXT("rel") && PC->GetPawn()) { Base = PC->GetPawn()->GetActorLocation(); A.RemoveAt(0); }
+		if (A.Num() < 5)
 		{
 			if (PC->GetPawn())
 			{
@@ -147,8 +151,8 @@ namespace WRSkyDetail
 		{
 			Camera = World->SpawnActor<ACameraActor>();
 		}
-		Camera->SetActorLocationAndRotation(FVector(FCString::Atof(*Args[0]), FCString::Atof(*Args[1]), FCString::Atof(*Args[2])),
-			FRotator(FCString::Atof(*Args[4]), FCString::Atof(*Args[3]), 0.f));
+		Camera->SetActorLocationAndRotation(Base + FVector(FCString::Atof(*A[0]), FCString::Atof(*A[1]), FCString::Atof(*A[2])),
+			FRotator(FCString::Atof(*A[4]), FCString::Atof(*A[3]), 0.f));
 		PC->SetViewTarget(Camera.Get());
 		const FVector At = Camera->GetActorLocation();
 		const FWRLandDef* Land = WRLand::At(At);
@@ -285,7 +289,7 @@ namespace WRSkyDetail
 		TEXT("wr.Pick FracX FracY: logs what lies along the view's ray through that point of the screen (look checks)."),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&Pick));
 	static FAutoConsoleCommandWithWorldAndArgs CamCommand(TEXT("wr.Cam"),
-		TEXT("Screenshot camera: wr.Cam X Y Z Yaw Pitch looks from that point; wr.Cam off goes back to the survivor."),
+		TEXT("Screenshot camera: wr.Cam X Y Z Yaw Pitch looks from that point (wr.Cam rel DX DY DZ Yaw Pitch: from that far off the survivor); wr.Cam off goes back to the survivor."),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&Cam));
 	static FAutoConsoleCommandWithWorldAndArgs FrameStatsCommand(TEXT("wr.FrameStats"),
 		TEXT("wr.FrameStats [seconds]: average frame / game / draw / GPU ms over that long (stat unit must be on), logged as FRAMESTATS."),

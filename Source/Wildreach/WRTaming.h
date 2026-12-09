@@ -117,6 +117,9 @@ struct FWRTameRep
 	UPROPERTY() FString Mother;
 	/** Its owner's Soulbond (one tame a player: at 0 it goes down for tame.soulbond.seconds instead of dying). */
 	UPROPERTY() bool bSoulbound = false;
+	/** Bound at a bone altar from the raised dead (WRNecro::BindForGood): it lives on soulstone dust (its "hunger" is its
+	 *  grave-light, a real day long), bites with the necrotic element, can't mate, and doesn't come back when it falls. */
+	UPROPERTY() bool bUndead = false;
 	/** Down from a soulbound fall (every machine: the card and the label say so). */
 	UPROPERTY() bool bSoulDown = false;
 	/** Being cuddled right now (every machine: the baby nuzzles; cooks/cookpass-taming.md 3.11). */

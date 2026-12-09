@@ -614,7 +614,7 @@ bool WRGod::IsDevCommand(const TArray<FString>& Args)
 		TEXT("creaturefree"), TEXT("creaturehp"), TEXT("equip"), TEXT("give"), TEXT("hazard"), TEXT("hearthlevel"), TEXT("hitpiece"),
 		TEXT("hitplayer"), TEXT("hold"), TEXT("hour"), TEXT("hurtpack"), TEXT("packs"), TEXT("raid"), TEXT("saveworld"), TEXT("skill"),
 		TEXT("skillstat"), TEXT("skillxp"), TEXT("spawnat"), TEXT("starve"), TEXT("tamedev"), TEXT("tamestat"), TEXT("torpor"), TEXT("tp"),
-		TEXT("water"), TEXT("wear"), TEXT("weather"), TEXT("wildlife"), TEXT("unhurt") };
+		TEXT("water"), TEXT("wear"), TEXT("weather"), TEXT("wildlife"), TEXT("unhurt"), TEXT("learnbp"), TEXT("souls") };
 	return Dev.Contains(Args[0]);
 }
 
@@ -919,6 +919,11 @@ void WRGod::Run(AWRPlayerController* PC, const TArray<FString>& Args)
 		for (const FWRRecipe& R : FWRRecipeRegistry::Get().All())
 		{
 			if (!R.Blueprint.IsNone() && !PS->KnownBlueprints.Contains(R.Blueprint)) { PS->KnownBlueprints.Add(R.Blueprint); ++Learned; }
+		}
+		// (and the pieces a blueprint teaches: the Updraft lift, the Sun mirror, the Bone altar)
+		for (const FWRPieceDef& P : FWRBuildRegistry::Get().All())
+		{
+			if (!P.Blueprint.IsNone() && !PS->KnownBlueprints.Contains(P.Blueprint)) { PS->KnownBlueprints.Add(P.Blueprint); ++Learned; }
 		}
 		Result = FString::Printf(TEXT("%d blueprints learned"), Learned);
 	}

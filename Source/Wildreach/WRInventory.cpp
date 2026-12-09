@@ -503,6 +503,8 @@ void UWRInventoryComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>
 
 UWRInventoryComponent* UWRInventoryComponent::FindFor(const AActor* Character)
 {
+	// A player state holds the bag itself (the tame card asked with one: its care, feed and packs never found a bag).
+	if (const APlayerState* Holder = Cast<APlayerState>(Character)) return Holder->FindComponentByClass<UWRInventoryComponent>();
 	const APawn* Pawn = Cast<APawn>(Character);
 	const APlayerState* PS = Pawn ? Pawn->GetPlayerState() : nullptr;
 	return PS ? PS->FindComponentByClass<UWRInventoryComponent>() : nullptr;

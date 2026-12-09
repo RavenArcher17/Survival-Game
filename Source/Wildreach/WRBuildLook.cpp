@@ -1054,6 +1054,58 @@ TArray<FWRLookBlock> FWRBuildLook::Blocks(const FWRPieceDef& Def, const FTransfo
 		for (int32 c = 0; c < 4; ++c) Kt.Add(St, FVector(14.f, 14.f, 9.f), FVector(c % 2 ? 39.f : -39.f, c < 2 ? -39.f : 39.f, 154.f), FRotator(10.f, 45.f + 90.f * c, 0.f));
 		Kt.Spike(St, FVector(0.f, 0.f, 162.f), FVector::UpVector, 14.f, 16.f);
 	}
+	else if (Def.Id == TEXT("sun_mirror"))
+	{
+		// The Sun mirror's plinth (cooks/biome-ocean.md 2.19, the Pound's own): a dressed-stone drum 90 cm on a low step, a
+		// bronze collar its yoke turns on. The dish on its yoke is the piece's AWRSunMirror, standing on top (MirrorDrum).
+		WRLookKit::FKit Kt(PieceToWorld, Out);
+		const WRLookKit::FSurf St = WRLookKit::FSurf::Stone(FLinearColor(FColor(176, 168, 150)) * 0.6f, 0.85f);
+		const WRLookKit::FSurf Br = WRLookKit::FSurf::Steel(FLinearColor(FColor(0xC8, 0x94, 0x48)) * 0.55f, 0.38f);
+		Kt.Add(St, FVector(150.f, 150.f, 12.f), FVector(0.f, 0.f, 6.f), FRotator::ZeroRotator, EWRLookMesh::Cylinder);
+		Kt.Add(St, FVector(122.f, 122.f, 72.f), FVector(0.f, 0.f, 48.f), FRotator::ZeroRotator, EWRLookMesh::Cylinder);
+		Kt.Add(Br, FVector(128.f, 128.f, 6.f), FVector(0.f, 0.f, MirrorDrum - 3.f), FRotator::ZeroRotator, EWRLookMesh::Cylinder);
+	}
+	else if (Def.Id == TEXT("bone_altar"))
+	{
+		// The bone altar, finished (the Asphodel meadow's stands half-built, WRGraveScenerySites): a grey stone slab on two
+		// stones, long bones laid on it in courses across its back, a skull at each front corner, and a soulstone set in its
+		// middle with the grave-light in it (#9FE3C0, the raised dead's eyes).
+		WRLookKit::FKit Kt(PieceToWorld, Out);
+		const WRLookKit::FSurf St = WRLookKit::FSurf::Rock(FLinearColor(FColor(124, 124, 118)) * 0.55f, 0.92f);
+		const WRLookKit::FSurf Bone = WRLookKit::FSurf::Glaze(FLinearColor(FColor(214, 204, 182)) * 0.62f, 0.7f);
+		const WRLookKit::FSurf Soul = WRLookKit::FSurf::Lit(FLinearColor(FColor(159, 227, 192)) * 0.55f, 5.f);
+		const WRLookKit::FSurf Hollow = WRLookKit::FSurf::Rock(FLinearColor(FColor(34, 31, 28)) * 0.5f, 0.95f);   // (eye sockets, the nose)
+		// Each stone on a plinth a little wider, the slab with a lip under its edge (a dressed stone, not a box).
+		for (const float Side : { -1.f, 1.f })
+		{
+			Kt.Add(St, FVector(72.f, 112.f, 10.f), FVector(Side * 70.f, 0.f, 5.f));
+			Kt.Add(St, FVector(60.f, 100.f, 62.f), FVector(Side * 70.f, 0.f, 41.f));
+		}
+		Kt.Add(St, FVector(198.f, 112.f, 6.f), FVector(0.f, 0.f, 70.f));
+		Kt.Add(St, FVector(210.f, 124.f, 16.f), FVector(0.f, 0.f, 81.f));
+		// The long bones in three courses across the back, a knuckle at each end (rods without them, 12-08).
+		for (int32 c = 0; c < 3; ++c)
+		{
+			for (int32 k = 0; k < 6 - c; ++k)
+			{
+				const float X = -75.f + k * 30.f + c * 15.f, Z = 92.5f + c * 8.f;
+				Kt.Add(Bone, FVector(7.f, 7.f, 52.f), FVector(X, 26.f, Z), FRotator(0.f, 0.f, 90.f), EWRLookMesh::Cylinder);
+				for (const float End : { -1.f, 1.f }) Kt.Add(Bone, FVector(11.f, 9.f, 10.f), FVector(X + End * 1.5f, 26.f + End * 27.f, Z), FRotator(0.f, 20.f * End, 0.f), EWRLookMesh::Sphere);
+			}
+		}
+		// A skull at each front corner, looking out: its crown, the face under it with two sockets and the nose, the jaw.
+		for (const float Side : { -1.f, 1.f })
+		{
+			const float X = Side * 82.f;
+			Kt.Add(Bone, FVector(21.f, 23.f, 19.f), FVector(X, -38.f, 99.f), FRotator::ZeroRotator, EWRLookMesh::Sphere);
+			Kt.Add(Bone, FVector(17.f, 12.f, 11.f), FVector(X, -46.f, 93.f), FRotator::ZeroRotator, EWRLookMesh::Sphere);
+			for (const float Eye : { -1.f, 1.f }) Kt.Add(Hollow, FVector(4.4f, 3.f, 4.f), FVector(X + Eye * 4.4f, -50.8f, 97.5f), FRotator::ZeroRotator, EWRLookMesh::Sphere);
+			Kt.Add(Hollow, FVector(3.f, 3.f, 4.f), FVector(X, -52.f, 92.5f), FRotator::ZeroRotator, EWRLookMesh::Sphere);
+			Kt.Add(Bone, FVector(13.f, 9.f, 4.f), FVector(X, -45.f, 89.5f));
+		}
+		Kt.Add(St, FVector(36.f, 36.f, 6.f), FVector(0.f, -22.f, 91.5f), FRotator::ZeroRotator, EWRLookMesh::Cylinder);
+		Kt.Spike(Soul, FVector(0.f, -22.f, 93.5f), FVector::UpVector, 9.f, 26.f);
+	}
 	else if (Def.Id == TEXT("brazier"))
 	{
 		for (const float X : { -20.f, 20.f }) for (const float Y : { -20.f, 20.f }) B.Box(EWRLookMat::Stone, FVector(X - 3.f, Y - 3.f, 0.f), FVector(X + 3.f, Y + 3.f, 52.f), Iron);

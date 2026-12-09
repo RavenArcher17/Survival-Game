@@ -85,6 +85,8 @@ struct WILDREACH_API FWRBuildLook
 	static class UBoxComponent* FitCollision(AActor* Owner, UPrimitiveComponent* Plain, const FWRPieceDef& Def, float BottomZ);
 	/** How far above its piece (the ground) a station, Hearth or totem actor stands (AWRBuildPiece::SpawnChild). */
 	static constexpr float ChildLift = 50.f;
+	/** The Sun mirror piece's stone drum: its AWRSunMirror (the dish on its yoke) stands on top, as the Pound's do on theirs. */
+	static constexpr float MirrorDrum = 90.f;
 	/** Metal and the 12 biome sets' structure shapes, every tier's beams and posts (WRBuildLookSets.cpp); empty: not one. */
 	static TArray<FWRLookBlock> TierBlocks(const FWRPieceDef& Def, const FTransform& PieceToWorld);
 	/** A tier's door leaf (WRBuildLookSets.cpp), in the leaf's space as LeafBlocks. */

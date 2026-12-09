@@ -89,6 +89,24 @@ namespace WRNecro
 	/** Server: a minion goes to bones now (expired, detonated, its master gone). */
 	WILDREACH_API void Crumble(AWRCreature* Minion, bool bExplode);
 
+	// ---------------------------------------------------------------- the bone altar (survival-crafting 2.22)
+	/** Server: E at a bone altar (pieces.json bone_altar). A Necromancer binds the nearest of their raised minions within
+	 *  reach of it (else a fresh body lying there) for good: Souls 10 / 20 / 30 by its taming difficulty (the Souls bar tops out at 20 + 5 a Soul capacity rank), soulstone 3,
+	 *  asphodel 2 (necromancy.altar.*), paid at the end of a 60 s rite that breaks if they move or are hurt; room under
+	 *  their tame limit. E again during it stops it (nothing spent). Returns the line to show. */
+	WILDREACH_API FString AltarUse(AWRCharacterBase* Who, AActor* Altar);
+	/** Every machine: the altar's prompt verb; OutTarget its second line (what it costs, or how long the rite has left). */
+	WILDREACH_API FString AltarPrompt(const AWRCharacterBase* Who, const AActor* Altar, FString& OutTarget);
+	/** Server: Who's rite (TickOwner): breaks it when they move or are hurt or its creature is gone; binds at the end. */
+	void TickRite(AWRCharacterBase* Who);
+	/** Server: a raised minion becomes Owner's tame for good: off the minion table (it no longer crumbles), its Raised tag
+	 *  off, its full stats, undead (TameRep.bUndead: saved, its grave look kept and put back on load). */
+	WILDREACH_API bool BindForGood(AWRCreature* Minion, const FString& Owner);
+	/** An undead tame (bound at a bone altar): no food but soulstone dust, no breeding, no coming back. */
+	WILDREACH_API bool IsUndeadTame(const AActor* Who);
+	/** What an undead tame lives on. */
+	WILDREACH_API FName UndeadFood();
+
 	// ---------------------------------------------------------------- what the combat code asks
 	/** Damage x for Attacker's blow (corruption buff, Necrotic power, Final harvest on bosses / players, a minion's 60% and
 	 *  Dead march). */

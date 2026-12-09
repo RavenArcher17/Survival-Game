@@ -73,7 +73,8 @@ private:
 /**
  * A Sunwatch mirror on the Pound's wall: a bronze dish 3 m across on a stone pivot. Hold E to take it, aim with the
  * camera; in daylight (06:00-20:00; Overcast half, Sea fog and Rain none) or with a sunstone loaded (30 s each) it throws
- * a gold beam. Every machine draws the dish's aim and the beam from the replicated state.
+ * a gold beam. Every machine draws the dish's aim and the beam from the replicated state. The Sun mirror piece (a base's
+ * signal, pieces.json sun_mirror) stands one on its drum: the same mirror, its yoke turning with the aim.
  */
 UCLASS(NotPlaceable)
 class WILDREACH_API AWRSunMirror : public AActor
@@ -93,11 +94,16 @@ public:
 	TWeakObjectPtr<APawn> OperatorPawn;
 	FVector DishCentre() const;
 	static TArray<TWeakObjectPtr<AWRSunMirror>>& All();
+	/** Testing (wr.Mirrors): its state in a line, as this machine has it. */
+	FString Describe() const;
 
 private:
 	void BuildLook();
 	void ServerTick(float Dt);
 	UPROPERTY(Transient) TObjectPtr<USceneComponent> Pivot;
+	/** The trunnion yoke: a turntable on the drum, a crossbar under the dish, two arms up to its trunnions; it turns with
+	 *  the aim's yaw (the dish pitches between its arms). */
+	UPROPERTY(Transient) TObjectPtr<UProceduralMeshComponent> Yoke;
 	UPROPERTY(Transient) TObjectPtr<UProceduralMeshComponent> Dish;
 	UPROPERTY(Transient) TObjectPtr<UProceduralMeshComponent> Beam;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> BeamMat;

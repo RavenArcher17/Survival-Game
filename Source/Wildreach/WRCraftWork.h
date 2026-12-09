@@ -54,8 +54,9 @@ struct FWRWorkRep
 struct WILDREACH_API FWRCraftWork
 {
 	/** Server: craft Times of a hand recipe, one after another, each a timed work (its inputs taken as it starts, back if
-	 *  it's interrupted). Returns the line for the player. */
-	static FString StartHand(AWRPlayerController* Player, FName RecipeId, int32 Times);
+	 *  it's interrupted). A swing still finishing holds the start till it's done (craft.hand.swingWait) rather than
+	 *  refusing it; bWaitForSwing false: refuse. Returns the line for the player. */
+	static FString StartHand(AWRPlayerController* Player, FName RecipeId, int32 Times, bool bWaitForSwing = true);
 	/** Server: the hand batch stops after the one in the hands. */
 	static FString StopHand(AWRPlayerController* Player);
 	/** Server: start working Station with your own hands if its first order is yours (after ordering, or opening its

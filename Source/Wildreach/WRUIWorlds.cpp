@@ -355,8 +355,8 @@ namespace WRWorldsUI
 		FString SelectedId;
 		TSharedPtr<FWRWorldSettings> NewValues;
 		bool bNewChanged = false;
-		/** The map a new world is made on (world.newWorldMap; the round island's while it's built, by choice). */
-		FString NewMap = TEXT("L_Island");
+		/** The map a new world is made on (world.newWorldMap: the round island; the Old Island by choice). */
+		FString NewMap = TEXT("L_Wildreach");
 		FText Status;
 		bool bFocused = false;
 		TSharedPtr<SWidget> FocusNext;
@@ -846,7 +846,7 @@ namespace WRWorldsUI
 			Status = FText::GetEmpty();
 			NewValues = MakeShared<FWRWorldSettings>(WRWorlds::PresetSettings(TEXT("pve")));
 			bNewChanged = false;
-			NewMap = FWRTuning::Get().Str(TEXT("world.newWorldMap"), TEXT("L_Island"));
+			NewMap = FWRTuning::Get().Str(TEXT("world.newWorldMap"), TEXT("L_Wildreach"));
 			SAssignNew(NameBox, SEditableTextBox).Style(&FieldStyle()).Font(WRUI::Body(17, 700)).Text(FText::FromString(DefaultName()))
 				.SelectAllTextWhenFocused(true).HintText(LOCTEXT("WorldNameHint", "The world's name")).OnKeyDownHandler(this, &SWRWorldChooser::OnTextBoxKey)
 				.OnTextCommitted_Lambda([this](const FText&, ETextCommit::Type How) { if (How == ETextCommit::OnEnter) CreateAndPlay(); });
@@ -894,7 +894,8 @@ namespace WRWorldsUI
 						+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center).Padding(14.f * U, 0.f, 0.f, 0.f)
 						[
 							Muted(TAttribute<FText>::CreateLambda([this]() { return NewMap == TEXT("L_Wildreach")
-								? LOCTEXT("MapRoundInfo", "Hearthmoot and the lands around it, the sea, and the sky, crystal and fungal layers")
+								// (one line at 1280x720: two or three pushed the rules down, Day length out of sight, 12-08)
+								? LOCTEXT("MapRoundInfo", "Hearthmoot, its lands, the sea, sky and caves")
 								: LOCTEXT("MapOldInfo", "The first island: every land on one smaller map"); }), 12, true)
 						]
 					]

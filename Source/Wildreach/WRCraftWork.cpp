@@ -25,13 +25,13 @@ namespace WRCraftWorkDetail
 {
 	AWRPlayerController* PCOf(const AWRCharacter* C) { return C ? Cast<AWRPlayerController>(C->GetController()) : nullptr; }
 
-	/** Why the hands can't start work now (empty: they can). */
-	FString Busy(const AWRCharacter* C)
+	/** Why the hands can't start work now (empty: they can). bSwingOk: a swing under way doesn't count (it'll end). */
+	FString Busy(const AWRCharacter* C, bool bSwingOk = false)
 	{
 		if (!C || !C->IsAlive()) return TEXT("can't craft now");
 		if (C->HasTag(WRTags::State_Mounted)) return TEXT("not while riding");
 		if (C->GetCharacterMovement() && C->GetCharacterMovement()->IsSwimming()) return TEXT("not in the water");
-		if (C->HasTag(WRTags::Status_Staggered) || C->HasTag(WRTags::Status_Frozen) || C->HasTag(WRTags::State_Dodging) || C->HasTag(WRTags::State_Attacking))
+		if (C->HasTag(WRTags::Status_Staggered) || C->HasTag(WRTags::Status_Frozen) || C->HasTag(WRTags::State_Dodging) || (!bSwingOk && C->HasTag(WRTags::State_Attacking)))
 		{
 			return TEXT("can't craft now");
 		}
@@ -232,7 +232,7 @@ float FWRCraftWork::StrikeAt(EWRWork Kind)
 	}
 }
 
-FString FWRCraftWork::StartHand(AWRPlayerController* Player, FName RecipeId, int32 Times)
+FString FWRCraftWork::StartHand(AWRPlayerController* Player, FName RecipeId, int32 Times, bool bWaitForSwing)
 {
 	using namespace WRCraftWorkDetail;
 	const FWRRecipe* R = FWRRecipeRegistry::Get().Find(RecipeId);
@@ -245,7 +245,7 @@ FString FWRCraftWork::StartHand(AWRPlayerController* Player, FName RecipeId, int
 	{
 		return FString();
 	}
-	const FString Why = Busy(C);
+	const FString Why = Busy(C, bWaitForSwing);
 	if (!Why.IsEmpty())
 	{
 		return Why;
@@ -254,6 +254,37 @@ FString FWRCraftWork::StartHand(AWRPlayerController* Player, FName RecipeId, int
 	if (!Short.IsEmpty())
 	{
 		return Short;
+	}
+	// A swing still finishing (the recovery of the last chop: State.Attacking) holds the start till it's done, up to
+	// craft.hand.swingWait, rather than refusing it (12-08: a craft clicked a quarter second after the last blow on a
+	// rock said "can't craft now", and the survival test made no hatchet).
+	if (C->HasTag(WRTags::State_Attacking))
+	{
+		const TWeakObjectPtr<AWRPlayerController> WeakPC = Player;
+		const TWeakObjectPtr<UWorld> WeakWorld = C->GetWorld();
+		const FName Rec = R->Id;
+		const double GiveUp = C->GetWorld()->GetTimeSeconds() + WRTune(TEXT("craft.hand.swingWait"), 1.5f);
+		const TSharedRef<FTimerHandle> Handle = MakeShared<FTimerHandle>();
+		C->GetWorldTimerManager().SetTimer(*Handle, FTimerDelegate::CreateLambda([WeakPC, WeakWorld, Rec, Times, GiveUp, Handle]()
+		{
+			UWorld* World = WeakWorld.Get();
+			if (!World) return;
+			AWRPlayerController* P = WeakPC.Get();
+			const AWRCharacter* Hero = P ? Cast<AWRCharacter>(P->GetPawn()) : nullptr;
+			if (Hero && Hero->HasTag(WRTags::State_Attacking) && World->GetTimeSeconds() < GiveUp) return;   // still swinging
+			// Copies first: a timer cleared from its own call is removed there and then, this lambda and what it holds with
+			// it (UE 5.8 FTimerManager, the Executing case), so nothing captured is read after the clear.
+			const FName KeepRec = Rec;
+			const int32 KeepTimes = Times;
+			FTimerHandle KeepHandle = *Handle;
+			World->GetTimerManager().ClearTimer(KeepHandle);
+			if (!P || !Hero) return;
+			const FString Line = StartHand(P, KeepRec, KeepTimes, false);
+			UE_LOG(LogWildreach, Log, TEXT("CRAFT %s by hand after a swing: %s"), *GetNameSafe(P), *Line);
+			if (!Line.IsEmpty()) P->ClientNotify(Line);
+		}), 0.1f, true);
+		const FWRItemDef* Out = FWRItemRegistry::Get().Find(R->Output);
+		return FString::Printf(TEXT("Making %s by hand once this swing is done"), Out ? *Out->Name : *R->Output.ToString());
 	}
 	// Walking off a station's work to craft by hand ends that.
 	if (C->Work.IsStation()) End(C);

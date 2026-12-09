@@ -1154,6 +1154,14 @@ private:
 		}
 	}
 
+	/** The prompt's hold bar: a siege engine's pack-up held, else the survivor's rite under way (-1: none). */
+	float HoldFraction() const
+	{
+		const FWRPlayerUI* X = UI();
+		const AWRCharacter* S = Survivor();
+		return FMath::Max(X ? X->SiegePackFraction() : -1.f, S ? S->ChannelFraction() : -1.f);
+	}
+
 	FString PromptText(FString& OutTarget) const
 	{
 		AWRPlayerController* P = PC.Get();
@@ -1282,6 +1290,9 @@ private:
 					return TEXT("Collect");
 				}
 				if (Def->Kind == TEXT("bed")) return TEXT("Sleep · set respawn");
+				// A bone altar: its rite (what it costs, or how long is left of it: WRNecro).
+				if (Def->Kind == TEXT("bone_altar")) return WRNecro::AltarPrompt(S, Piece, OutTarget);
+				if (Def->Kind == TEXT("mirror")) return TEXT("Come up to the drum to take the mirror");
 				return TEXT("Use");
 			}
 		}
@@ -1309,17 +1320,18 @@ private:
 					SNew(SVerticalBox)
 					+ SVerticalBox::Slot().AutoHeight()[WRUI::Text(TAttribute<FText>::CreateLambda([this]() { FString T; return FText::FromString(PromptText(T)); }), WRUI::Body(15, 700), WRUI::Ink)]
 					+ SVerticalBox::Slot().AutoHeight()[WRUI::Text(TAttribute<FText>::CreateLambda([this]() { FString T; PromptText(T); return FText::FromString(T); }), WRUI::Body(12, 500), WRUI::Ink3)]
-					// A hold in progress (packing up a siege engine, r-packup): a brass bar fills under the words.
+					// A hold in progress (packing up a siege engine, r-packup; a bone altar's rite, its 60 s): a brass bar fills
+					// under the words.
 					+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 5.f * U, 0.f, 0.f)
 					[
-						SNew(SBox).HeightOverride(5.f * U).Visibility_Lambda([this]() { const FWRPlayerUI* X = UI(); return X && X->SiegePackFraction() >= 0.f ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
+						SNew(SBox).HeightOverride(5.f * U).Visibility_Lambda([this]() { return HoldFraction() >= 0.f ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
 						[
 							SNew(SOverlay)
 							+ SOverlay::Slot()[SNew(SBorder).BorderImage(WRUI::Box(FLinearColor(0.f, 0.f, 0.f, 0.45f), 2.f * U))]
 							+ SOverlay::Slot()
 							[
 								SNew(SBox).HAlign(HAlign_Left)
-								.WidthOverride_Lambda([this]() { const FWRPlayerUI* X = UI(); return FOptionalSize(220.f * U * FMath::Max(0.f, X ? X->SiegePackFraction() : 0.f)); })
+								.WidthOverride_Lambda([this]() { return FOptionalSize(220.f * U * FMath::Max(0.f, HoldFraction())); })
 								[
 									SNew(SBorder).BorderImage(WRUI::Box(WRUI::Brass, 2.f * U))
 								]

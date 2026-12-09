@@ -72,11 +72,61 @@
   on the hall's floor and walks on). The coils draw you in only as far as there's room (`forest.holdRoom`).
 - **The world's masters don't walk at a wall all night**: one that 4 s bring no nearer its spot (a slope it can't climb,
   a wall, a player in the way) rests where it stands a minute and tries again (`world.masterStuckSeconds`,
-  `world.masterRetrySeconds`). Saga Venn, by the Great Shrine's bench on the round island, walked at its hall's steep
-  side from the moment she was placed, "stuck and failed to move" in the server log every second (300 lines in five
-  minutes; none now: she works from a metre off her bench). A master whose spot isn't floor to stand on works from the
-  nearest that is within 3 m (`world.masterFloorSlope`), and Venn's place at the hexafoil's edge at night comes in
-  toward its middle to floor she can stand on (`crystalWorld.venn.floorSlope`).
+  `world.masterRetrySeconds`). Saga Venn walked at the Great Hexafoil's wall from the moment she was placed, "stuck and
+  failed to move" in the server log every second (300 lines in five minutes): her place in the world file was across
+  the hall from her bench, on a resonant crystal's spot (on the Old Island too), and she leaned on the crystal by the
+  wall. By day she now stands at her bench's long side facing the plate she carves, worked out from the same hall the
+  bench is drawn in so the two can't part (`crystalWorld.venn.benchStand`), set down as a master is at spawn (held
+  until the cave floor there is built). A master whose spot isn't floor to stand on works from the nearest that is
+  within 3 m (`world.masterFloorSlope`), and Venn's place at the hexafoil's edge at night comes in toward its middle to
+  floor she can stand on (`crystalWorld.venn.floorSlope`), the clear line to it drawn from outside the shrine's own
+  stones (drawn from its middle it began inside them, every place was "walled", and she sat at her bench all night;
+  `crystalWorld.venn.shrineClear`). The masters carry no sword or shield (the hero body's own: no master is drawn with
+  one, and Venn carved with a shield on her arm).
+- **The Sun mirror can be built**: Hae-won's "The stones say" taught a recipe that pointed at nothing, and the Sunwatch's
+  tablet (Recipe: Sun mirror, in the Archive and the mirror line's cache) taught nothing, the piece never having been
+  made. It's a piece now (utility, Hearth tier 3, bronze 8, tidecoral 2, a polished bronze sheet; the tablet teaches it
+  and the quest pays the tablet): a dressed-stone drum with the Pound's own mirror on top. Take it (E) and it throws the
+  sun where you look, or 30 s for each sunstone you load, a base's signal seen a kilometre off (`ocean.mirrorSeenFrom`).
+  Every mirror now stands on a yoke-and-trunnion: a turntable, a crossbar, two arms the dish pitches between, turning
+  with its aim (the Pound's three hung their dishes in the air 1.7 m over their drums, a fixed bar under them). Its sun
+  is the weather where it stands: Overcast halves it, fog, rain and squalls, and any land's weather that cuts the view
+  or waters the crops (a sandstorm, a blizzard, ashfall) stop it, and there's none underground. Every mirror's beam is a
+  see-through gold shaft now (it drew as a solid cream pole, white in the noon sun) and follows the turn of your view,
+  not the camera's place. A base's says "A Sun mirror", the Pound's "A Sunwatch mirror".
+- **The bone altar is built, and the Necromancer's dead can be bound for good** (survival-crafting 2.22; Morwen's "Count
+  the bones" taught a piece that didn't exist): a utility piece (Hearth tier 3, stone 30, bone 30, soulstone 4), a grey
+  slab on two stones, long bones laid on it, two skulls and a soulstone burning with the grave-light. Bring one of your
+  raised dead to it (Raise dead's minion follows you), or kill something by it and take its body while it's fresh, and E
+  begins the rite: 60 s held still, the HUD's hold bar filling, grave-light threads at it as it knits; moving or being
+  hurt breaks it with nothing spent, E again stops it. At its end it costs Souls 10 / 20 / 30 by the creature's taming
+  difficulty (the design's 25 and 60 were over the Souls bar's top, 20 and 5 a Soul capacity rank: a hard one wants two
+  ranks or an amethyst), 3 soulstone and 2 asphodel, and the creature stands bound to you: a tame in full (it counts
+  against your limit, is saved, has its card and orders), keeping the raised dead's look (bone grey, grave-light threads,
+  pale-green eyes, and no living colours). It bites with the dead's element, eats nothing but soulstone dust (its hunger
+  bar is its grave-light, a real day from full to out: one dust from its packs or the card fills it), can't mate, and when
+  it falls it goes to bones for good (no collar, no Dadeni draught). A body bound is the same animal: it keeps its genes
+  (level, stats, sex; it rose a fresh roll, a Lv 10 Marrowgoat back at Lv 6 to 8), and one that lay against the altar
+  and rose on its slab steps down beside it; a minion held for its rite stays put and chases nothing, and a body's own
+  time is only ever lengthened by it. The bound breed in no pen either, and one let go (Release) falls back to bones
+  rather than staying undead for the next to tame. The altar's skulls have faces (sockets, a nose, a jaw), its bones knuckles,
+  its stones plinths and its slab a lip. `necromancy.altar.*`, `tame.undead.*`.
+- **The tame card's care, feed and packs, the incubator and a laid egg find your bag**: each asked for it by the player's
+  state where the lookup only took a body, so there was never a bag: care food and feed said you had none, packs
+  wouldn't fill, an egg wouldn't go in the incubator and a laid egg said "Inventory full". The lookup takes either now.
+- **A raised creature's eyes stay on its head**: on every body made for its kind the two grave-light eyes swelled into
+  glowing blocks a metre across, metres off its head (their pulse set their scale against the head bone, which carries
+  a scale on those bodies). Seen on the altar's bound Marrowgoat; every raised minion of those kinds had them.
+- **A craft clicked as a swing ends waits for it**: crafting by hand a quarter second after a blow ("can't craft now")
+  now starts the moment the swing is done (up to `craft.hand.swingWait`, 1.5 s); staggered, frozen or dodging still
+  can't. (The survival test made no crude hatchet: its craft came 0.25 s after the last blow on a rock.)
+- **The masters' marked quests mark the round island's map**: Ilmari's "Cold light" (the Lure Gallery) and Yara's "Read
+  the wind" (the Cloud Gardens) and "The first kite" (the Lid Gate) showed nothing on the round island's map once done:
+  their marks were the Old Island's. They're carried over as their halls and islands were (Tools/terrain
+  fungal_content.mjs, sky_content.mjs). (Hae-won's, Amastan's and the Saltgate invasions were moved before: the round
+  island has its own eighteen pairs.)
+- **New worlds start on the round island**: the New world form starts on it (`world.newWorldMap`); the Old Island is
+  one click away on the same row.
 - Tests: the walk test clears every creature on the way, bosses too (`WRCmd clearcreatures all`: one the Old Island's
   map places itself stood in WalkB's way), and its walker steps round something small (a boss's 70 cm shrine-stone on
   the way stopped it for good); four tries, a wall or a cliff still stops it. No shrine guards come in the walk test
@@ -88,8 +138,17 @@
   logs each clip's stride pace and its swing's way beside its planted way. wr.CreatureFeetLog names what a foot found
   well off the floor, and the portraits' mask log each part it takes in (scale, bone). Effects: wr.FxOnly draws only
   those whose name has a word in, wr.FxList logs each one near the view (sprites, nearest, size), wr.FxAt plays one at a
-  point; each sprite knows its effect. The round island test takes the city's frame times 30 s after arriving (the
-  first seconds run about 40 ms while its people and buildings come in). wr.TickClass Name 0|1 stops and starts the
+  point; each sprite knows its effect. The round island test takes the city's frame times 30 s after arriving and again
+  after its rooms, about 2.5 min in (in an editor run the first minute is still building the far lands' scenery and
+  compiling the people's bodies: 55 ms with a second player joining; settled, about 13). `WRCmd learnbp <blueprint>` and
+  `WRCmd souls <n>` for tests ("learn" stays the Paths menu's), and god mode's blueprints teach the pieces' too.
+  WRClick looks again for up to 2 s when a click wouldn't land on its label's button yet (a slow client hasn't drawn the
+  panel since it changed: the friend's Craft button, 5 frames a second just after joining), and a row out of sight in a
+  list is scrolled to first, as a player does (the New world form's Day length, under the fold since the menus were made
+  to fit 1280x720). `wr.Cam rel dx dy dz yaw pitch` looks from off the survivor; `WRGoTo <piece id>` stands by a built
+  piece; `WRCmd spawn <id> <n> [cm ahead]`; `wr.Mirrors` logs each Sun mirror as this machine has it. `WRKey E hold`
+  lets go that long after the game has read the key down (timed from the press, a hitch over the hold, the
+  Graveyard's scenery building, read as a tap: the door test's keypad never came). wr.TickClass Name 0|1 stops and starts the
   ticks of every actor whose class name holds Name (and its components'), to see what they cost. `WRCmd setdown x y z`
   lets the survivor go there as a grab does (the nearest creature the holder) and logs what the queries there see;
   `WRCmd floorscan x y z [m] [step]` drops a ray and a body-sized sweep over a grid and logs each point where a body would

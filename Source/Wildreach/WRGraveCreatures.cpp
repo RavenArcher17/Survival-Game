@@ -288,6 +288,7 @@ USceneComponent* UWRGraveBody::AddGroup(FName Bone, const FVector& WorldAt, cons
 	G.Frame = Frame;
 	G.Kind = Kind;
 	G.BaseRot = Frame->GetRelativeRotation();
+	G.BaseScale = Frame->GetRelativeScale3D();
 	G.Phase = FMath::FRand() * 6.28f;
 	Groups.Add(G);
 	return Frame;
@@ -954,7 +955,9 @@ void UWRGraveBody::TickLook(float DeltaTime)
 		}
 		else if (G.Kind == GEyes)
 		{
-			F->SetRelativeScale3D(FVector(bNight ? 1.f : 0.97f));
+			// (against its base: a body made for its kind can carry a scale on its bones, as the Marrowgoat's does, and a scale of 1
+			// against the head bone blew a raised one's eyes up into two glowing blocks a metre across, metres off its head)
+			F->SetRelativeScale3D(G.BaseScale * (bNight ? 1.f : 0.97f));
 		}
 	}
 	if (Glow) Glow->SetIntensity((C->CreatureId == TEXT("wickbeetle") ? GcT(TEXT("wickbeetleLight"), 1400.f) : GcT(TEXT("risenLanternLight"), 900.f)) * (0.85f + 0.15f * FMath::Sin(Clock * 3.1f)));

@@ -438,6 +438,23 @@ namespace WRBuildUI
 			}
 			else if (K == TEXT("hearth")) { Add(FVector(150, 150, 60), FVector(0, 0, 30), Stone); Add(FVector(80, 80, 30), FVector(0, 0, 75), Ember); }
 			else if (K == TEXT("totem")) { Add(FVector(40, 40, 250), FVector(0, 0, 125), Wood); Add(FVector(100, 24, 30), FVector(0, 0, 215), Dark); }
+			else if (K == TEXT("bone_altar"))
+			{
+				// The bone altar: its stones and slab, bones in courses on it, the soulstone's green.
+				const FLinearColor Bone = C(0xD6, 0xCC, 0xB6), Soul = C(0x9F, 0xE3, 0xC0);
+				for (const float X : { -70.f, 70.f }) Add(FVector(60, 100, 70), FVector(X, 0, 35), Stone);
+				Add(FVector(210, 124, 20), FVector(0, 0, 80), Stone);
+				Add(FVector(160, 60, 18), FVector(0, 26, 100), Bone);
+				Add(FVector(14, 14, 26), FVector(0, -22, 104), Soul);
+			}
+			else if (K == TEXT("mirror"))
+			{
+				// The Sun mirror: its drum, the yoke's arms, the bronze dish standing between them.
+				const FLinearColor Bronze = C(0xC8, 0x94, 0x48);
+				Add(FVector(120, 120, 90), FVector(0, 0, 45), Stone);
+				for (const float Y : { -165.f, 165.f }) Add(FVector(16, 16, 240), FVector(0, Y, 210), Dark);
+				Add(FVector(20, 300, 300), FVector(0, 0, 350), Bronze);
+			}
 			else if (D.Id == TEXT("table"))
 			{
 				Add(FVector(150, 90, 10), FVector(0, 0, 75), Wood);

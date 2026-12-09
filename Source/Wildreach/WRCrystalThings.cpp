@@ -874,14 +874,32 @@ void UWRCrystalWorld::StepVenn(float Dt)
 	VennClock = 5.f;
 	UWorld* World = GetWorld();
 	const int32 Phase = AWRGameState::IsNightIn(World) ? 1 : 0;
-	if (Phase == VennPhase) return;
+	if (Phase == VennPhase && !VennHome.IsZero()) return;
 	AWRWorldNpc* Venn = nullptr;
 	for (TActorIterator<AWRWorldNpc> It(World); It; ++It) if (It->NpcRole == TEXT("master") && It->NpcId == TEXT("saga_venn")) Venn = *It;
 	if (!Venn) return;
-	if (VennHome.IsZero()) { VennHome = Venn->GetActorLocation(); VennFace = Venn->GetActorRotation(); }
 	const FWRCrystalData::FShrine* Sh = nullptr;
 	for (const FWRCrystalData::FShrine& S : FWRCrystalData::Get().Shrines) if (S.bGreat) Sh = &S;
 	if (!Sh) return;
+	if (VennHome.IsZero())
+	{
+		VennHome = Venn->GetActorLocation();
+		VennFace = Venn->GetActorRotation();
+		// By day she stands at her bench's long side (WRCrystalSceneryCaves draws it in the Great Hexafoil's own frame: the
+		// top 220 x 90 at (-Rx + 120, 300), the plate she carves on it), facing it, worked out from the same hall so the two
+		// can't part. world.json's "at" was across the hall from the bench on both maps, on a resonant crystal node's spot:
+		// she leaned on the crystal by the wall, "can't get to its work spot" (12-08).
+		// (Its floor may not be built yet, the caves streaming round the players: she is set down there as a master is at
+		// spawn, held till there is ground under it.)
+		if (const FWRCrystalData::FHall* H = FWRCrystalData::Get().FindHall(Sh->Hall))
+		{
+			const FVector Side = H->At + FRotator(0.f, H->Yaw, 0.f).RotateVector(FVector(-H->Rx + 120.f, 300.f - CtTn(TEXT("crystalWorld.venn.benchStand"), 95.f), 0.f));
+			VennHome = Side + FVector(0.f, 0.f, Venn->GetSimpleCollisionHalfHeight() + 5.f);
+			VennFace = FRotator(0.f, H->Yaw + 90.f, 0.f);
+		}
+		VennPhase = -1;
+	}
+	if (Phase == VennPhase) return;
 	FVector Spot = VennHome;
 	FRotator Face = VennFace;
 	if (Phase == 1)
@@ -893,25 +911,36 @@ void UWRCrystalWorld::StepVenn(float Dt)
 		const FVector Middle(Sh->At.X, Sh->At.Y, Sh->At.Z + 100.f);
 		Spot = Middle + Dir * Edge;
 		Face = (-Dir).Rotation();
-		// Floor she can stand on, in toward the middle from there: on the round island 4.2 m out is the hall's steep side,
-		// and she slid off it and walked back at it all night ("stuck and failed to move" every second). None: her bench.
+		// Floor she can stand on, in toward the middle from there (a hall's steep side 4.2 m out: she slid off it and walked
+		// back at it all night), with nothing between her and the shrine. The line is drawn from outside the shrine's own
+		// stones (from its middle it started inside them, and every try was "walled": her bench all night, 12-08). No floor
+		// at all: the caves aren't built round her there yet, nobody being near; she is set at the edge and held till it is.
 		const float Half = Venn->GetSimpleCollisionHalfHeight(), Rad = Venn->GetSimpleCollisionRadius();
+		const float Clear = CtTn(TEXT("crystalWorld.venn.shrineClear"), 150.f);
 		const FCollisionQueryParams Q(SCENE_QUERY_STAT(WRVennSpot), false, Venn);
 		bool bStand = false;
-		for (float R = Edge; R >= 0.f && !bStand; R -= 60.f)
+		int32 Tries = 0, NoFloor = 0, Steep = 0, NoRoom = 0, Walled = 0;
+		for (float R = Edge; R >= Clear + Rad && !bStand; R -= 60.f)
 		{
+			++Tries;
 			const FVector Try = Middle + Dir * R;
 			FHitResult Floor, Wall;
-			if (!World->LineTraceSingleByChannel(Floor, Try + FVector(0.f, 0.f, 150.f), Try - FVector(0.f, 0.f, 400.f), ECC_WorldStatic, Q)) continue;
-			if (Floor.ImpactNormal.Z < CtTn(TEXT("crystalWorld.venn.floorSlope"), 0.8f)) continue;
+			if (!World->LineTraceSingleByChannel(Floor, Try + FVector(0.f, 0.f, 150.f), Try - FVector(0.f, 0.f, 400.f), ECC_WorldStatic, Q)) { ++NoFloor; continue; }
+			if (Floor.ImpactNormal.Z < CtTn(TEXT("crystalWorld.venn.floorSlope"), 0.8f)) { ++Steep; continue; }
 			const FVector Stand = Floor.ImpactPoint + FVector(0.f, 0.f, Half + 5.f);
-			if (!AWRCharacterBase::BodyFitsAt(World, Stand, Rad, Half, Q)) continue;
-			if (World->LineTraceSingleByChannel(Wall, Middle, Stand, ECC_WorldStatic, Q)) continue;
+			if (!AWRCharacterBase::BodyFitsAt(World, Stand, Rad, Half, Q)) { ++NoRoom; continue; }
+			if (World->LineTraceSingleByChannel(Wall, Middle + Dir * Clear, Stand, ECC_WorldStatic, Q)) { ++Walled; continue; }
 			Spot = Stand;
+			bStand = true;
+		}
+		if (!bStand && Tries > 0 && NoFloor == Tries)
+		{
+			Spot = FVector(Sh->At.X, Sh->At.Y, Sh->At.Z) + Dir * Edge + FVector(0.f, 0.f, Half + 5.f);
 			bStand = true;
 		}
 		if (!bStand)
 		{
+			UE_LOG(LogWildreach, Log, TEXT("CRYSTAL Saga Venn finds no place at the hexafoil's edge (%d tries: %d steep, %d no room, %d walled, %d no floor): her bench"), Tries, Steep, NoRoom, Walled, NoFloor);
 			Spot = VennHome;
 			Face = VennFace;
 		}
@@ -925,7 +954,9 @@ void UWRCrystalWorld::StepVenn(float Dt)
 	VennPhase = Phase;
 	Venn->SetActorLocation(Spot, false, nullptr, ETeleportType::TeleportPhysics);
 	Venn->SetActorRotation(Face);
-	Venn->WorkAt = Spot;
+	// (Its floor point: the master holds her there till it finds ground, then stands her on it.)
+	Venn->WorkAt = Spot - FVector(0.f, 0.f, Venn->GetSimpleCollisionHalfHeight() + 5.f);
+	Venn->bGroundedAtWork = false;
 	Venn->WorkFacing = Face;
 	Venn->WorkSound = Phase == 1 ? FName(TEXT("crystal.fork")) : FName(TEXT("world.anvil_soft"));
 	Venn->WorkEvery = Phase == 1 ? CtTn(TEXT("crystalWorld.venn.forkEvery"), 9.f) : 3.5f;

@@ -3,6 +3,7 @@
 
 #include "WROceanBosses.h"
 #include "Wildreach.h"
+#include "HAL/IConsoleManager.h"
 #include "WRAbilitiesTide.h"
 #include "WRBoss.h"
 #include "WRAltar.h"
@@ -122,8 +123,14 @@ namespace WROceanBossImpl
 		const float H = AWRGameState::HourIn(W);
 		OutStrength = 0.f;
 		if (H < ObT(Thal, TEXT("dayFrom"), 6.f) || H >= ObT(Thal, TEXT("dayTo"), 20.f)) return false;
-		const FWRWeatherKind* K = UWRWeatherSubsystem::ActiveKind(W, WROcean::Biome());
-		if (K && (K->Id == TEXT("fog") || K->Id == TEXT("rain") || K->Id == TEXT("squall"))) return false;
+		// The weather of the land the mirror stands in (a base's mirror anywhere: the Ocean's for the Pound's); none under
+		// the ground. What hides the sun: the coast's Sea fog, rain and squalls, and any land's weather that cuts the view
+		// (a sandstorm, a blizzard, ashfall) or waters the crops (its rain); Overcast halves it.
+		const AActor* A = Cast<AActor>(W);
+		if (A && WRBiome::IsUnderground(A, A->GetActorLocation())) return false;
+		const FName Biome = A ? WRBiome::At(A, A->GetActorLocation()) : NAME_None;
+		const FWRWeatherKind* K = UWRWeatherSubsystem::ActiveKind(W, Biome.IsNone() ? WROcean::Biome() : Biome);
+		if (K && (K->Id == TEXT("fog") || K->Id == TEXT("rain") || K->Id == TEXT("squall") || K->Vision > 0.f || K->bWatersCrops)) return false;
 		OutStrength = K && K->Id == TEXT("overcast") ? 0.5f : 1.f;
 		return true;
 	}
@@ -317,25 +324,66 @@ FVector AWRSunMirror::DishCentre() const
 	return GetActorLocation() + FVector(0.f, 0.f, 260.f);
 }
 
+FString AWRSunMirror::Describe() const
+{
+	return FString::Printf(TEXT("%s at %s on %s: operator '%s' aim %s strength %.2f beam to %s drawn %d, dish %s, role %d"), *GetName(), *GetActorLocation().ToCompactString(),
+		GetOwner() ? *GetOwner()->GetName() : TEXT("-"), *Operator, *Aim.ToCompactString(), Strength, *FVector(BeamEnd).ToCompactString(),
+		Beam && Beam->IsVisible() ? 1 : 0, Pivot ? *Pivot->GetComponentRotation().ToCompactString() : TEXT("-"), int32(GetLocalRole()));
+}
+
+namespace
+{
+	FAutoConsoleCommandWithWorld MirrorsCommand(TEXT("wr.Mirrors"), TEXT("Testing: log every Sun mirror in this world as this machine has it (operator, aim, strength, beam)."),
+		FConsoleCommandWithWorldDelegate::CreateLambda([](UWorld* World)
+		{
+			for (const TWeakObjectPtr<AWRSunMirror>& W : AWRSunMirror::All()) if (W.IsValid() && W->GetWorld() == World) UE_LOG(LogWildreach, Log, TEXT("MIRROR %s"), *W->Describe());
+		}));
+}
+
 void AWRSunMirror::BuildLook()
 {
 	bLook = true;
 	All().RemoveAll([](const TWeakObjectPtr<AWRSunMirror>& W) { return !W.IsValid(); });
 	All().AddUnique(this);
+	// A base's mirror is its signal, its beam seen from a kilometre (cooks/biome-ocean.md: the Sun mirror piece): it stays
+	// relevant that far (an actor's default is 150 m).
+	SetNetCullDistanceSquared(FMath::Square(WRTune(TEXT("ocean.mirrorSeenFrom"), 120000.f)));
 	if (GetNetMode() == NM_DedicatedServer) return;
 	Pivot = NewObject<USceneComponent>(this, TEXT("Pivot"));
 	Pivot->SetupAttachment(RootComponent);
 	Pivot->RegisterComponent();
 	Pivot->SetRelativeLocation(FVector(0, 0, 260.f));
-	// The dish: polished bronze 3 m across, a shallow bowl, its rim rolled, on a trunnion yoke (the plinth is scenery).
+	const FLinearColor Bronze = FLinearColor(FColor(0xC8, 0x94, 0x48)) * 0.75f;
+	// The yoke, standing on the drum top (the actor's place): a turntable and its boss, a crossbar under the dish's lowest
+	// reach (its rim swings down to 108 cm), two arms up to the trunnions at the pivot with a cap outside each. (Till
+	// 12-08 the dish hung in the air 1.7 m over its drum, a stub behind it.)
+	Yoke = NewObject<UProceduralMeshComponent>(this, TEXT("Yoke"));
+	Yoke->SetupAttachment(RootComponent);
+	Yoke->RegisterComponent();
+	Yoke->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	{
+		FWRToolMesh Y;
+		const FLinearColor Dark = Bronze * 0.55f;
+		Y.Lathe(FVector(0, 0, 0), FVector(0, 0, 1), 10.f, { FVector(0.f, 56.f, 56.f), FVector(1.f, 50.f, 50.f) }, 20, Dark, 0.45f);
+		Y.Lathe(FVector(0, 0, 10.f), FVector(0, 0, 1), 32.f, { FVector(0.f, 20.f, 20.f), FVector(1.f, 15.f, 15.f) }, 12, Dark, 0.4f);
+		Y.Lathe(FVector(0, -172.f, 42.f), FVector(0, 1, 0), 344.f, { FVector(0.f, 9.f, 9.f), FVector(0.5f, 11.f, 11.f), FVector(1.f, 9.f, 9.f) }, 10, Bronze * 0.7f, 0.3f);
+		for (const float S : { -1.f, 1.f })
+		{
+			Y.Lathe(FVector(0, S * 165.f, 34.f), FVector(0, 0, 1), 234.f, { FVector(0.f, 10.f, 10.f), FVector(0.8f, 8.f, 8.f), FVector(1.f, 9.f, 9.f) }, 10, Bronze * 0.7f, 0.3f);
+			Y.Lathe(FVector(0, S * 165.f, 260.f), FVector(0, S, 0), 16.f, { FVector(0.f, 15.f, 15.f), FVector(1.f, 12.f, 12.f) }, 10, Dark, 0.4f);
+		}
+		Y.ApplyTo(Yoke);
+	}
+	// The dish: polished bronze 3 m across, a shallow bowl, its rim rolled, a boss behind it and a trunnion out each side
+	// into the yoke's arms (the plinth is the Pound's scenery, or the piece's own drum).
 	Dish = NewObject<UProceduralMeshComponent>(this, TEXT("Dish"));
 	Dish->SetupAttachment(Pivot);
 	Dish->RegisterComponent();
 	Dish->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	FWRToolMesh M;
-	const FLinearColor Bronze = FLinearColor(FColor(0xC8, 0x94, 0x48)) * 0.75f;
 	M.Lathe(FVector(-30.f, 0, 0), FVector(1, 0, 0), 40.f, { FVector(0.f, 20.f, 20.f), FVector(0.4f, 120.f, 120.f), FVector(0.9f, 150.f, 150.f), FVector(1.f, 152.f, 152.f) }, 24, Bronze, 0.12f);
 	M.Lathe(FVector(-60.f, 0, 0), FVector(1, 0, 0), 30.f, { FVector(0.f, 25.f, 25.f), FVector(1.f, 20.f, 20.f) }, 8, Bronze * 0.6f, 0.4f);
+	for (const float S : { -1.f, 1.f }) M.Lathe(FVector(4.f, S * 148.f, 0.f), FVector(0, S, 0), 19.f, { FVector(0.f, 8.f, 8.f), FVector(1.f, 7.f, 7.f) }, 8, Bronze * 0.6f, 0.4f);
 	M.ApplyTo(Dish);
 	// The beam: a long thin shaft along +X (scaled to its length), additive gold.
 	Beam = NewObject<UProceduralMeshComponent>(this, TEXT("Beam"));
@@ -346,11 +394,14 @@ void AWRSunMirror::BuildLook()
 	FWRToolMesh B;
 	B.Lathe(FVector(0, 0, 0), FVector(1, 0, 0), 100.f, { FVector(0.f, 60.f, 60.f), FVector(1.f, 40.f, 40.f) }, 10, FLinearColor::White, 0.3f);
 	B.ApplyTo(Beam);
-	if (UMaterialInterface* G = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Creatures/M_Glow.M_Glow")))
+	// (the see-through glow of the death bag's beacon: M_Glow drew it as a solid cream pole, 12-08)
+	if (UMaterialInterface* G = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/FX/M_WindupGlow.M_WindupGlow")))
 	{
 		BeamMat = UMaterialInstanceDynamic::Create(G, this);
-		BeamMat->SetVectorParameterValue(TEXT("Color"), FLinearColor(1.f, 0.8f, 0.4f));
-		BeamMat->SetScalarParameterValue(TEXT("Glow"), 6.f);
+		BeamMat->SetVectorParameterValue(TEXT("Color"), FLinearColor(1.f, 0.72f, 0.3f));
+		BeamMat->SetScalarParameterValue(TEXT("Glow"), WRTune(TEXT("ocean.mirrorBeamGlow"), 2.f));
+		BeamMat->SetScalarParameterValue(TEXT("Opacity"), 0.f);
+		BeamMat->SetScalarParameterValue(TEXT("Wash"), 0.f);
 		Beam->SetMaterial(0, BeamMat);
 	}
 	Beam->SetVisibility(false);
@@ -364,13 +415,15 @@ void AWRSunMirror::Tick(float DeltaSeconds)
 	if (Pivot)
 	{
 		Pivot->SetWorldRotation(FMath::RInterpTo(Pivot->GetComponentRotation(), Aim, DeltaSeconds, 10.f));
+		// (the yoke turns under it with the dish's yaw; the dish pitches about the trunnions between its arms)
+		if (Yoke) Yoke->SetWorldRotation(FRotator(0.f, Pivot->GetComponentRotation().Yaw, 0.f));
 		const bool bOn = Strength > 0.f && !Operator.IsEmpty();
 		Beam->SetVisibility(bOn);
 		if (bOn)
 		{
 			const float Len = FMath::Max(100.f, FVector::Dist(DishCentre(), BeamEnd));
 			Beam->SetRelativeScale3D(FVector(Len / 100.f, Strength, Strength));
-			if (BeamMat) BeamMat->SetScalarParameterValue(TEXT("Glow"), 3.f + 4.f * Strength);
+			if (BeamMat) BeamMat->SetScalarParameterValue(TEXT("Opacity"), WRTune(TEXT("ocean.mirrorBeamOpacity"), 0.4f) * Strength);   // (half as strong overcast)
 		}
 	}
 }
@@ -387,7 +440,8 @@ void AWRSunMirror::ServerTick(float Dt)
 		Strength = 0.f;
 	}
 	if (Operator.IsEmpty()) { Strength = 0.f; return; }
-	Aim = Op->GetBaseAimRotation();
+	// Where they look: their view's turn (the camera's own place can be elsewhere, a screenshot camera's; the base aim followed it).
+	Aim = Op->GetController() ? Op->GetController()->GetControlRotation() : Op->GetBaseAimRotation();
 	AWRBoss* Thal = FindBoss(GetWorld(), TEXT("thalassor"));
 	float Sun = 0.f;
 	Daylight(this, Sun, Thal);
@@ -1450,7 +1504,7 @@ bool UWROceanArenas::Prompt(const AWRPlayerController* PC, FString& OutTarget, F
 	{
 		const AWRSunMirror* M = W.Get();
 		if (!M || FVector::Dist2D(M->GetActorLocation(), Me->GetActorLocation()) > WRTune(TEXT("bosses.thalassor.mirrorReach"), 300.f)) continue;
-		OutTarget = TEXT("A Sunwatch mirror");
+		OutTarget = M->GetOwner() ? TEXT("A Sun mirror") : TEXT("A Sunwatch mirror");   // (a base's, built: its piece owns it; the Pound's, unowned, are the Sunwatch's)
 		const UWRInventoryComponent* Inv = UWRInventoryComponent::FindFor(Me);
 		if (M->Operator == Name) OutVerb = Inv && Inv->CountOf(TEXT("sunstone")) > 0 && M->SunstoneLeft <= 0.f ? TEXT("Load a sunstone (or step away to let go)") : TEXT("Let go");
 		else if (!M->Operator.IsEmpty()) OutVerb = FString::Printf(TEXT("%s has it"), *M->Operator);

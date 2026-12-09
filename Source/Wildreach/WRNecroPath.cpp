@@ -33,6 +33,7 @@
 #include "GameFramework/PlayerState.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "TimerManager.h"
+#include "GameFramework/GameStateBase.h"
 
 namespace WRNecro
 {
@@ -83,6 +84,7 @@ namespace WRNecroImpl
 		float DamageScale = 0.6f;
 		bool bCapped = true;
 		FName Variant;
+		bool bAtRite = false;   // held at a bone altar for its rite: no foes sought, it stays put
 	};
 	TMap<TWeakObjectPtr<AWRCreature>, FNcMinion>& NcMinions() { static TMap<TWeakObjectPtr<AWRCreature>, FNcMinion> M; return M; }
 
@@ -243,6 +245,7 @@ float WRNecro::RefusedFlash(const AActor* Who)
 void WRNecro::TickOwner(AWRCharacterBase* Who, float DeltaTime)
 {
 	if (!Who || !Who->HasAuthority() || !Who->GetPlayerState()) return;
+	TickRite(Who);   // a bone altar's rite under way
 	UAbilitySystemComponent* ASC = Who->GetAbilitySystemComponent();
 	const UWRAttributeSet* A = Who->GetAttributes();
 	if (!ASC || !A) return;
@@ -275,6 +278,7 @@ void WRNecro::TickOwner(AWRCharacterBase* Who, float DeltaTime)
 		}
 		if (T < Mi.NextLook) continue;
 		Mi.NextLook = T + 0.5;
+		if (Mi.bAtRite) { M->SetAggroTarget(nullptr); continue; }   // (chasing a foe 15 m off broke its rite: it strayed)
 		AWRCharacterBase* Foe = Cast<AWRCharacterBase>(M->GetAggroTarget());
 		if (!Foe || !Foe->IsAlive() || !M->IsHostileTo(Foe))
 		{
@@ -302,6 +306,7 @@ void WRNecro::OwnerDied(AWRCharacterBase* Who)
 	if (!Who || !Who->HasAuthority()) return;
 	if (UAbilitySystemComponent* ASC = Who->GetAbilitySystemComponent()) ASC->SetNumericAttributeBase(UWRAttributeSet::GetSoulsAttribute(), 0.f);
 	NcCarry().Remove(Who);
+	TickRite(Who);   // (a rite under way breaks: they're dead)
 	for (AWRCreature* M : MinionsOf(Who)) Crumble(M, false);
 }
 
@@ -470,6 +475,260 @@ void WRNecro::Crumble(AWRCreature* Minion, bool bExplode)
 	WRFx::Broadcast(Minion, bExplode ? FName(TEXT("necro.corpse_explosion")) : FName(TEXT("grave.bone_collapse")), Feet, FRotator::ZeroRotator,
 		bExplode ? 2.f : FMath::Max(0.6f, Minion->GetSimpleCollisionRadius() / 80.f), bExplode ? FName(TEXT("necro.corpse_explosion")) : FName(TEXT("creature.risen.collapse")));
 	Minion->Destroy();
+}
+
+// ================================================================================================ the bone altar
+
+namespace WRNecroAltar
+{
+	/** A rite under way at a bone altar: the altar, what's being bound (a minion of the Necromancer's, or a body), where
+	 *  they stood and their health then (moving or being hurt breaks it), when it ends; the minion's own time, given back
+	 *  if the rite breaks. */
+	struct FNcRite
+	{
+		TWeakObjectPtr<AActor> Altar;
+		TWeakObjectPtr<AWRCreature> Target;
+		bool bBody = false;
+		FVector At = FVector::ZeroVector;
+		float Health = 0.f;
+		double Ends = 0.0, NextPulse = 0.0, MinionUntil = 0.0;
+	};
+	TMap<TWeakObjectPtr<AWRCharacterBase>, FNcRite>& Rites() { static TMap<TWeakObjectPtr<AWRCharacterBase>, FNcRite> M; return M; }
+
+	float Reach() { return NcT(TEXT("altar.reach"), 800.f); }
+	/** Souls by its taming difficulty (easy / medium / hard). */
+	float SoulCost(const AWRCreature* C)
+	{
+		const FWRCreatureDef* Def = C ? C->GetDef() : nullptr;
+		const FName D = Def ? Def->Difficulty : NAME_None;
+		return D == TEXT("hard") ? NcT(TEXT("altar.soulsHard"), 30.f) : D == TEXT("medium") ? NcT(TEXT("altar.soulsMedium"), 20.f) : NcT(TEXT("altar.soulsEasy"), 10.f);
+	}
+	int32 Soulstone() { return FMath::Max(0, int32(NcT(TEXT("altar.soulstone"), 3.f))); }
+	int32 Asphodel() { return FMath::Max(0, int32(NcT(TEXT("altar.asphodel"), 2.f))); }
+	FString ItemName(FName Id) { const FWRItemDef* D = FWRItemRegistry::Get().Find(Id); return D ? D->Name.ToLower() : Id.ToString(); }
+	/** What Who lacks to pay for binding C (empty: they can). */
+	FString Missing(const AWRCharacterBase* Who, const AWRCreature* C)
+	{
+		TArray<FString> Out;
+		const float Souls = SoulCost(C);
+		if (!WRNecro::HasSouls(Who, Souls)) Out.Add(FString::Printf(TEXT("%.0f Souls (you have %.0f)"), Souls, WRNecro::SoulsOf(Who)));
+		const UWRInventoryComponent* Inv = UWRInventoryComponent::FindFor(Who);
+		for (const TPair<FName, int32>& Need : { TPair<FName, int32>(TEXT("soulstone"), Soulstone()), TPair<FName, int32>(TEXT("asphodel"), Asphodel()) })
+		{
+			const int32 Have = Inv ? Inv->CountOf(Need.Key) : 0;
+			if (Have < Need.Value) Out.Add(FString::Printf(TEXT("%d %s (you have %d)"), Need.Value, *ItemName(Need.Key), Have));
+		}
+		return FString::Join(Out, TEXT(", "));
+	}
+	/** The nearest of Who's minions within reach of the altar, else the nearest fresh body there. */
+	AWRCreature* TargetFor(AWRCharacterBase* Who, const AActor* Altar, bool& bOutBody)
+	{
+		const FVector A = Altar->GetActorLocation();
+		AWRCreature* Best = nullptr;
+		double BestD = FMath::Square(double(Reach()));
+		for (AWRCreature* M : WRNecro::MinionsOf(Who))
+		{
+			const double D = FVector::DistSquared(M->GetActorLocation(), A);
+			if (D <= BestD) { BestD = D; Best = M; }
+		}
+		bOutBody = false;
+		if (Best) return Best;
+		const TArray<AWRCreature*> Bodies = WRNecro::BodiesNear(Who->GetWorld(), A, Reach(), Who);
+		bOutBody = Bodies.Num() > 0;
+		return bOutBody ? Bodies[0] : nullptr;
+	}
+	void SetChannel(AWRCharacterBase* Who, float Seconds)
+	{
+		AWRCharacter* H = Cast<AWRCharacter>(Who);
+		if (!H) return;
+		const AGameStateBase* GS = Who->GetWorld() ? Who->GetWorld()->GetGameState() : nullptr;
+		const float Now = GS ? float(GS->GetServerWorldTimeSeconds()) : float(NcNow(Who));
+		H->ChannelSeconds = Seconds;
+		H->ChannelEndsAt = Seconds > 0.f ? Now + Seconds : 0.f;
+	}
+	/** The rite ends unbound: the minion keeps the time it had (at least a few seconds), nothing is spent. */
+	void Stop(AWRCharacterBase* Who, const FString& Why)
+	{
+		FNcRite R;
+		if (!Rites().RemoveAndCopyValue(Who, R)) return;
+		SetChannel(Who, 0.f);
+		if (AWRCreature* T = R.Target.Get(); T && !R.bBody)
+		{
+			if (FNcMinion* Mi = NcMinions().Find(T))
+			{
+				const double Now = NcNow(Who);
+				Mi->Until = FMath::Max(R.MinionUntil, Now + 5.0);
+				Mi->bAtRite = false;
+				T->SetLifeSpan(float(Mi->Until - Now) + 10.f);
+			}
+			T->TameOrder = EWRTameOrder::Follow;
+		}
+		UE_LOG(LogWildreach, Log, TEXT("NECRO %s's bone altar rite stops: %s"), *Who->GetName(), *Why);
+		if (!Why.IsEmpty()) NcTell(Who, Why);
+	}
+}
+using namespace WRNecroAltar;
+
+FName WRNecro::UndeadFood()
+{
+	static const FName Food(*FWRTuning::Get().Str(TEXT("necromancy.altar.food"), TEXT("soulstone_dust")));
+	return Food;
+}
+
+bool WRNecro::IsUndeadTame(const AActor* Who)
+{
+	const AWRCreature* C = Cast<AWRCreature>(Who);
+	return C && C->IsTamed() && C->TameRep.bUndead;
+}
+
+bool WRNecro::BindForGood(AWRCreature* Minion, const FString& Owner)
+{
+	if (!Minion || !Minion->HasAuthority() || Owner.IsEmpty()) return false;
+	NcMinions().Remove(Minion);
+	if (UAbilitySystemComponent* ASC = Minion->GetAbilitySystemComponent()) ASC->SetLooseGameplayTagCount(Status_Raised, 0, EGameplayTagReplicationState::TagOnly);
+	Minion->SetLifeSpan(0.f);   // (a minion's safety clock: off)
+	Minion->TameRep.bUndead = true;
+	// A tame now in full (its stats from its kind, the limit, the save, the card; the quests and deeds a tame counts for):
+	// it comes in as one, its grave look kept (UWRGraveBody's Raised flag stays on).
+	Minion->TamedBy.Empty();
+	Minion->CompleteTame(Owner, true);
+	UWRGraveBody::AttachRaised(Minion, NAME_None);
+	const FVector Feet = Minion->GetActorLocation() - FVector(0.f, 0.f, Minion->GetSimpleCollisionHalfHeight());
+	WRFx::Broadcast(Minion, TEXT("necro.raise"), Feet, FRotator(0.f, Minion->GetActorRotation().Yaw, 0.f), FMath::Max(1.f, Minion->GetSimpleCollisionRadius() / 45.f), TEXT("necro.raise"));
+	UE_LOG(LogWildreach, Log, TEXT("NECRO %s binds %s for good: an undead tame"), *Owner, *Minion->GetName());
+	return true;
+}
+
+FString WRNecro::AltarUse(AWRCharacterBase* Who, AActor* Altar)
+{
+	if (!Who || !Altar || !Who->HasAuthority() || !Who->GetPlayerState()) return FString();
+	if (Rites().Contains(Who))
+	{
+		Stop(Who, FString());
+		return TEXT("You let the rite go: nothing is spent");
+	}
+	if (!Walks(Who)) return TEXT("Only a Necromancer can work a bone altar (as their path or its second)");
+	bool bBody = false;
+	AWRCreature* T = TargetFor(Who, Altar, bBody);
+	if (!T) return FString::Printf(TEXT("Bring one of your raised dead to the altar (within %.0f m), or kill something by it and bind its body while it's fresh"), Reach() / 100.f);
+	const FString Name = Who->GetPlayerState()->GetPlayerName();
+	const int32 Limit = AWRCreature::TameLimitFor(Who->GetPlayerState());
+	if (AWRCreature::CountTames(Who->GetWorld(), Name) >= Limit) return FString::Printf(TEXT("You keep all the tames you can (%d): an undead tame counts as one"), Limit);
+	const FWRCreatureDef* Def = T->GetDef();
+	const FString What = Def ? Def->Name : T->GetName();
+	if (const FString Lack = Missing(Who, T); !Lack.IsEmpty()) return FString::Printf(TEXT("To bind the %s for good: %s"), *What, *Lack);
+	const double Now = NcNow(Who);
+	const float Seconds = NcT(TEXT("altar.seconds"), 60.f);
+	FNcRite R;
+	R.Altar = Altar;
+	R.Target = T;
+	R.bBody = bBody;
+	R.At = Who->GetActorLocation();
+	R.Health = Who->GetAttributes() ? Who->GetAttributes()->GetHealth() : 0.f;
+	R.Ends = Now + Seconds;
+	R.NextPulse = Now;
+	if (!bBody)
+	{
+		// The minion is kept standing through it (its own clock given back if the rite breaks), and stays by the altar.
+		if (FNcMinion* Mi = NcMinions().Find(T))
+		{
+			R.MinionUntil = Mi->Until;
+			Mi->Until = FMath::Max(Mi->Until, R.Ends + 10.0);
+			Mi->bAtRite = true;
+		}
+		T->SetLifeSpan(Seconds + 20.f);
+		T->SetHome(T->GetActorLocation());   // (its stay guards its home: still where it was raised)
+		T->TameOrder = EWRTameOrder::Stay;
+		T->SetAggroTarget(nullptr);
+	}
+	else if (const float Left = T->GetLifeSpan(); Left > 0.f && Left < Seconds + 30.f) T->SetLifeSpan(Seconds + 30.f);   // (a body keeps till the rite is done: longer, never shorter, 180 s cut to 90 when it broke)
+	Rites().Add(Who, R);
+	SetChannel(Who, Seconds);
+	UE_LOG(LogWildreach, Log, TEXT("NECRO %s begins the bone altar's rite on %s (%s; %.0f Souls)"), *Name, *T->GetName(), bBody ? TEXT("a body") : TEXT("a raised minion"), SoulCost(T));
+	return FString::Printf(TEXT("The rite begins on the %s: hold still %.0f s (moving or being hurt breaks it; E stops it)"), *What, Seconds);
+}
+
+FString WRNecro::AltarPrompt(const AWRCharacterBase* Who, const AActor* Altar, FString& OutTarget)
+{
+	if (!Who || !Altar) return FString();
+	if (const AWRCharacter* H = Cast<AWRCharacter>(Who); H && H->ChannelFraction() >= 0.f)
+	{
+		OutTarget = FString::Printf(TEXT("Bone altar · the rite: %.0f s more, hold still"), FMath::CeilToFloat((1.f - H->ChannelFraction()) * H->ChannelSeconds));
+		return TEXT("Stop the rite");
+	}
+	OutTarget = FString::Printf(TEXT("Bone altar · Souls %.0f / %.0f / %.0f by the creature, %d soulstone, %d asphodel, %.0f s held"),
+		NcT(TEXT("altar.soulsEasy"), 10.f), NcT(TEXT("altar.soulsMedium"), 20.f), NcT(TEXT("altar.soulsHard"), 30.f), Soulstone(), Asphodel(), NcT(TEXT("altar.seconds"), 60.f));
+	return Walks(Who) ? TEXT("Bind your raised dead for good") : TEXT("A Necromancer's altar");
+}
+
+void WRNecro::TickRite(AWRCharacterBase* Who)
+{
+	FNcRite* R = Rites().Find(Who);
+	if (!R) return;
+	const double Now = NcNow(Who);
+	AWRCreature* T = R->Target.Get();
+	const AActor* A = R->Altar.Get();
+	const float Health = Who->GetAttributes() ? Who->GetAttributes()->GetHealth() : 0.f;
+	FString Why;
+	if (!A) Why = TEXT("The altar is gone: the rite broke");
+	else if (!Who->IsAlive()) Why = TEXT("The rite broke");
+	else if (!IsValid(T) || T->IsAlive() == R->bBody) Why = TEXT("What you were binding is gone: the rite broke");
+	else if (R->bBody && NcBodies().Contains(T) && T->GetBodyHitsLeft() < NcBodies()[T].HitsAtDeath) Why = TEXT("Someone cut into the body: the rite broke");
+	else if (FVector::Dist2D(Who->GetActorLocation(), R->At) > NcT(TEXT("altar.moveTolerance"), 150.f)) Why = TEXT("You moved: the rite broke (nothing is spent)");
+	else if (Health < R->Health - 0.5f) Why = TEXT("You were hurt: the rite broke (nothing is spent)");
+	else if (FVector::Dist(T->GetActorLocation(), A->GetActorLocation()) > Reach() + 400.f) Why = TEXT("It strayed from the altar: the rite broke");
+	if (!Why.IsEmpty()) { Stop(Who, Why); return; }
+	R->Health = FMath::Max(R->Health, Health);   // (healing on the way doesn't make a scratch count)
+	if (Now >= R->NextPulse)
+	{
+		// Grave-light threads at it every few seconds as it knits.
+		R->NextPulse = Now + NcT(TEXT("altar.pulseSeconds"), 6.f);
+		const FVector Feet = T->GetActorLocation() - FVector(0.f, 0.f, T->GetSimpleCollisionHalfHeight());
+		WRFx::Broadcast(Who, TEXT("necro.raise"), Feet, FRotator::ZeroRotator, 0.6f, NAME_None);
+	}
+	if (Now < R->Ends) return;
+	// The end: pay, and it's bound (a body stands up first, at full strength).
+	const FString Name = Who->GetPlayerState() ? Who->GetPlayerState()->GetPlayerName() : FString();
+	const FWRCreatureDef* Def = T->GetDef();
+	const FString What = Def ? Def->Name : T->GetName();
+	if (const FString Lack = Missing(Who, T); !Lack.IsEmpty()) { Stop(Who, FString::Printf(TEXT("Not enough to finish the rite: %s"), *Lack)); return; }
+	if (AWRCreature::CountTames(Who->GetWorld(), Name) >= AWRCreature::TameLimitFor(Who->GetPlayerState())) { Stop(Who, TEXT("You keep all the tames you can: the rite ends unbound")); return; }
+	const float Souls = SoulCost(T);
+	const bool bBody = R->bBody;
+	Rites().Remove(Who);
+	SetChannel(Who, 0.f);
+	if (!SpendSouls(Who, Souls)) { NcTell(Who, TEXT("Not enough Souls to finish the rite")); return; }
+	if (UWRInventoryComponent* Inv = UWRInventoryComponent::FindFor(Who))
+	{
+		Inv->RemoveItem(TEXT("soulstone"), Soulstone());
+		Inv->RemoveItem(TEXT("asphodel"), Asphodel());
+	}
+	// A body rises as a new creature of its kind: given the body's own genes (its level, stats and sex), it's the same
+	// animal, not a fresh roll (a Lv 10 Marrowgoat came back Lv 6 to 8, 12-08).
+	const FWRTameGenes BodyGenes = T->Genes;
+	AWRCreature* M = bBody ? Raise(Who, T, 3600.f, true, 1.f) : T;
+	if (M && bBody && BodyGenes.bValid) M->InitGenes(BodyGenes);
+	if (!M || !BindForGood(M, Name)) { NcTell(Who, TEXT("The rite failed")); return; }
+	// A body that lay against the altar rose on top of its slab (the spawn moves a body out of the stone, upward): it
+	// steps down beside it, on the side it was, onto the ground.
+	if (IsValid(A))
+	{
+		const FVector AltarAt = A->GetActorLocation(), P = M->GetActorLocation();
+		if (FVector::Dist2D(AltarAt, P) < 170.f && P.Z - M->GetSimpleCollisionHalfHeight() > AltarAt.Z + 40.f)
+		{
+			const FVector Dir = (P - AltarAt).GetSafeNormal2D().IsNearlyZero() ? -A->GetActorRightVector() : (P - AltarAt).GetSafeNormal2D();
+			const FVector Side = AltarAt + Dir * 230.f;
+			FHitResult Ground;
+			FCollisionQueryParams Q(SCENE_QUERY_STAT(WRAltarStepDown), false, M);
+			Q.AddIgnoredActor(A);
+			if (M->GetWorld()->LineTraceSingleByChannel(Ground, Side + FVector(0.f, 0.f, 300.f), Side - FVector(0.f, 0.f, 600.f), ECC_WorldStatic, Q))
+			{
+				M->TeleportTo(Ground.ImpactPoint + FVector(0.f, 0.f, M->GetSimpleCollisionHalfHeight() + 5.f), FRotator(0.f, (AltarAt - Side).Rotation().Yaw, 0.f));
+			}
+		}
+	}
+	NcTell(Who, FString::Printf(TEXT("The %s rises bound to you for good: an undead tame. It eats only %s (one a real day, from its packs), can't breed, and doesn't come back when it falls"),
+		*What, *ItemName(UndeadFood())));
 }
 
 // ================================================================================================ the combat code's questions

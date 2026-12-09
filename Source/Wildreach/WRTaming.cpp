@@ -45,6 +45,7 @@
 #include "Net/UnrealNetwork.h"
 #include "ProceduralMeshComponent.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "WRGraveCreatures.h"
 
 namespace WRTameDetail
 {
@@ -544,8 +545,9 @@ void AWRCreature::RecomputeStats()
 	SetHealthFraction(Frac);
 	Weapon.FlatDamage = Def->Damage * Difficulty * M[WRTameStat::Damage] * Grown * (bTame ? 1.f : PortalDamage);
 	MaxTorpor = Def->Health * WRTune(TEXT("taming.torporPerHealth"), 1.f) * M[WRTameStat::Torpor];
-	// A tame keeps its own element: its bites carry it (FULL-GAME 6.5, DD How taming works).
-	Weapon.Element = bTame && Def->Element != TEXT("physical") ? Def->Element : NAME_None;
+	// A tame keeps its own element: its bites carry it (FULL-GAME 6.5, DD How taming works). An undead one bound at a bone
+	// altar has the dead's instead (survival-crafting 2.22: it was a living thing; now it's the dead).
+	Weapon.Element = bTame && TameRep.bUndead ? FName(TEXT("necromancy")) : bTame && Def->Element != TEXT("physical") ? Def->Element : NAME_None;
 	if (!Rider.IsValid())
 	{
 		GetCharacterMovement()->MaxWalkSpeed = (Def->SwimSpeed > 0.f && Def->LandSpeed > 0.f ? Def->LandSpeed : Def->Speed) * M[WRTameStat::Speed];
@@ -932,16 +934,19 @@ void AWRCreature::TickTameLife(float DeltaSeconds)
 
 	// Hunger: it eats its food from its packs, then a pen's trough within 20 m; empty, it stops recovering stamina,
 	// then wastes away (through ApplyHit, a starving tame can die).
+	// (An undead tame, bound at a bone altar: its "hunger" is its grave-light, a real day long while anyone's near; it eats
+	// only soulstone dust from its packs, one a full light, never a trough: survival-crafting 2.22.)
+	const bool bUndead = TameRep.bUndead;
 	float& Hunger = TameRep.Hunger;
-	Hunger = FMath::Max(0.f, Hunger - Dt * 100.f / FWRTaming::HungerSeconds(*Def) * (TameHasNode(TEXT("content")) ? 0.75f : 1.f));
-	if (Hunger < T(TEXT("hunger.eatBelow"), 60.f))
+	Hunger = FMath::Max(0.f, Hunger - Dt * 100.f / (bUndead ? T(TEXT("undead.lightSeconds"), 86400.f) : FWRTaming::HungerSeconds(*Def) * (TameHasNode(TEXT("content")) ? 1.f / 0.75f : 1.f)));
+	if (Hunger < (bUndead ? T(TEXT("undead.eatBelow"), 5.f) : T(TEXT("hunger.eatBelow"), 60.f)))
 	{
 		bool bAte = false;
 		for (FWRItemStack& S : Cargo)
 		{
-			if (!S.IsEmpty() && IsItsFood(*Def, S.ItemId)) { --S.Count; if (S.Count <= 0) S = FWRItemStack(); bAte = true; break; }
+			if (!S.IsEmpty() && (bUndead ? S.ItemId == WRNecro::UndeadFood() : IsItsFood(*Def, S.ItemId))) { --S.Count; if (S.Count <= 0) S = FWRItemStack(); bAte = true; break; }
 		}
-		if (!bAte)
+		if (!bAte && !bUndead)
 		{
 			for (TActorIterator<AWRBuildPiece> It(World); It; ++It)
 			{
@@ -957,7 +962,7 @@ void AWRCreature::TickTameLife(float DeltaSeconds)
 		}
 		if (bAte)
 		{
-			Hunger = FMath::Min(100.f, Hunger + T(TEXT("hunger.perFood"), 25.f));
+			Hunger = FMath::Min(100.f, Hunger + (bUndead ? T(TEXT("undead.perDust"), 100.f) : T(TEXT("hunger.perFood"), 25.f)));
 			TameRep.CargoKg = CargoKg();
 			StarvingSince = -1.0;
 		}
@@ -967,7 +972,8 @@ void AWRCreature::TickTameLife(float DeltaSeconds)
 		if (StarvingSince < 0.0)
 		{
 			StarvingSince = Now;
-			Notify(World, TamedBy, FString::Printf(TEXT("%s is starving: put its food in its packs or a pen's trough nearby"), *FWRTaming::Label(this)));
+			Notify(World, TamedBy, bUndead ? FString::Printf(TEXT("%s's grave-light is going out: put soulstone dust in its packs"), *FWRTaming::Label(this))
+				: FString::Printf(TEXT("%s is starving: put its food in its packs or a pen's trough nearby"), *FWRTaming::Label(this)));
 		}
 		if (Now - StarvingSince > T(TEXT("hunger.starveMinutes"), 30.f) * 60.f && GetAttributes())
 		{
@@ -1357,6 +1363,7 @@ TSharedRef<FJsonObject> FWRTaming::SaveTame(const AWRCreature* Tame)
 	if (!R.Name.IsEmpty()) O->SetStringField(TEXT("name"), R.Name);
 	if (!Tame->LastRider.IsEmpty()) O->SetStringField(TEXT("lastRider"), Tame->LastRider);
 	if (R.bSoulbound) O->SetBoolField(TEXT("soulbound"), true);
+	if (R.bUndead) O->SetBoolField(TEXT("undead"), true);
 	if (Tame->bRevivedOnce) O->SetBoolField(TEXT("revived"), true);
 	TArray<TSharedPtr<FJsonValue>> Cargo;
 	for (const FWRItemStack& S : Tame->Cargo) Cargo.Add(MakeShared<FJsonValueObject>(FWRInventoryRules::StackToJson(S)));
@@ -1395,7 +1402,10 @@ void FWRTaming::LoadTame(AWRCreature* Tame, const TSharedPtr<FJsonObject>& O)
 	O->TryGetStringField(TEXT("name"), R.Name);
 	O->TryGetStringField(TEXT("lastRider"), Tame->LastRider);
 	O->TryGetBoolField(TEXT("soulbound"), R.bSoulbound);
+	O->TryGetBoolField(TEXT("undead"), R.bUndead);
 	O->TryGetBoolField(TEXT("revived"), Tame->bRevivedOnce);
+	// (an undead tame wears the raised dead's look: bone, grave-light threads, pale-green eyes; its flag isn't saved)
+	if (R.bUndead) UWRGraveBody::AttachRaised(Tame, NAME_None);
 	const TArray<TSharedPtr<FJsonValue>>* Cargo = nullptr;
 	Tame->Cargo.Reset();
 	if (O->TryGetArrayField(TEXT("cargo"), Cargo))
@@ -1540,12 +1550,23 @@ FString FWRTaming::CardCommand(AWRPlayerController* Player, AWRCreature* Tame, c
 	if (Verb == TEXT("mate"))
 	{
 		if (Tame->IsBaby()) return TEXT("Babies don't mate");
+		if (R.bUndead) return TEXT("The dead don't breed");
 		R.bMating = Args.IsValidIndex(1) ? Args[1] == TEXT("on") : !R.bMating;
 		if (!R.bMating) R.MateBar = 0.f;
 		return R.bMating ? FString::Printf(TEXT("%s will mate with a %s of the other sex within 10 m (both fed)"), *Def->Name, *Def->Name) : TEXT("Mating off");
 	}
 	if (Verb == TEXT("feed"))
 	{
+		if (R.bUndead)
+		{
+			// An undead tame: soulstone dust is the only thing it takes (its grave-light full again).
+			const FName Dust = WRNecro::UndeadFood();
+			if (!Bag || Bag->CountOf(Dust) <= 0) { const FWRItemDef* D = FWRItemRegistry::Get().Find(Dust); return FString::Printf(TEXT("It takes nothing but %s"), D ? *D->Name.ToLower() : TEXT("soulstone dust")); }
+			Bag->RemoveItem(Dust, 1);
+			R.Hunger = FMath::Min(100.f, R.Hunger + T(TEXT("undead.perDust"), 100.f));
+			WRFx::Broadcast(Tame, TEXT("necro.raise"), Tame->GetActorLocation() - FVector(0.f, 0.f, Tame->GetSimpleCollisionHalfHeight()), FRotator::ZeroRotator, 0.6f, NAME_None);
+			return FString::Printf(TEXT("Its grave-light burns again: %.0f%%"), R.Hunger);
+		}
 		TArray<FName> Foods = { FName(TEXT("kibble")) };
 		Foods.Append(Def->Food);
 		for (const FName& F : Foods)
@@ -1778,7 +1799,7 @@ void UWRTamingSubsystem::TickPairs(float Dt)
 	{
 		AWRCreature* C = *It;
 		const FWRTameRep& R = C->TameRep;
-		if (!C->IsTamed() || !C->IsAlive() || !R.bMating || R.IsBaby() || R.Hunger <= 0.f || C->GetRider()) { C->TameRep.MateBar = 0.f; C->MatePartner = nullptr; continue; }
+		if (!C->IsTamed() || !C->IsAlive() || !R.bMating || R.IsBaby() || R.bUndead || R.Hunger <= 0.f || C->GetRider()) { C->TameRep.MateBar = 0.f; C->MatePartner = nullptr; continue; }
 		if (R.Sex == 1) Males.Add(C);
 		else if (R.Sex == 2 && R.Cooldown <= 0.f && R.Pregnant <= 0.f) Females.Add(C);
 	}
@@ -2261,6 +2282,15 @@ void FWRTaming::TameDied(AWRCreature* Tame)
 	UWRTamingSubsystem* Sub = UWRTamingSubsystem::Get(World);
 	const FWRCreatureDef* Def = Tame ? Tame->GetDef() : nullptr;
 	if (!Sub || !Def || !Tame->HasAuthority() || Tame->TamedBy.IsEmpty() || WRNecro::IsRaised(Tame) || WRSporePath::IsSummon(Tame)) return;
+	// An undead tame (bound at a bone altar) falls to bones for good: no collar, nothing brings it back (survival-crafting 2.22).
+	if (Tame->TameRep.bUndead)
+	{
+		const FVector Feet = Tame->GetActorLocation() - FVector(0.f, 0.f, Tame->GetSimpleCollisionHalfHeight());
+		WRFx::Broadcast(Tame, TEXT("grave.bone_collapse"), Feet, FRotator::ZeroRotator, FMath::Max(0.6f, Tame->GetSimpleCollisionRadius() / 80.f), TEXT("creature.risen.collapse"));
+		Notify(World, Tame->TamedBy, FString::Printf(TEXT("%s has fallen to bones: the bound dead don't come back"), *Label(Tame)));
+		UE_LOG(LogWildreach, Log, TEXT("TAME %s (undead, %s's) fell to bones"), *Tame->GetName(), *Tame->TamedBy);
+		return;
+	}
 	if (!FWRItemRegistry::Get().Find(TEXT("bond_token"))) return;
 	UWRTamingSubsystem::FFallen F;
 	F.Owner = Tame->TamedBy;

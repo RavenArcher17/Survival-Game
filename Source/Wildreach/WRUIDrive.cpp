@@ -18,6 +18,7 @@
 #include "HAL/IConsoleManager.h"
 #include "Layout/WidgetPath.h"
 #include "Widgets/SWindow.h"
+#include "Widgets/Layout/SScrollBox.h"
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Text/STextBlock.h"
 
@@ -44,8 +45,9 @@ namespace WRUIDrive
 		for (int32 i = 0; Children && i < Children->Num(); ++i) CollectText(Children->GetChildAt(i), Out);
 	}
 
-	/** Every piece of text drawn in the game window, top to bottom then left to right, with its centre on screen. */
-	TArray<FFound> VisibleText()
+	/** Every piece of text drawn in the game window, top to bottom then left to right, with its centre on screen (or, with
+	 *  bOffWindowToo, anywhere: a list's rows scrolled far past its foot). */
+	TArray<FFound> VisibleText(bool bOffWindowToo = false)
 	{
 		TArray<FFound> Out;
 		const TSharedPtr<SWindow> Window = GameWindow();
@@ -60,7 +62,7 @@ namespace WRUIDrive
 			const FString Text = StaticCastSharedRef<STextBlock>(W)->GetText().ToString().TrimStartAndEnd();
 			if (Text.IsEmpty()) continue;
 			const FVector2D Centre(Path.Widgets.Last().Geometry.GetAbsolutePositionAtCoordinates(FVector2D(0.5, 0.5)));
-			if (!Client.ContainsPoint(Centre)) continue;
+			if (!bOffWindowToo && !Client.ContainsPoint(Centre)) continue;
 			Out.Add({ W, Text, Centre });
 		}
 		Out.Sort([](const FFound& A, const FFound& B) { return FMath::Abs(A.Centre.Y - B.Centre.Y) > 4.0 ? A.Centre.Y < B.Centre.Y : A.Centre.X < B.Centre.X; });
@@ -155,60 +157,113 @@ namespace WRUIDrive
 		return i >= 0 && i < UE_ARRAY_COUNT(Names) ? Names[i] : TEXT("?");
 	}
 
+	/** True when a click at Pos lands on Widget itself (or inside it), as drawn last. */
+	bool LandsOn(const FVector2D& Pos, const TSharedPtr<SWidget>& Widget)
+	{
+		const TSharedPtr<SWindow> Window = GameWindow();
+		return Window.IsValid() && Widget.IsValid() && FSlateApplication::Get().LocateWindowUnderMouse(Pos, { Window.ToSharedRef() }).ContainsWidget(Widget.Get());
+	}
+
+	static constexpr int32 ClickTries = 20;   // 0.1 s apart
+
+	/** The scroll box holding Widget, if it's in one. */
+	TSharedPtr<SScrollBox> ScrollOf(const TSharedPtr<SWidget>& Widget)
+	{
+		for (TSharedPtr<SWidget> W = Widget; W.IsValid(); W = W->GetParentWidget())
+		{
+			if (W->GetType() == TEXT("SScrollBox")) return StaticCastSharedPtr<SScrollBox>(W);
+		}
+		return nullptr;
+	}
+
+	/** Text a list has scrolled out of sight (a row below its fold, or above): each list holding one brought round to it,
+	 *  as a player scrolls to the row they want before clicking. True when there was one to scroll. */
+	bool ScrollIntoSight(const TArray<FFound>& In)
+	{
+		FString Ignored;
+		if (In.ContainsByPredicate([&Ignored](const FFound& F) { return Reaches(F.Centre, F.Widget, Ignored); })) return false;
+		bool bAny = false;
+		for (const FFound& F : In)
+		{
+			if (const TSharedPtr<SScrollBox> S = ScrollOf(F.Widget)) { S->ScrollDescendantIntoView(F.Widget, false, EDescendantScrollDestination::Center); bAny = true; }
+		}
+		return bAny;
+	}
+
+	/** WRClick's work, for the whole line it was given. A label's button that a click there wouldn't land on yet (the
+	 *  panel changed and a slow client hasn't drawn it since: what the mouse hits is still the old layout, the friend's
+	 *  Craft button at 5 frames a second) is looked for again every 0.1 s, for up to 2 s, as a player clicks what they
+	 *  see. Something that stays on top of it still takes the click, and the log says what it was. */
+	void ClickText(const FString& Whole, int32 TriesLeft)
+	{
+		FString Line = Whole;
+		FKey Button = EKeys::LeftMouseButton;
+		if (Line.EndsWith(TEXT(" rmb"))) { Button = EKeys::RightMouseButton; Line.LeftChopInline(4); }
+		FString Label = Line, Anchor;
+		Line.Split(TEXT("@"), &Label, &Anchor);
+		int32 Nth = 1;
+		FString Base, Num;
+		if (Label.Split(TEXT("#"), &Base, &Num, ESearchCase::IgnoreCase, ESearchDir::FromEnd) && Num.TrimStartAndEnd().IsNumeric())
+		{
+			Label = Base;
+			Nth = FMath::Max(1, FCString::Atoi(*Num));
+		}
+		Label.TrimStartAndEndInline();
+		Anchor.TrimStartAndEndInline();
+		const TArray<FFound> All = VisibleText();
+		// A row out of sight in its list (the New world form's Day length, under the fold at 1600x900): the list scrolled to
+		// it first, once, and looked for again when that's drawn.
+		if (TriesLeft == ClickTries && ScrollIntoSight(Matching(VisibleText(true), Anchor.IsEmpty() ? Label : Anchor)))
+		{
+			FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Whole, TriesLeft](float) { ClickText(Whole, TriesLeft - 1); return false; }), 0.3f);
+			return;
+		}
+		// Of the matches, the ones a click would reach, as a player only clicks what they can see: text covered by a
+		// window on top (the settings window's World page is built behind the main menu, its rows under the New world
+		// form's) isn't a candidate. When nothing reaches, all stay: the click's own log shows it fell on something else.
+		const auto InSight = [](TArray<FFound> In)
+		{
+			FString Ignored;
+			TArray<FFound> Seen = In.FilterByPredicate([&Ignored](const FFound& F) { return Reaches(F.Centre, F.Widget, Ignored); });
+			return Seen.Num() > 0 ? Seen : In;
+		};
+		TArray<FFound> Hits = InSight(Matching(All, Label));
+		if (!Anchor.IsEmpty())
+		{
+			const TArray<FFound> Anchors = InSight(Matching(All, Anchor));
+			if (Anchors.Num() == 0) Hits.Reset();
+			else
+			{
+				const FVector2D At = Anchors[0].Centre;
+				Hits.Sort([At](const FFound& A, const FFound& B) { return FMath::Abs(A.Centre.Y - At.Y) + 0.01 * FMath::Abs(A.Centre.X - At.X) < FMath::Abs(B.Centre.Y - At.Y) + 0.01 * FMath::Abs(B.Centre.X - At.X); });
+			}
+		}
+		if (Hits.Num() < Nth)
+		{
+			TArray<FString> Seen;
+			for (const FFound& F : All) Seen.AddUnique(F.Text.Left(30));
+			UE_LOG(LogWildreach, Warning, TEXT("CLICK \"%s\" not on screen (%d matches); on screen: %s"), *Line, Hits.Num(), *FString::Join(Seen, TEXT(" | ")).Left(1500));
+			return;
+		}
+		const FFound& F = Hits[Nth - 1];
+		const TSharedPtr<SButton> Target = ButtonOf(F.Widget);
+		if (Target.IsValid() && TriesLeft > 0 && !LandsOn(F.Centre, Target))
+		{
+			FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Whole, TriesLeft](float) { ClickText(Whole, TriesLeft - 1); return false; }), 0.1f);
+			return;
+		}
+		FString Under, Took;
+		const bool bReaches = Reaches(F.Centre, F.Widget, Under);
+		Click(F.Centre, Button, Target, Took);
+		const FString Waited = TriesLeft < ClickTries ? FString::Printf(TEXT(", looked for again %d times (scrolled to, or its button drawn)"), ClickTries - TriesLeft) : FString();
+		UE_LOG(LogWildreach, Log, TEXT("CLICK \"%s\" at %.0f,%.0f reaches=%d (%s; under %s%s)"), *F.Text, F.Centre.X, F.Centre.Y, bReaches ? 1 : 0, *Took, *Under, *Waited);
+	}
+
 	// WRClick <text> [#n] [@ <text on the same row>]: click the nth match (from 1, top to bottom), or the match nearest
 	// the row of another label ("WRClick Off @ Vertical sync"). Exact text wins over text that only contains it.
 	FAutoConsoleCommandWithWorldAndArgs ClickCommand(TEXT("WRClick"),
 		TEXT("Testing: click on-screen text as the mouse would. WRClick <text> [#n] [@ <text on the same row>] [rmb]"),
-		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld*)
-		{
-			FString Line = FString::Join(Args, TEXT(" "));
-			FKey Button = EKeys::LeftMouseButton;
-			if (Line.EndsWith(TEXT(" rmb"))) { Button = EKeys::RightMouseButton; Line.LeftChopInline(4); }
-			FString Label = Line, Anchor;
-			Line.Split(TEXT("@"), &Label, &Anchor);
-			int32 Nth = 1;
-			FString Base, Num;
-			if (Label.Split(TEXT("#"), &Base, &Num, ESearchCase::IgnoreCase, ESearchDir::FromEnd) && Num.TrimStartAndEnd().IsNumeric())
-			{
-				Label = Base;
-				Nth = FMath::Max(1, FCString::Atoi(*Num));
-			}
-			Label.TrimStartAndEndInline();
-			Anchor.TrimStartAndEndInline();
-			const TArray<FFound> All = VisibleText();
-			// Of the matches, the ones a click would reach, as a player only clicks what they can see: text covered by a
-			// window on top (the settings window's World page is built behind the main menu, its rows under the New world
-			// form's) isn't a candidate. When nothing reaches, all stay: the click's own log shows it fell on something else.
-			const auto InSight = [](TArray<FFound> In)
-			{
-				FString Ignored;
-				TArray<FFound> Seen = In.FilterByPredicate([&Ignored](const FFound& F) { return Reaches(F.Centre, F.Widget, Ignored); });
-				return Seen.Num() > 0 ? Seen : In;
-			};
-			TArray<FFound> Hits = InSight(Matching(All, Label));
-			if (!Anchor.IsEmpty())
-			{
-				const TArray<FFound> Anchors = InSight(Matching(All, Anchor));
-				if (Anchors.Num() == 0) Hits.Reset();
-				else
-				{
-					const FVector2D At = Anchors[0].Centre;
-					Hits.Sort([At](const FFound& A, const FFound& B) { return FMath::Abs(A.Centre.Y - At.Y) + 0.01 * FMath::Abs(A.Centre.X - At.X) < FMath::Abs(B.Centre.Y - At.Y) + 0.01 * FMath::Abs(B.Centre.X - At.X); });
-				}
-			}
-			if (Hits.Num() < Nth)
-			{
-				TArray<FString> Seen;
-				for (const FFound& F : All) Seen.AddUnique(F.Text.Left(30));
-				UE_LOG(LogWildreach, Warning, TEXT("CLICK \"%s\" not on screen (%d matches); on screen: %s"), *Line, Hits.Num(), *FString::Join(Seen, TEXT(" | ")).Left(1500));
-				return;
-			}
-			const FFound& F = Hits[Nth - 1];
-			FString Under, Took;
-			const bool bReaches = Reaches(F.Centre, F.Widget, Under);
-			Click(F.Centre, Button, ButtonOf(F.Widget), Took);
-			UE_LOG(LogWildreach, Log, TEXT("CLICK \"%s\" at %.0f,%.0f reaches=%d (%s; under %s)"), *F.Text, F.Centre.X, F.Centre.Y, bReaches ? 1 : 0, *Took, *Under);
-		}));
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld*) { ClickText(FString::Join(Args, TEXT(" ")), ClickTries); }));
 
 	// WRClickMap <name>: click a place on the map that's up (the death screen's places to wake, or the journal map's
 	// markers), as the mouse would: a move there, a press and a release.
@@ -274,12 +329,22 @@ namespace WRUIDrive
 				const uint32 KeyCode = KeyCodePtr ? *KeyCodePtr : 0, CharCode = CharCodePtr ? *CharCodePtr : 0;
 				const uint32 User = FSlateApplication::CursorUserIndex;
 				App.ProcessKeyDownEvent(FKeyEvent(Key, FModifierKeysState(), User, false, CharCode, KeyCode));
-				FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Key, User, CharCode, KeyCode](float)
+				// Up that long after the game has surely read it down (two frames on, its input ticked between): timed from
+				// the press itself, a hitch over the hold (the Graveyard's scenery built in the middle of one) had the game read
+				// the press and the release in one frame, a tap (the door test's keypad never came up).
+				const double DownAt = FPlatformTime::Seconds();
+				const uint64 DownFrame = GFrameCounter;
+				const TSharedRef<double> SeenAt = MakeShared<double>(-1.0);
+				FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Key, User, CharCode, KeyCode, DownAt, DownFrame, Seconds, SeenAt](float)
 				{
+					const double Now = FPlatformTime::Seconds();
+					if (GFrameCounter < DownFrame + 2) return true;
+					if (*SeenAt < 0.0) *SeenAt = Now;
+					if (Now - *SeenAt < Seconds) return true;
 					if (FSlateApplication::IsInitialized()) FSlateApplication::Get().ProcessKeyUpEvent(FKeyEvent(Key, FModifierKeysState(), User, false, CharCode, KeyCode));
-					UE_LOG(LogWildreach, Log, TEXT("KEY %s up"), *Key.ToString());
+					UE_LOG(LogWildreach, Log, TEXT("KEY %s up (%.2f s after the press, %d frames)"), *Key.ToString(), Now - DownAt, int32(GFrameCounter - DownFrame));
 					return false;
-				}), Seconds);
+				}), 0.f);
 				UE_LOG(LogWildreach, Log, TEXT("KEY %s held %.2f s"), *Key.ToString(), Seconds);
 				return;
 			}

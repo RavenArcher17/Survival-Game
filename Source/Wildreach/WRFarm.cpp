@@ -1586,7 +1586,7 @@ void UWRFarmSubsystem::TickPen(AWRBuildPiece* Pen, float Dt)
 	{
 		const FWRAnimalDef* Def = FWRFarmDefs::Get().Animal(A->CreatureId);
 		if (!Def || ++Counted > Capacity) continue;   // a crowded pen: the extra ones don't produce
-		Herd.FindOrAdd(A->CreatureId)++;
+		if (!A->TameRep.bUndead) Herd.FindOrAdd(A->CreatureId)++;   // (the bone altar's dead don't breed, in a pen either)
 		TArray<float>& Clocks = AnimalClocks.FindOrAdd(A);
 		Clocks.SetNumZeroed(Def->Products.Num() + 1);
 		// Growing young: half size at birth, full in farm.pen.growMinutes.

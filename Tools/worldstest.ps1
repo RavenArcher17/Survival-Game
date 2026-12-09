@@ -37,11 +37,12 @@ function At([int]$world, [object[]]$cmds) { $cmds | ForEach-Object { "@${world}:
 $bot = @('WRBotPause 1', 'WRFlow quiet on', 'WRFlow hints off') +
 	# (The form's rules: one step up on XP, then scrolled down, on Day length; a preset picked and back resets them first.
 	# 0.8 put eight more rows under Day length, so -30 ran it up under the form's top: 20 notches keep it and raids in view.)
-	(At 1 ($menu + $shot + @('WRClick New world', 'wait 2', 'WRType WT Alpha', 'wait 1', 'WRClick PvP', 'wait 1', 'WRClick PvE', 'wait 1', 'WRClick + @ XP', 'wait 1') + $shot +
+	# (A new world starts on the round island since 12-08: these two are the Old Island's, its ground the friend's check.)
+	(At 1 ($menu + $shot + @('WRClick New world', 'wait 2', 'WRType WT Alpha', 'wait 1', 'WRClick The Old Island', 'wait 1', 'WRClick PvP', 'wait 1', 'WRClick PvE', 'wait 1', 'WRClick + @ XP', 'wait 1') + $shot +
 		@('WRWheel -20 XP', 'wait 1', 'WRClick + @ Day length', 'wait 1', 'WRClick Frequent @ Creature raids', 'wait 1') + $shot + @('WRClick Create and play'))) +
 	(At 2 (@('wait 10', 'WRTeleport -131650 -56400', 'wait 5', 'WRClearCreatures', 'WRGive wood 120', 'wait 1',
 		'WRGhost wood_foundation', 'WRLookAt -131200 -56400 4800', 'wait 1.5', 'WRGhostPlace', 'wait 2') + $leave)) +
-	(At 3 ($menu + @('WRClick New world', 'wait 2', 'WRType WT Beta', 'wait 1', 'WRClick PvP', 'wait 1') + $shot + @('WRClick Create and play'))) +
+	(At 3 ($menu + @('WRClick New world', 'wait 2', 'WRType WT Beta', 'wait 1', 'WRClick The Old Island', 'wait 1', 'WRClick PvP', 'wait 1') + $shot + @('WRClick Create and play'))) +
 	(At 4 (@('wait 10') + $leave)) +
 	(At 5 ($menu + @('WRClick WT Beta', 'wait 1') + $shot + @('WRClick Rename', 'wait 1.5', 'WRType WT Gamma', 'wait 0.5') + $shot + @('WRKey Enter', 'wait 1.5',
 		'WRClick Delete', 'wait 1') + $shot + @('WRClick Keep it', 'wait 1', 'WRClick Delete', 'wait 1', 'WRClick Yes, delete it', 'wait 1.5', 'WRClick WT Alpha', 'wait 1', 'WRClick Play'))) +

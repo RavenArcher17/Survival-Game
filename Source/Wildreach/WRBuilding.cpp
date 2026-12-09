@@ -38,6 +38,8 @@
 #include "UObject/ConstructorHelpers.h"
 #include "WREndgameLook.h"
 #include "WRNet.h"
+#include "WROceanBosses.h"
+#include "WRNecroPath.h"
 
 // ---------------------------------------------------------------- registry
 
@@ -730,7 +732,8 @@ void AWRBuildPiece::SpawnChild()
 	}
 	UClass* Class = Def->Kind == TEXT("station") ? AWRStation::StaticClass()
 		: Def->Kind == TEXT("hearth") ? AWRHearth::StaticClass()
-		: Def->Kind == TEXT("totem") ? AWRClaimTotem::StaticClass() : nullptr;
+		: Def->Kind == TEXT("totem") ? AWRClaimTotem::StaticClass()
+		: Def->Kind == TEXT("mirror") ? AWRSunMirror::StaticClass() : nullptr;
 	if (!Class)
 	{
 		return;
@@ -738,7 +741,13 @@ void AWRBuildPiece::SpawnChild()
 	FActorSpawnParameters Params;
 	Params.Owner = this;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-	AActor* Child = GetWorld()->SpawnActor<AActor>(Class, GetActorLocation() + FVector(0.f, 0.f, FWRBuildLook::ChildLift), GetActorRotation(), Params);
+	// (a Sun mirror stands its dish's yoke on the piece's drum, 90 cm: the Pound's mirrors stand on theirs)
+	const float Lift = Def->Kind == TEXT("mirror") ? FWRBuildLook::MirrorDrum : FWRBuildLook::ChildLift;
+	AActor* Child = GetWorld()->SpawnActor<AActor>(Class, GetActorLocation() + FVector(0.f, 0.f, Lift), GetActorRotation(), Params);
+	if (AWRSunMirror* Mirror = Cast<AWRSunMirror>(Child))
+	{
+		Mirror->Aim = GetActorRotation();   // its dish faces the way the piece was set, till someone takes it
+	}
 	if (AWRStation* Station = Cast<AWRStation>(Child))
 	{
 		Station->StationType = Def->Station;
@@ -916,6 +925,19 @@ void AWRBuildPiece::ApplyLook()
 	{
 		Parts.Add({ FVector(216, 96, 40), FVector(0, 0, 20) });
 		Parts.Add({ FVector(6, 96, 78), FVector(-107, 0, 39) });
+	}
+	// The bone altar: its two stones and its slab (the bones and the soulstone on top are its look).
+	else if (Def->Id == TEXT("bone_altar"))
+	{
+		for (const float LegX : { -70.f, 70.f }) Parts.Add({ FVector(60, 100, 70), FVector(LegX, 0, 35) });
+		Parts.Add({ FVector(210, 124, 20), FVector(0, 0, 80) });
+	}
+	// The Sun mirror's drum collides; its dish (the child AWRSunMirror) turns freely overhead, so only the ghost shows
+	// the room it swings through (3 m across, its middle 2.6 m over the drum).
+	else if (Def->Id == TEXT("sun_mirror"))
+	{
+		Parts.Add({ FVector(122, 122, FWRBuildLook::MirrorDrum), FVector(0, 0, FWRBuildLook::MirrorDrum * 0.5f) });
+		if (bGhost) Parts.Add({ FVector(60, 340, 320), FVector(0, 0, FWRBuildLook::MirrorDrum + 260.f) });
 	}
 	else if (Def->Id == TEXT("brazier"))
 	{
@@ -1345,6 +1367,16 @@ FString AWRBuildPiece::Interact(AWRPlayerController* Player)
 			return Why;
 		}
 		return bOpen ? TEXT("Opened") : TEXT("Closed");
+	}
+	// A bone altar: a Necromancer's rite that binds their raised dead for good (WRNecro, survival-crafting 2.22).
+	if (K == TEXT("bone_altar"))
+	{
+		return WRNecro::AltarUse(Cast<AWRCharacterBase>(Player->GetPawn()), this);
+	}
+	// A Sun mirror is taken at its dish (WROceanArenas, within 3 m of the drum): this is E from a little further off.
+	if (K == TEXT("mirror"))
+	{
+		return TEXT("Come up to the drum to take the mirror");
 	}
 	if (K == TEXT("bed"))
 	{

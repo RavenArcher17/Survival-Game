@@ -302,6 +302,11 @@
         "from": "the Lift Station's winch house (Chainfoot, Sky islands)"
       },
       {
+        "id": "bp_sun_mirror",
+        "kind": "piece",
+        "from": "the Archive's tide-tablets (the Dome, the Ocean), the Sunwatch cache at the mirror line, or Hae-won's \"The stones say\""
+      },
+      {
         "id": "bp_gale_arrow",
         "kind": "found",
         "recipes": [

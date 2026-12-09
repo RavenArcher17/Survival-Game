@@ -242,7 +242,16 @@ fs.writeFileSync(path.join(root, "Data/wildreach_fungal.json"), JSON.stringify(o
 	W.shrines.list = (W.shrines.list || []).filter((r) => !mine(r));
 	for (const r of WORLD.shrines.list) if (mine(r) && Array.isArray(r.at)) W.shrines.list.push(place(r));
 	W.masters = (W.masters || []).filter((m) => m.id !== "ilmari");
-	for (const m of WORLD.masters) if (m.id === "ilmari") { const p = place(m); W.masters.push({ id: m.id, map: "L_Wildreach", at: p.at, yaw: p.yaw, land: "island", ...(p.floor !== undefined ? { floor: p.floor } : {}) }); }
+	// (her quests' map marks, world.json quests.ilmari "mark" on the Old Island: the place each marks, by its site, where
+	// it stands here; one per quest, null for a quest with none. Missing till 12-08: the map showed nothing for them.)
+	const MARK_SITE = { cold_light: "C5" };
+	const marks = (WORLD.quests && WORLD.quests.ilmari || []).map((q) => {
+		if (!q.mark) return null;
+		const s = out.sites.find((t) => t.id === MARK_SITE[q.id]);
+		if (!s) throw new Error(`ilmari's mark for ${q.id}: no site ${MARK_SITE[q.id]} here`);
+		return [r1(s.x), r1(s.y), r1(s.z)];
+	});
+	for (const m of WORLD.masters) if (m.id === "ilmari") { const p = place(m); W.masters.push({ id: m.id, map: "L_Wildreach", at: p.at, yaw: p.yaw, land: "island", ...(p.floor !== undefined ? { floor: p.floor } : {}), marks }); }
 	W.biomes = W.biomes || {};
 	W.biomes.fungal = { ...WORLD.biomes.fungal, centre: [out.great.x, out.great.y], land: "island" };
 	fs.writeFileSync(path.join(root, "Data/wildreach_world.json"), JSON.stringify(W, null, 1));

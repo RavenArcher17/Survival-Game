@@ -70,6 +70,7 @@
 #include "PoseSearch/PoseSearchDatabase.h"
 #include "Animation/AnimInstance.h"
 #include "ProceduralMeshComponent.h"
+#include "GameFramework/GameStateBase.h"
 
 AWRCharacter::AWRCharacter(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer)
@@ -273,9 +274,20 @@ void AWRCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
 	DOREPLIFETIME(AWRCharacter, bAiming);
 	DOREPLIFETIME(AWRCharacter, SelectedAmmo);
 	DOREPLIFETIME(AWRCharacter, GliderKind);
+	DOREPLIFETIME(AWRCharacter, ChannelEndsAt);
+	DOREPLIFETIME(AWRCharacter, ChannelSeconds);
 	DOREPLIFETIME(AWRCharacter, MeleeItem);
 	DOREPLIFETIME(AWRCharacter, Work);
 	DOREPLIFETIME_CONDITION(AWRCharacter, ReplicatedAccel, COND_SimulatedOnly);
+}
+
+float AWRCharacter::ChannelFraction() const
+{
+	const UWorld* World = GetWorld();
+	if (!World || ChannelSeconds <= 0.f || ChannelEndsAt <= 0.f) return -1.f;
+	const AGameStateBase* GS = World->GetGameState();
+	const float Now = GS ? float(GS->GetServerWorldTimeSeconds()) : float(World->GetTimeSeconds());
+	return FMath::Clamp(1.f - (ChannelEndsAt - Now) / ChannelSeconds, 0.f, 1.f);
 }
 
 void AWRCharacter::InitAbilityActorInfo()

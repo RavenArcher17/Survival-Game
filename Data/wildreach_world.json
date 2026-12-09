@@ -1620,7 +1620,19 @@
    ],
    "yaw": 140,
    "land": "island",
-   "floor": 10
+   "floor": 10,
+   "marks": [
+    null,
+    null,
+    [
+     -587.6,
+     3707.4,
+     -50
+    ],
+    null,
+    null,
+    null
+   ]
   },
   {
    "id": "yara",
@@ -1631,7 +1643,24 @@
    ],
    "yaw": -90,
    "land": "island",
-   "island": "still_pool"
+   "island": "still_pool",
+   "marks": [
+    null,
+    null,
+    [
+     184.3,
+     -2166.3,
+     901
+    ],
+    null,
+    null,
+    [
+     -700,
+     1984.2,
+     870.5
+    ],
+    null
+   ]
   }
  ],
  "invasions": {

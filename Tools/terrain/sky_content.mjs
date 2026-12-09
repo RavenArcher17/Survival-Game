@@ -683,7 +683,16 @@ if (!DRY) {
 	W.shrines.list = (W.shrines.list || []).filter(r => !mine(r));
 	for (const r of WORLD.shrines.list) if (mine(r)) W.shrines.list.push(place(r));
 	W.masters = (W.masters || []).filter(m => m.id !== 'yara');
-	for (const m of WORLD.masters) if (m.id === 'yara') { const p = place(m); W.masters.push({ id: m.id, map: 'L_Wildreach', at: p.at, yaw: p.yaw, land: 'island', island: m.island }); }
+	// (her quests' map marks, world.json quests.yara "mark" on the Old Island, moved as the islands round them were: by the
+	// group of the old island nearest each (the Cloud Gardens' among the garden isles, the Lid Gate's on its own); one per
+	// quest, null for a quest with none. Missing till 12-08: the map showed nothing for them.)
+	const marks = (WORLD.quests && WORLD.quests.yara || []).map((q) => {
+		if (!q.mark) return null;
+		const near = OLD.reduce((b, I) => (!b || Math.hypot(I.x - q.mark[0], I.y - q.mark[1]) < Math.hypot(b.x - q.mark[0], b.y - q.mark[1]) ? I : b), null);
+		const G = GROUPS[groupOf(near.zone)];
+		return [...G.xy(q.mark[0], q.mark[1]), r1(G.z(q.mark[2]))];
+	});
+	for (const m of WORLD.masters) if (m.id === 'yara') { const p = place(m); W.masters.push({ id: m.id, map: 'L_Wildreach', at: p.at, yaw: p.yaw, land: 'island', island: m.island, marks }); }
 	W.biomes = W.biomes || {};
 	W.biomes.sky_islands = { ...WORLD.biomes.sky_islands, centre: (() => { const w1 = islands.filter(I => I.zone === 'W1' && I.group === 'MAIN'); return [Math.round(w1.reduce((t, I) => t + I.x, 0) / w1.length), Math.round(w1.reduce((t, I) => t + I.y, 0) / w1.length)]; })(), land: 'island' };
 	fs.writeFileSync(path.join(root, 'Data', 'wildreach_world.json'), JSON.stringify(W, null, 1));

@@ -424,7 +424,10 @@ TSharedPtr<FJsonObject> WRWorld::Biome(FName Id) { return WChild(Obj(TEXT("biome
 FString WRWorld::ItemName(FName Id)
 {
 	const FWRItemDef* D = FWRItemRegistry::Get().Find(Id);
-	return D ? D->Name : Id.ToString();
+	if (D) return D->Name;
+	// (a quest's recipe can be a piece: Morwen's "Count the bones" teaches the Bone altar)
+	const FWRPieceDef* P = FWRBuildRegistry::Get().Find(Id);
+	return P ? P->Name : Id.ToString();
 }
 
 FString WRWorld::PlayerOf(const AActor* Actor)

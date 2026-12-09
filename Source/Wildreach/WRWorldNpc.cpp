@@ -191,9 +191,10 @@ FString AWRWorldNpc::GetDisplayLabel() const
 void AWRWorldNpc::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
-	if (IsTownsfolk() && NpcRole != TEXT("guard"))
+	if ((IsTownsfolk() && NpcRole != TEXT("guard")) || NpcRole == TEXT("master"))
 	{
-		// The hero body's sword and shield stay off the city's people (only the watch is armed).
+		// The hero body's sword and shield stay off the city's people (only the watch is armed) and the masters (none is
+		// drawn with a shield, Amastan's takouba is on his belt; Saga Venn carved at her bench with a shield on her arm).
 		if (ShieldMesh && ShieldMesh->IsVisible()) ShieldMesh->SetVisibility(false);
 		if (WeaponMesh && WeaponMesh->IsVisible()) WeaponMesh->SetVisibility(false);
 	}

@@ -32,10 +32,11 @@ $rooms = @("WRTeleport $($pts.seller)", "wait 5", "WRGive meadow_oats 6", "wait 
 $avenue = @('-5244 -6976', '-10593 -14777', '-15668 -22766', '-23500 -34800')
 # Both start in Hearthmoot whatever their paths: a Fire or Frost newcomer wakes in their own land's camp since those were
 # built (11-20), so each is brought to the plaza first.
-# (The city's frames are taken 30 s after arriving: the first seconds there run about 40 ms while its people and
-# buildings come in, and settle at about 16; 12-08.)
+# (The city's frames are taken 30 s after arriving, and again after the rooms, about 2.5 min in: in an editor run the
+# first minute there is still building the far lands' scenery and compiling the people's bodies as they come into view
+# (55 ms a frame with a second player joining), which a packaged game doesn't do; settled, it runs about 13; 12-08.)
 $walker = @('WRBotPause 1', 'WRFlow quiet on', 'WRFlow hints off', 'wait 20', 'WRTeleport 0 3000', 'wait 5', 'WRHour 12', 'stat unit', 'wait 2',
-	'WRLook 270 -5', 'wait 30', 'wr.FrameStats 6', 'wait 8') + $rooms +
+	'WRLook 270 -5', 'wait 30', 'wr.FrameStats 6', 'wait 8') + $rooms + @('WRLook 270 -5', 'wait 3', 'wr.FrameStats 6', 'wait 8') +
 	@($avenue | ForEach-Object { "WRWalkTo $_"; 'wait 45' }) +
 	@('WRTeleport -66000 -97000', 'wait 6', 'WRWalkTo -77000 -113900', 'wait 40',
 	'WRLook 56 -3', 'wait 2', 'wr.FrameStats 6', 'wait 8',
@@ -76,7 +77,7 @@ $lakeZ = if ($lake.Count -and $lake[0].Line -match 'at V\(X=[-\d.]+, Y=[-\d.]+, 
 # The lake's surface is at 16 m (Data/lands/island.json lake.level): a swimmer floats with its middle just under it.
 Check 'the walker swims in the lake, at its surface' ($lake.Count -and $lake[0].Line -match 'Swimming' -and $lakeZ -gt 1450 -and $lakeZ -lt 1700) $(if ($lake.Count) { $lake[0].Line -replace '.*WATER client ', '' } else { 'no water line' })
 $frames = @(Select-String -Path "$logs\walker.log" -Pattern 'LogWildreach: FRAMESTATS' | ForEach-Object { $_.Line -replace '.*FRAMESTATS ', '' })
-Check 'frame times measured in the city and on the meadow' ($frames.Count -ge 2) ($frames -join ' | ')
+Check 'frame times measured in the city (arriving, settled) and on the meadow' ($frames.Count -ge 3) ($frames -join ' | ')
 $errors = @(Select-String -Path "$logs\server.log", "$logs\walker.log", "$logs\visitor.log" -Pattern 'Error:|Ensure condition failed|Accessed None' -ErrorAction SilentlyContinue |
 	Where-Object { $_.Line -notmatch 'FDataflowToolNodeSnapshot|UnifiedErrorTest|Error test|Error with|FError that' } | Select-Object -First 5)
 Check 'no errors in the logs' ($errors.Count -eq 0) $(if ($errors.Count) { ($errors | ForEach-Object { $_.Line.Trim() }) -join ' | ' } else { 'none' })

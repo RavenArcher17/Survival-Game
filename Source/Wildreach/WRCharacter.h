@@ -77,6 +77,12 @@ public:
 	/** The glider every machine draws on the back (WRSkyAir): 0 none, 1 crude, 2 levistone, 3 the wind's (Path Glide or
 	 *  Skysilk). The server sets it from the bag and the path; spread or folded follows the replicated movement mode. */
 	UPROPERTY(Replicated) uint8 GliderKind = 0;
+	/** A held rite under way (the bone altar's binding, WRNecro): when it ends (the server's world time) and how long it
+	 *  runs; 0: none. The HUD's hold bar fills from them. */
+	UPROPERTY(Replicated) float ChannelEndsAt = 0.f;
+	UPROPERTY(Replicated) float ChannelSeconds = 0.f;
+	/** 0..1 through the rite, -1 with none. */
+	float ChannelFraction() const;
 	/** This machine: the storm picked this body (cooks/biome-lightning.md 2.5): the hair lifts on the path marks' lift
 	 *  channel and flickers for Seconds, whatever path it's on (WRStormWorld's pre-tell). */
 	void StrikePreTell(float Seconds);

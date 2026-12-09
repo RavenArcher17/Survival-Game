@@ -1525,6 +1525,14 @@ void AWRPlayerController::RunServerCommand(const FString& Command)
 	if (Cmd == TEXT("setmain") && Paths) { Paths->DevSetMainPath(FName(*Arg(1))); }
 	else if (Cmd == TEXT("setsub") && Paths) { Result = Paths->SetSubPath(Arg(1) == TEXT("none") ? NAME_None : FName(*Arg(1))); }
 	else if (Cmd == TEXT("givepoints") && Paths) { Paths->GivePoints(FName(*Arg(1)), FCString::Atoi(*Arg(2))); }
+	// (tests: a blueprint known, a piece's or a recipe's: "learnbp quest_bone_altar", not "learn", the Paths menu's; Souls on the bar, up to its top)
+	else if (Cmd == TEXT("learnbp") && PS) { PS->KnownBlueprints.AddUnique(FName(*Arg(1))); Result = FString::Printf(TEXT("knows %s"), *Arg(1)); }
+	else if (Cmd == TEXT("souls") && ASC && PS->GetAttributes())
+	{
+		const float Souls = FMath::Clamp(FCString::Atof(*Arg(1)), 0.f, PS->GetAttributes()->GetMaxSouls());
+		ASC->SetNumericAttributeBase(UWRAttributeSet::GetSoulsAttribute(), Souls);
+		Result = FString::Printf(TEXT("%.0f Souls (of %.0f)"), Souls, PS->GetAttributes()->GetMaxSouls());
+	}
 	else if (Cmd == TEXT("autospend") && Paths) { Result = FString::Printf(TEXT("spent %d"), Paths->AutoSpend(FName(*Arg(1)), FCString::Atoi(*Arg(2)))); }
 	else if (Cmd == TEXT("buy") && Paths) { Result = Paths->BuyNode(FName(*Arg(1)), FName(*Arg(2))); }
 	else if (Cmd == TEXT("weapon") && Survivor)
@@ -1538,7 +1546,8 @@ void AWRPlayerController::RunServerCommand(const FString& Command)
 		const int32 Count = FMath::Max(1, FCString::Atoi(*Arg(2)));
 		for (int32 i = 0; i < Count; ++i)
 		{
-			const FVector At = Survivor->GetActorLocation() + Survivor->GetActorForwardVector() * 700.f + FVector(FMath::FRandRange(-200.f, 200.f), FMath::FRandRange(-200.f, 200.f), 0.f);
+			const float Ahead = Args.IsValidIndex(3) ? FCString::Atof(*Args[3]) : 700.f;   // (spawn <id> <count> [cm ahead]: a probe's creature by an altar)
+			const FVector At = Survivor->GetActorLocation() + Survivor->GetActorForwardVector() * Ahead + FVector(FMath::FRandRange(-200.f, 200.f), FMath::FRandRange(-200.f, 200.f), 0.f);
 			if (AWRCreature* Spawned = AWRCreature::SpawnCreature(GetWorld(), FName(*Arg(1)), At, FRotator(0.f, Survivor->GetActorRotation().Yaw + 180.f, 0.f)))
 			{
 				// Last, its health before its wild genes (they move it up to wildClamp either way): the world's difficulty alone.
@@ -1609,7 +1618,8 @@ void AWRPlayerController::RunServerCommand(const FString& Command)
 			const AWRNest* Nest = Cast<AWRNest>(*It);
 			const bool bMatch = (Station && Station->StationType == FName(*Arg(1))) || (Arg(1) == TEXT("hearth") && It->IsA<AWRHearth>())
 				|| (Creature && (Creature->IsAlive() || Creature->IsHarvestableBody()) && Creature->CreatureId == FName(*Arg(1)) && (Arg(2) == TEXT("tame")) == Creature->IsTamed())
-				|| (Nest && Arg(1) == TEXT("nest") && Nest->CreatureId == FName(*Arg(2)));
+				|| (Nest && Arg(1) == TEXT("nest") && Nest->CreatureId == FName(*Arg(2)))
+				|| (Cast<AWRBuildPiece>(*It) && !Cast<AWRBuildPiece>(*It)->bGhost && Cast<AWRBuildPiece>(*It)->PieceId == FName(*Arg(1)));   // a piece by its id (goto sun_mirror)
 			const float D = FVector::Dist(It->GetActorLocation(), Survivor->GetActorLocation());
 			if (bMatch && D < BestDist)
 			{
