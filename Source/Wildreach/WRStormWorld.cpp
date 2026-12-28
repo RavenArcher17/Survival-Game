@@ -1531,7 +1531,21 @@ void AWRStormScenery::Build()
 		K.Rod(Wood(0.5f), Wk + FVector(100.f, 0, 200.f), Wk + FVector(1400.f, 500.f, 30.f), 28.f);
 		const FVector F = At(0, 0);
 		for (int32 i = 0; i < 10; ++i) K.Add(Stone(Slate), FVector(26.f, 18.f, 16.f), F + FRotator(0.f, 36.f * i, 0.f).Vector() * 60.f + FVector(0, 0, 8.f), FRotator(0.f, 36.f * i, 0.f));
-		for (int32 c = 0; c < 3; ++c) K.Add(Wood(0.8f), FVector(80.f, 70.f, 60.f), F + FVector(-300.f, -200.f + 90.f * c, 30.f + (c == 1 ? 60.f : 0.f)), FRotator(0.f, 10.f * c, 0.f));
+		// (12-27: the third hung in the air between the other two: two side by side, one on top, each a boarded crate)
+		for (int32 c = 0; c < 3; ++c)
+		{
+			const FVector P = c == 2 ? F + FVector(-292.f, -148.f, 85.f) : At(-300.f, -190.f + 84.f * c) + FVector(0, 0, 26.f);
+			const FQuat Q = FRotator(0.f, c == 2 ? 21.f : -4.f + 9.f * c, 0.f).Quaternion();
+			const FVector H(35.f, 31.f, c == 2 ? 25.f : 29.f);
+			K.Add(Wood(1.5f), H * 1.9f, P, Q.Rotator());
+			for (int32 e = 0; e < 4; ++e)   // corner posts, and a batten round the top and bottom
+			{
+				const float Sx = e & 1 ? 1.f : -1.f, Sy = e & 2 ? 1.f : -1.f;
+				K.Add(Wood(1.15f), FVector(8.f, 8.f, H.Z * 2.f + 2.f), P + Q.RotateVector(FVector(Sx * (H.X - 2.f), Sy * (H.Y - 2.f), 0.f)), Q.Rotator());
+				K.Add(Wood(1.15f), FVector(H.X * 2.f + 3.f, 5.f, 8.f), P + Q.RotateVector(FVector(0.f, Sx * (H.Y - 0.5f), Sy * (H.Z - 4.f))), Q.Rotator());
+				K.Add(Wood(1.15f), FVector(5.f, H.Y * 2.f + 3.f, 8.f), P + Q.RotateVector(FVector(Sx * (H.X - 0.5f), 0.f, Sy * (H.Z - 4.f))), Q.Rotator());
+			}
+		}
 		for (const float Y : { -200.f, 200.f }) K.Rod(Wood(), F + FVector(250.f, Y, 0), F + FVector(250.f, Y, 210.f), 9.f);
 		K.Add(FSurf::Cloth(FLinearColor(0.3f, 0.26f, 0.18f)), FVector(300.f, 440.f, 4.f), F + FVector(150.f, 0, 120.f), FRotator(-40.f, 0.f, 0.f));
 		if (!bServer)

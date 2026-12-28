@@ -978,7 +978,8 @@ static void QuickOther(AWRPlayerController* PC, UWRGodComponent* G, const TArray
 			if (Found != INDEX_NONE) i = Found;
 		}
 		if (!Places.IsValidIndex(i)) { Say(PC, FString::Printf(TEXT("No place is called \"%s\". /places <word> looks for one"), *Typed), bFromChat); return; }
-		To = Places[i].Where;
+		// (a camp's middle is its fire: beside it)
+		To = Places[i].Where + (Places[i].Kind == TEXT("camp") ? FVector(0.f, -420.f, 0.f) : FVector::ZeroVector);
 		Name = Places[i].Name;
 	}
 	const FVector From = Body->GetActorLocation();

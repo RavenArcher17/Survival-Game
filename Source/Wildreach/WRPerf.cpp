@@ -478,12 +478,22 @@ int32 WRPerf::ShadersPending()
 	return int32(PipelineStateCache::NumActivePrecacheRequests()) + int32(FShaderPipelineCache::NumPrecompilesRemaining());
 }
 
+bool WRPerf::ArtIn(const UWorld* World)
+{
+	const UWRPreloadSubsystem* P = World ? World->GetSubsystem<UWRPreloadSubsystem>() : nullptr;
+	return !P || P->IsDone();
+}
+
+namespace WRPerfDetail { static bool GSettled = true; }
+bool WRPerf::Settled() { return WRPerfDetail::GSettled; }
+void WRPerf::NoteSettled(bool bSettled) { WRPerfDetail::GSettled = bSettled; }
+
 bool WRPerf::Ready(const UWorld* World)
 {
 	if (!World || !FApp::CanEverRender() || World->GetNetMode() == NM_DedicatedServer) return true;
 	if (const UWRPreloadSubsystem* P = World->GetSubsystem<UWRPreloadSubsystem>(); P && !P->IsDone()) return false;
 	if (const UWRPerfWarmup* W = World->GetSubsystem<UWRPerfWarmup>(); W && !W->IsDone()) return false;
-	return ShadersPending() == 0;
+	return Settled() && ShadersPending() == 0;
 }
 
 FText WRPerf::Stage(const UWorld* World, bool bIslandIn)
@@ -680,6 +690,8 @@ void UWRPerfWarmup::Tick(float DeltaTime)
 		}
 		const UWRPreloadSubsystem* Preload = World->GetSubsystem<UWRPreloadSubsystem>();
 		if (Preload && !Preload->IsDone()) return;
+		// (12-27: the boxes were shown while the new map was still held from drawing, so they warmed nothing up)
+		if (GEngine && GEngine->GameViewport && GEngine->GameViewport->bDisableWorldRendering) return;
 		const APlayerController* PC = World->GetFirstPlayerController();
 		if (!PC || !PC->PlayerCameraManager || !PC->IsLocalController()) return;
 		if (!WRPerf::IsCovered())

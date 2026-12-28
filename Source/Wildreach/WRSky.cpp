@@ -705,7 +705,7 @@ void AWRSky::Apply(bool bForce)
 	// so far. (The fog's colour and density are ApplyAtmosphere's.)
 	if (USkyLightComponent* Sky = SkyLight.Get())
 	{
-		Sky->SetIntensity(SkyIntensity * FMath::Lerp(T.Num(TEXT("sky.nightSkyLight"), 3.f), 1.f, Daylight));
+		Sky->SetIntensity(SkyIntensity * FMath::Lerp(T.Num(TEXT("sky.nightSkyLight"), 3.f), T.Num(TEXT("sky.daySkyLight"), 1.8f), Daylight));
 	}
 	if (bForce)
 	{
@@ -1106,7 +1106,7 @@ void AWRSky::ApplyAtmosphere(float DeltaSeconds, float Daylight)
 	// is the trees' shadows' job). Only touched when the value moves, so the rest of the world never pays for it.
 	if (USkyLightComponent* SkyL = SkyLight.Get(); SkyL && (FA > 0.f || CrystalCave > 0.001f || ForestSkySet >= 0.f))
 	{
-		const float Want = SkyIntensity * FMath::Lerp(T.Num(TEXT("sky.nightSkyLight"), 3.f), 1.f, Daylight) * (1.f - CN * T.Num(TEXT("sky.forestCanopyDim"), 0.6f))
+		const float Want = SkyIntensity * FMath::Lerp(T.Num(TEXT("sky.nightSkyLight"), 3.f), T.Num(TEXT("sky.daySkyLight"), 1.8f), Daylight) * (1.f - CN * T.Num(TEXT("sky.forestCanopyDim"), 0.6f))
 			* (1.f - ForestDark * T.Num(TEXT("sky.forestOvercastDim"), 0.7f)) * (1.f - CrystalCave * T.Num(TEXT("crystalWorld.sky.caveSkyDim"), 0.97f));
 		if (FMath::Abs(Want - SkyL->Intensity) > 0.005f * FMath::Max(SkyIntensity, 0.01f))
 		{

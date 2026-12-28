@@ -36,6 +36,10 @@ The goal from here: a game people would pay money for (ARK, Valheim). No release
 - Townspeople's trousers move with their legs (UWROutfitMesh asks the body for the bones it needs).
 - The souls counter stays on its panel; Settings names the ability in each slot with its own icon; the desert's dust wall
   no longer flashes five balls of light.
+- **Grass and ground cover for every land** (`WRGroundCover`, `Data/ground_cover.json`, `WR.CoverReload`): blades, tussocks, moss mats, flowers, pebbles and fallen leaves within 68 m of you, coloured by the ground they stand on, with real detail up close instead of losing it. Camps have trodden ground round their fires, and nothing grows through floors, roads or your base. About 2 ms of graphics time.
+- **Every scanned tree, bush and fern had been drawing black**: the forest kit's materials were saved for Substrate. `Tools/art/fix_substrate_materials.py` repairs them (run once after copying the kit in; `check_setup.ps1` says so).
+- **The graphics crash right after a world loads**: the new map stays undrawn, behind the loading cover, until the art is in and frames run evenly (it was a fixed two seconds). The shader warm-up now really draws while the cover is down.
+- Shaded sides of things are lighter by day (`sky.daySkyLight`). The Desert and Ocean camps' fires are ash, charred logs and coals instead of a glowing white plate, the storm camp's crate no longer hangs in the air, and /tp to a camp lands beside its fire, not in it.
 
 ### The packaged game checked (12-09, Raven: "What's next")
 

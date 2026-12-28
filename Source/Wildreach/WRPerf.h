@@ -45,6 +45,12 @@ namespace WRPerf
 	WILDREACH_API int32 ShadersPending();
 	/** The preload is in, the warm-up has drawn, and no shaders are compiling: safe to lift the loading cover. */
 	WILDREACH_API bool Ready(const UWorld* World);
+	/** The preloaded art is in (the warm-up and the shaders may still be going). */
+	WILDREACH_API bool ArtIn(const UWorld* World);
+	/** A new map is held from drawing (Wildreach.cpp WRFirstDraw), or was let go so lately that its frames still stumble:
+	 *  the loading cover stays on. */
+	WILDREACH_API bool Settled();
+	WILDREACH_API void NoteSettled(bool bSettled);
 	/** What the loading cover waits for, given whether the island's cells are in. */
 	WILDREACH_API FText Stage(const UWorld* World, bool bIslandIn);
 	/** The loading cover is black (true) or play is showing (false): compile fast or in the background. */

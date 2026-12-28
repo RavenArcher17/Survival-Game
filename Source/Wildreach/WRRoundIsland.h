@@ -63,20 +63,13 @@ private:
 	UPROPERTY() TObjectPtr<UProceduralMeshComponent> Lava;
 	/** Server: the meadow is the Commons, a safe zone (roundIsland.safeRadius). */
 	void BuildSafeZone();
-	/** Machines that draw: grass and wildflowers on the meadow and the city's yards, the crops in the fields' rows,
-	 *  tufts of thin blades in cells round the view, made and dropped as it moves (roundIsland.cover*, grass*, flower*,
-	 *  crop*). */
-	void StepCover();
-	UPROPERTY() TObjectPtr<UStaticMesh> BladeMesh;
+	/** Machines that draw: the crops in the fields' rows, in cells round the view, made and dropped as it moves
+	 *  (roundIsland.cover*, crop*). What grows wild is AWRGroundCover's. */
+	void StepCrops();
+	UPROPERTY() TObjectPtr<class AWRGroundCover> Cover;
 	UPROPERTY() TObjectPtr<class UMaterialInterface> BladeMat;
-	/** Flower heads and grain ears: the engine cylinder (a disc, a rounded ear) in the same tinted material. */
-	UPROPERTY() TObjectPtr<UStaticMesh> DiscMesh;
-	/** Real grass (MW Landscape Auto Material's clumps A-D, wind-swayed cards) and its material per grass: the meadow,
-	 *  the steppe, the cinder grass, the thaw's sedge, the kipuka (tinted each). Empty without the pack: cube blades. */
-	UPROPERTY() TArray<TObjectPtr<UStaticMesh>> GrassMeshes;
-	UPROPERTY() TArray<TObjectPtr<class UMaterialInstanceDynamic>> GrassMats;
 	/** The fields' crops (round 8; Tools/art/make_meshes.py crop()): wheat clumps, barley clumps, cabbages, two of each,
-	 *  in the tinted material. Empty if they're missing: the old blades. */
+	 *  in the tinted material. Empty if they're missing: bare fields. */
 	UPROPERTY() TArray<TObjectPtr<UStaticMesh>> CropMeshes;
 	TMap<FIntPoint, TArray<TObjectPtr<UInstancedStaticMeshComponent>>> CoverCells;
 
@@ -106,7 +99,7 @@ private:
 	float CrackleClock = 0.f;
 
 	/** Rooms you walk into (Data/hearthmoot.json "floors", map metres): no grass grows through their floors. */
-	struct FFloor { FVector2D C = FVector2D::ZeroVector, Half = FVector2D::ZeroVector; float Yaw = 0.f; };
+	struct FFloor { FVector2D C = FVector2D::ZeroVector, Half = FVector2D::ZeroVector; float Yaw = 0.f, Soft = 0.f; };
 	TArray<FFloor> Floors;
 
 	/** Server: Hearthmoot's people (Data/hearthmoot.json "people"): out while any player is near the city (a few each

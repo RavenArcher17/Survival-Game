@@ -75,7 +75,15 @@ foreach ($p in $packs.Keys) {
 # but a package built without it ships that look instead of the scans.
 $edList = (Get-Content (Join-Path $root 'Tools\art\electric_dreams_forest.json') -Raw | ConvertFrom-Json).packages
 $edHave = @($edList | Where-Object { Test-Path (Join-Path $root ('Content\' + $_.Substring(6).Replace('/', '\') + '.uasset')) }).Count
-if ($edHave -eq $edList.Count) { Write-Host "PASS  Electric Dreams forest kit ($edHave packages)" -ForegroundColor Green }
+if ($edHave -eq $edList.Count) {
+	Write-Host "PASS  Electric Dreams forest kit ($edHave packages)" -ForegroundColor Green
+	# The kit's materials were saved by a Substrate project: until fix_substrate_materials.py has run once, every scanned
+	# tree, bush and fern draws black. The script leaves Saved\substrate_fixed.txt.
+	$foliage = Join-Path $root 'Content\MSPresets\MS_Foliage_Material_LATEST\MasterMaterials\M_Foliage.uasset'
+	if ((Test-Path $foliage) -and -not (Test-Path (Join-Path $root 'Saved\substrate_fixed.txt'))) {
+		Note "Electric Dreams materials: run Tools\art\fix_substrate_materials.py once (its first lines say how), or the scanned trees draw black."
+	}
+}
 else { Note "Electric Dreams forest kit: $edHave of $($edList.Count) packages. The forest draws its tree kit without them; to add them: Tools\art\electric_dreams_forest.ps1 -From <an Electric Dreams project> (README in the script), then its commandlet." }
 
 # Optional: the scanned boards the building materials wear (M_BuildWood / M_BuildTinted, set at run time by FWRBuildLook::Material).

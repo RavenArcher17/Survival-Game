@@ -1689,7 +1689,15 @@ namespace WROceanParts
 			}
 		}
 		for (int32 s = 0; s < 10; ++s) B.K.Add(OcLime(0.7f), FVector(36.f, 30.f, 24.f), FRotator(0.f, s * 36.f, 0.f).RotateVector(FVector(110.f, 0, G + 8.f)), FRotator(0.f, s * 36.f + 10.f, 0.f));
-		B.K.Add(OcEmber(), FVector(120.f, 120.f, 8.f), FVector(0, 0, G + 4.f), FRotator::ZeroRotator, EWRLookMesh::Cylinder);
+		// (12-27: the bed was one glowing disc, a white plate from any distance by day: ash, charred logs leaning together, a
+		// few coals between them)
+		B.K.Add(FSurf::Stone(FLinearColor(0.05f, 0.045f, 0.04f), 0.98f), FVector(170.f, 170.f, 5.f), FVector(0, 0, G + 2.f), FRotator::ZeroRotator, EWRLookMesh::Cylinder);
+		for (int32 l = 0; l < 6; ++l)
+		{
+			const FVector Foot = FRotator(0.f, l * 60.f + 14.f * (l % 2), 0.f).RotateVector(FVector(62.f, 0.f, 0.f));
+			B.K.Rod(FSurf::Wood(FLinearColor(0.045f, 0.03f, 0.022f)), Foot + FVector(0, 0, G + 4.f), Foot * -0.12f + FVector(0, 0, G + 34.f + 3.f * l), 13.f);
+		}
+		for (int32 c = 0; c < 12; ++c) B.K.Add(FSurf::Lit(FLinearColor(0.9f, 0.16f, 0.02f), 1.6f), FVector(11.f, 9.f, 7.f), FRotator(0.f, c * 137.5f, 0.f).RotateVector(FVector(9.f + 3.2f * c, 0.f, G + 6.f)), FRotator(0.f, c * 50.f, 0.f), EWRLookMesh::Sphere);
 		B.Loop(TEXT("brazier.fire"), FVector(0, 0, G + 10.f));
 		B.Lamp(FVector(0, 0, G + 120.f), OcSRGB(0xFF, 0xA8, 0x60), 2000.f, 1500.f);
 		OcHull(B, FVector(-400.f, 500.f, B.G(-400.f, 500.f, G)), 30.f, 620.f, 175.f, 0.3f, OcTimber(0.7f));

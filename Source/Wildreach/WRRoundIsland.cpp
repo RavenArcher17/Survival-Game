@@ -1,4 +1,5 @@
 #include "WRRoundIsland.h"
+#include "WRGroundCover.h"
 #include "WRLandCaves.h"
 #include "WRFarCanopy.h"
 #include "Wildreach.h"
@@ -118,9 +119,14 @@ void AWRRoundIsland::BeginPlay()
 	if (HasAuthority()) PlaceLife();
 	if (GetNetMode() != NM_DedicatedServer)
 	{
-		// The grass: thin blades of the building look's tinted material (each blade its own green from custom data).
-		BladeMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
-		DiscMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+		{
+			// Everything low that grows: grass, flowers, pebbles, fallen leaves (Data/ground_cover.json).
+			FActorSpawnParameters P;
+			P.Owner = this;
+			Cover = GetWorld()->SpawnActor<AWRGroundCover>(AWRGroundCover::StaticClass(), FTransform::Identity, P);
+			if (Cover) for (const FFloor& Fl : Floors) Cover->AddClear(Fl.C, Fl.Half, Fl.Yaw, Fl.Soft);
+		}
+		// The fields' crops, in the building look's tinted material.
 		BladeMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Building/M_BuildTinted.M_BuildTinted"));
 		for (const TCHAR* Crop : { TEXT("SM_WheatClump_A"), TEXT("SM_WheatClump_B"), TEXT("SM_BarleyClump_A"), TEXT("SM_BarleyClump_B"), TEXT("SM_Cabbage_A"), TEXT("SM_Cabbage_B") })
 		{
@@ -130,39 +136,13 @@ void AWRRoundIsland::BeginPlay()
 			}
 		}
 		if (CropMeshes.Num() != 6) CropMeshes.Reset();
-		// Real grass (11-22: the cube blades read as green matchsticks): the MW pack's four clumps, each grass its own tint.
-		static const TCHAR* Clumps[4] = { TEXT("A"), TEXT("B"), TEXT("C"), TEXT("D") };
-		for (const TCHAR* C : Clumps)
-		{
-			if (UStaticMesh* M = LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/MWLandscapeAutoMaterial/Meshes/Plants/SM_MWAM_Grass%s.SM_MWAM_Grass%s"), C, C))) GrassMeshes.Add(M);
-		}
-		UMaterialInterface* GrassBase = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/MWLandscapeAutoMaterial/Materials/Plants/MTL_MWAM_PlantsGrass.MTL_MWAM_PlantsGrass"));
-		if (GrassMeshes.Num() == 4 && GrassBase)
-		{
-			// The meadow's green, the steppe's gold and straw, the cinder grass's green going brown, the thaw's sedge,
-			// the kipuka's lush green (the pack's tint multiplies its own blades).
-			const FWRTuning& T = FWRTuning::Get();
-			static const FLinearColor Tints[5] = { { 0.085f, 0.16f, 0.035f }, { 0.30f, 0.22f, 0.08f }, { 0.11f, 0.13f, 0.04f }, { 0.16f, 0.15f, 0.05f }, { 0.07f, 0.17f, 0.04f } };
-			for (const FLinearColor& Tint : Tints)
-			{
-				UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(GrassBase, this);
-				M->SetVectorParameterValue(TEXT("MW_BaseColorCorrection"), Tint);
-				M->SetScalarParameterValue(TEXT("MW_CameraFadeOffset"), T.Num(TEXT("roundIsland.grassFadeFrom"), 5500.f));
-				M->SetScalarParameterValue(TEXT("MW_CameraFadeRange"), T.Num(TEXT("roundIsland.grassFadeRange"), 2000.f));
-				GrassMats.Add(M);
-			}
-		}
-		else
-		{
-			GrassMeshes.Reset();
-		}
 	}
 }
 
 void AWRRoundIsland::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
-	StepCover();
+	StepCrops();
 	StepPeople(DeltaSeconds);
 	if (HasAuthority()) StepLife(DeltaSeconds);
 	const AWRGameState* State = AWRGameState::Get(this);
@@ -334,7 +314,7 @@ void AWRRoundIsland::BuildCity()
 	UE_LOG(LogWildreach, Log, TEXT("ROUND Hearthmoot: %d blocks in %d parts, %d night blocks, %d in the houses' rooms (%d cells), %d fires, %d solids"), Blocks.Num(), Parts, NumNight, NumRoom, RoomCells.Num(), Fires.Num(), NumSolids);
 	BuildPlants(J);
 	LoadPeople(J);
-	// The rooms' floors (StepCover keeps the grass out of them).
+	// The rooms' floors (nothing grows through them: AWRGroundCover).
 	const TArray<TSharedPtr<FJsonValue>>* FloorRows = nullptr;
 	if (J->TryGetArrayField(TEXT("floors"), FloorRows))
 	{
@@ -688,20 +668,18 @@ void AWRRoundIsland::BuildSafeZone()
 	}
 }
 
-void AWRRoundIsland::StepCover()
+void AWRRoundIsland::StepCrops()
 {
-	// Low plants in 24 m cells round the view (roundIsland.coverCell / coverRange / coverPerCell), on the meadow and the
-	// yards (zone letters M, Y, C), and out in the lands on their grassy grounds (the steppe, the cinder grass, the thaw,
-	// the kipuka): grass and now and then a clump of wildflowers where the ground is plain (no road,
-	// sand or bed, never in the lake), and in the fields their crop (roundIsland.cropPerCell more tries there).
+	// The fields' crops in 24 m cells round the view (roundIsland.coverCell / coverRange / cropPerCell); what grows wild,
+	// everywhere, is AWRGroundCover's.
 	using namespace WRRoundIslandImpl;
-	if (!BladeMesh || !BladeMat) return;
+	if (CropMeshes.Num() != 6 || !BladeMat) return;
 	const FWRLandDef* D = MapLand();
 	const APlayerController* PC = GetWorld()->GetFirstPlayerController();
 	if (!D || !D->bHeightfield || !PC || !PC->PlayerCameraManager) return;
 	const FWRTuning& T = FWRTuning::Get();
 	const float Cell = T.Num(TEXT("roundIsland.coverCell"), 24.f), Range = T.Num(TEXT("roundIsland.coverRange"), 75.f);
-	const int32 PerCell = int32(T.Num(TEXT("roundIsland.coverPerCell"), 240.f));
+	const int32 PerCell = int32(T.Num(TEXT("roundIsland.cropPerCell"), 480.f)) * 3 / 4;
 	const FVector2D View = D->ToMap(PC->PlayerCameraManager->GetCameraLocation());
 	const float ViewZ = PC->PlayerCameraManager->GetCameraLocation().Z / 100.f;
 	TSet<FIntPoint> Want;
@@ -727,235 +705,38 @@ void AWRRoundIsland::StepCover()
 		if (CoverCells.Contains(C) || Made >= 8) continue;
 		++Made;
 		TArray<TObjectPtr<UInstancedStaticMeshComponent>>& Parts = CoverCells.Add(C);
+		// (most cells have no field in them: a look at the ground's own samples first)
+		const auto Crop = [](uint8 Surf) { return Surf >= 14 && Surf <= 18; };   // 14/15 wheat, 16/17 barley, 18 greens (round_ground.mjs SURF)
+		bool bField = false;
+		const FVector2D O = FVector2D(C) * Cell;
+		for (float y = 0.f; y <= Cell && !bField; y += D->HfStep) for (float x = 0.f; x <= Cell && !bField; x += D->HfStep)
+		{
+			bField = Crop(D->HfSurfaceAt(FMath::RoundToInt((O.X + x - D->HfOrigin.X) / D->HfStep), FMath::RoundToInt((O.Y + y - D->HfOrigin.Y) / D->HfStep)));
+		}
+		if (!bField) continue;
 		FRandomStream Rng(HashCombine(GetTypeHash(C.X * 92821), GetTypeHash(C.Y * 68917)));
-		TArray<FTransform> Xf, Xd;
-		TArray<FLinearColor> Col, ColD;
-		// The crops' clumps by mesh (CropMeshes' index) and their colours.
-		TMap<int32, TArray<FTransform>> CropXf;
-		TMap<int32, TArray<FLinearColor>> CropCol;
-		// Real grass clumps by grass (0 meadow, 1-4 the wild grasses as Wild + 1) and clump mesh.
-		TMap<int32, TArray<FTransform>> Clump;
-		const bool bClumps = GrassMeshes.Num() == 4 && GrassMats.Num() == 5;
-		const int32 ClumpsPerTuft = int32(T.Num(TEXT("roundIsland.clumpsPerTuft"), 3.f));
-		const auto AddClumps = [&](int32 Kind, const FVector& Root, const FVector2D& Scale, float Spread)
+		TArray<FTransform> Xf[6];
+		TArray<FLinearColor> Col[6];
+		for (int32 n = 0; n < PerCell; ++n)
 		{
-			for (int32 k = 0; k < ClumpsPerTuft; ++k)
-			{
-				const FVector2D Off = FVector2D(Rng.FRandRange(-Spread, Spread), Rng.FRandRange(-Spread, Spread));
-				const FVector2D Mp = D->ToMap(Root) + Off / 100.f;
-				const FVector At = D->ToWorld(Mp, D->Height(Mp) - 0.03f);
-				const float S = Rng.FRandRange(Scale.X, Scale.Y);
-				Clump.FindOrAdd(Kind * 4 + Rng.RandHelper(4)).Emplace(FRotator(Rng.FRandRange(-4.f, 4.f), Rng.FRand() * 360.f, Rng.FRandRange(-4.f, 4.f)), At, FVector(S, S, S * Rng.FRandRange(0.85f, 1.2f)));
-			}
-		};
-		const float BladeW = T.Num(TEXT("roundIsland.grassBladeWidth"), 2.2f), BladeT = 0.8f;
-		const float EdgeJitter = T.Num(TEXT("roundIsland.coverEdgeJitter"), 9.f);   // m
-		const FVector2D BladeH(T.Num(TEXT("roundIsland.grassMin"), 20.f), T.Num(TEXT("roundIsland.grassMax"), 50.f));
-		const int32 CropPerCell = int32(T.Num(TEXT("roundIsland.cropPerCell"), 480.f));
-		const float FlowerChance = T.Num(TEXT("roundIsland.flowerChance"), 0.09f);
-		// Wildflower colours (linear): white, buttercup yellow, clover purple, cornflower blue, campion pink.
-		static const FLinearColor Petal[5] = { { 0.78f, 0.78f, 0.72f }, { 0.78f, 0.52f, 0.04f }, { 0.30f, 0.12f, 0.48f }, { 0.14f, 0.24f, 0.66f }, { 0.74f, 0.26f, 0.42f } };
-		for (int32 n = 0; n < PerCell + CropPerCell; ++n)
-		{
-			const FVector2D M = (FVector2D(C) + FVector2D(Rng.FRand(), Rng.FRand())) * Cell;
-			const int32 I = FMath::RoundToInt((M.X - D->HfOrigin.X) / D->HfStep), J = FMath::RoundToInt((M.Y - D->HfOrigin.Y) / D->HfStep);
-			const uint8 Surf = D->HfSurfaceAt(I, J);
-			// Which grass grows here is asked a few metres off, a different way for each tuft (round 10: the meadow's grass
-			// stopped at the zone grid's 16 m squares and the lands' at their 4 m samples, in staircases): where two meet
-			// they mix over a band. Not off a line's samples (a road, a field), which keep their own edges.
-			const bool bArea = Surf == 0 || D->IsSoftSurface(Surf);
-			const uint32 Hj = HashCombineFast(GetTypeHash(M.X), GetTypeHash(M.Y));
-			const FVector2D Mj = M + FVector2D(float(Hj & 0xffffu) / 65535.f - 0.5f, float(Hj >> 16) / 65535.f - 0.5f) * (2.f * EdgeJitter);
-			const TCHAR L = D->GridLetter(Mj);
-			const bool bMeadow = L == TEXT('M') || L == TEXT('Y') || L == TEXT('C');
-			const uint8 SurfJ = bArea ? D->HfSurfaceAt(FMath::RoundToInt((Mj.X - D->HfOrigin.X) / D->HfStep), FMath::RoundToInt((Mj.Y - D->HfOrigin.Y) / D->HfStep)) : Surf;
-			// Out in the lands, the grassy grounds grow their own (round_ground.mjs SURF): 50 the Mammoth Steppe's dry
-			// grass, 35 the Cinder Terraces' sparse grass, 44 the Thaw's sedge, 36 the kipuka's green.
-			// (A land's own grassy ground grows its grass wherever it lies: the zone grid's meadow letters reach up to 60 m
-			// over the meadow's edge in 16 m squares, and their meadow grass cut into the Thaw's sedge in steps.)
-			int32 WildJ = SurfJ == 50 ? 0 : SurfJ == 35 ? 1 : SurfJ == 44 ? 2 : SurfJ == 36 ? 3 : -2;
-			// (round 14) the Thaw's and the Steppe's own zone ground (the band along the meadow's edge, round_ground.mjs)
-			// grows their grass too; it would have been a bare strip
-			if (WildJ == -2 && SurfJ == 0) WildJ = L == TEXT('l') ? 2 : L == TEXT('n') ? 0 : -2;
-			const int32 Wild = WildJ >= 0 ? WildJ : bMeadow ? -1 : -2;
-			if (Wild == -2) continue;
-			if (Wild >= 0)
-			{
-				static const float Density[4] = { 1.f, 0.45f, 0.55f, 0.9f };
-				static const FVector2D WildH[4] = { { 28.f, 64.f }, { 14.f, 34.f }, { 8.f, 24.f }, { 20.f, 48.f } };
-				// Linear colours: the steppe gold and straw with a little grey-green; the cinder grass green and burnt brown;
-				// the thaw's sedge yellow-green and russet; the kipuka green.
-				static const FLinearColor WildCol[4][3] = {
-					{ { 0.30f, 0.21f, 0.07f }, { 0.24f, 0.20f, 0.09f }, { 0.12f, 0.13f, 0.06f } },
-					{ { 0.06f, 0.11f, 0.03f }, { 0.14f, 0.09f, 0.04f }, { 0.09f, 0.12f, 0.04f } },
-					{ { 0.13f, 0.15f, 0.04f }, { 0.22f, 0.08f, 0.03f }, { 0.05f, 0.12f, 0.03f } },
-					{ { 0.05f, 0.15f, 0.03f }, { 0.04f, 0.10f, 0.025f }, { 0.08f, 0.16f, 0.04f } } };
-				if (n >= int32(PerCell * Density[Wild])) continue;
-				const FVector Root = D->ToWorld(M, D->Height(M) - 0.02f);
-				if (bClumps)
-				{
-					static const FVector2D WildScale[4] = { { 0.65f, 1.25f }, { 0.35f, 0.7f }, { 0.25f, 0.5f }, { 0.5f, 1.f } };
-					AddClumps(Wild + 1, Root, WildScale[Wild], 60.f);
-					continue;
-				}
-				const int32 Blades = Wild == 2 ? 6 + Rng.RandHelper(5) : 8 + Rng.RandHelper(7);
-				const FLinearColor Tint = WildCol[Wild][Rng.FRand() < 0.6f ? 0 : Rng.FRand() < 0.6f ? 1 : 2];
-				for (int32 b = 0; b < Blades; ++b)
-				{
-					const float H = Rng.FRandRange(WildH[Wild].X, WildH[Wild].Y), Lean = Rng.FRandRange(6.f, Wild == 0 ? 36.f : 28.f);
-					const FRotator Rot(Lean, Rng.FRand() * 360.f, 0.f);
-					const FVector Off(Rng.FRandRange(-7.f, 7.f), Rng.FRandRange(-7.f, 7.f), 0.f);
-					Xf.Emplace(Rot, Root + Off + Rot.RotateVector(FVector(0.f, 0.f, H * 0.5f)), FVector(BladeW * (Wild == 0 ? 0.8f : 1.f), BladeT, H) / 100.f);
-					Col.Add(Tint * Rng.FRandRange(0.85f, 1.15f));
-				}
-				continue;
-			}
-			bool bIndoors = false;
-			for (const FFloor& Fl : Floors)
-			{
-				const FVector2D Rel = (M - Fl.C).GetRotated(-Fl.Yaw);
-				if (FMath::Abs(Rel.X) < Fl.Half.X + 0.4f && FMath::Abs(Rel.Y) < Fl.Half.Y + 0.4f) { bIndoors = true; break; }
-			}
-			if (bIndoors) continue;
-			// The fields' crops (Tools/terrain/round_ground.mjs SURF): 14/15 wheat, 16/17 barley, 18 greens, 22/23 fallow;
-			// 19 (greens' bare rows) and 20/21 (ploughed) stay bare soil.
-			const bool bCrop = Surf == 14 || Surf == 15 || Surf == 16 || Surf == 17 || Surf == 18 || Surf == 22 || Surf == 23;
-			if (n >= PerCell && !bCrop) continue;
-			// (58: a road's verge, round 9: grass thinner there, trodden)
-			if (!bCrop && Surf != 58 && !bArea) continue;
-			if (Surf == 58 && n >= PerCell * 0.4f) continue;
-			// (round 14: 2, the lake's and the stream's bank, mud and trodden grass: the meadow's grass grew over it to the
-			// water, and the shore read as a lawn running into the lake; a few tufts there)
-			if (Surf == 2 && n >= PerCell * 0.2f) continue;
-			const FVector Root = D->ToWorld(M, D->Height(M) - 0.02f);
-			if (bCrop && CropMeshes.Num() == 6)
-			{
-				// (round 8) A clump of the crop itself: wheat (~50 stalks with ears, 0.9 m across), barley nodding, a
-				// cabbage, every other try (a clump covers what eight blades didn't); fallow is the meadow's grass grown
-				// rough and long. Golden wheat, straw-green barley, blue-green cabbages, each a shade of its own.
-				const bool bWheat = Surf <= 15, bBarley = Surf == 16 || Surf == 17, bGreens = Surf == 18;
-				if (!bWheat && !bBarley && !bGreens)
-				{
-					if (bClumps && (n & 1)) AddClumps(0, Root, FVector2D(0.85f, 1.35f), 60.f);
-					continue;
-				}
-				if (n & 1) continue;
-				const int32 Mi = (bWheat ? 0 : bBarley ? 2 : 4) + Rng.RandHelper(2);
-				const float Sc = bGreens ? Rng.FRandRange(0.8f, 1.15f) : Rng.FRandRange(0.9f, 1.25f);
-				// (ripe: the thin stalks read dark brown in their own shade at 0.44, 0.31, 0.09)
-				const FLinearColor Base = bWheat ? FLinearColor(0.66f, 0.47f, 0.15f) : bBarley ? FLinearColor(0.50f, 0.47f, 0.22f) : FLinearColor(0.10f, 0.19f, 0.09f);
-				CropXf.FindOrAdd(Mi).Emplace(FRotator(Rng.FRandRange(-3.f, 3.f), Rng.FRand() * 360.f, Rng.FRandRange(-3.f, 3.f)), Root, FVector(Sc, Sc, Sc * Rng.FRandRange(0.9f, 1.1f)));
-				CropCol.FindOrAdd(Mi).Add(Base * Rng.FRandRange(0.82f, 1.15f));
-				continue;
-			}
-			if (bCrop)
-			{
-				// A crop tuft: wheat and barley tall and gold with their ears, greens low and leafy, fallow rough grass.
-				const bool bWheat = Surf <= 15, bBarley = Surf == 16 || Surf == 17, bGreens = Surf == 18;
-				const int32 Stalks = bGreens ? 5 + Rng.RandHelper(3) : 8 + Rng.RandHelper(5);
-				const FLinearColor Base = bWheat ? FLinearColor(0.38f, 0.26f, 0.065f) : bBarley ? FLinearColor(0.30f, 0.30f, 0.10f)
-					: bGreens ? FLinearColor(0.035f, 0.12f, 0.025f) : FLinearColor(0.12f, 0.15f, 0.04f);
-				for (int32 b = 0; b < Stalks; ++b)
-				{
-					const float H = bGreens ? Rng.FRandRange(14.f, 26.f) : bWheat ? Rng.FRandRange(68.f, 92.f) : bBarley ? Rng.FRandRange(58.f, 78.f) : Rng.FRandRange(28.f, 55.f);
-					const float Lean = bGreens ? Rng.FRandRange(30.f, 60.f) : Rng.FRandRange(0.f, 12.f);
-					const FRotator Rot(Lean, Rng.FRand() * 360.f, 0.f);
-					const FVector Off(Rng.FRandRange(-9.f, 9.f), Rng.FRandRange(-9.f, 9.f), 0.f);
-					const float W = bGreens ? 9.f : 1.3f;
-					Xf.Emplace(Rot, Root + Off + Rot.RotateVector(FVector(0.f, 0.f, H * 0.5f)), FVector(W, BladeT, H) / 100.f);
-					Col.Add(Base * Rng.FRandRange(0.85f, 1.15f));
-					if (bWheat || bBarley)
-					{
-						// The ear: a little head at the top, barley's nodding over.
-						const FRotator Ear(Lean + (bBarley ? 40.f : 4.f), Rot.Yaw, 0.f);
-						Xd.Emplace(Ear, Root + Off + Rot.RotateVector(FVector(0.f, 0.f, H)) + Ear.RotateVector(FVector(0.f, 0.f, 4.f)), FVector(2.4f, 2.2f, 9.f) / 100.f);
-						ColD.Add(Base * 1.12f);
-					}
-				}
-				continue;
-			}
-			if (L != TEXT('C') && Rng.FRand() < FlowerChance)
-			{
-				// A clump of wildflowers: a few thin stems, each with its head, one colour to the clump.
-				const FLinearColor P = Petal[Rng.RandHelper(5)];
-				const int32 Stems = 3 + Rng.RandHelper(5);
-				for (int32 b = 0; b < Stems; ++b)
-				{
-					const float H = Rng.FRandRange(16.f, 38.f);
-					const FRotator Rot(Rng.FRandRange(0.f, 18.f), Rng.FRand() * 360.f, 0.f);
-					const FVector Off(Rng.FRandRange(-14.f, 14.f), Rng.FRandRange(-14.f, 14.f), 0.f);
-					Xf.Emplace(Rot, Root + Off + Rot.RotateVector(FVector(0.f, 0.f, H * 0.5f)), FVector(1.4f, BladeT, H) / 100.f);
-					Col.Add(FLinearColor(0.05f, 0.14f, 0.03f));
-					// (a flat round head: a cube read as a sugar lump)
-					const float Hd = Rng.FRandRange(4.f, 7.f);
-					Xd.Emplace(FRotator(Rng.FRandRange(-25.f, 25.f), Rng.FRand() * 360.f, 0.f), Root + Off + Rot.RotateVector(FVector(0.f, 0.f, H)), FVector(Hd, Hd, 1.2f) / 100.f);
-					ColD.Add(P * Rng.FRandRange(0.9f, 1.1f));
-				}
-				continue;
-			}
-			// A tuft: real grass clumps round the spot (with the pack), else blades fanned out from one root, leaning away
-			// from it, mostly green, now and then a dry one.
-			if (bClumps)
-			{
-				AddClumps(0, Root, FVector2D(T.Num(TEXT("roundIsland.meadowGrassMin"), 0.45f), T.Num(TEXT("roundIsland.meadowGrassMax"), 0.95f)), 70.f);
-				continue;
-			}
-			const int32 Blades = 9 + Rng.RandHelper(7);
-			const FLinearColor Green(Rng.FRandRange(0.045f, 0.09f), Rng.FRandRange(0.15f, 0.24f), Rng.FRandRange(0.025f, 0.05f));
-			for (int32 b = 0; b < Blades; ++b)
-			{
-				const float H = Rng.FRandRange(BladeH.X, BladeH.Y), Yaw = Rng.FRand() * 360.f, Lean = Rng.FRandRange(6.f, 30.f);
-				const FRotator Rot(Lean, Yaw, 0.f);
-				const FVector Off(Rng.FRandRange(-6.f, 6.f), Rng.FRandRange(-6.f, 6.f), 0.f);
-				Xf.Emplace(Rot, Root + Off + Rot.RotateVector(FVector(0.f, 0.f, H * 0.5f)), FVector(BladeW, BladeT, H) / 100.f);
-				Col.Add(Rng.FRand() < 0.14f ? FLinearColor(0.2f, 0.19f, 0.07f) : Green * Rng.FRandRange(0.85f, 1.2f));
-			}
+			// (round 8) A clump of the crop itself: wheat (~50 stalks with ears, 0.9 m across), barley nodding, a cabbage.
+			// Golden wheat, straw-green barley, blue-green cabbages, each a shade of its own.
+			const FVector2D M = O + FVector2D(Rng.FRand(), Rng.FRand()) * Cell;
+			const uint8 Surf = D->HfSurfaceAt(FMath::RoundToInt((M.X - D->HfOrigin.X) / D->HfStep), FMath::RoundToInt((M.Y - D->HfOrigin.Y) / D->HfStep));
+			if (!Crop(Surf)) continue;
+			const bool bWheat = Surf <= 15, bBarley = Surf == 16 || Surf == 17, bGreens = Surf == 18;
+			const int32 Mi = (bWheat ? 0 : bBarley ? 2 : 4) + Rng.RandHelper(2);
+			const float Sc = bGreens ? Rng.FRandRange(0.8f, 1.15f) : Rng.FRandRange(0.9f, 1.25f);
+			// (ripe: the thin stalks read dark brown in their own shade at 0.44, 0.31, 0.09)
+			const FLinearColor Base = bWheat ? FLinearColor(0.66f, 0.47f, 0.15f) : bBarley ? FLinearColor(0.50f, 0.47f, 0.22f) : FLinearColor(0.10f, 0.19f, 0.09f);
+			Xf[Mi].Emplace(FRotator(Rng.FRandRange(-3.f, 3.f), Rng.FRand() * 360.f, Rng.FRandRange(-3.f, 3.f)), D->ToWorld(M, D->Height(M) - 0.02f), FVector(Sc, Sc, Sc * Rng.FRandRange(0.9f, 1.1f)));
+			Col[Mi].Add(Base * Rng.FRandRange(0.82f, 1.15f));
 		}
-		if (Xf.Num())
+		for (int32 m = 0; m < 6; ++m)
 		{
+			if (Xf[m].Num() == 0) continue;
 			UInstancedStaticMeshComponent* P = NewObject<UInstancedStaticMeshComponent>(this);
-			P->SetStaticMesh(BladeMesh);
-			P->SetMaterial(0, BladeMat);
-			P->SetupAttachment(RootComponent);
-			P->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-			P->SetCanEverAffectNavigation(false);
-			P->SetCastShadow(false);
-			P->SetCullDistances(0, int32((Range + Cell) * 100.f));
-			P->SetNumCustomDataFloats(10);
-			P->RegisterComponent();
-			P->AddInstances(Xf, false, false, false);
-			for (int32 i = 0; i < Xf.Num(); ++i)
-			{
-				// M_BuildTinted: shade, grain axis, brightness, colour, metallic, roughness, glow, pattern (smooth).
-				const float Data[10] = { 0.5f, 2.f, 1.f, Col[i].R, Col[i].G, Col[i].B, 0.f, 0.9f, 0.f, 3.f };
-				P->SetCustomData(i, Data, i == Xf.Num() - 1);
-			}
-			Parts.Add(P);
-		}
-		if (Xd.Num() && DiscMesh)
-		{
-			UInstancedStaticMeshComponent* P = NewObject<UInstancedStaticMeshComponent>(this);
-			P->SetStaticMesh(DiscMesh);
-			P->SetMaterial(0, BladeMat);
-			P->SetupAttachment(RootComponent);
-			P->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-			P->SetCanEverAffectNavigation(false);
-			P->SetCastShadow(false);
-			P->SetCullDistances(0, int32((Range + Cell) * 100.f));
-			P->SetNumCustomDataFloats(10);
-			P->RegisterComponent();
-			P->AddInstances(Xd, false, false, false);
-			for (int32 i = 0; i < Xd.Num(); ++i)
-			{
-				const float Data[10] = { 0.5f, 2.f, 1.f, ColD[i].R, ColD[i].G, ColD[i].B, 0.f, 0.8f, 0.f, 3.f };
-				P->SetCustomData(i, Data, i == Xd.Num() - 1);
-			}
-			Parts.Add(P);
-		}
-		for (const TPair<int32, TArray<FTransform>>& G : CropXf)
-		{
-			UInstancedStaticMeshComponent* P = NewObject<UInstancedStaticMeshComponent>(this);
-			P->SetStaticMesh(CropMeshes[G.Key]);
+			P->SetStaticMesh(CropMeshes[m]);
 			P->SetMaterial(0, BladeMat);
 			P->SetupAttachment(RootComponent);
 			P->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -964,29 +745,13 @@ void AWRRoundIsland::StepCover()
 			P->SetCullDistances(0, int32((Range + Cell) * 100.f));
 			P->SetNumCustomDataFloats(10);
 			P->RegisterComponent();
-			P->AddInstances(G.Value, false, false, false);
-			const TArray<FLinearColor>& Cc = CropCol.FindChecked(G.Key);
-			for (int32 i = 0; i < G.Value.Num(); ++i)
+			P->AddInstances(Xf[m], false, false, false);
+			for (int32 i = 0; i < Xf[m].Num(); ++i)
 			{
 				// M_BuildTinted: shade, grain axis (up), brightness, colour, metallic, roughness, glow, pattern (smooth).
-				const float Data[10] = { 0.5f, 2.f, 1.f, Cc[i].R, Cc[i].G, Cc[i].B, 0.f, 0.85f, 0.f, 3.f };
-				P->SetCustomData(i, Data, i == G.Value.Num() - 1);
+				const float Data[10] = { 0.5f, 2.f, 1.f, Col[m][i].R, Col[m][i].G, Col[m][i].B, 0.f, 0.85f, 0.f, 3.f };
+				P->SetCustomData(i, Data, i == Xf[m].Num() - 1);
 			}
-			Parts.Add(P);
-		}
-		for (const TPair<int32, TArray<FTransform>>& G : Clump)
-		{
-			UInstancedStaticMeshComponent* P = NewObject<UInstancedStaticMeshComponent>(this);
-			P->SetStaticMesh(GrassMeshes[G.Key % 4]);
-			P->SetMaterial(0, GrassMats[G.Key / 4]);
-			P->SetupAttachment(RootComponent);
-			P->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-			P->SetCanEverAffectNavigation(false);
-			P->SetCastShadow(true);
-			P->bCastDynamicShadow = true;
-			P->SetCullDistances(0, int32((Range + Cell) * 100.f));
-			P->RegisterComponent();
-			P->AddInstances(G.Value, false, false, false);
 			Parts.Add(P);
 		}
 	}
@@ -1071,12 +836,15 @@ void AWRRoundIsland::BuildCamps()
 				Box->SetCollisionProfileName(TEXT("BlockAll"));
 				Box->SetHiddenInGame(true);
 				Box->RegisterComponent();
+				if (!Isle) Floors.Add({ D->ToMap(Centre), FVector2D(Half) / 100.f, BoxYaw, 0.f });
 			};
 			// (weathered canvas: light canvas read as a flat beige sheet in the sun)
 			const FLinearColor Canvas = bFrost ? FLinearColor(0.2f, 0.16f, 0.11f) : FLinearColor(0.18f, 0.15f, 0.11f);
 			const FLinearColor Wood(0.12f, 0.08f, 0.05f), Ash(0.04f, 0.035f, 0.03f);
 			// The fire: a ring of stones, its ash, logs laid across, burning, a warm light.
 			const FVector Fire = At(6.f, 0.f);
+			// (the ground round it trodden bare)
+			if (!Isle) Floors.Add({ D->ToMap(Fire), FVector2D(1.3, 1.3), 0.f, 5.f });
 			for (int32 k = 0; k < 10; ++k)
 			{
 				const float A = 360.f * k / 10.f + Rng.FRandRange(-8.f, 8.f);
@@ -1139,7 +907,14 @@ void AWRRoundIsland::BuildCamps()
 				const float A = (b ? 150.f : 210.f) + Rng.FRandRange(-10.f, 10.f);
 				const FVector P = Lowest(Fire + FRotator(0.f, Yaw + A, 0.f).Vector() * 190.f, FRotator(0.f, Yaw + A + 90.f, 0.f), 88.f, 17.f) + FVector(0.f, 0.f, 8.f);
 				const FLinearColor Wool = (b ? FLinearColor(0.16f, 0.1f, 0.06f) : FLinearColor(0.08f, 0.1f, 0.07f)) * Rng.FRandRange(0.9f, 1.1f);
-				Add(EWRLookMat::Tinted, EWRLookMesh::Cylinder, FVector(30.f, 34.f, 175.f), P, FRotator(90.f, Yaw + A + 90.f, 0.f), Wool, 9.f, 0.98f);
+				// (spread out: a hide mat, a wool blanket over its foot half, a rolled cloak for a pillow; they were rolls that
+				// read as blue logs)
+				const FRotator BR(0.f, Yaw + A + 90.f, 0.f);
+				const auto On = [&](float X, float Z) { return P + BR.RotateVector(FVector(X, 0.f, Z)); };
+				Add(EWRLookMat::Tinted, EWRLookMesh::Cube, FVector(182.f, 72.f, 7.f), On(0.f, -5.f), BR, FLinearColor(0.2f, 0.14f, 0.085f), 9.f, 0.98f);
+				Add(EWRLookMat::Tinted, EWRLookMesh::Cube, FVector(112.f, 78.f, 6.f), On(-32.f, 0.5f), BR + FRotator(0.f, 2.f, 0.f), Wool, 9.f, 0.98f);
+				Add(EWRLookMat::Tinted, EWRLookMesh::Cube, FVector(16.f, 79.f, 7.f), On(20.f, 2.5f), BR + FRotator(0.f, 2.f, 0.f), Wool * 1.35f, 9.f, 0.98f);
+				Add(EWRLookMat::Tinted, EWRLookMesh::Cylinder, FVector(20.f, 26.f, 56.f), On(74.f, 7.f), FRotator(0.f, BR.Yaw, 90.f), FLinearColor(0.17f, 0.13f, 0.1f), 9.f, 0.98f);
 			}
 			Add(EWRLookMat::Tinted, EWRLookMesh::Cylinder, FVector(36.f, 36.f, 220.f), Lowest(Fire + FRotator(0.f, Yaw - 90.f, 0.f).Vector() * 170.f, R0, 110.f, 18.f) + FVector(0.f, 0.f, 15.f), FRotator(90.f, Yaw, 0.f), Wood * 0.8f, 1.f);
 			const FVector Store = Lowest(At(9.5f, -6.f), R0, 110.f, 70.f);
@@ -1277,7 +1052,7 @@ void AWRRoundIsland::BuildLava()
 void AWRRoundIsland::KeepGrassOff(const UWorld* World, const FVector2D& CentreM, const FVector2D& HalfM, float Yaw)
 {
 	if (!World) return;
-	for (TActorIterator<AWRRoundIsland> It(World); It; ++It) It->Floors.Add({ CentreM, HalfM, Yaw });
+	for (TActorIterator<AWRRoundIsland> It(World); It; ++It) { It->Floors.Add({ CentreM, HalfM, Yaw }); if (It->Cover) It->Cover->AddClear(CentreM, HalfM, Yaw); }
 }
 
 namespace WRRoundIslandImpl
