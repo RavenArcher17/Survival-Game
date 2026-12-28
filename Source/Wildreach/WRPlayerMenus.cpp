@@ -1203,6 +1203,8 @@ bool AWRPlayerController::RunGameplayCommand(const TArray<FString>& Args, FStrin
 			OutResult = Water ? Water->Drink(this) : FString();
 			if (OutResult.IsEmpty())
 			{
+				// A bush or a plant in front of you: the hand goes to it (what comes off it says so itself).
+				if (AWRCharacter* Me = Cast<AWRCharacter>(GetPawn()); Me && Me->PickInFront()) return true;
 				OutResult = TEXT("nothing to interact with");
 				return true;
 			}
@@ -1343,6 +1345,13 @@ bool AWRPlayerController::RunGameplayCommand(const TArray<FString>& Args, FStrin
 	else if (Cmd == TEXT("slot"))
 	{
 		OutResult = PS->GetInventory()->UseSlot(FCString::Atoi(*Arg(1)));
+		if (Arg(2) == TEXT("quiet") && OutResult.StartsWith(TEXT("Equipped"))) return true;   // the hotbar's: its name is over the bar
+	}
+	else if (Cmd == TEXT("hands"))
+	{
+		// An empty hotbar slot: bare hands, the weapon in the bag. Only said when it can't be.
+		if (PS->GetInventory()->GetEquipped(EWREquipSlot::Weapon).IsEmpty() || PS->GetInventory()->Unequip(EWREquipSlot::Weapon) == TEXT("unequipped")) return true;
+		OutResult = TEXT("Your bag is full: the weapon stays in your hand");
 	}
 	else if (Cmd == TEXT("unequip"))
 	{

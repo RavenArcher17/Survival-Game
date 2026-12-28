@@ -98,6 +98,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category="Camera") void SetFirstPerson(bool bNewFirstPerson);
 
 	virtual void Tick(float DeltaSeconds) override;
+	/** Someone who only stands, walks and talks (the city's people): none of a survivor's steps (paths, needs, tools, bow,
+	 *  crafting) run for them, only the body's. */
+	virtual bool IsPlainFolk() const { return false; }
+	float FolkClock = 0.f;
 	/** Standing on slick ice without ice resistance (set on the server and the owning client). */
 	bool IsOnIce() const { return bOnIce; }
 
@@ -125,6 +129,28 @@ public:
 	/** Everyone: eating or drinking Item for Seconds (cooks/cookpass-survival.md 3.1): the off hand brings it to the
 	 *  mouth (two bites, or a long pull with the head back), the food itself in the hand (WRHeldFood.cpp). */
 	UFUNCTION(NetMulticast, Unreliable) void MulticastConsume(FName Item, float Seconds, bool bDrink);
+	// --- What the hotbar holds ready in the hand: food, a drink, a potion, anything you use (WRHeldFood.cpp; Raven 12-27,
+	// Minecraft's way: picking it only holds it, the attack held down eats it).
+	/** None: the weapon, the tool or bare hands. */
+	FName GetHeldItem() const { return HeldItem; }
+	/** Owner: hold this (None: back to the weapon). */
+	void SetHeldItem(FName Item);
+	/** Owner: the attack on what's held. Eaten or drunk for as long as it's down (let go early: nothing is lost); anything
+	 *  that isn't eaten is used once a press. */
+	void UseHeld(bool bDown);
+	/** 0..1 how far into eating or drinking (-1: not). */
+	float ConsumeFraction() const;
+	/** Everyone: the hand goes out to a bush and plucks at it (ARK's way: standing, a lean and a reach), or deep, down to
+	 *  something on the ground. The pose is AWRCharacter::FillConsumeInput's (Raven 12-27: the crouch clips bent the knees in). */
+	void StartReach(bool bDeep);
+	/** Server: E at a bush or a plant: the reach, and what comes off it at the pluck. False: nothing there to pick. */
+	bool PickInFront();
+	/** This machine: a bush or a plant in front of you, and you're still enough to pick it (the prompt's; looked up a few times a second). */
+	bool CanPickInFront() const;
+	/** Food, a drink or a potion: held down to have it. */
+	static bool IsEaten(FName Item);
+	/** The hand has what's held in it now (a swing, a cast or the guard brings the weapon back while it lasts). */
+	bool HoldsReady() const;
 	/** Fishing (WRFishing): a rod is in the weapon hand. */
 	bool IsHoldingRod() const;
 	/** This machine: how long the cast has been wound up (0 when it isn't), for the HUD's charge ring. */
@@ -169,8 +195,25 @@ public:
 	void SetRangedMode(bool bOn);
 	/** Owner: aim the ranged weapon (right mouse while it's out). */
 	void SetAiming(bool bOn);
-	/** Owner: fire or throw at the crosshair (left mouse while it's out). */
+	/** Owner: fire or throw at the crosshair (left mouse while it's out). A bow: draws and lets go by itself at full draw. */
 	void FireRanged();
+	// The bow (Raven 12-27): hold the attack to pull it back, hold it there as long as you like, let go to shoot. How far
+	// back it is when it goes is how hard and how straight; the least pull is let down again and the arrow kept.
+	/** Owner: the attack goes down with a bow out: the draw begins as soon as the hands are free (the last arrow away). */
+	void StartDraw(bool bLooseWhenFull = false);
+	/** Owner: the attack let go. */
+	void LooseDraw();
+	/** Lets the string down with no shot (a menu, a stagger, a dodge, the bow put away). bForget: the button still held
+	 *  doesn't start it again. Owner or server. */
+	void CancelDraw(bool bForget = true);
+	/** Server (an archer of a garrison): draws over Seconds; 0: loosed (bShot) or let down. */
+	void SetDrawing(float Seconds, bool bShot = false);
+	bool IsBowOut() const { return IsRangedOut() && RangedAnimGroup() == TEXT("bow"); }
+	bool IsDrawing() const { return DrawFor > 0.f; }
+	/** How far the draw has come, 0..1, by this machine's clock (1: full draw). */
+	float DrawPower() const;
+	/** The bow up in front of the face: aimed, drawn, or an arrow only just gone. */
+	bool IsBowRaised() const;
 	/** Where the crosshair looks from: the survivor's camera and control rotation. */
 	void GetAimView(FVector& OutLoc, FRotator& OutRot) const;
 	/** The control rotation that puts the crosshair on a world point (WRAimAt). */
@@ -184,7 +227,8 @@ public:
 	/** Owner: next / previous ammo type (mouse wheel). */
 	void CycleAmmo(int32 Dir);
 	bool IsRangedOut() const { return bRangedMode && !RangedItem.IsNone(); }
-	bool IsAimingRanged() const { return bAiming && IsRangedOut(); }
+	/** Aiming (right mouse) or drawing a bow: faces the crosshair, walks, shows the crosshair. */
+	bool IsAimingRanged() const { return (bAiming || DrawFor > 0.f) && IsRangedOut(); }
 	FName GetRangedItem() const { return RangedItem; }
 	FName GetSelectedAmmo() const { return SelectedAmmo; }
 
@@ -241,6 +285,14 @@ private:
 	TSet<FName> FullBodyKeys;  // one-shots over the whole body (player_art.json "fullBody"); the rest are upper body
 	FName BodyAnim;            // the one-shot playing (None once it's done)
 	double BodyOneShotUntil = 0.0;
+	// The reach to a bush or the ground (StartReach).
+	double ReachStart = -100.0;
+	float ReachSeconds = 0.f;
+	bool bReachDeep = false;
+	double PickAgainAt = 0.0;                 // server
+	FTimerHandle PickTimer;                   // server: the pluck
+	mutable double PickLookedAt = -1.0;
+	mutable bool bPickThere = false;
 	class UWRHeroAnimInstance* BodyAnimInstance() const;
 	/** Locomotion sets, turn clips and the upper body for the animation instance, from the loaded clips. */
 	void SetupBodyAnim(const TSharedPtr<class FJsonObject>& Art, const TSharedPtr<class FJsonObject>& Variant);
@@ -268,6 +320,8 @@ private:
 	UPROPERTY(Transient) TArray<TObjectPtr<class UMaterialInstanceDynamic>> EyeMIDs;
 	UPROPERTY(Transient) TArray<TObjectPtr<class UMaterialInstanceDynamic>> HairMIDs;
 	UPROPERTY(Transient) TArray<TObjectPtr<class UMaterialInstanceDynamic>> OutfitMIDs;
+	/** Each of those materials' share of the seam glow: 0 on the starting wraps, which have no seams. */
+	TArray<float> OutfitSeams;
 	UPROPERTY(VisibleAnywhere, Category="Mesh") TObjectPtr<UStaticMeshComponent> Canines;  // Blood path (hero.md 2.6)
 	UPROPERTY(VisibleAnywhere, Category="Mesh") TObjectPtr<USkeletalMeshComponent> HaloCrest; // Ascendant
 	/** A look's shoes (its legs piece's "shoes": the townsfolk's; round 10, they went barefoot), one on each foot bone,
@@ -286,6 +340,7 @@ private:
 	void RefreshLODSync();
 	uint32 PathMarkSig = 0;
 	float PathMarkCheck = 0.f;
+	float PathMarkLook = 0.f;   // until the marks are next looked at
 	FName PulsePath;
 	double PulseUntil = -1.0;
 	float PulseSeconds = 1.5f;
@@ -297,6 +352,29 @@ private:
 	UPROPERTY(ReplicatedUsing=OnRep_RangedLook) FName RangedItem;
 	UPROPERTY(ReplicatedUsing=OnRep_RangedLook) bool bRangedMode = false;
 	UPROPERTY(Replicated) bool bAiming = false;
+	/** A bow being drawn: the seconds the whole draw takes (0: not drawing). Everyone but the owner, who runs ahead. */
+	UPROPERTY(ReplicatedUsing=OnRep_DrawFor) float DrawFor = 0.f;
+	UFUNCTION() void OnRep_DrawFor();
+	double DrawBeganAt = -1.0;     // this machine's clock
+	double BowLoosedAt = -100.0;   // this machine's clock
+	bool bDrawWanted = false;      // owner: the attack is held, the draw starts when it can
+	bool bLooseWhenFull = false;   // owner: let go by itself at full draw (FireRanged: tests, the WRFire command)
+	float BowPull = 0.f;           // what's shown: 0 at rest, 1 full draw
+	float BowHold = 0.f;           // the drawing hand's weight on the string
+	float ShotPower = 1.f;         // server: the shot being launched
+	float BowDrawSeconds() const;
+	/** Owner: begins the draw now if everything allows it. */
+	void TryDraw();
+	/** Something stops a draw (reeling, frozen, out cold, mid dodge, dead, the bow put away, under water). */
+	bool DrawStopped() const;
+	/** Every machine, each frame: the draw's rules, the bow's bend, the arrow on the string. */
+	void TickBow(float DeltaSeconds);
+	void AimPointNow(FVector& OutPoint, FVector& OutDir) const;
+	UFUNCTION(Server, Reliable) void ServerSetDraw(bool bOn);
+	UFUNCTION(Client, Reliable) void ClientDrawOver();
+	/** The bow in the hand, built in code (WRHeldBow.h); RangedMesh keeps every other ranged weapon. */
+	UPROPERTY() TObjectPtr<class UWRHeldBow> HeldBow;
+	FQuat RangedMeshFrame = FQuat::Identity;   // AttachHeld: the model's own along / face frame
 	UPROPERTY(Replicated) FName SelectedAmmo;
 	double NextShotAt = 0.0;       // server: the weapon is ready again
 	double LocalNextShotAt = 0.0;  // owner: don't flood the server
@@ -406,12 +484,22 @@ private:
 	void FillConsumeInput(struct FWRHeroAnimInput& H);
 	FName FoodMeshFor;
 	float TorchCarryBlend = 0.f;
+	/** The hotbar's item in the hand (the owner's pick, sent up; everyone else sees it). */
+	UPROPERTY(Replicated) FName HeldItem;
+	UFUNCTION(Server, Reliable) void ServerSetHeldItem(FName Item);
+	UFUNCTION(Server, Reliable) void ServerUseHeld(bool bDown);
+	bool bHeldLocal = false;     // owner: the attack is down on it
+	bool bHeldDown = false;      // server: the same
+	bool bHeldFresh = false;     // server: this press has had nothing yet
+	void TickHeldUse();
+	float CarryBlend = 0.f;      // the carrying arm, 0..1
+	float ConsumeBlend = 0.f;    // the hand at the mouth, 0..1 (comes down smoothly when it's let go)
+	/** Whether the weapon hand's own things are out of sight, worked out afresh each frame from everything that hides them. */
+	void RefreshStow();
 	// The owner's body (cooks/cookpass-survival.md 3.3): when the stomach next growls and the dry throat next swallows.
 	double NextStomachAt = -1.0;
 	double NextDryAt = -1.0;
 	void TickBodyNeeds();
-	/** 0..1 how far into the current use (-1: none). */
-	float ConsumeFraction() const;
 	/** Owner: a move or jump while asleep gets you up (the server checks it too). */
 	UFUNCTION(Server, Reliable) void ServerWakeUp();
 public:

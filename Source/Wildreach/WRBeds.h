@@ -48,6 +48,14 @@ namespace WRBeds
 	WILDREACH_API void Refresh(AWRPlayerState* PS);
 	WILDREACH_API void RefreshAll(UWorld* World);
 
+	/**
+	 * Room for a body to stand near a place: rings round it (from FirstYaw, FirstRing cm out), on ground that isn't steep,
+	 * with nothing in the way. False: nowhere near.
+	 */
+	WILDREACH_API bool FindStand(const UWorld* World, const FVector& Around, float HalfHeight, float FirstYaw, float FirstRing, const TArray<const AActor*>& Ignore, FVector& OutStand);
+	/** A body about to be put at At: if something solid stands there, At becomes the nearest place with room. */
+	WILDREACH_API void StepClear(const class ACharacter* Body, FVector& At);
+
 	/** A spot standing on top of the bed (its origin is on the floor: a body there sinks into it), alive for Seconds. */
 	AActor* SpotAbove(AActor* Bed, float HalfHeight, float Seconds);
 

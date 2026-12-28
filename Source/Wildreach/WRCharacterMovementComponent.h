@@ -88,6 +88,13 @@ public:
 	virtual void UpdateCharacterStateBeforeMovement(float DeltaSeconds) override;
 	virtual void PhysCustom(float DeltaTime, int32 Iterations) override;
 	virtual float GetMaxSpeed() const override;
+	/** "/speed 4" (WRGod::MoveMult): the pick-up and the stopping grow with the top speed, or it feels like ice. */
+	virtual float GetMaxAcceleration() const override;
+	virtual float GetMaxBrakingDeceleration() const override;
+	/** The top speed by the game's own rules (GetMaxSpeed is this x the /speed command). */
+	float RuleMaxSpeed() const;
+	/** The /speed command's multiple for whoever this body belongs to (1 for creatures). */
+	float CommandSpeed() const;
 	/** No braking in the air while a launch carries you (Carry): with no input the survivor's braking friction took a
 	 *  geyser's sideways push in 20 cm, so the Glasswall's geyser dropped you back on its spout instead of onto the ledge. */
 	virtual void ApplyVelocityBraking(float DeltaTime, float Friction, float BrakingDeceleration) override;

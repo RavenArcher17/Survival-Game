@@ -15,6 +15,7 @@
 #include "WRDeedsInternal.h"
 #include "WRInventory.h"
 #include "WRPathComponent.h"
+#include "WRPathLook.h"
 #include "WRPathTypes.h"
 #include "WRPlayerController.h"
 #include "WRPlayerState.h"
@@ -49,7 +50,7 @@ namespace WRUIEndgameScreens
 
 	FLinearColor PathColour(FName Path)
 	{
-		return Path == TEXT("fire") ? WRUI::Ember : Path == TEXT("frost") ? WRUI::Frost : WRUI::Brass;
+		return Path.IsNone() ? WRUI::Brass : WRPathLook::Color(Path);
 	}
 	FString PathName(FName Path)
 	{

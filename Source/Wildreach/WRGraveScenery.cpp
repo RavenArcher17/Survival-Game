@@ -1344,10 +1344,15 @@ namespace WRGraveLandmarks
 		const FWRGraveData& D = FWRGraveData::Get();
 		TArray<FVector> Pts;
 		TArray<float> W;
+		// (12-27, Raven: a puddle floating on a hill by Washing Cove. The round island's stream has a bed of its own now,
+		// Tools/terrain/grave_dales.mjs: a point every 6 m down the dale's floor with its water's level, which never climbs,
+		// so the water lies where the file says, run 1.8 m into each bank to hide its edge under the ground.)
+		const bool bOwnBed = D.bMapFile && D.Stream.Num() > 30;
 		for (int32 i = 0; i < D.Stream.Num(); ++i)
 		{
 			const FVector4f& P = D.Stream[i];
 			const FVector L = B.Local(FVector(P.X, P.Y, P.Z));
+			if (bOwnBed) { Pts.Add(L); W.Add(P.W + 360.f); continue; }
 			// Densify between points so the ribbon follows the carved bed.
 			if (i > 0)
 			{
@@ -1361,7 +1366,7 @@ namespace WRGraveLandmarks
 		// (round 2: the file's nine points run straight over the land between them, so the ribbon lay under the ground or
 		// over it by metres and no water showed, at the Ford of Washing either. Each point now sits on the ground under
 		// it, its lowest across the bed, a hand over it, never climbing as it runs to the sea.)
-		for (int32 i = 0; i < Pts.Num(); ++i)
+		for (int32 i = 0; i < Pts.Num() && !bOwnBed; ++i)
 		{
 			const FVector Dn = (Pts[FMath::Min(i + 1, Pts.Num() - 1)] - Pts[FMath::Max(i - 1, 0)]).GetSafeNormal2D();
 			const FVector Sd(-Dn.Y, Dn.X, 0.f);
@@ -1374,8 +1379,9 @@ namespace WRGraveLandmarks
 		// The bed: pale flint gravel along both banks (the generated pebbles in the chalk's white), flints in the shallows,
 		// cress in the water's edge here and there.
 		static const TCHAR* Peb[3] = { TEXT("SM_Pebbles_A"), TEXT("SM_Pebbles_B"), TEXT("SM_Pebbles_C") };
-		for (int32 i = 0; i < Pts.Num(); i += 2)
+		for (int32 i = 0; i < Pts.Num(); i += bOwnBed ? 1 : 2)
 		{
+			if (bOwnBed) W[i] -= 120.f;   // (the gravel at the water's edge, not under the turf)
 			const FVector Dn = (Pts[FMath::Min(i + 1, Pts.Num() - 1)] - Pts[FMath::Max(i - 1, 0)]).GetSafeNormal2D();
 			const FVector Sd(-Dn.Y, Dn.X, 0.f);
 			const float Yaw = FMath::RadiansToDegrees(FMath::Atan2(Dn.Y, Dn.X));

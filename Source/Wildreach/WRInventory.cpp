@@ -1153,19 +1153,23 @@ FString UWRInventoryComponent::StartDrink(const FWRItemDef& Def)
 	WRSound::Broadcast(Character, TEXT("potion"));
 	const FName Id = Def.Id;
 	const FString Name = Def.Name;
-	RemoveItem(Id, 1);
+	const bool bHeld = bHeldStarting;
+	bHeldUse = bHeld;
+	if (!bHeld) RemoveItem(Id, 1);
 	TWeakObjectPtr<UWRInventoryComponent> WeakThis(this);
 	FTimerHandle Lands;
-	GetWorld()->GetTimerManager().SetTimer(Lands, FTimerDelegate::CreateWeakLambda(this, [WeakThis, Id]()
+	GetWorld()->GetTimerManager().SetTimer(Lands, FTimerDelegate::CreateWeakLambda(this, [WeakThis, Id, bHeld]()
 	{
 		UWRInventoryComponent* Self = WeakThis.Get();
 		AWRCharacterBase* C = Self ? Self->GetPawnCharacter() : nullptr;
 		const FWRItemDef* D = FWRItemRegistry::Get().Find(Id);
+		if (Self && bHeld) Self->bHeldUse = false;
 		if (!C || !D || !C->IsAlive() || !C->HasTag(WRTags::State_Drinking))
 		{
-			UE_LOG(LogWildreach, Log, TEXT("ITEM %s's %s was lost (interrupted)"), *GetNameSafe(C), *Id.ToString());
+			UE_LOG(LogWildreach, Log, TEXT("ITEM %s's %s was %s (interrupted)"), *GetNameSafe(C), *Id.ToString(), bHeld ? TEXT("kept") : TEXT("lost"));
 			return;
 		}
+		if (bHeld && !Self->TakeHeld(Id, INDEX_NONE)) return;
 		UAbilitySystemComponent* ASC = C->GetAbilitySystemComponent();
 		const UWRAttributeSet* A = C->GetAttributes();
 		if (D->Heal > 0.f)
@@ -1210,6 +1214,7 @@ FString UWRInventoryComponent::StartDrink(const FWRItemDef& Def)
 			}
 		}
 	}), T.Num(TEXT("potions.healAt"), 0.5f) * Drink / FMath::Max(0.1f, DrinkSeconds), false);
+	if (bHeld) HeldLands = Lands;
 	UE_LOG(LogWildreach, Log, TEXT("ITEM %s drinks %s (%d left)"), *Character->GetName(), *Id.ToString(), CountOf(Id));
 	return FString::Printf(TEXT("Drinking %s"), *Name);
 }
@@ -1374,7 +1379,9 @@ FString UWRInventoryComponent::StartConsume(int32 SlotIndex, float Value)
 	Character->GetAbilitySystemComponent()->CancelAbilities();
 	Character->Status->ApplyStatus(WRTags::State_Drinking, Seconds);
 	const FWRItemDef Item = *Def;
-	if (--Slots[SlotIndex].Count <= 0) Slots[SlotIndex] = FWRItemStack();
+	const bool bHeld = bHeldStarting;
+	bHeldUse = bHeld;
+	if (!bHeld && --Slots[SlotIndex].Count <= 0) Slots[SlotIndex] = FWRItemStack();
 	if (AWRCharacter* Hero = Cast<AWRCharacter>(Character))
 	{
 		Hero->MulticastConsume(Item.Id, Seconds, bDrink);
@@ -1384,21 +1391,102 @@ FString UWRInventoryComponent::StartConsume(int32 SlotIndex, float Value)
 	TWeakObjectPtr<UWRInventoryComponent> WeakThis(this);
 	const FName Id = Item.Id;
 	FTimerHandle Lands;
-	GetWorld()->GetTimerManager().SetTimer(Lands, FTimerDelegate::CreateWeakLambda(this, [WeakThis, Id, Value, bDrink]()
+	GetWorld()->GetTimerManager().SetTimer(Lands, FTimerDelegate::CreateWeakLambda(this, [WeakThis, Id, Value, bDrink, bHeld, SlotIndex]()
 	{
 		UWRInventoryComponent* Self = WeakThis.Get();
 		AWRCharacterBase* C = Self ? Self->GetPawnCharacter() : nullptr;
 		const FWRItemDef* D = FWRItemRegistry::Get().Find(Id);
+		if (Self && bHeld) Self->bHeldUse = false;
 		if (!C || !D || !C->IsAlive() || !C->HasTag(WRTags::State_Drinking))
 		{
-			UE_LOG(LogWildreach, Log, TEXT("ITEM %s's %s was lost (interrupted)"), *GetNameSafe(C), *Id.ToString());
+			UE_LOG(LogWildreach, Log, TEXT("ITEM %s's %s was %s (interrupted)"), *GetNameSafe(C), *Id.ToString(), bHeld ? TEXT("kept") : TEXT("lost"));
 			return;
 		}
+		if (bHeld && !Self->TakeHeld(Id, SlotIndex)) return;
 		WRSound::Broadcast(C, TEXT("eat.swallow"));
 		Self->ApplyConsumable(C, *D, Value);
 		UE_LOG(LogWildreach, Log, TEXT("ITEM %s %s %s (%d left)"), *C->GetName(), bDrink ? TEXT("drank") : TEXT("ate"), *Id.ToString(), Self->CountOf(Id));
 	}), LandsAt, false);
+	if (bHeld) HeldLands = Lands;
 	return bDrink ? FString::Printf(TEXT("Drinking %s"), *Item.Name) : FString::Printf(TEXT("Eating %s"), *Item.Name);
+}
+
+bool UWRInventoryComponent::TakeHeld(FName ItemId, int32 SlotIndex)
+{
+	if (Slots.IsValidIndex(SlotIndex) && !Slots[SlotIndex].IsEmpty() && Slots[SlotIndex].ItemId == ItemId)
+	{
+		if (--Slots[SlotIndex].Count <= 0) Slots[SlotIndex] = FWRItemStack();
+		return true;
+	}
+	if (CountOf(ItemId) <= 0) return false;
+	RemoveItem(ItemId, 1);
+	return true;
+}
+
+bool UWRInventoryComponent::UseHeld(FName ItemId, bool bAgain, FString& OutSaid)
+{
+	AWRCharacterBase* Character = GetPawnCharacter();
+	const FWRItemDef* Def = FWRItemRegistry::Get().Find(ItemId);
+	const UWRAttributeSet* A = Character ? Character->GetAttributes() : nullptr;
+	if (!Def || !A || !Character->IsAlive() || !Character->GetAbilitySystemComponent() || !GetOwner()->HasAuthority() || bHeldUse)
+	{
+		return false;
+	}
+	// The stack of it that spoils first.
+	int32 Index = INDEX_NONE;
+	double Best = TNumericLimits<double>::Max();
+	for (int32 i = 0; i < Slots.Num(); ++i)
+	{
+		if (Slots[i].IsEmpty() || Slots[i].ItemId != ItemId) continue;
+		const double Left = FWRSpoil::SecondsLeft(Slots[i], FWRSpoil::ServerNow);
+		const double Key = Left < 0.0 ? 1.0e12 : Left;
+		if (Key < Best) { Best = Key; Index = i; }
+	}
+	if (Index == INDEX_NONE)
+	{
+		OutSaid = FString::Printf(TEXT("No %s left"), *Def->Name);
+		return false;
+	}
+	const bool bPotion = Def->Category == TEXT("potion");
+	if (bPotion && bAgain)
+	{
+		return false;   // one potion a press
+	}
+	if (!bPotion)
+	{
+		// Full, or not thirsty: it stays in your hand. Still held after one: the next only goes down if you'd get half its
+		// worth, so a loaf isn't wasted on the last crumb of hunger.
+		const float NoFood = 100.f - A->GetHunger(), NoWater = 100.f - A->GetThirst();
+		const bool bFeeds = Def->Hunger > 0.f && NoFood > (bAgain ? FMath::Min(Def->Hunger * 0.5f, 50.f) : 1.f);
+		const bool bWaters = Def->Thirst > 0.f && NoWater > (bAgain ? FMath::Min(Def->Thirst * 0.5f, 50.f) : 1.f);
+		const bool bElse = !bAgain && (Def->Heal > 0.f || Def->bCleanse || Def->SatedMinutes > 0.f || Def->Brew.Num() > 0 || (Def->Hunger <= 0.f && Def->Thirst <= 0.f));
+		if (!bFeeds && !bWaters && !bElse)
+		{
+			OutSaid = Def->Hunger > 0.f ? TEXT("You're full") : TEXT("You're not thirsty");
+			return false;
+		}
+	}
+	if (bPotion && GetWorld()->GetTimeSeconds() < PotionReadyAt)
+	{
+		OutSaid = TEXT("potion belt cooling down");
+		return false;
+	}
+	bHeldPotion = bPotion;
+	bHeldStarting = true;
+	OutSaid = bPotion ? StartDrink(*Def) : StartConsume(Index, FWRSpoil::ValueMult(Slots[Index], FWRSpoil::ServerNow) * FMath::Max(0.1f, Slots[Index].Roll));
+	bHeldStarting = false;
+	return bHeldUse;
+}
+
+void UWRInventoryComponent::StopHeld()
+{
+	// Let go before the swallow: nothing was taken, so there's nothing to give back.
+	if (!bHeldUse) return;
+	bHeldUse = false;
+	GetWorld()->GetTimerManager().ClearTimer(HeldLands);
+	if (bHeldPotion) PotionReadyAt = 0.f;
+	if (AWRCharacterBase* Character = GetPawnCharacter()) Character->Status->ClearStatus(WRTags::State_Drinking);
+	UE_LOG(LogWildreach, Log, TEXT("ITEM %s let go before the swallow"), *GetNameSafe(GetPawnCharacter()));
 }
 
 void UWRInventoryComponent::ApplyConsumable(AWRCharacterBase* Character, const FWRItemDef& Def, float Value)

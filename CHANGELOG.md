@@ -1,6 +1,41 @@
 # Changelog
 
-## Unreleased
+## 0.9.0 (2026-12-09): the round island
+
+Everything below down to 0.8.2: the round island (all twelve lands, the three layers, Hearthmoot), every creature's
+own body, the look and polish rounds, and the fixes since. Released on Raven's OK ("Go ahead", 12-09).
+
+### Raven's play test (12-27)
+
+The goal from here: a game people would pay money for (ARK, Valheim). No release until Raven is happy with a play test.
+
+- **The square in Hearthmoot runs smoothly**: ~47 ms a frame to ~20 on Raven's PC, no more 100 ms bursts when you turn.
+  Causes, largest first: the bounced light photographing tens of thousands of small blocks at once (small blocks are out
+  of its scene now, and it takes 48 pieces a frame: Config/DefaultEngine.ini); every settings lookup walking the JSON
+  again (`WRTune` remembers per thread); the island's caves being built at 4 ms a frame for minutes (1 ms unless there
+  is rock missing near you, collision cooked in the background); townspeople running a survivor's whole tick; rifts,
+  wards, chandeliers, spore clouds, springcaps, sky spots and the Vorhollow stage running at full rate kilometres away
+  (`WRRest::Far`, WRSignificance.h); the ground asking every body about every chunk.
+- **Every house in Hearthmoot can be walked into** (it was the hall and the inn): 526 of them with rooms, doors, windows,
+  hearths and lamps, a stair and a bedroom in the two-storey ones (Tools/terrain/hearthmoot_rooms.mjs). The furniture is
+  drawn only near you.
+- **The sword is back in your hand**: start-up code put the placeholder weapon's size on the real one, a sliver beside the hip.
+- **Minecraft-style hotbar**: the wheel and the number keys pick a slot, food goes in the hand and is eaten by holding
+  the left button. The HUD stays up when you stand still.
+- **Bows are drawn, held and let go** (a short pull is let down and keeps the arrow), with the string and the arrow in the
+  hands; arrows shot on the move no longer hit the archer.
+- **Simple commands** in the ~ console and the chat, the same word again turns it off: /fly /ghost /speed /tp /back
+  /places /god /onehit /unseen /freeze /heal /unstuck /kill /give /spawn /time /weather /help.
+- **? leaves a note** for whoever works on the game: a picture, where you stand, how you look at it and your words
+  (Saved/Reports; F8 also sends it).
+- Bushes are gathered ARK's way (one bend and a pull), creatures come in round you more as ARK's do.
+- The Graveyard: broad dales in place of the deep grooves, its graveyards on level plots; the floating puddle by Washing
+  Cove is a stream in a bed.
+- Waking at a shrine-stone puts you beside it, not in it; a new start has no free stations (every land); a Wind start's
+  camp stands on its isle; roof panels on slanted roofs lie the right way.
+- Townspeople's trousers move with their legs (UWROutfitMesh asks the body for the bones it needs).
+- The souls counter stays on its panel; Settings names the ability in each slot with its own icon; the desert's dust wall
+  no longer flashes five balls of light.
 
 ### The packaged game checked (12-09, Raven: "What's next")
 

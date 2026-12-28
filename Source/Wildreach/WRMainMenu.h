@@ -14,9 +14,12 @@ public:
 		SLATE_ARGUMENT(TWeakObjectPtr<APlayerController>, Owner)
 	SLATE_END_ARGS()
 	void Construct(const FArguments& InArgs);
-	static void Open(APlayerController* PC);
+	/** Typed: what the line starts with ("/" for a command). */
+	static void Open(APlayerController* PC, const FString& Typed = FString());
 	static void Close();
 	static bool IsOpen() { return Instance.IsValid(); }
+	/** The keys stay in the line for as long as it's open. */
+	virtual void Tick(const FGeometry& Geo, const double Time, const float Delta) override;
 
 	/** Tab in the line: the next channel (cooks/cookpass-multiplayer.md 3.3). */
 	virtual FReply OnPreviewKeyDown(const FGeometry& Geo, const FKeyEvent& Key) override;

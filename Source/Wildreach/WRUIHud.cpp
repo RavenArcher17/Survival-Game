@@ -1008,12 +1008,18 @@ private:
 		// A dot and four short ticks at the screen's middle, where spells, shots and the build ghost go. A thin dark edge keeps
 		// them readable on snow and sky alike; red over something hostile.
 		TSharedRef<SOverlay> Marks = SNew(SOverlay);
-		const auto Stroke = [this, &Marks](float Width, float Height, float X, float Y)
+		// (A bow: the ticks stand wide as the draw begins and close on the dot as it comes back; together is full draw.)
+		const auto Gap = [this]()
+		{
+			const AWRCharacter* S = Survivor();
+			return S && S->IsDrawing() ? FMath::Lerp(2.1f, 0.72f, S->DrawPower()) : 1.f;
+		};
+		const auto Stroke = [this, &Marks, Gap](float Width, float Height, float X, float Y)
 		{
 			Marks->AddSlot().HAlign(HAlign_Center).VAlign(VAlign_Center)
 			[
 				SNew(SBox).WidthOverride(Width + 2.f).HeightOverride(Height + 2.f)
-				.RenderTransform(TOptional<FSlateRenderTransform>(FSlateRenderTransform(FVector2D(X, Y))))
+				.RenderTransform_Lambda([Gap, X, Y]() { return TOptional<FSlateRenderTransform>(FSlateRenderTransform(FVector2D(X, Y) * Gap())); })
 				[
 					SNew(SOverlay)
 					+ SOverlay::Slot()[SNew(SImage).Image(WRUI::White()).ColorAndOpacity(FLinearColor(0.f, 0.f, 0.f, 0.45f))]
@@ -1299,6 +1305,8 @@ private:
 		if (const AWRHearth* Hearth = P->FindNearbyHearth()) { OutTarget = FString::Printf(TEXT("Hearth · tech level %d"), Hearth->GetTechLevel()); return TEXT("Hearth"); }
 		// In the water or at its edge (WRWater), as the server decides it: E drinks.
 		if (const UWRWaterSubsystem* Water = UWRWaterSubsystem::Get(P); Water && Water->CanDrink(S)) { OutTarget = TEXT("Sea water"); return UWRWaterSubsystem::WaterVerb(S); }
+		// A bush or a plant within reach of the hand.
+		if (S->CanPickInFront()) { OutTarget = TEXT("By hand"); return TEXT("Pick"); }
 		return FString();
 	}
 
@@ -1568,17 +1576,26 @@ private:
 	 *  it on the main path, Deathless: ready, or spent until your next Rest. */
 	TSharedRef<SWidget> SoulsRow()
 	{
-		TSharedRef<SHorizontalBox> Flames = SNew(SHorizontalBox);
-		for (int32 i = 0; i < 40; ++i)
+		// One row while they fit the box; more than a row's worth stand in two even rows. (Raven 12-27: one row of 30 or
+		// more ran out past the box's edge.)
+		constexpr int32 RowFits = 27;
+		TSharedRef<SVerticalBox> Flames = SNew(SVerticalBox);
+		const auto Capacity = [this]() { const AWRCharacterBase* B = Body(); return B ? FMath::Min(RowFits * 2, FMath::RoundToInt(WRNecro::MaxSoulsOf(B))) : 0; };
+		for (int32 Slot = 0; Slot < RowFits * 2; ++Slot)
 		{
-			Flames->AddSlot().AutoWidth().Padding(0.f, 0.f, 1.5f * U, 0.f)
+			const int32 Row = Slot / RowFits, Column = Slot % RowFits;
+			if (Column == 0) Flames->AddSlot().AutoHeight().Padding(0.f, Row ? 2.f * U : 0.f, 0.f, 0.f)[SNew(SHorizontalBox)];
+			// Which Soul this place is: INDEX_NONE while it's past its row's end.
+			const auto Soul = [Capacity, Row, Column]() { const int32 Max = Capacity(), PerRow = Max <= RowFits ? Max : (Max + 1) / 2, i = Row * PerRow + Column; return Column < PerRow && i < Max ? i : INDEX_NONE; };
+			StaticCastSharedRef<SHorizontalBox>(Flames->GetSlot(Row).GetWidget())->AddSlot().AutoWidth().Padding(0.f, 0.f, 1.5f * U, 0.f)
 			[
 				SNew(SBox).WidthOverride(8.f * U).HeightOverride(11.f * U)
-				.Visibility_Lambda([this, i]() { const AWRCharacterBase* B = Body(); return B && i < FMath::RoundToInt(WRNecro::MaxSoulsOf(B)) ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
+				.Visibility_Lambda([Soul]() { return Soul() != INDEX_NONE ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
 				[
 					SNew(SImage).Image(WRUI::Image(TEXT("Glyphs/flame")))
-					.ColorAndOpacity_Lambda([this, i]()
+					.ColorAndOpacity_Lambda([this, Soul]()
 					{
+						const int32 i = Soul();
 						const AWRCharacterBase* B = Body();
 						const FLinearColor Bone = WRPathLook::Color(TEXT("necromancy"));
 						const bool bLit = B && i < FMath::FloorToInt(WRNecro::SoulsOf(B) + 0.01f);
@@ -1961,7 +1978,7 @@ private:
 			[
 				SNew(SWRSlot).Size(64.f * U).Kind(EWRSlotKind::Hotbar).Index(i)
 				.View_Lambda([this, i]() { const FWRPlayerUI* X = UI(); return X ? X->HotbarView(i) : FWRSlotView(); })
-				.OnClicked_Lambda([this, i](const FPointerEvent&) { if (FWRPlayerUI* X = UI()) X->UseHotbar(i); })
+				.OnClicked_Lambda([this, i](const FPointerEvent&) { if (FWRPlayerUI* X = UI()) X->SelectHotbar(i); })
 			];
 		}
 		return SNew(SVerticalBox).Visibility_Lambda([this]() { return Survivor() && !Hidden() ? EVisibility::SelfHitTestInvisible : EVisibility::Collapsed; })
@@ -1988,6 +2005,15 @@ private:
 		const AWRPlayerState* PS = PC.IsValid() ? PC->GetPlayerState<AWRPlayerState>() : nullptr;
 		const UWRInventoryComponent* Inv = PS ? PS->GetInventory() : nullptr;
 		if (!X || !S || !Inv) return FString();
+		if (const FName InHand = S->GetHeldItem(); !InHand.IsNone())
+		{
+			// Held from the hotbar: what it is, and that the attack has it.
+			const FWRItemDef* HeldDef = FWRItemRegistry::Get().Find(InHand);
+			if (!HeldDef) return FString();
+			const FString Key = WRInput::ActionKey(TEXT("Light")).ToString();
+			return AWRCharacter::IsEaten(InHand) ? FString::Printf(TEXT("%s   ·   hold %s to %s"), *HeldDef->Name, *Key, HeldDef->Category == TEXT("food") ? TEXT("eat") : TEXT("drink"))
+				: FString::Printf(TEXT("%s   ·   %s to use"), *HeldDef->Name, *Key);
+		}
 		const FWRItemStack& Held = Inv->GetEquipped(S->IsRangedOut() ? EWREquipSlot::Ranged : EWREquipSlot::Weapon);
 		const FWRItemDef* Def = Held.IsEmpty() ? nullptr : FWRItemRegistry::Get().Find(Held.ItemId);
 		if (!Def) return FString();

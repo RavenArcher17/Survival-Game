@@ -2,6 +2,7 @@
 // Ascendant inlay, the body-hide masks under it, and the path marks on the skin, eyes and hair.
 // Everything here is data (Data/player_art.json "looks", "armorLooks", "elements", "paths"); the code only applies it.
 #include "WRCharacter.h"
+#include "WROutfitMesh.h"
 #include "WRSporePath.h"
 #include "WRTidePath.h"
 #include "WRSunPath.h"
@@ -484,8 +485,12 @@ void AWRCharacter::ApplyOutfit(const TSharedPtr<FJsonObject>& Art)
 		Glow->TryGetNumberField(TEXT("ascendantInlay"), InlayNits);
 	}
 	const float MainS = PathMarks.MainS / 255.f;
+	// The seams glow as brightly in a pale path's colour as in fire's (Necromancy's bone green at the same nits was three
+	// times as bright, and blew out white at night).
+	const float SeamEven = FMath::Min(1.f, 0.3f / FMath::Max(0.05f, PathColor.GetLuminance()));
 
 	OutfitMIDs.Reset();
+	OutfitSeams.Reset();
 	// The hair goes by the head piece's look; the hide-helmet option takes the Head slot off (tier 0 has nothing to hide).
 	bool bHidesHair = false;
 	if (SlotLook[0].IsValid())
@@ -567,10 +572,13 @@ void AWRCharacter::ApplyOutfit(const TSharedPtr<FJsonObject>& Art)
 				MID->SetVectorParameterValue(TEXT("TrimColor"), Trim);
 			}
 			MID->SetVectorParameterValue(TEXT("PathTint"), PathColor);
-			MID->SetScalarParameterValue(TEXT("PathGlow"), float(SeamGlow) * MainS);
+			// The starting wraps have no seams: their straps and cords are all "trim", and glowed whole (12-27: a necromancer's
+			// sash and wrist wraps stood out pure white in the dark).
+			MID->SetScalarParameterValue(TEXT("PathGlow"), SlotTier[i] > 0.0 ? float(SeamGlow) * MainS * SeamEven : 0.f);
 			MID->SetVectorParameterValue(TEXT("InlayColor"), PathColor);
 			MID->SetScalarParameterValue(TEXT("InlayNits"), bAscendant ? float(InlayNits) : 0.f);
 			OutfitMIDs.Add(MID);
+			OutfitSeams.Add(SlotTier[i] > 0.0 ? 1.f : 0.f);
 		}
 	}
 	// The hair goes under helms and raised hoods (brows and lashes stay).
@@ -593,6 +601,7 @@ void AWRCharacter::ApplyOutfit(const TSharedPtr<FJsonObject>& Art)
 	HaloCrest->SetSkeletalMesh(Crest);
 	HaloCrest->SetLeaderPoseComponent(Crest ? Body.Get() : nullptr);
 	HaloCrest->SetVisibility(Crest != nullptr);
+	UWROutfitMesh::Refresh(Body);   // (the body poses the bones these need, at any distance)
 	if (Crest)
 	{
 		if (UMaterialInstanceDynamic* MID = HaloCrest->CreateDynamicMaterialInstance(0))
@@ -992,7 +1001,15 @@ void AWRCharacter::TickPathMarks(float DeltaSeconds)
 	}
 	if (GetNetMode() != NM_DedicatedServer && bBodyLoaded)
 	{
-		ApplyPathMarks(false);
+		// (12-27) What the marks depend on is asked for ten times a second, every frame only while a pulse or a strike's tell
+		// runs across them: asking the ten paths each frame was up to a millisecond of it.
+		const double Now = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0;
+		PathMarkLook -= DeltaSeconds;
+		if (PathMarkLook <= 0.f || PulseUntil > Now || StrikeTellUntil > Now)
+		{
+			PathMarkLook = 0.1f;
+			ApplyPathMarks(false);
+		}
 	}
 }
 
@@ -1206,10 +1223,14 @@ void AWRCharacter::ApplyPathMarks(bool bForce)
 		FLinearColor MarkColour;
 		float MarkGlow = 0.f;
 		if (WREndgameLook::SeamMark(this, MarkColour, MarkGlow)) { PathColor = MarkColour; SeamNits = FMath::Max(SeamNits, MarkGlow * (1.f + 0.5f * Pulse)); }
-		for (UMaterialInstanceDynamic* MID : OutfitMIDs)
+		// (a pale path's colour, the necromancer's bone, is many times as bright as a deep one at the same nits: evened out)
+		SeamNits *= FMath::Min(1.f, 0.3f / FMath::Max(0.05f, PathColor.GetLuminance()));
+		for (int32 i = 0; i < OutfitMIDs.Num(); ++i)
 		{
+			UMaterialInstanceDynamic* MID = OutfitMIDs[i];
+			if (!MID) continue;
 			MID->SetVectorParameterValue(TEXT("PathTint"), PathColor);
-			MID->SetScalarParameterValue(TEXT("PathGlow"), SeamNits);
+			MID->SetScalarParameterValue(TEXT("PathGlow"), OutfitSeams.IsValidIndex(i) ? SeamNits * OutfitSeams[i] : SeamNits);
 			MID->SetScalarParameterValue(TEXT("SeamPulse"), Pulse);
 		}
 	}

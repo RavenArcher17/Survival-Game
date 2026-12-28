@@ -119,7 +119,16 @@ void UWRCharacterMovementComponent::ApplyVelocityBraking(float DeltaTime, float 
 	Super::ApplyVelocityBraking(DeltaTime, Friction, BrakingDeceleration);
 }
 
-float UWRCharacterMovementComponent::GetMaxSpeed() const
+float UWRCharacterMovementComponent::CommandSpeed() const
+{
+	return CharacterOwner && CharacterOwner->GetPlayerState() ? WRGod::MoveMult(CharacterOwner) : 1.f;
+}
+
+float UWRCharacterMovementComponent::GetMaxSpeed() const { return RuleMaxSpeed() * CommandSpeed(); }
+float UWRCharacterMovementComponent::GetMaxAcceleration() const { return Super::GetMaxAcceleration() * FMath::Max(1.f, CommandSpeed()); }
+float UWRCharacterMovementComponent::GetMaxBrakingDeceleration() const { return Super::GetMaxBrakingDeceleration() * FMath::Max(1.f, CommandSpeed()); }
+
+float UWRCharacterMovementComponent::RuleMaxSpeed() const
 {
 	// A tester's god flight (WRGod; the speed replicates, so both machines agree): Sprint doubles it.
 	if (MovementMode == MOVE_Flying)

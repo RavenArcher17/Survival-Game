@@ -526,6 +526,16 @@ public:
 				Queue.Add([]() { WRReport::Open(TEXT("F8")); });
 				return true;
 			}
+			// "?": a note with this picture and view (WRReport.h), for whoever tests the game. Not while typing: then it's a "?".
+			if (K == EKeys::Slash && E.IsShiftDown() && !WRReport::IsOpen() && PC && (!UE_BUILD_SHIPPING || WRGod::IsThisMachineTester()))
+			{
+				const TSharedPtr<SWidget> Focus = App.GetUserFocusedWidget(0);
+				if (!Focus.IsValid() || !Focus->GetTypeAsString().Contains(TEXT("EditableText")))
+				{
+					Queue.Add([]() { WRReport::Open(TEXT("note")); });
+					return true;
+				}
+			}
 			if (K == Keys.Key(TEXT("Help")) && !WRReport::IsOpen())
 			{
 				Queue.Add([]() { WRControlsPage::Toggle(); });

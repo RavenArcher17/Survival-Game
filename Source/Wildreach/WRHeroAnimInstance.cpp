@@ -17,6 +17,7 @@
 #include "PoseSearch/PoseSearchEvent.h"
 #include "PoseSearch/PoseSearchLibrary.h"
 #include "PoseSearch/PoseSearchResult.h"
+#include "TwoBoneIK.h"
 
 namespace WRHeroAnim
 {
@@ -387,6 +388,57 @@ void FWRHeroAnimProxy::TwistSpine(FCompactPose& Pose, float Degrees, const FVect
 	}
 }
 
+void FWRHeroAnimProxy::LowerHips(FCompactPose& Pose, float Down, float Back, const FVector& Forward, const FVector& Side) const
+{
+	const FBoneContainer& Bones = Pose.GetBoneContainer();
+	const FCompactPoseBoneIndex Pelvis = WRHeroAnim::Compact(Bones, TEXT("pelvis"));
+	if (Pelvis.GetInt() == INDEX_NONE || Down < 0.1f) return;
+	const auto InComponent = [&Pose, &Bones](FCompactPoseBoneIndex Bone)
+	{
+		FTransform Out = FTransform::Identity;
+		for (FCompactPoseBoneIndex B = Bone; B.GetInt() != INDEX_NONE; B = Bones.GetParentBoneIndex(B)) Out = Out * Pose[B];
+		return Out;
+	};
+	struct FLeg { FCompactPoseBoneIndex Thigh, Calf, Foot; FTransform FootWas; FVector Toes; };
+	TArray<FLeg, TInlineAllocator<2>> Legs;
+	for (int32 S = 0; S < 2; ++S)
+	{
+		FLeg L{ WRHeroAnim::Compact(Bones, S == 0 ? TEXT("thigh_l") : TEXT("thigh_r")), WRHeroAnim::Compact(Bones, S == 0 ? TEXT("calf_l") : TEXT("calf_r")),
+			WRHeroAnim::Compact(Bones, S == 0 ? TEXT("foot_l") : TEXT("foot_r")) };
+		if (L.Thigh.GetInt() == INDEX_NONE || L.Calf.GetInt() == INDEX_NONE || L.Foot.GetInt() == INDEX_NONE) return;
+		L.FootWas = InComponent(L.Foot);
+		const FCompactPoseBoneIndex Ball = WRHeroAnim::Compact(Bones, S == 0 ? TEXT("ball_l") : TEXT("ball_r"));
+		L.Toes = Ball.GetInt() == INDEX_NONE ? Forward : (InComponent(Ball).GetLocation() - L.FootWas.GetLocation());
+		L.Toes.Z = 0.f;
+		L.Toes = L.Toes.GetSafeNormal();
+		if (FVector::DotProduct(L.Toes, Forward) < 0.3f) L.Toes = Forward;   // (a foot caught mid step, turned right away)
+		Legs.Add(L);
+	}
+	const FVector Move = FVector(0.f, 0.f, -Down) - Forward * Back;
+	Pose[Pelvis].AddToTranslation(WRHeroAnim::ParentRotation(Pose, Pelvis).UnrotateVector(Move));
+	const float Alpha = FMath::Clamp(Down / 6.f, 0.f, 1.f);
+	for (int32 S = 0; S < Legs.Num(); ++S)
+	{
+		const FLeg& L = Legs[S];
+		const FTransform Above = InComponent(Bones.GetParentBoneIndex(L.Thigh));
+		FTransform A = Pose[L.Thigh] * Above, B = Pose[L.Calf] * A, C = Pose[L.Foot] * B;
+		// Out: the left knee away from the right (toward -Side), and the other way round.
+		const FVector Out = Side * (S == 0 ? -1.f : 1.f);
+		const FVector Pole = (A.GetLocation() + L.FootWas.GetLocation()) * 0.5f + (L.Toes + Out * 0.22f).GetSafeNormal() * 120.f;
+		AnimationCore::SolveTwoBoneIK(A, B, C, Pole, L.FootWas.GetLocation(), false, 1.0, 1.0);
+		C.SetRotation(L.FootWas.GetRotation());
+		const FTransform New[3] = { A.GetRelativeTransform(Above), B.GetRelativeTransform(A), C.GetRelativeTransform(B) };
+		const FCompactPoseBoneIndex Bone[3] = { L.Thigh, L.Calf, L.Foot };
+		for (int32 i = 0; i < 3; ++i)
+		{
+			FTransform Was = Pose[Bone[i]];
+			Was.BlendWith(New[i], Alpha);
+			Pose[Bone[i]] = Was;
+			Pose[Bone[i]].NormalizeRotation();
+		}
+	}
+}
+
 void FWRHeroAnimProxy::PostLayers(FPoseContext& Output)
 {
 	FCompactPose& Pose = Output.Pose;
@@ -504,6 +556,81 @@ void FWRHeroAnimProxy::PostLayers(FPoseContext& Output)
 		const float HeadDeg = Hero.bConsumeDrink ? -Hero.EatDrinkTilt * Hero.Consume : Hero.EatBiteDip * Bite * Hero.Consume;
 		WRHeroAnim::TurnBone(Pose, WRHeroAnim::Compact(Bones, TEXT("neck_01")), FQuat(Side, FMath::DegreesToRadians(HeadDeg * 0.4f)));
 		WRHeroAnim::TurnBone(Pose, WRHeroAnim::Compact(Bones, TEXT("head")), FQuat(Side, FMath::DegreesToRadians(HeadDeg * 0.6f)));
+	}
+
+	// Something held ready in the right hand (the hotbar's food, drink or potion): the forearm level in front of the belly,
+	// a little out to the side, so what you hold is in view. Gives way as the hand goes to the mouth, and to a one-shot.
+	if (const float W = Hero.Carry * (1.f - Hero.Consume) * (1.f - Hero.Reach) * Hero.ConsumeArms; W > 0.01f)
+	{
+		const FWRTuning& Tn = FWRTuning::Get();
+		const FQuat Lift(Side, FMath::DegreesToRadians(-Tn.Num(TEXT("food.carry.armForward"), 20.f) * W));
+		const FQuat Outward(Forward, FMath::DegreesToRadians(Tn.Num(TEXT("food.carry.armOut"), 8.f) * W));
+		const FVector Elbow = Outward.RotateVector(Side);
+		WRHeroAnim::TurnBone(Pose, WRHeroAnim::Compact(Bones, TEXT("upperarm_r")), Outward * Lift);
+		WRHeroAnim::TurnBone(Pose, WRHeroAnim::Compact(Bones, TEXT("lowerarm_r")), FQuat(Elbow, FMath::DegreesToRadians(-Tn.Num(TEXT("food.carry.elbowBend"), 72.f) * W)));
+	}
+
+	// Drawing a bow (Raven 12-27). The aim clip holds it at full draw: the fingers at the jaw. Before that the hand is
+	// wherever the string is: brought from where it rests by the bow (an arrow just laid on it) back to the jaw as the pull
+	// grows, the elbow riding high behind it. WRHeldBow takes the string to the fingers.
+	if (const float W = Hero.BowHold * Hero.ConsumeArms; W > 0.01f && !Hero.BowBone.IsNone())
+	{
+		const auto InComponent = [&Pose, &Bones](FCompactPoseBoneIndex Bone)
+		{
+			FTransform Out = FTransform::Identity;
+			for (FCompactPoseBoneIndex B = Bone; B.GetInt() != INDEX_NONE; B = Bones.GetParentBoneIndex(B)) Out = Out * Pose[B];
+			return Out;
+		};
+		const FCompactPoseBoneIndex Up = WRHeroAnim::Compact(Bones, TEXT("upperarm_r")), Low = WRHeroAnim::Compact(Bones, TEXT("lowerarm_r")), Hand = WRHeroAnim::Compact(Bones, TEXT("hand_r")),
+			Finger = WRHeroAnim::Compact(Bones, TEXT("middle_02_r")), Holds = WRHeroAnim::Compact(Bones, Hero.BowBone);
+		if (Up.GetInt() != INDEX_NONE && Low.GetInt() != INDEX_NONE && Hand.GetInt() != INDEX_NONE && Finger.GetInt() != INDEX_NONE && Holds.GetInt() != INDEX_NONE)
+		{
+			const FVector Rest = (Hero.BowFrame * InComponent(Holds)).TransformPosition(Hero.BowRest);
+			const FVector Jaw = InComponent(Finger).GetLocation();
+			const FTransform Above = InComponent(Bones.GetParentBoneIndex(Up));
+			FTransform A = Pose[Up] * Above, B = Pose[Low] * A, C = Pose[Hand] * B;
+			const FQuat HandWas = C.GetRotation();
+			const FVector Want = C.GetLocation() + (FMath::Lerp(Rest, Jaw, double(Hero.BowPull)) - Jaw);
+			const FVector Pole = B.GetLocation() + (Side * 0.7f + FVector::UpVector * 0.4f - Forward * 0.3f) * 40.f;
+			AnimationCore::SolveTwoBoneIK(A, B, C, Pole, Want, false, 1.0, 1.0);
+			C.SetRotation(HandWas);
+			const FTransform New[3] = { A.GetRelativeTransform(Above), B.GetRelativeTransform(A), C.GetRelativeTransform(B) };
+			const FCompactPoseBoneIndex Bone[3] = { Up, Low, Hand };
+			for (int32 i = 0; i < 3; ++i)
+			{
+				FTransform Was = Pose[Bone[i]];
+				Was.BlendWith(New[i], W);
+				Pose[Bone[i]] = Was;
+				Pose[Bone[i]].NormalizeRotation();
+			}
+		}
+	}
+
+	// Picking a bush, or something off the ground (Raven 12-27: ARK's way, standing, not a crouch clip): the back leans in,
+	// the right hand goes out and down to it and plucks, the hips sink a little with the feet left where they stand (each
+	// knee over its own toes), and the legs just keep walking if the body does.
+	if (const float W = Hero.Reach * Hero.ConsumeArms; W > 0.01f)
+	{
+		const FWRTuning& Tn = FWRTuning::Get();
+		const float Deep = Hero.ReachDeep, Still = 1.f - FMath::Clamp(Hero.Speed / 150.f, 0.f, 1.f);
+		const auto Of = [&](const TCHAR* Bush, float BushDef, const TCHAR* Low, float LowDef) { return FMath::Lerp(Tn.Num(Bush, BushDef), Tn.Num(Low, LowDef), Deep); };
+		const float Lean = Of(TEXT("anim.reach.lean"), 32.f, TEXT("anim.reach.deepLean"), 56.f) * FMath::Lerp(0.75f, 1.f, Still);
+		const float Drop = Of(TEXT("anim.reach.drop"), 9.f, TEXT("anim.reach.deepDrop"), 34.f) * Still * W;
+		LowerHips(Pose, Drop, Drop * Tn.Num(TEXT("anim.reach.hipsBack"), 0.4f), Forward, Side);
+		TwistSpine(Pose, Lean * W, Side);
+		// The arms hang from a leaning back, so each is lifted by the lean first: the right on out to the leaves (drawn back
+		// at a pluck), the left hanging easy.
+		const auto Arm = [&](int32 S, float Fwd, float In, float ElbowDeg)
+		{
+			const FQuat Inward(Forward, FMath::DegreesToRadians((S == 0 ? 1.f : -1.f) * In * W));
+			const FQuat Lift(Side, FMath::DegreesToRadians(-Fwd * W));
+			WRHeroAnim::TurnBone(Pose, WRHeroAnim::Compact(Bones, S == 0 ? TEXT("upperarm_l") : TEXT("upperarm_r")), Inward * Lift);
+			WRHeroAnim::TurnBone(Pose, WRHeroAnim::Compact(Bones, S == 0 ? TEXT("lowerarm_l") : TEXT("lowerarm_r")), FQuat(Inward.RotateVector(Side), FMath::DegreesToRadians(-ElbowDeg * W)));
+		};
+		const float Out = Of(TEXT("anim.reach.arm"), 50.f, TEXT("anim.reach.deepArm"), 26.f);
+		Arm(1, Lean + Out - 16.f * Hero.ReachPluck, 6.f, Tn.Num(TEXT("anim.reach.elbow"), 14.f) + 42.f * Hero.ReachPluck);
+		Arm(0, Lean * 0.8f, 0.f, 18.f);
+		WRHeroAnim::TurnBone(Pose, WRHeroAnim::Compact(Bones, TEXT("neck_01")), FQuat(Side, FMath::DegreesToRadians(-Lean * 0.25f * W)));   // eyes on the hand, not the feet
 	}
 
 	// Working with the hands (cooks/cookpass-crafting.md 3.1, 3.3): no clip in the hero set, so the arms are posed here
@@ -927,6 +1054,15 @@ void UWRHeroAnimInstance::PostStep(float DeltaSeconds, FWRAnimFrame& Frame)
 	Hero.Work = HeroInput.Work;
 	Hero.WorkKind = HeroInput.WorkKind;
 	Hero.WorkPhase = HeroInput.WorkPhase;
+	Hero.Reach = HeroInput.Reach;
+	Hero.ReachDeep = HeroInput.ReachDeep;
+	Hero.ReachPluck = HeroInput.ReachPluck;
+	Hero.Carry = HeroInput.Carry;
+	Hero.BowHold = HeroInput.BowHold;
+	Hero.BowPull = HeroInput.BowPull;
+	Hero.BowFrame = HeroInput.BowFrame;
+	Hero.BowRest = HeroInput.BowRest;
+	Hero.BowBone = HeroInput.BowBone;
 	Hero.Consume = HeroInput.Consume;
 	Hero.ConsumeBite = HeroInput.ConsumeBite;
 	Hero.bConsumeDrink = HeroInput.bConsumeDrink;

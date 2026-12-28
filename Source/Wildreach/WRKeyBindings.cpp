@@ -27,7 +27,7 @@ namespace WRKeyPrefs
 		{ TEXT("CameraSide"), 0.f, 0.f, 2.f, TEXT("camera") },
 		{ TEXT("UiScale"), 100.f, 85.f, 130.f, TEXT("interface") },
 		{ TEXT("HudScale"), 100.f, 75.f, 130.f, TEXT("interface") },
-		{ TEXT("HudMode"), 1.f, 0.f, 2.f, TEXT("interface") },
+		{ TEXT("HudMode"), 0.f, 0.f, 2.f, TEXT("interface") },   // Full (Raven 12-27: it faded by itself when you stood still)
 		{ TEXT("Compass"), 1.f, 0.f, 1.f, TEXT("interface") },
 		{ TEXT("Names"), 1.f, 0.f, 2.f, TEXT("interface") },
 		{ TEXT("Captions"), 0.f, 0.f, 2.f, TEXT("audio") },     // sound captions: off, important, all (cookpass-audio 4.9)

@@ -370,14 +370,33 @@ FReply SWRChatBox::OnPreviewKeyDown(const FGeometry& Geo, const FKeyEvent& Key)
 		NextChannel();
 		return FReply::Handled();
 	}
+	if (Key.GetKey() == EKeys::Escape && !WRPadKeyboard::IsOpen())
+	{
+		const TSharedRef<SWidget> KeepAlive = AsShared();
+		Close();
+		return FReply::Handled();
+	}
 	return SCompoundWidget::OnPreviewKeyDown(Geo, Key);
+}
+
+void SWRChatBox::Tick(const FGeometry& Geo, const double Time, const float Delta)
+{
+	SCompoundWidget::Tick(Geo, Time, Delta);
+	if (!Box.IsValid() || WRPadKeyboard::IsOpen() || WRReport::IsOpen() || WRControlsPage::IsOpen() || !FSlateApplication::Get().IsActive()) return;
+	if (!Box->HasKeyboardFocus() && !Box->HasFocusedDescendants())
+	{
+		FSlateApplication::Get().SetKeyboardFocus(Box, EFocusCause::SetDirectly);
+		Box->GoTo(ETextLocation::EndOfDocument);   // (typing goes on after the "/" it opened with)
+	}
 }
 
 void SWRChatBox::OnCommitted(const FText& Text, ETextCommit::Type How)
 {
-	// The pad keyboard over the line: its Done presses Enter here; anything else waits for it.
-	if (How != ETextCommit::OnEnter && WRPadKeyboard::IsOpen()) return;
-	if (How == ETextCommit::OnEnter && !Text.IsEmptyOrWhitespace())
+	// Only Enter ends the line (Esc: OnPreviewKeyDown). The box also "commits" whenever it loses the focus, and opening it
+	// moves the focus twice (the input mode's own, a frame later): closing on that shut the line the moment it opened, so
+	// nothing could be typed (Raven 12-27: "chat doesnt work"). Tick gives the box its focus back.
+	if (How != ETextCommit::OnEnter) return;
+	if (!Text.IsEmptyOrWhitespace())
 	{
 		if (AWRPlayerController* PC = Cast<AWRPlayerController>(Owner.Get()))
 		{
@@ -387,7 +406,7 @@ void SWRChatBox::OnCommitted(const FText& Text, ETextCommit::Type How)
 	Close();
 }
 
-void SWRChatBox::Open(APlayerController* PC)
+void SWRChatBox::Open(APlayerController* PC, const FString& Typed)
 {
 	if (!PC || !GEngine || !GEngine->GameViewport || Instance.IsValid() || SWRMainMenu::IsOpen())
 	{
@@ -395,6 +414,8 @@ void SWRChatBox::Open(APlayerController* PC)
 	}
 	TSharedRef<SWRChatBox> Widget = SNew(SWRChatBox).Owner(PC);
 	Instance = Widget;
+	if (!Typed.IsEmpty()) Widget->Box->SetText(FText::FromString(Typed));
+	UE_LOG(LogWildreach, Log, TEXT("CHAT line open"));
 	GEngine->GameViewport->AddViewportWidgetContent(Widget, 90);
 	FInputModeUIOnly Mode;
 	Mode.SetWidgetToFocus(Widget->Box);

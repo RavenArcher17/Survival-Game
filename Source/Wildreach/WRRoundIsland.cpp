@@ -4,6 +4,7 @@
 #include "Wildreach.h"
 #include "WRBuildLook.h"
 #include "WRLand.h"
+#include "WRSkyIsleTypes.h"
 #include "WRFarm.h"
 #include "WRSea.h"
 #include "WRTuning.h"
@@ -35,6 +36,24 @@
 namespace WRRoundIslandImpl
 {
 	float At(const TArray<TSharedPtr<FJsonValue>>& Row, int32 i) { return Row.IsValidIndex(i) ? float(Row[i]->AsNumber()) : 0.f; }
+
+	/** Small blocks under Root: out of the bounced light's scene and the distance fields, drawn to Reach cm (0: always). */
+	void KeepSmall(USceneComponent* Root, float Reach)
+	{
+		TArray<USceneComponent*> Parts;
+		Root->GetChildrenComponents(false, Parts);
+		for (USceneComponent* P : Parts)
+		{
+			UInstancedStaticMeshComponent* I = Cast<UInstancedStaticMeshComponent>(P);
+			if (!I) continue;
+			I->SetAffectDynamicIndirectLighting(false);
+			I->SetAffectDistanceFieldLighting(false);
+			if (Reach > 0.f) I->SetCullDistances(int32(Reach * 0.8f), int32(Reach));
+		}
+	}
+
+	/** A cell of the houses' furniture (StepRooms), cm. */
+	constexpr float RoomCell = 3200.f;
 
 	/** The land of this map (the round island's ground and its lake), or null. */
 	const FWRLandDef* MapLand()
@@ -145,6 +164,7 @@ void AWRRoundIsland::Tick(float DeltaSeconds)
 	Super::Tick(DeltaSeconds);
 	StepCover();
 	StepPeople(DeltaSeconds);
+	if (HasAuthority()) StepLife(DeltaSeconds);
 	const AWRGameState* State = AWRGameState::Get(this);
 	const float Daylight = State ? State->GetDaylight() : 1.f;
 	StepLights(Daylight);
@@ -231,7 +251,22 @@ void AWRRoundIsland::BuildCity()
 		return Blocks;
 	};
 	const TArray<FWRLookBlock> Blocks = Read(*Rows);
-	const int32 Parts = FWRBuildLook::Spawn(this, RootComponent, Blocks, FLinearColor(0.3f, 0.1f, 0.08f), false);
+	// Walls and roofs apart from the small stuff (beams, frames, paving, stall boards): only the big blocks are worth the
+	// bounced light's and the distance fields' while. (12-27: turning round in the plaza had the light system photograph
+	// tens of thousands of little blocks, 80-120 ms at a time.) The small ones aren't drawn 300 m off either.
+	TArray<FWRLookBlock> Big, Small;
+	for (const FWRLookBlock& B : Blocks)
+	{
+		const float Second = FMath::Max(FMath::Min(B.Size.X, B.Size.Y), FMath::Min(FMath::Max(B.Size.X, B.Size.Y), B.Size.Z));
+		(Second >= 130.f ? Big : Small).Add(B);
+	}
+	int32 Parts = FWRBuildLook::Spawn(this, RootComponent, Big, FLinearColor(0.3f, 0.1f, 0.08f), false);
+	USceneComponent* SmallRoot = NewObject<USceneComponent>(this, TEXT("SmallRoot"));
+	SmallRoot->SetupAttachment(RootComponent);
+	SmallRoot->RegisterComponent();
+	Parts += FWRBuildLook::Spawn(this, SmallRoot, Small, FLinearColor(0.3f, 0.1f, 0.08f), false);
+	KeepSmall(SmallRoot, FWRTuning::Get().Num(TEXT("roundIsland.smallReach"), 30000.f));
+	UE_LOG(LogWildreach, Log, TEXT("ROUND Hearthmoot: %d big blocks, %d small"), Big.Num(), Small.Num());
 	// After dusk: the lit windows and the lanterns' glass, under a root the clock shows and hides (StepLights).
 	const TArray<TSharedPtr<FJsonValue>>* NightRows = nullptr;
 	int32 NumNight = 0;
@@ -242,38 +277,34 @@ void AWRRoundIsland::BuildCity()
 		NightRoot->RegisterComponent();
 		const TArray<FWRLookBlock> Night = Read(*NightRows);
 		FWRBuildLook::Spawn(this, NightRoot, Night, FLinearColor(0.3f, 0.1f, 0.08f), false);
+		KeepSmall(NightRoot, 0.f);
 		NightRoot->SetVisibility(false, true);
 		NumNight = Night.Num();
+	}
+	// The houses' furniture, sorted into cells of the town (StepRooms makes the near ones).
+	const TArray<TSharedPtr<FJsonValue>>* RoomRows = nullptr;
+	int32 NumRoom = 0;
+	if (GetNetMode() != NM_DedicatedServer && J->TryGetArrayField(TEXT("roomBlocks"), RoomRows))
+	{
+		for (FWRLookBlock& B : Read(*RoomRows))
+		{
+			RoomCells.FindOrAdd(FIntPoint(FMath::FloorToInt(B.Centre.X / RoomCell), FMath::FloorToInt(B.Centre.Y / RoomCell))).Add(MoveTemp(B));
+			++NumRoom;
+		}
 	}
 	// The fires and lamps: a light each (the hearth's, the braziers', the lanterns'), off until dusk but the hearth's.
 	const TArray<TSharedPtr<FJsonValue>>* FireRows = nullptr;
 	if (GetNetMode() != NM_DedicatedServer && J->TryGetArrayField(TEXT("fires"), FireRows))
 	{
-		const FWRTuning& T = FWRTuning::Get();
 		for (const TSharedPtr<FJsonValue>& V : *FireRows)
 		{
 			const TArray<TSharedPtr<FJsonValue>>& R = V->AsArray();
 			FFire& F = Fires.AddDefaulted_GetRef();
-			F.Kind = uint8(FMath::Clamp(int32(At(R, 0)), 0, 5));
+			F.Kind = uint8(FMath::Clamp(int32(At(R, 0)), 0, 7));
 			F.At = FVector(At(R, 1), At(R, 2), At(R, 3));
 			F.Scale = FMath::Max(0.1f, At(R, 4));
 			F.Phase = FWRBuildLook::Hash01(F.At, 5) * 6.f;
-			if (F.Kind == 3) continue;
-			const float Radius[6] = { T.Num(TEXT("roundIsland.hearthLightRadius"), 4200.f), T.Num(TEXT("roundIsland.brazierLightRadius"), 1600.f), T.Num(TEXT("roundIsland.lanternLightRadius"), 1100.f), 0.f,
-				T.Num(TEXT("roundIsland.fireplaceLightRadius"), 1300.f), T.Num(TEXT("roundIsland.lampLightRadius"), 1500.f) };
-			UPointLightComponent* L = NewObject<UPointLightComponent>(this);
-			L->SetupAttachment(RootComponent);
-			L->SetWorldLocation(F.At + FVector(0.f, 0.f, F.Kind == 0 ? 220.f : F.Kind == 5 ? 0.f : F.Kind == 4 ? 70.f : 40.f));
-			L->SetLightColor(F.Kind == 5 ? FLinearColor(FColor(255, 214, 170)) : F.Kind == 2 ? FLinearColor(FColor(255, 190, 120)) : FLinearColor(FColor(255, 150, 70)));
-			L->SetAttenuationRadius(Radius[F.Kind]);
-			L->SetCastShadows(false);
-			L->SetIntensity(0.f);
-			L->SetVisibility(false);
-			L->MaxDrawDistance = T.Num(TEXT("roundIsland.lightDistance"), 30000.f);
-			L->MaxDistanceFadeRange = 4000.f;
-			L->SetMobility(EComponentMobility::Movable);
-			L->RegisterComponent();
-			F.Light = L;
+			if (F.Kind != 3 && F.Kind < 6) MakeFireLight(F);   // (the houses' own come and go with you: StepLights)
 		}
 	}
 	// What you bump into: one hidden box per wall length, tower, house, hall (every machine, so movement agrees).
@@ -295,12 +326,12 @@ void AWRRoundIsland::BuildCity()
 		for (const TSharedPtr<FJsonValue>& V : *SolidRows)
 		{
 			const TArray<TSharedPtr<FJsonValue>>& R = V->AsArray();
-			T.Emplace(FRotator(0.f, At(R, 6), 0.f), FVector(At(R, 0), At(R, 1), At(R, 2)), FVector(At(R, 3), At(R, 4), At(R, 5)).ComponentMax(FVector(1.f)) / 100.f);
+			T.Emplace(FRotator(At(R, 7), At(R, 6), At(R, 8)), FVector(At(R, 0), At(R, 1), At(R, 2)), FVector(At(R, 3), At(R, 4), At(R, 5)).ComponentMax(FVector(1.f)) / 100.f);
 		}
 		Solids->AddInstances(T, false, false, false);
 		NumSolids = T.Num();
 	}
-	UE_LOG(LogWildreach, Log, TEXT("ROUND Hearthmoot: %d blocks in %d parts, %d night blocks, %d fires, %d solids"), Blocks.Num(), Parts, NumNight, Fires.Num(), NumSolids);
+	UE_LOG(LogWildreach, Log, TEXT("ROUND Hearthmoot: %d blocks in %d parts, %d night blocks, %d in the houses' rooms (%d cells), %d fires, %d solids"), Blocks.Num(), Parts, NumNight, NumRoom, RoomCells.Num(), Fires.Num(), NumSolids);
 	BuildPlants(J);
 	LoadPeople(J);
 	// The rooms' floors (StepCover keeps the grass out of them).
@@ -313,6 +344,68 @@ void AWRRoundIsland::BuildCity()
 			Floors.Add({ FVector2D(At(R, 0), At(R, 1)) / 100.f, FVector2D(At(R, 2), At(R, 3)) / 100.f, At(R, 4) });
 		}
 	}
+}
+
+UPointLightComponent* AWRRoundIsland::MakeFireLight(FFire& F)
+{
+	const FWRTuning& T = FWRTuning::Get();
+	const float Radius[8] = { T.Num(TEXT("roundIsland.hearthLightRadius"), 4200.f), T.Num(TEXT("roundIsland.brazierLightRadius"), 1600.f), T.Num(TEXT("roundIsland.lanternLightRadius"), 1100.f), 0.f,
+		T.Num(TEXT("roundIsland.fireplaceLightRadius"), 1300.f), T.Num(TEXT("roundIsland.lampLightRadius"), 1500.f), T.Num(TEXT("roundIsland.homeFireRadius"), 850.f), T.Num(TEXT("roundIsland.roomLampRadius"), 700.f) };
+	const bool bHome = F.Kind >= 6, bLamp = F.Kind == 5 || F.Kind == 7;
+	UPointLightComponent* L = NewObject<UPointLightComponent>(this);
+	L->SetupAttachment(RootComponent);
+	L->SetMobility(EComponentMobility::Movable);
+	L->SetWorldLocation(F.At + FVector(0.f, 0.f, F.Kind == 0 ? 220.f : bLamp ? 0.f : F.Kind == 4 ? 70.f : F.Kind == 6 ? 35.f : 40.f));
+	L->SetLightColor(bLamp ? FLinearColor(FColor(255, 214, 170)) : F.Kind == 2 ? FLinearColor(FColor(255, 190, 120)) : FLinearColor(FColor(255, 150, 70)));
+	L->SetAttenuationRadius(Radius[F.Kind]);
+	// A house's walls are 35 cm of plaster with the street right outside: its lights cast shadows, or they'd shine through.
+	L->SetCastShadows(bHome);
+	if (F.Kind == 6) L->SetSourceRadius(12.f);
+	L->SetIntensity(0.f);
+	L->SetVisibility(false);
+	L->MaxDrawDistance = T.Num(TEXT("roundIsland.lightDistance"), 30000.f);
+	L->MaxDistanceFadeRange = 4000.f;
+	L->RegisterComponent();
+	F.Light = L;
+	return L;
+}
+
+void AWRRoundIsland::StepRooms(const FVector& View)
+{
+	using namespace WRRoundIslandImpl;
+	if (RoomCells.IsEmpty()) return;
+	const float Near = FWRTuning::Get().Num(TEXT("roundIsland.roomReach"), 5500.f);
+	const auto Gap = [&View](const FIntPoint& C)   // how far the view is from a cell's square
+	{
+		const FVector2D Lo(C.X * RoomCell, C.Y * RoomCell);
+		return FVector2D(FMath::Max3(Lo.X - View.X, 0.0, View.X - Lo.X - RoomCell), FMath::Max3(Lo.Y - View.Y, 0.0, View.Y - Lo.Y - RoomCell)).Size();
+	};
+	for (auto It = RoomRoots.CreateIterator(); It; ++It)
+	{
+		if (Gap(It.Key()) < Near + 2000.f) continue;
+		if (USceneComponent* Root = It.Value())
+		{
+			TArray<USceneComponent*> Parts;
+			Root->GetChildrenComponents(false, Parts);
+			for (USceneComponent* P : Parts) P->DestroyComponent();
+			Root->DestroyComponent();
+		}
+		It.RemoveCurrent();
+	}
+	const FIntPoint* Best = nullptr;
+	double BestGap = Near;
+	for (const TPair<FIntPoint, TArray<FWRLookBlock>>& C : RoomCells)
+	{
+		const double G = Gap(C.Key);
+		if (G < BestGap && !RoomRoots.Contains(C.Key)) { BestGap = G; Best = &C.Key; }
+	}
+	if (!Best) return;
+	USceneComponent* Root = NewObject<USceneComponent>(this);
+	Root->SetupAttachment(RootComponent);
+	Root->RegisterComponent();
+	FWRBuildLook::Spawn(this, Root, RoomCells[*Best], FLinearColor(0.3f, 0.1f, 0.08f), false);
+	KeepSmall(Root, Near);
+	RoomRoots.Add(*Best, Root);
 }
 
 void AWRRoundIsland::StepLights(float Daylight)
@@ -328,16 +421,22 @@ void AWRRoundIsland::StepLights(float Daylight)
 	const FVector View = PC && PC->PlayerCameraManager ? PC->PlayerCameraManager->GetCameraLocation() : FVector(1e9);
 	const float Reach = T.Num(TEXT("roundIsland.fireReach"), 30000.f);
 	const float Now = float(GetWorld()->GetTimeSeconds());
-	const float Base[6] = { T.Num(TEXT("roundIsland.hearthLight"), 26000.f), T.Num(TEXT("roundIsland.brazierLight"), 7000.f), T.Num(TEXT("roundIsland.lanternLight"), 2600.f), 0.f,
-		T.Num(TEXT("roundIsland.fireplaceLight"), 4500.f), T.Num(TEXT("roundIsland.lampLight"), 4000.f) };
+	StepRooms(View);
+	const float HomeReach = T.Num(TEXT("roundIsland.homeReach"), 1700.f);
+	const float Base[8] = { T.Num(TEXT("roundIsland.hearthLight"), 26000.f), T.Num(TEXT("roundIsland.brazierLight"), 7000.f), T.Num(TEXT("roundIsland.lanternLight"), 2600.f), 0.f,
+		T.Num(TEXT("roundIsland.fireplaceLight"), 4500.f), T.Num(TEXT("roundIsland.lampLight"), 4000.f),
+		T.Num(TEXT("roundIsland.homeFireLight"), 22000.f), T.Num(TEXT("roundIsland.roomLampLight"), 15000.f) };
 	for (FFire& F : Fires)
 	{
 		// The hearth burns day and night; the rest from dusk.
 		// The hearth and the rooms' fires and lamps burn day and night; the rest from dusk. Rooms' only near (indoors).
 		const bool bAlways = F.Kind == 0 || F.Kind >= 4;
 		const float On = bAlways ? 1.f : Night;
-		const bool bNear = FVector::Dist(View, F.At) < Reach * (F.Kind == 0 ? 2.f : F.Kind >= 4 ? 0.25f : 1.f);
-		static const FName Row[6] = { TEXT("hearth.fire"), TEXT("brazier.fire"), NAME_None, TEXT("torch.fire"), TEXT("brazier.fire"), NAME_None };
+		const float Away = float(FVector::Dist(View, F.At));
+		const bool bHome = F.Kind >= 6;
+		const bool bNear = Away < (bHome ? HomeReach : Reach * (F.Kind == 0 ? 2.f : F.Kind >= 4 ? 0.25f : 1.f));
+		if (bHome && !bNear && !F.Light.IsValid() && !F.Fx.IsValid()) continue;
+		static const FName Row[8] = { TEXT("hearth.fire"), TEXT("brazier.fire"), NAME_None, TEXT("torch.fire"), TEXT("brazier.fire"), NAME_None, TEXT("brazier.fire"), NAME_None };
 		if (!Row[F.Kind].IsNone())
 		{
 			const bool bWant = bNear && On > 0.15f;
@@ -352,11 +451,13 @@ void AWRRoundIsland::StepLights(float Daylight)
 			CrackleClock -= 0.25f;
 			if (CrackleClock <= 0.f) { CrackleClock = FMath::FRandRange(5.f, 11.f); WRSound::PlayAt(this, TEXT("hearth.feed"), F.At, 0.7f); }
 		}
+		if (bHome && bNear && !F.Light.IsValid()) MakeFireLight(F);
 		if (UPointLightComponent* L = F.Light.Get())
 		{
+			if (bHome && Away > HomeReach + 800.f) { L->DestroyComponent(); F.Light.Reset(); continue; }
 			// A flame's slow breathing on top, so the fires don't read as bulbs; by day the hearth's light is a glow.
-			const float Flick = F.Kind == 2 || F.Kind == 5 ? 1.f : 1.f + 0.07f * FMath::Sin(Now * 2.3f + F.Phase) + 0.04f * FMath::Sin(Now * 5.7f + F.Phase * 1.7f);
-			const float Strength = F.Kind == 0 ? FMath::Lerp(0.25f, 1.f, Night) : On;
+			const float Flick = F.Kind == 2 || F.Kind == 5 || F.Kind == 7 ? 1.f : 1.f + 0.07f * FMath::Sin(Now * 2.3f + F.Phase) + 0.04f * FMath::Sin(Now * 5.7f + F.Phase * 1.7f);
+			const float Strength = F.Kind == 0 ? FMath::Lerp(0.25f, 1.f, Night) : bHome ? FMath::Clamp((HomeReach - Away) / 600.f, 0.f, 1.f) : On;
 			L->SetIntensity(Base[F.Kind] * Strength * Flick);
 			L->SetVisibility(Strength > 0.01f && bNear);
 		}
@@ -917,7 +1018,18 @@ void AWRRoundIsland::BuildCamps()
 			const float Yaw = float(Row[2]->AsNumber()) + 180.f;
 			const FRotator R0(0.f, Yaw, 0.f);
 			FRandomStream Rng(GetTypeHash(FIntPoint(int32(M.X), int32(M.Y))));
-			const auto At = [&](float X, float Y) { const FVector2D P = M + FVector2D(R0.RotateVector(FVector(X, Y, 0.f))); return D->ToWorld(P, D->Height(P)); };
+			// A row with a floor of its own (a 4th number: WRLand::SpawnCamps) isn't on the land: the waking isle's camp stands
+			// on the isle's top; the waking halls under the ground have their own furniture and get none. (12-27: all three
+			// had their tents on the land straight above or below.)
+			const FWRSkyIsleData::FIsland* Isle = Row.Num() >= 4 ? FWRSkyIsleData::Get().IslandAt(D->ToWorld(M, float(Row[3]->AsNumber())), 300.f, 20000.f, 20000.f) : nullptr;
+			if (Row.Num() >= 4 && !Isle) continue;
+			const auto Ground = [&](const FVector2D& P)
+			{
+				FVector W = D->ToWorld(P, Isle ? 0.f : D->Height(P));
+				if (Isle) W.Z = Isle->TopZ(W);
+				return W;
+			};
+			const auto At = [&](float X, float Y) { return Ground(M + FVector2D(R0.RotateVector(FVector(X, Y, 0.f)))); };
 			// The lowest ground under a footprint (centre C, turned R, half sizes in cm): a long thing set on the ground at its
 			// middle stood off it at its low end on any slope (11-22: the tents' hems and the log seat hung in the air).
 			const auto Lowest = [&](const FVector& C, const FRotator& R, float HalfX, float HalfY)
@@ -926,7 +1038,7 @@ void AWRRoundIsland::BuildCamps()
 				for (const float SX : { -1.f, 0.f, 1.f }) for (const float SY : { -1.f, 0.f, 1.f })
 				{
 					const FVector2D P = D->ToMap(C + R.RotateVector(FVector(SX * HalfX, SY * HalfY, 0.f)));
-					Z = FMath::Min(Z, D->ToWorld(P, D->Height(P)).Z);
+					Z = FMath::Min(Z, Ground(P).Z);
 				}
 				return FVector(C.X, C.Y, Z);
 			};
@@ -1168,6 +1280,160 @@ void AWRRoundIsland::KeepGrassOff(const UWorld* World, const FVector2D& CentreM,
 	for (TActorIterator<AWRRoundIsland> It(World); It; ++It) It->Floors.Add({ CentreM, HalfM, Yaw });
 }
 
+namespace WRRoundIslandImpl
+{
+	constexpr float LifeCell = 10000.f;   // the dens' lookup cells, cm
+}
+
+void AWRRoundIsland::MakeDen(FDen& Den)
+{
+	Den.bMade = true;
+	const FWRLandDef* D = WRRoundIslandImpl::MapLand();
+	const auto Make = [&](int32 k, uint8 Shift)
+	{
+		const FName Kind = Den.Kind[k];
+		const FWRCreatureDef* Def = Kind.IsNone() ? nullptr : FWRCreatureRegistry::Get().Find(Kind);
+		if (!Def) return;
+		// The world's creature numbers (World settings) scale each pack, as they scale the Old Island's wildlife: at 2 a
+		// pair is four, at 0.5 one, and a lone animal's den stands empty half the time (the dens never read it before:
+		// the setting did nothing here).
+		const float Numbers = FMath::Max(0.1f, FWRTuning::Get().Num(TEXT("server.creatureNumbers"), 1.f));
+		const int32 Count = FMath::FloorToInt(FMath::RandRange(Def->PackMin, FMath::Max(Def->PackMin, Def->PackMax)) * Numbers + FMath::FRand());
+		if (Count <= 0) return;
+		const FTransform T(Den.At + FVector(400.f * k, 0.f, 0.f));
+		AWRCreatureSpawner* Sp = GetWorld()->SpawnActorDeferred<AWRCreatureSpawner>(AWRCreatureSpawner::StaticClass(), T, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+		if (!Sp) return;
+		const FWRTuning& Tn = FWRTuning::Get();
+		Sp->CreatureId = Kind;
+		Sp->Count = Count;
+		// (by the body: 1.2 m an animal put a mammoth pack in a 6 m circle)
+		Sp->Radius = FMath::Max(250.f, FMath::Max(120.f, Def->Radius * 1.7f) * Sp->Count);
+		Sp->RespawnSeconds = DenRespawn;
+		Sp->ActivationRadius = Tn.Num(TEXT("roundIsland.life.reach"), 20000.f);
+		Sp->QuietSeconds = Tn.Num(TEXT("roundIsland.life.quietSeconds"), 15.f);
+		Sp->bHeldBack = true;
+		Sp->RoamReach = Def->Archetype == TEXT("burrower") ? 0.f : Tn.Num(TEXT("roundIsland.life.roam"), 4500.f);
+		Sp->CanWalk = [this, D](const FVector2D& A, const FVector2D& B)
+		{
+			if (!D) return false;
+			const UWRWaterSubsystem* Wet = UWRWaterSubsystem::Get(this);
+			const FVector2D Ma = D->ToMap(FVector(A, 0.0)), Mb = D->ToMap(FVector(B, 0.0));
+			const int32 N = FMath::Max(1, FMath::CeilToInt(FVector2D::Distance(Ma, Mb) / 4.0));
+			float Was = D->Height(Ma);
+			for (int32 i = 1; i <= N; ++i)
+			{
+				const FVector2D M = FMath::Lerp(Ma, Mb, double(i) / N);
+				const float H = D->Height(M);
+				if (FMath::Abs(H - Was) > 2.3f || H < 1.f || D->HoleAt(M, 6.f)) return false;   // (30 degrees over 4 m)
+				if (NoWalk.Contains(D->HfSurfaceAt(FMath::RoundToInt((M.X - D->HfOrigin.X) / D->HfStep), FMath::RoundToInt((M.Y - D->HfOrigin.Y) / D->HfStep)))) return false;
+				if (Wet && (i & 1) && Wet->DepthAt(D->ToWorld(M, H + 0.1f)) > 20.f) return false;
+				Was = H;
+			}
+			return true;
+		};
+		Sp->bTraceGround = true;
+		Sp->Shift = Shift;
+		Sp->Tags.Add(TEXT("round_den"));
+		Sp->FinishSpawning(T);
+		Den.Out[k] = Sp;
+	};
+	if (Den.Kind[0] == Den.Kind[1]) Make(0, 0);
+	else
+	{
+		Make(0, 1);
+		Make(1, 2);
+	}
+}
+
+void AWRRoundIsland::StepLife(float DeltaSeconds)
+{
+	using namespace WRRoundIslandImpl;
+	LifeClock -= DeltaSeconds;
+	if (LifeClock > 0.f || Dens.Num() == 0) return;
+	const FWRTuning& T = FWRTuning::Get();
+	LifeClock = T.Num(TEXT("roundIsland.life.everySeconds"), 0.4f);
+	if (T.Num(TEXT("creature.mapSpawners"), 1.f) <= 0.f) return;
+	const double Now = GetWorld()->GetTimeSeconds();
+	const float Reach = T.Num(TEXT("roundIsland.life.reach"), 20000.f), Unseen = T.Num(TEXT("roundIsland.life.unseen"), 9000.f);
+	const float ComeInSeconds = T.Num(TEXT("roundIsland.life.comeInSeconds"), 12.f);
+	const FWRLandDef* D = MapLand();
+	struct FEye { FVector At; FVector Look; bool bFresh; };
+	TArray<FEye> Eyes;
+	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+	{
+		const APlayerController* PC = It->Get();
+		const APawn* P = PC ? PC->GetPawn() : nullptr;
+		if (!P || !D) continue;
+		const FVector At = P->GetActorLocation();
+		// Down in a cave or up on a sky island nobody is among them.
+		const float Over = At.Z - D->GroundPoint(D->ToMap(At)).Z;
+		FComer& Come = Comers.FindOrAdd(PC);
+		if (FVector::DistSquared2D(At, Come.Was) > FMath::Square(6000.f)) Come.Since = Now;
+		Come.Was = At;
+		if (Over < -1200.f || Over > T.Num(TEXT("roundIsland.life.height"), 12000.f)) continue;
+		Eyes.Add({ At, PC->GetControlRotation().Vector().GetSafeNormal2D(), Now - Come.Since < ComeInSeconds });
+	}
+	if (Eyes.Num() == 0) return;
+	// How many are out, and which dens near someone could send theirs.
+	int32 Out = 0, Near = 0;
+	TArray<TPair<float, AWRCreatureSpawner*>> Ready;
+	TSet<int32> Seen;
+	const int32 Span = FMath::CeilToInt(Reach / LifeCell);
+	for (const FEye& E : Eyes)
+	{
+		const FIntPoint C(FMath::FloorToInt(E.At.X / LifeCell), FMath::FloorToInt(E.At.Y / LifeCell));
+		for (int32 dx = -Span - 1; dx <= Span + 1; ++dx) for (int32 dy = -Span - 1; dy <= Span + 1; ++dy)
+		{
+			const TArray<int32>* In = DenCells.Find(C + FIntPoint(dx, dy));
+			if (!In) continue;
+			for (int32 i : *In)
+			{
+				if (Seen.Contains(i)) continue;
+				FDen& Den = Dens[i];
+				float Best = TNumericLimits<float>::Max();
+				bool bInView = false;
+				for (const FEye& Q : Eyes)
+				{
+					const FVector To = Den.At - Q.At;
+					const float Dist = To.Size2D();
+					Best = FMath::Min(Best, Dist);
+					// Close by, only behind their back; just arrived, anywhere but at their feet.
+					bInView |= Q.bFresh ? Dist < 2000.f : Dist < Unseen && (Dist < Unseen * 0.45f || FVector::DotProduct(To.GetSafeNormal2D(), Q.Look) > -0.1f);
+				}
+				if (!Den.bMade)
+				{
+					if (Best > Reach) continue;
+					MakeDen(Den);
+				}
+				Seen.Add(i);
+				for (const TWeakObjectPtr<AWRCreatureSpawner>& S : Den.Out)
+				{
+					if (!S.IsValid()) continue;
+					if (S->IsActive()) { Out += S->NumAlive(); if (Best < Reach) Near += S->NumAlive(); }
+					else if (Best < Reach && !bInView && !S->IsLyingUp() && S->HasAnyoneToBring()) Ready.Add({ Best, S.Get() });
+				}
+			}
+		}
+	}
+	const int32 Most = FMath::RoundToInt(T.Num(TEXT("roundIsland.life.most"), 40.f) * FMath::Max(1.f, 0.6f + 0.4f * Eyes.Num()) * FMath::Clamp(T.Num(TEXT("server.creatureNumbers"), 1.f), 0.5f, 2.f));
+	Ready.Sort([](const TPair<float, AWRCreatureSpawner*>& A, const TPair<float, AWRCreatureSpawner*>& B) { return A.Key < B.Key; });
+	int32 Sent = 0;
+	const int32 AtOnce = FMath::Max(1, FMath::RoundToInt(T.Num(TEXT("roundIsland.life.packsAtOnce"), 1.f)));
+	for (const TPair<float, AWRCreatureSpawner*>& R : Ready)
+	{
+		if (Sent >= AtOnce || Out >= Most) break;
+		R.Value->BringOut();
+		Out += R.Value->NumAlive();
+		++Sent;
+	}
+	LifeLog -= T.Num(TEXT("roundIsland.life.everySeconds"), 0.4f);
+	if (LifeLog <= 0.f)
+	{
+		LifeLog = 30.f;
+		UE_LOG(LogWildreach, Log, TEXT("ROUND life: %d animals near, %d out in all (at most %d), %d dens waiting"), Near, Out, Most, Ready.Num());
+	}
+}
+
 void AWRRoundIsland::PlaceLife()
 {
 	using namespace WRRoundIslandImpl;
@@ -1196,35 +1462,10 @@ void AWRRoundIsland::PlaceLife()
 		}
 	}
 	// The dens: each a day pack and a night pack of its sub-zone's kinds, out when a player comes near.
-	const float Act = float(J->GetNumberField(TEXT("activation"))), Respawn = float(J->GetNumberField(TEXT("respawn")));
-	int32 Dens = 0, Packs = 0;
-	const auto Spawn = [&](FName Kind, const FVector& At, uint8 Shift)
-	{
-		const FWRCreatureDef* Def = FWRCreatureRegistry::Get().Find(Kind);
-		if (!Def) { UE_LOG(LogWildreach, Warning, TEXT("ROUND life: no creature %s"), *Kind.ToString()); return; }
-		if (Held(Def, At)) return;
-		// The world's creature numbers (World settings) scale each pack, as they scale the Old Island's wildlife: at 2 a
-		// pair is four, at 0.5 one, and a lone animal's den stands empty half the time (the dens never read it before:
-		// the setting did nothing here).
-		const float Numbers = FMath::Max(0.1f, FWRTuning::Get().Num(TEXT("server.creatureNumbers"), 1.f));
-		const int32 Count = FMath::FloorToInt(FMath::RandRange(Def->PackMin, FMath::Max(Def->PackMin, Def->PackMax)) * Numbers + FMath::FRand());
-		if (Count <= 0) return;
-		const FTransform T(At);
-		AWRCreatureSpawner* Sp = GetWorld()->SpawnActorDeferred<AWRCreatureSpawner>(AWRCreatureSpawner::StaticClass(), T, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
-		if (!Sp) return;
-		Sp->CreatureId = Kind;
-		Sp->Count = Count;
-		// (by the body: 1.2 m an animal put a mammoth pack in a 6 m circle)
-		Sp->Radius = FMath::Max(250.f, FMath::Max(120.f, Def->Radius * 1.7f) * Sp->Count);
-		Sp->RespawnSeconds = Respawn;
-		Sp->ActivationRadius = Act;
-		Sp->bTraceGround = true;
-		Sp->Shift = Shift;
-		Sp->Tags.Add(TEXT("round_den"));
-		Sp->FinishSpawning(T);
-		++Packs;
-	};
+	DenRespawn = float(J->GetNumberField(TEXT("respawn")));
+	int32 Packs = 0;
 	const TArray<TSharedPtr<FJsonValue>>* Rows = nullptr;
+	if (J->TryGetArrayField(TEXT("noWalk"), Rows)) for (const TSharedPtr<FJsonValue>& V : *Rows) NoWalk.Add(uint8(V->AsNumber()));
 	if (J->TryGetArrayField(TEXT("dens"), Rows))
 	{
 		for (const TSharedPtr<FJsonValue>& V : *Rows)
@@ -1232,14 +1473,18 @@ void AWRRoundIsland::PlaceLife()
 			const TArray<TSharedPtr<FJsonValue>>& R = V->AsArray();
 			if (R.Num() < 4) continue;
 			const FVector At = Ground(FVector2D(R[0]->AsNumber(), R[1]->AsNumber())) + FVector(0.f, 0.f, 100.f);
-			const FName Day(*R[2]->AsString()), Night(*R[3]->AsString());
-			if (Day == Night) Spawn(Day, At, 0);
-			else
+			// (only noted here: there are thousands, each made when someone first comes near: StepLife)
+			FDen Den;
+			Den.At = At;
+			for (int32 k = 0; k < 2; ++k)
 			{
-				if (!Day.IsNone()) Spawn(Day, At, 1);
-				if (!Night.IsNone()) Spawn(Night, At + FVector(400.f, 0.f, 0.f), 2);
+				const FString Kind = R[2 + k]->AsString();
+				const FWRCreatureDef* Def = Kind.IsEmpty() ? nullptr : FWRCreatureRegistry::Get().Find(FName(*Kind));
+				if (!Kind.IsEmpty() && !Def) UE_LOG(LogWildreach, Warning, TEXT("ROUND life: no creature %s"), *Kind);
+				if (Def && !Held(Def, At)) { Den.Kind[k] = FName(*Kind); ++Packs; }
 			}
-			++Dens;
+			if (Den.Kind[0].IsNone() && Den.Kind[1].IsNone()) continue;
+			DenCells.FindOrAdd(FIntPoint(FMath::FloorToInt(At.X / LifeCell), FMath::FloorToInt(At.Y / LifeCell))).Add(Dens.Add(Den));
 		}
 	}
 	// The bosses and minis at their arenas (one each, back server.bossRespawnHours after it falls), the paths' altars
@@ -1300,7 +1545,7 @@ void AWRRoundIsland::PlaceLife()
 			}
 		}
 	}
-	UE_LOG(LogWildreach, Log, TEXT("ROUND life: %d dens (%d packs), %d roaming loops, %d bosses, %d resource nodes"), Dens, Packs, Loops, Bosses, Nodes);
+	UE_LOG(LogWildreach, Log, TEXT("ROUND life: %d dens (%d packs), %d roaming loops, %d bosses, %d resource nodes"), Dens.Num(), Packs, Loops, Bosses, Nodes);
 }
 
 void AWRRoundIsland::BuildWater()

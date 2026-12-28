@@ -1,6 +1,7 @@
 // The Corrupted wasteland's bosses (see WRVoidBosses.h). Numbers: tuning bosses.<id>, attacks.json bosses.<id>.
 #include "WRVoidBosses.h"
 #include "Wildreach.h"
+#include "WRSignificance.h"
 #include "WRAttackRows.h"
 #include "WRAttributeSet.h"
 #include "WRBoss.h"
@@ -1178,6 +1179,9 @@ void AWRVorhollowStage::BeginPlay()
 		WardUntil.SetNumZeroed(7);
 	}
 	Build();
+	// Nothing asks what these overlap: moving its 250 pieces looked for overlaps with every step.
+	TInlineComponentArray<UPrimitiveComponent*> Prims(this);
+	for (UPrimitiveComponent* P : Prims) P->SetGenerateOverlapEvents(false);
 }
 
 void AWRVorhollowStage::Build()
@@ -1384,6 +1388,7 @@ FTransform AWRVorhollowStage::PieceNow(int32 i, double T) const
 void AWRVorhollowStage::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	if (WRRest::Far(this, WRTune(TEXT("voidBosses.stageRestRange"), 60000.f))) return;
 	const double T = Now();
 	for (int32 i = 0; i < Pieces.Num(); ++i)
 	{

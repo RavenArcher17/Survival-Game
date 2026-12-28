@@ -74,6 +74,7 @@ namespace WRReportUI
 		void Construct(const FArguments& InArgs)
 		{
 			Draft = WRReport::GetDraft();
+			bNote = Draft.IsValid() && Draft->Via == TEXT("note");
 			static const FEditableTextBoxStyle Field = []()
 			{
 				FEditableTextBoxStyle S = FCoreStyle::Get().GetWidgetStyle<FEditableTextBoxStyle>("NormalEditableTextBox");
@@ -114,12 +115,12 @@ namespace WRReportUI
 							+ SVerticalBox::Slot().AutoHeight()
 							[
 								SNew(SHorizontalBox)
-								+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)[WRUI::Text(LOCTEXT("Title", "Report a problem"), WRUI::Title(22), WRUI::Ink, true)]
+								+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)[WRUI::Text(bNote ? LOCTEXT("NoteTitle", "Leave a note") : LOCTEXT("Title", "Report a problem"), WRUI::Title(22), WRUI::Ink, true)]
 								+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[WRUI::Text(FText::FromString(TEXT("Wildreach ") + (Draft.IsValid() && Draft->Context.IsValid() ? Draft->Context->GetStringField(TEXT("build")) : FString())), WRUI::Body(12, 500), WRUI::Ink3)]
 							]
 							+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 4.f * U, 0.f, 14.f * U)
 							[
-								WRUI::Text(LOCTEXT("Sub", "What happened? It goes to the developers with this picture, where you are and the last minute of play."), WRUI::Body(14, 500), WRUI::Ink2, false, true)
+								WRUI::Text(bNote ? LOCTEXT("NoteSub", "Saved with this picture, where you're standing, which way you're looking and what's in the middle of the screen.") : LOCTEXT("Sub", "What happened? It goes to the developers with this picture, where you are and the last minute of play."), WRUI::Body(14, 500), WRUI::Ink2, false, true)
 							]
 							+ SVerticalBox::Slot().AutoHeight()
 							[
@@ -136,19 +137,19 @@ namespace WRReportUI
 								+ SHorizontalBox::Slot().FillWidth(1.f).Padding(20.f * U, 0.f, 0.f, 0.f)
 								[
 									SNew(SVerticalBox)
-									+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 6.f * U)[WRUI::Text(LOCTEXT("Kind", "What kind of problem"), WRUI::Caps(13), WRUI::Ink2)]
-									+ SVerticalBox::Slot().AutoHeight()[Grid]
-									+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 14.f * U, 0.f, 6.f * U)[WRUI::Text(LOCTEXT("Note", "Your note"), WRUI::Caps(13), WRUI::Ink2)]
+									+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 6.f * U)[SNew(SBox).Visibility(bNote ? EVisibility::Collapsed : EVisibility::Visible)[WRUI::Text(LOCTEXT("Kind", "What kind of problem"), WRUI::Caps(13), WRUI::Ink2)]]
+									+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).Visibility(bNote ? EVisibility::Collapsed : EVisibility::Visible)[Grid]]
+									+ SVerticalBox::Slot().AutoHeight().Padding(0.f, bNote ? 0.f : 14.f * U, 0.f, 6.f * U)[WRUI::Text(LOCTEXT("Note", "Your note"), WRUI::Caps(13), WRUI::Ink2)]
 									+ SVerticalBox::Slot().FillHeight(1.f)
 									[
 										SNew(SBox).MinDesiredHeight(96.f * U)
 										[
 											SAssignNew(Box, SMultiLineEditableTextBox).Style(&Field).Font(WRUI::Body(15, 500)).AutoWrapText(true)
-											.HintText(LOCTEXT("Hint", "What happened, and what did you expect?"))
+											.HintText(bNote ? LOCTEXT("NoteHint", "What's wrong here, or what should it be?") : LOCTEXT("Hint", "What happened, and what did you expect?"))
 										]
 									]
 									// Quick notes: one press adds a line (again takes it out), so a report needs no typing.
-									+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 8.f * U, 0.f, 0.f)[Chips()]
+									+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 8.f * U, 0.f, 0.f)[bNote ? SNullWidget::NullWidget : Chips()]
 								]
 							]
 							+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 16.f * U, 0.f, 0.f)
@@ -161,7 +162,7 @@ namespace WRReportUI
 								]
 								+ SHorizontalBox::Slot().AutoWidth()
 								[
-									SNew(SBox).WidthOverride(190.f * U)[SNew(SWRButton).Primary(true).Text(LOCTEXT("Send", "Send report")).OnClicked_Lambda([this]() { SendNow(); return FReply::Handled(); })]
+									SNew(SBox).WidthOverride(190.f * U)[SNew(SWRButton).Primary(true).Text(bNote ? LOCTEXT("SaveNote", "Save note") : LOCTEXT("Send", "Send report")).OnClicked_Lambda([this]() { SendNow(); return FReply::Handled(); })]
 								]
 							]
 						]
@@ -190,7 +191,8 @@ namespace WRReportUI
 		{
 			// Esc cancels, Ctrl+Enter sends, even while typing (the box would take them otherwise).
 			if (E.GetKey() == EKeys::Escape) { WRReport::Cancel(); return FReply::Handled(); }
-			if (E.GetKey() == EKeys::Enter && E.IsControlDown()) { SendNow(); return FReply::Handled(); }
+			// (A note is one line and Enter; Shift+Enter starts another line.)
+			if (E.GetKey() == EKeys::Enter && (bNote ? !E.IsShiftDown() : E.IsControlDown())) { SendNow(); return FReply::Handled(); }
 			return FReply::Unhandled();
 		}
 
@@ -198,6 +200,7 @@ namespace WRReportUI
 		TSharedPtr<WRReport::FDraft> Draft;
 		TSharedPtr<SMultiLineEditableTextBox> Box;
 		int32 Kind = 0;
+		bool bNote = false;
 
 		/** The quick notes from tuning report.chips (cookpass-ui 3.3), else the cook's twelve. */
 		static TArray<FString> ChipTexts()
@@ -282,7 +285,7 @@ namespace WRReportUI
 				+ SWidgetSwitcher::Slot()
 				[
 					SNew(SHorizontalBox)
-					+ SHorizontalBox::Slot().AutoWidth()[Pair(FText::FromString(TEXT("Ctrl+Enter")), LOCTEXT("KSend", "Send"))]
+					+ SHorizontalBox::Slot().AutoWidth()[Pair(FText::FromString(bNote ? TEXT("Enter") : TEXT("Ctrl+Enter")), bNote ? LOCTEXT("KSave", "Save") : LOCTEXT("KSend", "Send"))]
 					+ SHorizontalBox::Slot().AutoWidth()[Pair(FText::FromString(TEXT("Esc")), LOCTEXT("KCancel", "Cancel"))]
 				]
 				+ SWidgetSwitcher::Slot()

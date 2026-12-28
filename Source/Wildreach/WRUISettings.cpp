@@ -18,6 +18,7 @@
 #include "WRMainMenu.h"
 #include "WRPathComponent.h"
 #include "WRPathTypes.h"
+#include "WRPathLook.h"
 #include "WRPlayerController.h"
 #include "WRSound.h"
 #include "WRUIFlow.h"   // the Game section's "Show hints"
@@ -858,12 +859,27 @@ namespace WRSettingsUI
 			return Out;
 		}
 
+		/** An ability of this character's to give a key. The list of keys remembers every ability any of your characters has
+		 *  learned (12-27: a necromancer was offered Fire bolt); in the main menu, only those with a key to clear. */
+		bool OursToBind(const FWRActionKey& A) const
+		{
+			if (A.Group != GAbilities) return false;
+			const APawn* Pawn = bInGame && PC.IsValid() ? PC->GetPawn() : nullptr;
+			const UWRPathComponent* Paths = Pawn ? UWRPathComponent::FindFor(Pawn) : nullptr;
+			if (!Paths) return !bInGame && A.Key.IsValid();
+			const FName Full(*A.Id.ToString().RightChop(8));
+			if (Paths->GetQuickSlots().Contains(Full)) return true;
+			FString PathStr, NodeStr;
+			Full.ToString().Split(TEXT("."), &PathStr, &NodeStr);
+			return UWRPathComponent::HasNode(Pawn, FName(*PathStr), FName(*NodeStr));
+		}
+
 		FString AbilitySignature() const
 		{
 			FString Sig;
 			for (const FWRActionKey& A : FWRKeyBindings::Get().Actions())
 			{
-				if (A.Group == GAbilities) Sig += A.Id.ToString() + TEXT(",");
+				if (OursToBind(A)) Sig += A.Id.ToString() + TEXT(",");
 			}
 			Sig += TEXT("|");
 			for (const FLocked& L : LockedAbilities()) Sig += L.Node.ToString() + TEXT(",");
@@ -988,7 +1004,7 @@ namespace WRSettingsUI
 			int32 N = 0;
 			for (const FWRActionKey& A : FWRKeyBindings::Get().Actions())
 			{
-				if (A.Group != GAbilities) continue;
+				if (!OursToBind(A)) continue;
 				AbilityRows->AddSlot().AutoHeight()[AbilityRow(A.Id)];
 				++N;
 			}
@@ -1021,11 +1037,22 @@ namespace WRSettingsUI
 		{
 			FName Path;
 			const FWRPathNodeDef* Node = AbilityNode(Id, Path);
-			const bool bFrost = Path == TEXT("frost");
-			const FLinearColor Col = bFrost ? WRUI::Frost : WRUI::Ember;
+			// The ability's own symbol in its path's colours, as the Paths page draws it. (12-27: every path but frost was fire's
+			// orange here, so Raise dead looked like a fire spell.)
+			const FLinearColor Col = WRPathLook::Color(Path);
 			const FText Name = LabelOf(Id);
 			const FText Sub = Node ? FText::FromString(Node->Text) : FText::GetEmpty();
-			const FString Glyph = Name.ToString().Left(1);
+			TSharedRef<SWidget> Symbol = WRUI::Text(FText::FromString(Name.ToString().Left(1)), WRUI::Title(12), Col);
+			if (Node)
+			{
+				const FString G = TEXT("Glyphs/path_") + Node->Id.ToString();
+				Symbol = SNew(SBox).WidthOverride(20.f * U).HeightOverride(20.f * U)
+				[
+					SNew(SOverlay)
+					+ SOverlay::Slot()[SNew(SImage).Image(WRUI::Image(FName(*(G + TEXT("_a"))))).ColorAndOpacity(FMath::Lerp(Col, FLinearColor::White, 0.55f))]
+					+ SOverlay::Slot()[SNew(SImage).Image(WRUI::Image(FName(*(G + TEXT("_p"))))).ColorAndOpacity(Col)]
+				];
+			}
 			return SNew(SBox).HeightOverride(38.f * U)
 			[
 				SNew(SOverlay)
@@ -1036,7 +1063,7 @@ namespace WRSettingsUI
 					SNew(SHorizontalBox)
 					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 					[
-						Disc(bFrost ? Hex(TEXT("0F1E2C")) : Hex(TEXT("301A0F")), WRUI::Text(FText::FromString(Glyph), WRUI::Title(12), Col), [this, Id]() { return IsListeningTo(Id); })
+						Disc(WRPathLook::Dark(Path, 0.16f), Symbol, [this, Id]() { return IsListeningTo(Id); })
 					]
 					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(10.f * U, 0.f, 0.f, 0.f)[WRUI::Text(Name, WRUI::Body(14, 700), WRUI::Ink)]
 					+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center).Padding(8.f * U, 2.f * U, 10.f * U, 0.f)[Ellipsis(Sub, WRUI::Body(11, 500), WRUI::Ink3)]

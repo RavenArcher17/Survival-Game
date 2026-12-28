@@ -101,6 +101,13 @@ namespace WRPathsTab
 			// Pale teal (#9FD6CF, cooks/biome-sky.md 2.18.2), lit toward the white of a gust's crest.
 			return { WRPathLook::Color(Path), Hex(TEXT("12302C")), Hex(TEXT("7FC4BA")), Hex(TEXT("E2F6F3")), Hex(TEXT("8ACFC6")), Hex(TEXT("EEFAF8")) };
 		}
+		if (Path != TEXT("fire") && !Path.IsNone())
+		{
+			// Any other path (Necromancy's bone green, the Sun's gold, the Void's violet) from its own colour. (12-27: they had
+			// fallen through to fire's orange: a necromancer's Raise dead was drawn as a flame.)
+			const FLinearColor C = WRPathLook::Color(Path);
+			return { C, WRPathLook::Dark(Path, 0.18f), FMath::Lerp(C, FLinearColor::White, 0.12f), FMath::Lerp(C, FLinearColor::White, 0.65f), C, FMath::Lerp(C, FLinearColor::White, 0.75f) };
+		}
 		return { WRUI::Ember, Hex(TEXT("45190A")), Hex(TEXT("EC7A34")), Hex(TEXT("FFCF86")), Hex(TEXT("E5843A")), Hex(TEXT("FFD7A0")) };
 	}
 

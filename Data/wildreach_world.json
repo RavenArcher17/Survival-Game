@@ -459,160 +459,6 @@
     "floor": 28.1
    },
    {
-    "id": "edge_shrine",
-    "name": "Great Shrine: the Shrine of the Edge",
-    "biome": "wasteland",
-    "great": true,
-    "at": [
-     -2403.1,
-     3364.1
-    ],
-    "map": "L_Wildreach",
-    "land": "island",
-    "yaw": 125
-   },
-   {
-    "id": "greywood_shrine",
-    "name": "Greywood Shrine",
-    "biome": "wasteland",
-    "guards": {
-     "gnawer": 8,
-     "hollowfang": 2
-    },
-    "at": [
-     -1279,
-     3251.1
-    ],
-    "map": "L_Wildreach",
-    "land": "island",
-    "yaw": -11
-   },
-   {
-    "id": "strand_shrine",
-    "name": "Strand Shrine",
-    "biome": "wasteland",
-    "guards": {
-     "gnawer": 10,
-     "riftback": 1
-    },
-    "at": [
-     -1707.6,
-     4766.6
-    ],
-    "map": "L_Wildreach",
-    "land": "island",
-    "yaw": -39
-   },
-   {
-    "id": "severance_shrine",
-    "name": "Severance West Shrine",
-    "biome": "wasteland",
-    "guards": {
-     "hollowfang": 4
-    },
-    "at": [
-     -2762.8,
-     2071.8
-    ],
-    "map": "L_Wildreach",
-    "land": "island",
-    "yaw": -21
-   },
-   {
-    "id": "east_gate_shrine",
-    "name": "East Gate Shrine",
-    "biome": "wasteland",
-    "guards": {
-     "hollowfang": 3,
-     "nullwing": 1
-    },
-    "at": [
-     -2800.6,
-     3643.2
-    ],
-    "map": "L_Wildreach",
-    "land": "island",
-    "yaw": 145
-   },
-   {
-    "id": "gy_lantern",
-    "name": "Great Shrine of the Lantern",
-    "biome": "graveyard",
-    "great": true,
-    "at": [
-     -251.1,
-     4660.2
-    ],
-    "map": "L_Wildreach",
-    "land": "island",
-    "yaw": 115
-   },
-   {
-    "id": "gy_seven_names",
-    "name": "The Seven Names",
-    "biome": "graveyard",
-    "guards": {
-     "gravehound": 3,
-     "wraithmoth": 2
-    },
-    "at": [
-     -651.9,
-     4032.5
-    ],
-    "map": "L_Wildreach",
-    "land": "island",
-    "yaw": 132
-   },
-   {
-    "id": "gy_lime_kilns",
-    "name": "The Lime Kilns",
-    "biome": "graveyard",
-    "guards": {
-     "gravehound": 4,
-     "tombback": 1
-    },
-    "at": [
-     556.8,
-     4041.4
-    ],
-    "map": "L_Wildreach",
-    "land": "island",
-    "yaw": -89
-   },
-   {
-    "id": "gy_stair_foot",
-    "name": "Foot of the Stair",
-    "biome": "graveyard",
-    "guards": {
-     "cryptstalker": 1,
-     "wraithmoth": 2
-    },
-    "at": [
-     434.2,
-     3180.6
-    ],
-    "map": "L_Wildreach",
-    "land": "island",
-    "yaw": 13
-   },
-   {
-    "id": "gy_watchers_vault",
-    "name": "The Watchers' Vault",
-    "biome": "graveyard",
-    "room": "C1",
-    "guards": {
-     "gravehound": 3,
-     "cryptstalker": 2
-    },
-    "at": [
-     -185.2,
-     3983.6
-    ],
-    "map": "L_Wildreach",
-    "land": "island",
-    "yaw": -79
-   },
-   {
     "id": "ocean_mirror_pool",
     "name": "Great Shrine of the Mirror Pool",
     "biome": "ocean",
@@ -931,6 +777,160 @@
     "map": "L_Wildreach",
     "land": "island",
     "yaw": 0
+   },
+   {
+    "id": "edge_shrine",
+    "name": "Great Shrine: the Shrine of the Edge",
+    "biome": "wasteland",
+    "great": true,
+    "at": [
+     -2403.1,
+     3364.1
+    ],
+    "map": "L_Wildreach",
+    "land": "island",
+    "yaw": 125
+   },
+   {
+    "id": "greywood_shrine",
+    "name": "Greywood Shrine",
+    "biome": "wasteland",
+    "guards": {
+     "gnawer": 8,
+     "hollowfang": 2
+    },
+    "at": [
+     -1279,
+     3251.1
+    ],
+    "map": "L_Wildreach",
+    "land": "island",
+    "yaw": -11
+   },
+   {
+    "id": "strand_shrine",
+    "name": "Strand Shrine",
+    "biome": "wasteland",
+    "guards": {
+     "gnawer": 10,
+     "riftback": 1
+    },
+    "at": [
+     -1707.6,
+     4766.6
+    ],
+    "map": "L_Wildreach",
+    "land": "island",
+    "yaw": -39
+   },
+   {
+    "id": "severance_shrine",
+    "name": "Severance West Shrine",
+    "biome": "wasteland",
+    "guards": {
+     "hollowfang": 4
+    },
+    "at": [
+     -2762.8,
+     2071.8
+    ],
+    "map": "L_Wildreach",
+    "land": "island",
+    "yaw": -21
+   },
+   {
+    "id": "east_gate_shrine",
+    "name": "East Gate Shrine",
+    "biome": "wasteland",
+    "guards": {
+     "hollowfang": 3,
+     "nullwing": 1
+    },
+    "at": [
+     -2800.6,
+     3643.2
+    ],
+    "map": "L_Wildreach",
+    "land": "island",
+    "yaw": 145
+   },
+   {
+    "id": "gy_lantern",
+    "name": "Great Shrine of the Lantern",
+    "biome": "graveyard",
+    "great": true,
+    "at": [
+     -251.1,
+     4660.2
+    ],
+    "map": "L_Wildreach",
+    "land": "island",
+    "yaw": 115
+   },
+   {
+    "id": "gy_seven_names",
+    "name": "The Seven Names",
+    "biome": "graveyard",
+    "guards": {
+     "gravehound": 3,
+     "wraithmoth": 2
+    },
+    "at": [
+     -651.9,
+     4032.5
+    ],
+    "map": "L_Wildreach",
+    "land": "island",
+    "yaw": 132
+   },
+   {
+    "id": "gy_lime_kilns",
+    "name": "The Lime Kilns",
+    "biome": "graveyard",
+    "guards": {
+     "gravehound": 4,
+     "tombback": 1
+    },
+    "at": [
+     556.8,
+     4041.4
+    ],
+    "map": "L_Wildreach",
+    "land": "island",
+    "yaw": -89
+   },
+   {
+    "id": "gy_stair_foot",
+    "name": "Foot of the Stair",
+    "biome": "graveyard",
+    "guards": {
+     "cryptstalker": 1,
+     "wraithmoth": 2
+    },
+    "at": [
+     434.2,
+     3180.6
+    ],
+    "map": "L_Wildreach",
+    "land": "island",
+    "yaw": 13
+   },
+   {
+    "id": "gy_watchers_vault",
+    "name": "The Watchers' Vault",
+    "biome": "graveyard",
+    "room": "C1",
+    "guards": {
+     "gravehound": 3,
+     "cryptstalker": 2
+    },
+    "at": [
+     -185.2,
+     3983.6
+    ],
+    "map": "L_Wildreach",
+    "land": "island",
+    "yaw": -79
    }
   ]
  },
@@ -1554,26 +1554,6 @@
    ]
   },
   {
-   "id": "maren",
-   "map": "L_Wildreach",
-   "at": [
-    -2413.6,
-    3368.6
-   ],
-   "yaw": -44,
-   "land": "island"
-  },
-  {
-   "id": "morwen",
-   "map": "L_Wildreach",
-   "at": [
-    -285.8,
-    4678.6
-   ],
-   "yaw": -146,
-   "land": "island"
-  },
-  {
    "id": "haewon",
    "map": "L_Wildreach",
    "at": [
@@ -1661,6 +1641,26 @@
     ],
     null
    ]
+  },
+  {
+   "id": "maren",
+   "map": "L_Wildreach",
+   "at": [
+    -2413.6,
+    3368.6
+   ],
+   "yaw": -44,
+   "land": "island"
+  },
+  {
+   "id": "morwen",
+   "map": "L_Wildreach",
+   "at": [
+    -285.8,
+    4678.6
+   ],
+   "yaw": -146,
+   "land": "island"
   }
  ],
  "invasions": {

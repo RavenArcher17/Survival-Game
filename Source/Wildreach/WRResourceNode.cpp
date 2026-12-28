@@ -20,6 +20,7 @@
 #include "Net/UnrealNetwork.h"
 #include "TimerManager.h"
 #include "UObject/ConstructorHelpers.h"
+#include "EngineUtils.h"
 
 // ---------------------------------------------------------------- gathering
 
@@ -131,6 +132,32 @@ bool FWRGathering::WearHeld(AWRCharacterBase* Gatherer, bool bRightTool)
 	return true;
 }
 
+bool FWRGathering::bByHand = false;
+
+bool AWRResourceNode::IsPlant() const
+{
+	return FWRGathering::ToolKindFor(ItemId).IsNone() && !ItemId.ToString().StartsWith(TEXT("sulfur"));
+}
+
+AWRResourceNode* AWRResourceNode::FindPlant(const APawn* Who, float Reach)
+{
+	AWRResourceNode* Best = nullptr;
+	if (!Who) return Best;
+	const FVector Here = Who->GetActorLocation(), Forward = Who->GetActorForwardVector().GetSafeNormal2D();
+	float BestD = Reach;
+	for (TActorIterator<AWRResourceNode> It(Who->GetWorld()); It; ++It)
+	{
+		const FVector To = It->GetActorLocation() - Here;
+		const float D = To.Size2D();
+		if (D < BestD && !It->IsDepleted() && It->IsPlant() && FMath::Abs(To.Z) < 250.f && (D < 60.f || FVector::DotProduct(To.GetSafeNormal2D(), Forward) > 0.35f))
+		{
+			BestD = D;
+			Best = *It;
+		}
+	}
+	return Best;
+}
+
 int32 FWRGathering::Gather(AWRCharacterBase* Gatherer, FName ItemId, float PerHit, bool bHeavy, const FString& Source)
 {
 	UWRInventoryComponent* Inventory = Gatherer && Gatherer->HasAuthority() ? UWRInventoryComponent::FindFor(Gatherer) : nullptr;
@@ -140,8 +167,8 @@ int32 FWRGathering::Gather(AWRCharacterBase* Gatherer, FName ItemId, float PerHi
 	}
 	// What's in the weapon hand decides: the right tool gives its yield, anything else the base rate.
 	const FWRItemStack& Held = Inventory->GetEquipped(EWREquipSlot::Weapon);
-	const FWRToolDef* Tool = HeldTool(ToolKindFor(ItemId), Held.ItemId, Held.Durability);
-	const FWRToolDef* HeldDef = FindTool(Held.ItemId);
+	const FWRToolDef* Tool = bByHand ? nullptr : HeldTool(ToolKindFor(ItemId), Held.ItemId, Held.Durability);
+	const FWRToolDef* HeldDef = bByHand ? nullptr : FindTool(Held.ItemId);
 	const bool bBrokenTool = HeldDef && !ToolKindFor(ItemId).IsNone() && HeldDef->Kind == ToolKindFor(ItemId) && Held.Durability <= 0.f;
 
 	// Tool, gathering multiplier (server) and the gathering life skills.
@@ -210,7 +237,7 @@ int32 FWRGathering::Gather(AWRCharacterBase* Gatherer, FName ItemId, float PerHi
 		}
 	}
 	// The swing wears what's in hand (after the notice, so "it broke" comes second).
-	if (Got > 0)
+	if (Got > 0 && !bByHand)
 	{
 		WearHeld(Gatherer, Tool != nullptr);
 	}

@@ -282,6 +282,12 @@ public:
 	 *  food.drink.seconds), taken as it starts, its worth (Value: freshness x a golden dish's) landing at the swallow
 	 *  if nothing stopped it; every machine sees the hand bring it to the mouth (AWRCharacter::MulticastConsume). */
 	FString StartConsume(int32 SlotIndex, float Value);
+	/** Server: the hotbar's food, drink or potion with the attack held on it (AWRCharacter::TickHeldUse): starts the same
+	 *  committed use, but the item leaves the bag at the swallow, so letting go first (StopHeld) loses nothing. bAgain: the
+	 *  button's still down after one: only while it does you good, and never a second potion. False: not started, and why. */
+	bool UseHeld(FName ItemId, bool bAgain, FString& OutSaid);
+	void StopHeld();
+	bool IsUsingHeld() const { return bHeldUse; }
 	/** What eating or drinking Def gives (hunger, water, Sated, a brew, corruption, a heal, the shared meal, the empty
 	 *  skin back): the moment it's swallowed. */
 	void ApplyConsumable(AWRCharacterBase* Character, const FWRItemDef& Def, float Value);
@@ -364,6 +370,13 @@ private:
 	UPROPERTY(Replicated) FWRItemStack EquippedRing2;
 	/** Server: UseSlot's stack, so UseCategory eats that one. */
 	int32 PreferSlot = INDEX_NONE;
+	/** Server: the use under way is the hotbar's (UseHeld), a potion, and what lands it. */
+	bool bHeldUse = false;
+	bool bHeldPotion = false;
+	bool bHeldStarting = false;
+	FTimerHandle HeldLands;
+	/** Takes one of these at the swallow, from the stack it started on if that's still there. False: none left. */
+	bool TakeHeld(FName ItemId, int32 SlotIndex);
 	/** Server time the potion belt is ready again (replicated so the HUD can show it). */
 	UPROPERTY(Replicated) float PotionReadyAt = 0.f;
 };

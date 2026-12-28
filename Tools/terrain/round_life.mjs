@@ -127,6 +127,7 @@ const OURS = new Set(Object.keys(LIFE));
 // The density the Volcanic and the Tundra were given (their dens over their ground), applied to these.
 const area = {};
 for (let gx = -6600; gx < 6600; gx += 20) for (let gy = -6600; gy < 6600; gy += 20) { const z = zoneIdAt(gx + 10, gy + 10); if (z) area[z] = (area[z] || 0) + 400; }
+LIFE_FILE.dens = LIFE_FILE.dens.filter((d) => !d[5]);   // the packs between the dens (below) are made afresh
 const vtDens = LIFE_FILE.dens.filter((d) => !OURS.has(d[4])).length;
 const vtArea = Object.entries(area).filter(([z]) => /^[VT][1-7]$/.test(z)).reduce((t, [, a]) => t + a, 0);
 const perKm2 = vtDens / (vtArea / 1e6);
@@ -162,8 +163,87 @@ for (const [z, [k, day, night]] of Object.entries(LIFE)) {
 	}
 	denCount[z] = `${n}/${want}`;
 }
+// ---- the packs between the dens (Raven 12-27: "i see no creatures around me ... styled off of the game ark survival
+// evolved"). ARK's way: animals everywhere you look, whatever land you start in; the plant eaters in numbers and in
+// herds, a hunter or two among them, near water and in the open alike. So the ground between the dens is filled too, at
+// about PER_KM2 animals (~20 within 200 m of you), each spot tested as a den's is, no two neighbours the same kind if it
+// can be helped, and nothing that hunts within CALM metres of a camp or a village you can start at. Rows end in 1.
+const PER_KM2 = 150, PACK_GAP = 78, CALM = 230;
+{
+	const CRE = read("Data/creatures.json"), rows = (Array.isArray(CRE.creatures || CRE) ? (CRE.creatures || CRE) : Object.values(CRE.creatures || CRE)).filter(Boolean);
+	const DEF = Object.fromEntries(rows.map((c) => [c.id, c]));
+	const mean = (k) => { const p = DEF[k]?.pack || [1, 1]; return (p[0] + p[1]) / 2; };
+	const hunts = (k) => DEF[k]?.behavior === "aggressive";
+	// The Volcanic's and the Tundra's tables (fire_frost_dressing.mjs LIFE), and the meadow's round Hearthmoot: grazers only.
+	const FILL = {
+		V1: [1, { pumicehog: 5, ashstrider: 4, cinderfang: 1 }, { cinderfang: 3, glowmoth: 2, pumicehog: 2 }],
+		V2: [1, { ashstrider: 3, kilnmite: 3, basaltback: 2, emberhorn: 2 }, { cinderfang: 2, glowmoth: 3, kilnmite: 1, basaltback: 1 }],
+		V3: [0.8, { kilnmite: 4, scorchwing: 2, basaltback: 2 }, { scorchwing: 2, basaltback: 2, glowmoth: 1 }],
+		V4: [0.8, { kilnmite: 3, scorchwing: 3, ashstrider: 2 }, { glowmoth: 3, scorchwing: 2 }],
+		V5: [0.6, { magmaw: 1, basaltback: 4, scorchwing: 2 }, { magmaw: 2, basaltback: 1 }],
+		V6: [1, { pumicehog: 3, emberhorn: 3, ashstrider: 2 }, { cinderfang: 2, glowmoth: 2, emberhorn: 1 }],
+		V7: [1, { emberhorn: 3, pumicehog: 3, cinderfang: 1 }, { cinderfang: 2, glowmoth: 3, pumicehog: 1 }],
+		T1: [1, { snowpuff: 5, floeback: 3, aurora_fox: 2 }, { gloomhowl: 2, aurora_fox: 3, floeback: 2 }],
+		T2: [1, { frostantler: 4, aurora_fox: 2, snowpuff: 2 }, { gloomhowl: 3, frostantler: 2, aurora_fox: 1 }],
+		T3: [0.8, { floeback: 4, rimeshell: 3, snowpuff: 2 }, { floeback: 3, glacimaw: 2 }],
+		T4: [0.6, { rimeshell: 3, glacimaw: 1, woolly_drudge: 2 }, { glacimaw: 2, rimeshell: 1 }],
+		T5: [0.5, { rimeclaw: 1, glacimaw: 1, rimeshell: 2 }, { rimeclaw: 2, rimeshell: 1 }],
+		T6: [1, { woolly_drudge: 4, frostantler: 3, snowpuff: 2 }, { gloomhowl: 2, frostantler: 2, woolly_drudge: 1 }],
+		T7: [1, { woolly_drudge: 5, frostantler: 3, aurora_fox: 1 }, { gloomhowl: 2, woolly_drudge: 2 }],
+		M: [0.5, { fernsheep: 4, dappledoe: 3, puffram: 1, truffler: 1 }, { dappledoe: 3, fernsheep: 3, truffler: 1 }],
+	};
+	for (const [z, [k, day, night]] of Object.entries(LIFE)) FILL[z] = [k, day, night];
+	for (const [z, [, day, night]] of Object.entries(FILL)) for (const id of [...Object.keys(day), ...Object.keys(night)]) if (!DEF[id]) throw new Error(`round_life: ${z} names ${id}, not a creature`);
+	const calm = (read("Data/wildreach_dressing.json").pois || []).filter((p) => p.kind === "camp" || p.kind === "village").map((p) => [p.x / 100, p.y / 100]);
+	const LAVA = new Set(["lava", "lava_crust", "acid", "quag", "d_quicksand"].map((k) => SURF[k]).filter((v) => v !== undefined));
+	const zoneArea = {}, spots = {};
+	for (let gx = -6600; gx < 6600; gx += 15) for (let gy = -6600; gy < 6600; gy += 15) {
+		const x = gx + 7.5, y = gy + 7.5, zz = zoneAt(x, y), z = zz && (zz.biome === "meadow" ? (zz.id === "meadow" ? "M" : undefined) : zz.id);
+		if (!z || !FILL[z]) continue;
+		zoneArea[z] = (zoneArea[z] || 0) + 225;
+		(spots[z] ||= []).push([x, y, rand(Math.round(gx / 15), Math.round(gy / 15), 4127)]);
+	}
+	const all = [...LIFE_FILE.dens.filter((d) => !OURS.has(d[4])), ...dens].map((d) => [d[0], d[1], d[2], d[3]]);
+	const grid = new Map(), GC = 100, put = (d) => { const q = Math.floor(d[0] / GC) + "," + Math.floor(d[1] / GC); if (!grid.has(q)) grid.set(q, []); grid.get(q).push(d); };
+	all.forEach(put);
+	const near = (x, y, r) => { const out = []; for (let i = Math.floor((x - r) / GC); i <= Math.floor((x + r) / GC); i++) for (let j = Math.floor((y - r) / GC); j <= Math.floor((y + r) / GC); j++) for (const d of grid.get(i + "," + j) || []) if (Math.hypot(d[0] - x, d[1] - y) < r) out.push(d); return out; };
+	const counts = {};
+	let packs = 0;
+	for (const [z, [k, day, night]] of Object.entries(FILL)) {
+		const avg = (t) => { const e = Object.entries(t), w = e.reduce((a, [, v]) => a + v, 0); return e.reduce((a, [id, v]) => a + v * mean(id), 0) / w; };
+		const want = Math.round(PER_KM2 * k * (zoneArea[z] || 0) / 1e6 / avg(day)) - all.filter((d) => zoneIdAt(d[0], d[1]) === z).length;
+		let n = 0;
+		for (const [x, y] of (spots[z] || []).sort((a, b) => a[2] - b[2])) {
+			if (n >= want) break;
+			const h = hAt(x, y);
+			if (h < 2 || BARE.has(surfAt(x, y)) || slopeAt(x, y) > 24) continue;
+			if (landAt(x, y) === "swamp" && [[0, 0], [12, 0], [-12, 0], [0, 12], [0, -12]].some(([dx, dy]) => swampWet(x + dx, y + dy))) continue;
+			if (!isClear(x, y, 12)) continue;
+			if ([0, 1, 2, 3, 4, 5, 6, 7].some((q) => { const c = Math.cos(q * Math.PI / 4), t = Math.sin(q * Math.PI / 4); return Math.abs(hAt(x + 12 * c, y + 12 * t) - h) > 6 || Math.abs(hAt(x + 28 * c, y + 28 * t) - h) > 12 || LAVA.has(surfAt(x + 14 * c, y + 14 * t)) || LAVA.has(surfAt(x + 30 * c, y + 30 * t)); })) continue;
+			if (near(x, y, PACK_GAP).length) continue;
+			const quiet = calm.some(([cx, cy]) => Math.hypot(cx - x, cy - y) < CALM);
+			const by = near(x, y, 150);
+			const pick = (table, col, salt) => {
+				let t = quiet ? Object.fromEntries(Object.entries(table).filter(([id]) => !hunts(id))) : table;
+				if (!Object.keys(t).length) t = quiet ? Object.fromEntries(Object.entries(day).filter(([id]) => !hunts(id))) : table;
+				if (!Object.keys(t).length) return "";
+				let id = roll(t, rand(Math.round(x), Math.round(y), salt));
+				for (let q = 1; q < 4 && by.some((d) => d[col] === id); q++) id = roll(t, rand(Math.round(x), Math.round(y), salt + 100 * q));
+				return id;
+			};
+			const d = [Math.round(x), Math.round(y), pick(day, 2, 61), pick(night, 3, 67), z, 1];
+			if (!d[2] && !d[3]) continue;
+			dens.push(d); put(d); n++; packs++;
+		}
+		counts[z] = `${n}/${want}`;
+	}
+	console.log(`packs between the dens: ${packs}: ${Object.entries(counts).map(([z, c]) => z + " " + c).join(", ")}`);
+	const beside = calm.map(([cx, cy]) => { const nb = near(cx, cy, 200).concat(dens.filter(() => false)); return nb.reduce((a, d) => a + (d[2] ? mean(d[2]) : 0), 0); });
+	console.log(`animals by day within 200 m of each camp: ${beside.map((v) => Math.round(v)).join(" ")}`);
+}
 LIFE_FILE.dens = [...LIFE_FILE.dens.filter((d) => !OURS.has(d[4])), ...dens];
 LIFE_FILE._comment = "Generated by Tools/terrain/fire_frost_dressing.mjs (the Volcanic's and the Frozen tundra's dens, roaming loops, bosses, nodes) and Tools/terrain/round_life.mjs (the Ancient forest's, the Swamp's, the Storm peaks' and the Graveyard's dens): the creature dens on the round island (map metres; each den a day pack and a night pack, kinds from spawn_regions.json given out by sub-zone) and the roaming minis' loops moved onto their lands. Read by WRRoundIsland (server). The Desert, the Ocean and the Corrupted wasteland bring out their own creatures (their land files).";
+LIFE_FILE.noWalk = ["bed", "lake_bed", "lava", "lava_crust", "acid", "crevasse", "ice", "quag", "wall_rock", "d_brine", "d_quicksand", "d_slot", "g_bed", "g_cliff", "o_pool", "o_shallows"].map((k) => SURF[k]).filter((v) => v !== undefined);
 fs.writeFileSync(path.join(root, "Data/wildreach_life.json"), JSON.stringify(LIFE_FILE));
 console.log(`life: ${dens.length} dens for the brought lands (${perKm2.toFixed(2)}/km2): ${Object.entries(denCount).map(([z, c]) => z + " " + c).join(", ")} | skipped ${JSON.stringify(why)}`);
 

@@ -5,11 +5,31 @@
 #include "WRCreature.h"
 #include "WRTuning.h"
 #include "Camera/CameraComponent.h"
+#include "Camera/PlayerCameraManager.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/SpringArmComponent.h"
+
+bool WRRest::Far(AActor* Thing, float Range, float Every)
+{
+	const UWorld* World = Thing ? Thing->GetWorld() : nullptr;
+	if (!World) return false;
+	const FVector At = Thing->GetActorLocation();
+	const double R2 = FMath::Square(double(Range));
+	bool bNear = false;
+	for (FConstPlayerControllerIterator It = World->GetPlayerControllerIterator(); It && !bNear; ++It)
+	{
+		const APlayerController* PC = It->Get();
+		if (!PC) continue;
+		if (const APawn* P = PC->GetPawn()) bNear = FVector::DistSquared(P->GetActorLocation(), At) < R2;
+		if (!bNear && PC->PlayerCameraManager && PC->IsLocalController()) bNear = FVector::DistSquared(PC->PlayerCameraManager->GetCameraLocation(), At) < R2;
+	}
+	const float Want = bNear ? 0.f : Every;
+	if (!FMath::IsNearlyEqual(Thing->GetActorTickInterval(), Want)) Thing->SetActorTickInterval(Want);
+	return !bNear;
+}
 
 bool FWRSignificanceRules::IsFar(float NearestPlayerDist, bool bWasFar, float FarRadius, float NearRadius)
 {
@@ -201,11 +221,15 @@ void UWRSignificanceSubsystem::Update()
 		}
 		const AController* C = Creature->GetController();
 		// Far only when far from every player (2D, as the wildlife sites measure).
-		bool bFar = bEnabled && !Creature->IsA<AWRBoss>() && !(C && C->IsPlayerController());
+		// (12-27) A boss too, with nobody it could be after for a long way round: the round island's fourteen ran at full
+		// rate wherever you were.
+		const bool bBoss = Creature->IsA<AWRBoss>();
+		bool bFar = bEnabled && !(C && C->IsPlayerController()) && !(bBoss && (Creature->GetAggroTarget() || Creature->IsTestControlled()));
 		for (int32 i = 0; i < Players.Num() && bFar; ++i)
 		{
 			const float D = FVector::Dist2D(Players[i].Key, Creature->GetActorLocation());
-			bFar = FWRSignificanceRules::IsFar(D, T.bFar, Players[i].Value, Players[i].Value - Margin);
+			const float Out = bBoss ? FMath::Max(Players[i].Value, WRTune(TEXT("significance.bossFarRadius"), 60000.f)) : Players[i].Value;
+			bFar = FWRSignificanceRules::IsFar(D, T.bFar, Out, Out - Margin);
 		}
 		T.bFar = bFar;
 		ApplyRate(Creature, bFar, Interval, FarStep, NetRateFar, Mode == NM_DedicatedServer);

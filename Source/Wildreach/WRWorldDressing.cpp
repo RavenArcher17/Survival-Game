@@ -1607,13 +1607,8 @@ void AWRDressing::Tick(float DeltaSeconds)
 
 // ---------------------------------------------------------------- gathering from the decoration
 
-bool AWRDressing::HarvestInFront(AWRCharacterBase* Who, float Reach, bool bHeavy)
+bool AWRDressing::FindInFront(const APawn* Who, float Reach, const TCHAR* OnlyGroup, int32& OutKind, int32& OutIndex) const
 {
-	UWRInventoryComponent* Inventory = Who ? UWRInventoryComponent::FindFor(Who) : nullptr;
-	if (!Inventory || GetWorld()->GetNetMode() == NM_Client)
-	{
-		return false;  // only survivors gather (a creature's bite near a tree doesn't fell it)
-	}
 	const FVector Here = Who->GetActorLocation();
 	const float FeetZ = Here.Z - Who->GetSimpleCollisionHalfHeight();
 	const FVector Forward = Who->GetActorForwardVector().GetSafeNormal2D();
@@ -1623,6 +1618,7 @@ bool AWRDressing::HarvestInFront(AWRCharacterBase* Who, float Reach, bool bHeavy
 	for (int32 k = 0; k < Harvestables.Num(); ++k)
 	{
 		const FHarvestKind& HK = Harvestables[k];
+		if (OnlyGroup && HK.Group != OnlyGroup) continue;
 		for (int32 dx = -1; dx <= 1; ++dx)
 		{
 			for (int32 dy = -1; dy <= 1; ++dy)
@@ -1649,7 +1645,21 @@ bool AWRDressing::HarvestInFront(AWRCharacterBase* Who, float Reach, bool bHeavy
 			}
 		}
 	}
-	if (BestKind == INDEX_NONE)
+	OutKind = BestKind;
+	OutIndex = BestIndex;
+	return BestKind != INDEX_NONE;
+}
+
+bool AWRDressing::HarvestInFront(AWRCharacterBase* Who, float Reach, bool bHeavy, const TCHAR* OnlyGroup)
+{
+	UWRInventoryComponent* Inventory = Who ? UWRInventoryComponent::FindFor(Who) : nullptr;
+	if (!Inventory || GetWorld()->GetNetMode() == NM_Client)
+	{
+		return false;  // only survivors gather (a creature's bite near a tree doesn't fell it)
+	}
+	const FVector Here = Who->GetActorLocation();
+	int32 BestKind = INDEX_NONE, BestIndex = INDEX_NONE;
+	if (!FindInFront(Who, Reach, OnlyGroup, BestKind, BestIndex))
 	{
 		return false;
 	}

@@ -77,9 +77,19 @@ public:
 	 *  the panel, its key, the pad stop, the badge and the moderation rights wait for it; typed again, all of it goes off.
 	 *  Not saved: a new connection starts without it. */
 	UPROPERTY(Replicated) bool bArmed = false;
+	/** The host of this world, using the plain commands (/fly, /ghost: WRGod::Quick) on it: no Freedom35 proof needed on
+	 *  your own world (Raven 12-27). Never set for anyone who joined someone else's. */
+	UPROPERTY(ReplicatedUsing=OnRep_Flags) bool bHost = false;
+	/** Server: they were flying before /ghost (turning it off leaves them in the air rather than dropping them). */
+	bool bFlewBeforeGhost = false;
+	/** Server: where they stood before their last /tp (/back). */
+	FVector QuickBack = FVector::ZeroVector;
+	bool bHasQuickBack = false;
 	UPROPERTY(ReplicatedUsing=OnRep_Flags) uint16 Flags = 0;
 	/** Fly speed as a multiple of god.flyBase. */
 	UPROPERTY(ReplicatedUsing=OnRep_Flags) float FlySpeed = 1.f;
+	/** Every way of moving x this: on foot, swimming, riding, flying (/speed 4; 1 = as everyone moves). */
+	UPROPERTY(Replicated) float MoveMult = 1.f;
 	/** This character used god mode once: no achievements or kill-time records from it, for good. */
 	UPROPERTY(Replicated) bool bCharacterTested = false;
 	// --- Only the owner (the panel's state line) ---
@@ -94,11 +104,13 @@ public:
 	 *  from the Volcanic camp they woke at, kilometres off.) */
 	bool bBotUnhurt = false;
 	/** A tester in god mode with this power on (or a test's unhurt walker: invulnerable and unseen). */
-	bool Has(uint16 Flag) const { return (bTester && bArmed && (Flags & Flag) != 0) || (bBotUnhurt && (Flag & (EWRGodFlag::Invulnerable | EWRGodFlag::Unseen)) != 0); }
+	bool Has(uint16 Flag) const { return (MayUse() && (Flags & Flag) != 0) || (bBotUnhurt && (Flag & (EWRGodFlag::Invulnerable | EWRGodFlag::Unseen)) != 0); }
 	/** Anything on that the head tag shows (a power, or the world's AI frozen). */
 	bool AnyOn() const { return bTester && bArmed && (Flags != 0 || bAIFrozen); }
 	/** A verified tester who has typed "god-mode" (the panel, the badge, moderation). */
 	bool IsOn() const { return bTester && bArmed; }
+	/** The powers count: a tester in god mode, or the host on their own world. */
+	bool MayUse() const { return IsOn() || bHost; }
 
 	/** Owning client only: the View page's hitboxes and aggro lines. */
 	bool bShowHitboxes = false;
@@ -162,6 +174,8 @@ namespace WRGod
 	WILDREACH_API bool IsFlying(const AActor* Who);
 	/** God flight's top speed in cm/s (0: not god-flying). Both machines agree (replicated flags). */
 	WILDREACH_API float FlySpeed(const AActor* Who);
+	/** "/speed 4": what every top speed of theirs is multiplied by (1: nothing set). Replicated, so both machines agree. */
+	WILDREACH_API float MoveMult(const AActor* Who);
 	/** Server: every creature's and boss's brain stopped. */
 	WILDREACH_API bool IsAIFrozen(const UWorld* World);
 	/** The local player is a verified tester in god mode (the panel, its key, the pad stop, the badge ask this first). */
@@ -182,6 +196,14 @@ namespace WRGod
 	/** Server: a chat line that is the gate word ("god-mode", "/god-mode") from a verified tester toggles god mode and is
 	 *  taken (true); from anyone else it's an ordinary chat line (false). */
 	WILDREACH_API bool ChatLine(AWRPlayerController* PC, const FString& Line);
+	/** The first word of a line typed in the ~ console is one of the plain commands ("fly", "/ghost"). */
+	WILDREACH_API bool IsQuick(const FString& Line);
+	/** Server: a plain command ("/fly", "/ghost", "/tp Emberwick", "/help" lists them; the slash is optional), the ones that
+	 *  stay on typed again to turn them off. For the host of the world, or a verified tester in god mode on someone else's.
+	 *  The answer goes to the ~ console, and to chat when it was typed there. False: not one of them. */
+	WILDREACH_API bool Quick(AWRPlayerController* PC, const FString& Line, bool bFromChat = false);
+	/** Server: this player hosts the world they're in (their own machine runs it). */
+	WILDREACH_API bool IsOwnWorld(const APlayerController* PC);
 	/** Server: a verified tester in god mode (moderation on any world). */
 	WILDREACH_API bool IsModerator(const APlayerController* PC);
 

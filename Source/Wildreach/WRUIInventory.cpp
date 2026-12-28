@@ -1909,7 +1909,7 @@ namespace WRInvTab
 			const FKey Next = K.Key(TEXT("HotbarNext")), Prev = K.Key(TEXT("HotbarPrev"));
 			const FString Cycle = (Next == EKeys::MouseScrollDown || Next == EKeys::MouseScrollUp) && (Prev == EKeys::MouseScrollDown || Prev == EKeys::MouseScrollUp)
 				? FString(TEXT("the mouse wheel cycles")) : FString::Printf(TEXT("%s / %s cycle"), *WRUI::KeyName(Prev).ToString(), *WRUI::KeyName(Next).ToString());
-			return FText::FromString(FString::Printf(TEXT("Keys %s-%s use an item · %s"), *First, *Last, *Cycle));
+			return FText::FromString(FString::Printf(TEXT("Keys %s-%s put a slot in your hand · %s · hold %s to eat or drink"), *First, *Last, *Cycle, *WRInput::ActionKey(TEXT("Light")).ToString()));
 		}
 
 		int32 HoveredKey() const

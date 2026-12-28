@@ -425,6 +425,8 @@ public:
 	/** One of the city's people (townsfolk, seller, guard): can't be hurt, cheap to animate, strolls. */
 	bool IsTownsfolk() const { return NpcRole == TEXT("townsfolk") || NpcRole == TEXT("seller") || NpcRole == TEXT("guard"); }
 
+	virtual bool IsPlainFolk() const override { return IsTownsfolk(); }
+
 	/** Server: the look (sex m/f, face, build, the four armour pieces and their elements). */
 	void SetLook(FName Sex, int32 InFace, int32 InBuild, const FName (&Armor)[4], const FName (&Elements)[4]);
 	/** Server, merchants: walk toward this point (none: stand). */

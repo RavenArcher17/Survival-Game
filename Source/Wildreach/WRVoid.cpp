@@ -6,6 +6,7 @@
 // stones' shadows sharpen, and they drop for 2 s. Numbers in tuning "void".
 #include "WRVoid.h"
 #include "WRVoidUnmade.h"
+#include "WRSignificance.h"
 #include "WRVoidHazards.h"
 #include "Wildreach.h"
 #include "WRAttributeSet.h"
@@ -431,7 +432,7 @@ void AWRRift::Tick(float DeltaSeconds)
 			StepAcc = 0.f;
 		}
 	}
-	if (!bBuilt) return;
+	if (!bBuilt || WRRest::Far(this, WRTune(TEXT("voidHazards.riftRestRange"), 40000.f), 0.25f)) return;
 	// Stones: bobbing on the clock; in a pulse they fall to the ground under them and lie there, then rise back.
 	const float Drop = DropNow(T);
 	for (int32 i = 0; i < Stones.Num(); ++i)

@@ -2,6 +2,7 @@
 
 #include "WRFungalHazards.h"
 #include "WRFungalCreatures.h"
+#include "WRSignificance.h"
 #include "WRFungalBosses.h"
 #include "Wildreach.h"
 #include "WRCharacterBase.h"
@@ -538,6 +539,7 @@ void AWRSporeCloud::UpdateLook()
 void AWRSporeCloud::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	if (WRRest::Far(this, WRTune(TEXT("hazards.fungal.cloudRestRange"), 15000.f), 0.25f) && GetNetMode() == NM_Client) return;
 	// Every machine: the look follows the push (eased) and the scale.
 	SetActorLocation(Centre());
 	UpdateLook();
@@ -1011,6 +1013,7 @@ void AWRSpringcap::Fire(AWRCharacterBase* Who, bool bJumped, bool bSideways)
 void AWRSpringcap::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	if (WRRest::Far(this, WRTune(TEXT("hazards.fungal.springcap.restRange"), 15000.f), 0.25f)) return;
 	const float Now = WRFungal::Now(this);
 	if (CapMesh)
 	{

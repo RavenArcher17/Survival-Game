@@ -12,11 +12,14 @@
 #include "WRPlayerController.h"
 #include "WRPlayerState.h"
 #include "WRSocial.h"
+#include "WRLand.h"
 #include "WRTuning.h"
 #include "WRWorldDressing.h"
+#include "Components/CapsuleComponent.h"
 #include "Dom/JsonObject.h"
 #include "Engine/TargetPoint.h"
 #include "EngineUtils.h"
+#include "GameFramework/Character.h"
 #include "GameFramework/GameStateBase.h"
 #include "GameFramework/PlayerStart.h"
 
@@ -151,7 +154,23 @@ namespace
 		return WRBeds::SpotAbove(Hearth, HalfHeight, Seconds);
 	}
 
-	/** Pin where the controller comes back: on top of a bed, beside a Hearth, or at the camp's start. */
+	/** Where to stand up by a boss's shrine-stone: in front of it, facing the arena as it does; else on top of it.
+	 *  (Raven 12-27: you woke at the stone's own origin, inside the rock, and could not walk out.) */
+	AActor* SpotByStone(AActor* Stone, float HalfHeight, float Seconds)
+	{
+		FVector Stand;
+		if (!WRBeds::FindStand(Stone->GetWorld(), Stone->GetActorLocation(), HalfHeight, Stone->GetActorRotation().Yaw, WRTune(TEXT("beds.stoneWakeRingCm"), 150.f), { Stone }, Stand))
+		{
+			return WRBeds::SpotAbove(Stone, HalfHeight, Seconds);
+		}
+		FActorSpawnParameters Params;
+		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		ATargetPoint* Spot = Stone->GetWorld()->SpawnActor<ATargetPoint>(Stand, FRotator(0.f, Stone->GetActorRotation().Yaw, 0.f), Params);
+		if (Spot) Spot->SetLifeSpan(Seconds);
+		return Spot;
+	}
+
+	/** Pin where the controller comes back: on top of a bed, beside a Hearth or a shrine-stone, or at the camp's start. */
 	void PinStart(AController* Controller, AActor* Where, float HalfHeight)
 	{
 		if (!Controller || !Where) return;
@@ -165,8 +184,63 @@ namespace
 		{
 			Spot = SpotByHearth(Where, HalfHeight, Keep);
 		}
+		else if (Cast<AWRRunbackStone>(Where))
+		{
+			Spot = SpotByStone(Where, HalfHeight, Keep);
+		}
 		Controller->StartSpot = Spot ? Spot : Where;
 	}
+}
+
+bool WRBeds::FindStand(const UWorld* World, const FVector& Around, float HalfHeight, float FirstYaw, float FirstRing, const TArray<const AActor*>& Ignore, FVector& OutStand)
+{
+	if (!World) return false;
+	FCollisionQueryParams Q(SCENE_QUERY_STAT(WRFindStand), false);
+	for (const AActor* A : Ignore) if (A) Q.AddIgnoredActor(A);
+	const FCollisionShape Body = FCollisionShape::MakeCapsule(38.f, HalfHeight);
+	// The first round keeps to places in plain sight of the spot (never through a wall); the second takes any.
+	for (int32 Round = 0; Round < 2; ++Round)
+	{
+		for (const float Out : { 0.f, 70.f, 170.f, 320.f, 520.f, 800.f })
+		{
+			for (int32 i = 0; i < 8; ++i)
+			{
+				const float Yaw = FirstYaw + (i % 2 ? 1.f : -1.f) * 45.f * ((i + 1) / 2);
+				const FVector At = Around + FRotator(0.f, Yaw, 0.f).Vector() * (FirstRing + Out);
+				const FVector Probe = At + FVector(0.f, 0.f, 200.f);
+				FHitResult Ground;
+				float Z = 0.f;
+				if (World->LineTraceSingleByChannel(Ground, Probe, Probe - FVector(0.f, 0.f, 520.f), ECC_Visibility, Q))
+				{
+					if (Ground.bStartPenetrating || Ground.ImpactNormal.Z < 0.72f) continue;
+					Z = Ground.ImpactPoint.Z;
+				}
+				// (a land's ground far from everyone has no collision yet: its height is a function)
+				else if (!WRLand::GroundUnder(At, Z) || FMath::Abs(Z - Around.Z) > 300.f)
+				{
+					continue;
+				}
+				const FVector Stand(At.X, At.Y, Z + HalfHeight + 5.f);
+				if (World->OverlapAnyTestByChannel(Stand, FQuat::Identity, ECC_Pawn, Body, Q)) continue;
+				if (Round == 0 && World->LineTraceTestByChannel(Around + FVector(0.f, 0.f, 120.f), Stand + FVector(0.f, 0.f, 30.f), ECC_Visibility, Q)) continue;
+				OutStand = Stand;
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+void WRBeds::StepClear(const ACharacter* Body, FVector& At)
+{
+	const UWorld* World = Body ? Body->GetWorld() : nullptr;
+	if (!World || !Body->GetCapsuleComponent()) return;
+	const float Half = Body->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+	const FCollisionQueryParams Q(SCENE_QUERY_STAT(WRStepClear), false, Body);
+	const FCollisionShape Shape = FCollisionShape::MakeCapsule(Body->GetCapsuleComponent()->GetScaledCapsuleRadius(), Half);
+	if (!World->OverlapAnyTestByChannel(At, FQuat::Identity, ECC_Pawn, Shape, Q)) return;
+	FVector Stand;
+	if (FindStand(World, At - FVector(0.f, 0.f, Half), Half, Body->GetActorRotation().Yaw, 120.f, { Body }, Stand)) At = Stand;
 }
 
 FString WRBeds::InSentence(const FString& Name)

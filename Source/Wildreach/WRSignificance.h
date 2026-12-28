@@ -8,6 +8,15 @@ class AWRCreature;
 class UCameraComponent;
 class USpringArmComponent;
 
+/** Fixed things that move or watch every frame (a rift's floating stones, a ward, a spore cloud, a boss's stage) with nobody
+ *  near them (12-27: together 6 ms of every frame in Hearthmoot, all of them kilometres off). */
+namespace WRRest
+{
+	/** First thing in its Tick: true while no player and no view is within Range cm of it, and it ticks every Every
+	 *  seconds meanwhile (every frame again once someone is). */
+	WILDREACH_API bool Far(AActor* Thing, float Range, float Every = 0.5f);
+}
+
 /** Pure rules (tests). */
 struct WILDREACH_API FWRSignificanceRules
 {

@@ -59,6 +59,8 @@ public:
 
 	/** Average frame, game, draw and GPU time over the next Seconds, then log it (FRAMESTATS ...; console wr.FrameStats). */
 	void StartFrameStats(float Seconds);
+	/** What lies along the view's ray through that point of the screen (0..1 across and down), nearest first (wr.Pick). */
+	static TArray<FString> LookedAt(UWorld* World, float FracX, float FracY, float Metres);
 
 protected:
 	virtual void BeginPlay() override;

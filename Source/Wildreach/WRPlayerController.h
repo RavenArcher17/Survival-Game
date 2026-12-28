@@ -180,6 +180,10 @@ public:
 	UFUNCTION(Exec) void WRLearn(FName Path, FName Node);
 	/** Dev/test: chat a message; toggle the map list. */
 	UFUNCTION(Exec) void WRSay(const FString& Message);
+	/** The ~ console: the plain commands (/fly, /ghost: WRGod::Quick) go to the server; everything else as usual. */
+	virtual FString ConsoleCommand(const FString& Command, bool bWriteToLog = true) override;
+	/** The chat line with a "/" typed, for the plain commands. */
+	void OpenCommandLine();
 	UFUNCTION(Exec) void WRMap();
 
 	// --- Building ---

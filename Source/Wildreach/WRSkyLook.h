@@ -218,7 +218,12 @@ namespace WRSkyLook
 				{
 					const float A = (s + (c % 2) * 0.5f) * 2.f * PI / 18.f;
 					const FVector P = C + FVector(FMath::Cos(A) * Rr, FMath::Sin(A) * Rr, Z + 8.f);
-					B.K.Add(SkShingle(0.85f + 0.25f * B.Rand(c * 18 + s)), FVector(2.f * PI * Rr / 18.f + 6.f, 46.f, 4.f), P, FRotator(-38.f, FMath::RadiansToDegrees(A) + 90.f, 0.f) );
+					// (Raven 12-27: they were pitched, which tips a shingle along the eave, so each stood up edgeways. Its
+					// length is Y, inward at this yaw; a negative roll lifts that end. A course and a half long, so the
+					// courses lap and no rafter shows through; each a little steeper or flatter than its neighbours.)
+					const float Slope = FMath::RadiansToDegrees(FMath::Atan2(280.f, R + 5.f));
+					const float Long = FMath::Sqrt(FMath::Square(280.f) + FMath::Square(R + 5.f)) / 7.f * 1.5f;
+					B.K.Add(SkShingle(0.85f + 0.25f * B.Rand(c * 18 + s)), FVector(2.f * PI * Rr / 18.f + 8.f, Long, 4.f), P, FRotator(0.f, FMath::RadiansToDegrees(A) + 90.f, -(Slope - 4.f + 1.5f * B.Rand(c * 31 + s))));
 				}
 			}
 			B.Box(C + FVector(0, 0, 25.f + H + 120.f), FVector(R * 0.7f, R * 0.7f, 120.f));

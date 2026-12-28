@@ -82,5 +82,6 @@ private:
 	UPROPERTY() TArray<TObjectPtr<class UPointLightComponent>> DayLights;
 	TArray<float> DayLightFull;
 	bool bBuiltLogged = false;
+	bool bNextNear = true;   // the nearest rock still to build is near the view (its share of a frame)
 	UPROPERTY() TObjectPtr<UMaterialInterface> GroundLook;
 };

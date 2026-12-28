@@ -56,6 +56,7 @@ private:
 	void BuildLook();
 	void StepServer();
 	float Tell = 0.f;
+	bool bRested = false;   // nobody near (WRRest), and drawn so
 	float ServerClock = 0.f;
 	TMap<TWeakObjectPtr<AActor>, float> Side;
 	TMap<TWeakObjectPtr<AActor>, float> LastThrow;
@@ -121,6 +122,7 @@ private:
 	/** Its own soft light (it hangs lit; it comes down lit). */
 	UPROPERTY(Transient) TObjectPtr<class UPointLightComponent> Lamp;
 	uint8 ShownPhase = 255;
+	bool bHung = false;     // its parts have been put in place once
 	FTimerHandle Rehang;
 };
 

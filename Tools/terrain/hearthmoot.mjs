@@ -17,6 +17,7 @@ import zlib from "zlib";
 import { fileURLToPath } from "url";
 import * as RI from "./round_island.mjs";
 import * as PLAN from "./hearthmoot_plan.mjs";
+import { makeRooms } from "./hearthmoot_rooms.mjs";
 
 const { quarters, trunks, CITY_WALL, RAD, norm, dAng, pt, bearingOf } = RI;
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
@@ -67,7 +68,9 @@ const pal = (rgb, metal = 0, rough = 0.85, glow = 0, pattern = 0) => {
 	if (!palIndex.has(key)) { palIndex.set(key, palette.length); palette.push([...rgb.map(Math.round), metal, rough, glow, pattern]); }
 	return palIndex.get(key);
 };
-const blocks = [], nightBlocks = [], solids = [], plants = [], fires = [];
+const blocks = [], nightBlocks = [], roomBlocks = [], solids = [], plants = [], fires = [];
+let into = blocks;   // (roomBlocks while a house is furnished: drawn only near)
+const inRoom = (build) => { const was = into; into = roomBlocks; try { build(); } finally { into = was; } };
 const cm = (v) => Math.round(v * 100);
 const CUBE = 0, CYL = 1, CONE = 2, SPH = 4, AWN = 5, HAY = 6, BOAT = 7, WOOD = 0, STONE = 1, CLOTH = 2, TINT = 4;   // (5-7: generated shapes, make_meshes.py)
 const frame = (x, y, z, yaw) => ({
@@ -81,15 +84,23 @@ const SINK = 2;
 function block(F, mesh, mat, [lx, ly, lz], [sx, sy, sz], { roll = 0, pitch = 0, yawAdd = 0, colour = -1, solid = false, nosink = false, night = false } = {}) {
 	if (!nosink && roll === 0 && pitch === 0 && Math.abs(lz - sz / 2) < 0.15 && mesh !== CONE) { lz -= SINK / 2; sz += SINK; }
 	const [x, y, z] = F.at(lx, ly, lz);
-	(night ? nightBlocks : blocks).push([mesh, mat, cm(x), cm(y), cm(z), cm(sx), cm(sy), cm(sz), +(F.yaw + yawAdd).toFixed(1), +pitch.toFixed(1), +roll.toFixed(1), colour]);
-	if (solid) solids.push([cm(x), cm(y), cm(z), cm(sx), cm(sy), cm(sz), +(F.yaw + yawAdd).toFixed(1)]);
+	(night ? nightBlocks : into).push([mesh, mat, cm(x), cm(y), cm(z), cm(sx), cm(sy), cm(sz), +(F.yaw + yawAdd).toFixed(1), +pitch.toFixed(1), +roll.toFixed(1), colour]);
+	if (solid) solids.push(solidRow(x, y, z, sx, sy, sz, F.yaw + yawAdd, pitch, roll));
 }
+// What you bump into: [cx, cy, cz, sx, sy, sz, yaw, (pitch, roll)]: a roof's slab and a stair's ramp are tipped.
+function solidRow(x, y, z, sx, sy, sz, yaw, pitch, roll) {
+	const row = [cm(x), cm(y), cm(z), cm(sx), cm(sy), cm(sz), +yaw.toFixed(1)];
+	if (pitch || roll) row.push(+pitch.toFixed(1), +roll.toFixed(1));
+	return row;
+}
+function solidBox(F, [lx, ly, lz], [sx, sy, sz], { pitch = 0, roll = 0, yawAdd = 0 } = {}) { const [x, y, z] = F.at(lx, ly, lz); solids.push(solidRow(x, y, z, sx, sy, sz, F.yaw + yawAdd, pitch, roll)); }
 // A fire or a light: [kind, cx, cy, cz (cm), scale]. Kinds (WRRoundIsland.cpp): 0 the hearth (burns day and night, its
 // light always on), 1 a brazier (lit at dusk, a light), 2 a lantern's light (dusk, no flame), 3 a torch (dusk, no light).
 const FIRE = { hearth: 0, brazier: 1, lantern: 2, torch: 3 };
 const fire = (kind, [x, y, z], scale = 1) => fires.push([kind, cm(x), cm(y), cm(z), +scale.toFixed(2)]);
 // Kinds 4 and 5 light rooms you walk into: a fireplace (burns always, a warm light) and a lamp (a light, always on).
 FIRE.fireplace = 4; FIRE.lamp = 5;
+FIRE.home = 6; FIRE.roomLamp = 7;   // (a house's own hearth and lantern: small lights, out unless you're close by)
 // Floors you walk on indoors: no grass grows through them (WRRoundIsland StepCover): [cx, cy, half x, half y, yaw].
 const floors = [];
 const floorBox = (F, cx, cy, hx, hy) => { const [x, y] = F.at(cx, cy, 0); floors.push([cm(x), cm(y), cm(hx), cm(hy), +F.yaw.toFixed(1)]); };
@@ -116,7 +127,7 @@ function wall(F, [ax, ay], [bx, by], thick, h, opens = [], opts = {}) {
 	const W = frame(...F.at(ax, ay, 0).slice(0, 2), F.z, F.yaw + yawAdd);
 	const os = [...opens].sort((p, q) => p.at - q.at);
 	let x = 0;
-	const piece = (x0, x1, z0, z1) => { if (x1 - x0 < 0.05 || z1 - z0 < 0.05) return; block(W, CUBE, opts.mat ?? STONE, [(x0 + x1) / 2, 0, (z0 + z1) / 2], [x1 - x0, thick, z1 - z0], { solid: true, colour: opts.colour ?? -1, nosink: z0 > 0.01 }); };
+	const piece = (x0, x1, z0, z1) => { if (x1 - x0 < 0.05 || z1 - z0 < 0.05) return; block(W, CUBE, opts.mat ?? STONE, [(x0 + x1) / 2, 0, (z0 + z1) / 2], [x1 - x0, thick, z1 - z0], { solid: true, colour: opts.colour ?? -1, nosink: opts.up || z0 > 0.01 }); };
 	for (const o of os) {
 		piece(x, o.at - o.w / 2, 0, h);
 		piece(o.at - o.w / 2, o.at + o.w / 2, 0, o.z0);
@@ -131,17 +142,18 @@ function wall(F, [ax, ay], [bx, by], thick, h, opens = [], opts = {}) {
 // A roof you can stand under: two pitched slabs (45 degrees) over a room halfD deep each side of its ridge, the ridge
 // along the frame's x from x0 to x1 at wall top z; gable ends filled at both ends (a diamond kept inside the end
 // walls' thickness, so its lower half never shows indoors). Tile courses on the slabs.
-function openRoof(F, x0, x1, cy, halfD, z, roof, endThick) {
+// gable: what the ends are filled with ({ mat, colour }: stone if not given).
+function openRoof(F, x0, x1, cy, halfD, z, roof, endThick, gable = null) {
 	const over = 0.6, run = halfD + over, slab = run * Math.SQRT2, len = x1 - x0 + 2 * over, cx = (x0 + x1) / 2, th = 0.3;
 	for (const sd of [-1, 1]) {
 		// Its plane rises from the eave (y = sd * run, z - over) to the ridge (y = 0, z + halfD).
 		const my = cy + sd * run / 2, mz = z + (halfD - over) / 2;
 		const nY = sd / Math.SQRT2, nZ = 1 / Math.SQRT2;
-		block(F, CUBE, TINT, [cx, my + nY * th / 2, mz + nZ * th / 2], [len, slab, th], { roll: sd * 45, colour: roof, nosink: true });
+		block(F, CUBE, TINT, [cx, my + nY * th / 2, mz + nZ * th / 2], [len, slab, th], { roll: sd * 45, colour: roof, nosink: true, solid: true });
 	}
 	// (The roof's own pattern draws its courses: the darker strips laid on it went.)
 	block(F, CUBE, TINT, [cx, cy, z + halfD + 0.3], [len, 0.42, 0.42], { roll: 45, colour: darker(roof, 0.85), nosink: true });
-	for (const ex of [x0, x1]) block(F, CUBE, STONE, [ex, cy, z], [endThick - 0.06, halfD * Math.SQRT2, halfD * Math.SQRT2], { roll: 45, nosink: true });
+	for (const ex of [x0, x1]) block(F, CUBE, gable?.mat ?? STONE, [ex, cy, z], [endThick - 0.06, halfD * Math.SQRT2, halfD * Math.SQRT2], { roll: 45, nosink: true, colour: gable?.colour ?? -1 });
 	// (round 9: indoors the roof was a bare slab) its trusses: a tie beam across the walls' tops, a king post up to the
 	// ridge, a rafter under each slab, and a purlin along each side and the ridge.
 	const bays = Math.max(2, Math.round((x1 - x0) / 3.6)), wood = darkWood;
@@ -225,6 +237,7 @@ const glass = pal([30, 34, 40], 0, 0.2, 0, 3), ember = pal([170, 60, 18], 0, 0.7
 const roomGlow = [pal([236, 150, 78], 0, 0.6, 0.38, 0), pal([214, 128, 64], 0, 0.6, 0.3, 0), pal([244, 172, 104], 0, 0.6, 0.45, 0)];
 const lampGlow = [pal([255, 204, 132], 0, 0.5, 1.05, 0), pal([255, 184, 104], 0, 0.5, 0.85, 0), pal([255, 220, 160], 0, 0.5, 1.25, 0)];
 const curtainLit = [pal([176, 72, 40], 0, 0.95, 0.22, 9), pal([150, 112, 56], 0, 0.95, 0.2, 9), pal([96, 104, 120], 0, 0.95, 0.16, 9)];
+const curtainDark = pal([92, 60, 44], 0, 0.95, 0, 9);
 const lanternGlow = pal([255, 188, 104], 0, 0.4, 3.2, 3), soot = pal([34, 30, 28], 0, 0.95);
 const reedGreen = pal([96, 112, 58], 0, 0.9, 0, 1), reedHead = pal([92, 64, 40], 0, 0.95, 0, 1), cloth = pal([150, 40, 40], 0, 0.95, 0, 9);
 const gateBearings = trunks.map((t) => t.bearing);
@@ -767,11 +780,16 @@ const pickKind = () => { let t = R() * 100; for (const [k, w] of KINDS) { if ((t
 const SIZES = { cottage: [[7, 9], [6, 7.5]], house: [[9, 12], [7, 9]], townhouse: [[6, 7.5], [9, 11.5]], lhouse: [[10, 13], [7, 8.5]], workshop: [[12, 15.5], [8.5, 10]], tower: [[6, 7], [6, 7]], garden: [[11, 15], [10, 13]] };
 // Windows on the street face: dark glass in a timber frame with a sill, now and then a shutter; after dusk about two
 // in five of them glow with the light of the room behind.
-function windows(F, w, d, z, n, h = 1.2) {
+// (12-27: skip = where the door is, [x, half its width]: a cottage's left window sat inside its door. open: the wall
+// has a real opening there, so no glass; after dusk a curtain hangs behind the lit pane. Returns the windows it made.)
+function windows(F, w, d, z, n, h = 1.2, { skip = null, open = false } = {}) {
+	const made = [], keep = into, none = [];
 	for (let i = 0; i < n; i++) {
-		const x = -w / 2 + w * (i + 0.5) / n;
+		const x = -w / 2 + w * (i + 0.5) / n, off = skip && Math.abs(x - skip[0]) < skip[1] + 0.7, nightWas = nightBlocks.length;
+		into = off ? none : keep;
 		if (R() < 0.85) {
-			block(F, CUBE, TINT, [x, d / 2 + 0.05, z], [0.95, 0.12, h], { colour: glass });
+			if (!off) made.push({ x, w: 0.95, z0: z - h / 2, z1: z + h / 2 });
+			if (!open) block(F, CUBE, TINT, [x, d / 2 + 0.05, z], [0.95, 0.12, h], { colour: glass });
 			block(F, CUBE, TINT, [x, d / 2 + 0.07, z + h / 2 + 0.06], [1.15, 0.14, 0.12], { colour: beam, nosink: true });
 			block(F, CUBE, TINT, [x, d / 2 + 0.12, z - h / 2 - 0.06], [1.2, 0.24, 0.12], { colour: beam, nosink: true });
 			block(F, CUBE, TINT, [x, d / 2 + 0.09, z], [0.08, 0.1, h], { colour: beam, nosink: true });
@@ -782,23 +800,34 @@ function windows(F, w, d, z, n, h = 1.2) {
 				const side = RW() < 0.5 ? -1 : 1, lamp = 0.3 + 0.2 * RW();
 				block(F, CUBE, TINT, [x + side * (0.45 - lamp / 2), d / 2 + 0.112, z - 0.12 * h], [lamp, 0.02, h * (0.45 + 0.2 * RW())], { colour: lampGlow[Math.floor(RW() * lampGlow.length)], nosink: true, night: true });
 				if (RW() < 0.3) block(F, CUBE, TINT, [x - side * 0.27, d / 2 + 0.118, z + 0.02], [0.34, 0.02, h - 0.1], { colour: curtainLit[Math.floor(RW() * curtainLit.length)], nosink: true, night: true });
+				if (open) block(F, CUBE, TINT, [x, d / 2 - 0.02, z], [0.94, 0.05, h - 0.02], { colour: curtainDark, nosink: true, night: true });
 			}
 		}
 		if (R() < 0.35) block(F, CUBE, WOOD, [x + 0.7, d / 2 + 0.06, z], [0.4, 0.1, h + 0.1], { colour: darkWood });
+		if (off) nightBlocks.length = nightWas;
 	}
+	into = keep;
+	return made;
 }
 // Windows on the back wall (and, endWindow, on a gable end) too (round 8: every house showed the street its windows and
 // the rest of the town blank walls). The same frame and sill and glass, now and then a lit room after dusk; on their own
 // random stream (RS).
-function backWindows(F, w, d, z, n, h = 1.2) {
+function backWindows(F, w, d, z, n, h = 1.2, open = false) {
+	const made = [];
 	for (let i = 0; i < n; i++) {
 		if (RS() < 0.15) continue;
 		const x = -w / 2 + w * (i + 0.5) / n;
-		block(F, CUBE, TINT, [x, -d / 2 - 0.05, z], [0.95, 0.12, h], { colour: glass, nosink: true });
+		made.push({ x, w: 0.95, z0: z - h / 2, z1: z + h / 2 });
+		if (!open) block(F, CUBE, TINT, [x, -d / 2 - 0.05, z], [0.95, 0.12, h], { colour: glass, nosink: true });
+		else block(F, CUBE, TINT, [x, -d / 2 - 0.09, z], [0.08, 0.1, h], { colour: beam, nosink: true });
 		block(F, CUBE, TINT, [x, -d / 2 - 0.07, z + h / 2 + 0.06], [1.15, 0.14, 0.12], { colour: beam, nosink: true });
 		block(F, CUBE, TINT, [x, -d / 2 - 0.12, z - h / 2 - 0.06], [1.2, 0.24, 0.12], { colour: beam, nosink: true });
-		if (RS() < 0.35) block(F, CUBE, TINT, [x, -d / 2 - 0.105, z], [0.9, 0.02, h - 0.06], { colour: roomGlow[Math.floor(RS() * roomGlow.length)], nosink: true, night: true });
+		if (RS() < 0.35) {
+			block(F, CUBE, TINT, [x, -d / 2 - 0.105, z], [0.9, 0.02, h - 0.06], { colour: roomGlow[Math.floor(RS() * roomGlow.length)], nosink: true, night: true });
+			if (open) block(F, CUBE, TINT, [x, -d / 2 + 0.02, z], [0.94, 0.05, h - 0.02], { colour: curtainDark, nosink: true, night: true });
+		}
 	}
+	return made;
 }
 function endWindow(F, w, z, side, h = 1.1) {
 	if (RS() < 0.2) return;
@@ -825,80 +854,99 @@ function halfTimber(F, w, d, z0, h) {
 // A plastered house stands on a stone footing: a plinth course a hand proud of the wall (11-22: plaster boxes met the
 // grass in a hard line).
 const plinth = (F, w, d, ox = 0, oy = 0) => block(F, CUBE, STONE, [ox, oy, 0.28], [w + 0.1, d + 0.1, 0.56], { nosink: false });
+const ROOMS = makeRooms({ block, solidBox, wall, openRoof, frame, fire, FIRE, floorBox, pal, inRoom, rng: PLAN.rng(20261227),
+	C: { CUBE, CYL, CONE, SPH, WOOD, STONE, TINT, beam, darkWood, floorWood, iron, soot, straw, lanternGlow } });
+const DOOR_W = 1.35, DOOR_H = 2.3;   // (wide and high enough to walk through without catching the frame)
+const doorway = (x, w = DOOR_W, h = DOOR_H) => ({ x, w, z0: 0, z1: h });
 function building(kind, F, w, d, look) {
 	const roof = roofPal(look), plaster = plasterPal(look.plaster), useStone = R() < 0.45;
 	const wallMat = (ground) => (ground && useStone ? [STONE, -1] : [TINT, plaster]);
 	switch (kind) {
 		case "cottage": {
 			const h = 3.8 + R() * 0.8, [m, c] = wallMat(true);
-			block(F, CUBE, m, [0, 0, h / 2], [w, d, h], { solid: true, colour: c });
-			if (m !== STONE) plinth(F, w, d);
-			gableRoof(F, w, d, h, roof);
-			door(F, -w / 4, d / 2, 1.1, 2.15);
-			windows(F, w, d, h * 0.55, 2);
-			backWindows(F, w, d, h * 0.55, 2); endWindow(F, w, h * 0.55, -1); endWindow(F, w, h * 0.55, 1);
-			if (R() < 0.7) block(F, CUBE, STONE, [w / 3, -d / 6, h + d * 0.32], [0.9, 0.9, d * 0.6 + 1]);
+			const dx = -w / 4, T = ROOMS.T, front = windows(F, w, d, h * 0.55, 2, 1.2, { skip: [dx, DOOR_W / 2], open: true });
+			const back = backWindows(F, w, d, h * 0.55, 2, 1.2, true); endWindow(F, w, h * 0.55, -1);
+			ROOMS.shell(F, w, d, h, { mat: m, colour: c, front: [doorway(dx), ...front], back });
+			if (m !== STONE) ROOMS.footing(F, w, d, dx, DOOR_W);
+			openRoof(F, -w / 2 + T / 2, w / 2 - T / 2, 0, d / 2, h, roof, T, { mat: m, colour: c });
+			ROOMS.openDoor(F, dx, d / 2, DOOR_W, DOOR_H);
+			ROOMS.cottageRoom(F, w, d, h, dx, 1);
+			R();   // (the old chimney's draw: every hearth has one now)
+			ROOMS.chimney(F, 1, w, 0.2, h + 0.4, h + d / 2 + 0.9);
 			return h + d * 0.5;
 		}
 		case "house": {
 			const h1 = 3.6, h2 = 3.2, [m] = wallMat(true);
-			block(F, CUBE, m === STONE ? STONE : TINT, [0, 0, h1 / 2], [w, d, h1], { solid: true, colour: m === STONE ? -1 : plaster });
-			if (m !== STONE) plinth(F, w, d);
+			const dx = -w / 4, T = ROOMS.T, U = frame(F.x, F.y, F.z + h1, F.yaw), D = d + 0.5;
 			// The upper storey jettied out over the street and the yard, not at the gable ends: there the roof's hidden half
 			// (one block turned 45 degrees) reached below the jetty and showed as a white wedge over the ground floor.
-			block(F, CUBE, TINT, [0, 0, h1 + h2 / 2], [w, d + 0.5, h2], { solid: true, colour: plaster });
-			halfTimber(F, w, d + 0.5, h1, h2);
-			gableRoof(F, w, d + 0.5, h1 + h2, roof);
-			door(F, -w / 4, d / 2, 1.2, 2.15);
-			windows(F, w, d, 2.1, 2); windows(F, w, d + 0.5, h1 + 1.6, 3);
-			backWindows(F, w, d, 2.1, 2); backWindows(F, w, d + 0.5, h1 + 1.6, 3); endWindow(F, w, 2.1, -1); endWindow(F, w, 2.1, 1);
-			if (R() < 0.6) block(F, CUBE, STONE, [-w / 3, 0, h1 + h2 + d * 0.3], [0.9, 0.9, d * 0.6 + 1.2]);
+			halfTimber(F, w, D, h1, h2);
+			const low = windows(F, w, d, 2.1, 2, 1.2, { skip: [dx, DOOR_W / 2], open: true }), high = windows(F, w, D, h1 + 1.6, 3, 1.2, { open: true });
+			backWindows(F, w, d, 2.1, 2); const highBack = backWindows(F, w, D, h1 + 1.6, 3, 1.2, true); endWindow(F, w, 2.1, -1);
+			const lift = (list) => list.map((q) => ({ ...q, z0: q.z0 - h1, z1: q.z1 - h1 }));
+			ROOMS.shell(F, w, d, h1 - 0.2, { mat: m === STONE ? STONE : TINT, colour: m === STONE ? -1 : plaster, front: [doorway(dx), ...low] });
+			if (m !== STONE) ROOMS.footing(F, w, d, dx, DOOR_W);
+			ROOMS.shell(U, w, D, h2, { mat: TINT, colour: plaster, front: lift(high), back: lift(highBack), up: true });
+			openRoof(F, -w / 2 + T / 2, w / 2 - T / 2, 0, D / 2, h1 + h2, roof, T, { mat: TINT, colour: plaster });
+			ROOMS.openDoor(F, dx, d / 2, DOOR_W, DOOR_H);
+			ROOMS.houseRooms(F, w, d, h1, h2);
+			R();   // (the old chimney's draw)
+			ROOMS.chimney(F, 1, w, 0.5, h1 + h2 + 0.4, h1 + h2 + D / 2 + 0.9);
 			return h1 + h2 + d * 0.5;
 		}
 		case "townhouse": {
 			const hs = 3.3, n = 3;
-			block(F, CUBE, STONE, [0, 0, hs / 2], [w, d, hs], { solid: true });
+			const side = w / 2 - DOOR_W / 2 - 0.55, shop = side > 0.9 ? [-1, 1].map((s) => ({ x: s * (w / 2 - 0.45 - Math.min(1.1, side - 0.1) / 2), w: Math.min(1.1, side - 0.1), z0: 1.0, z1: 2.2 })) : [];
+			ROOMS.shell(F, w, d, hs, { mat: STONE, front: [doorway(0), ...shop] });
 			block(F, CUBE, TINT, [0, 0, hs + (n - 1) * hs / 2], [w, d, (n - 1) * hs], { solid: true, colour: plaster });
 			for (let s = 1; s < n; s++) halfTimber(F, w, d, s * hs, hs);
 			// The gable faces the street: the ridge runs back from it.
 			gableRoof(F, w, d, n * hs, roof, 0, 0, 1);
-			door(F, 0, d / 2, 1.2, 2.25);
+			ROOMS.openDoor(F, 0, d / 2, DOOR_W, DOOR_H);
+			ROOMS.shopRoom(F, w, d, hs, 0);
 			for (let s = 1; s < n; s++) { windows(F, w, d, s * hs + 1.7, 2); backWindows(F, w, d, s * hs + 1.7, 2); }
 			return n * hs + w * 0.5;
 		}
 		case "lhouse": {
 			const h = 3.8 + R() * 0.6, [m, c] = wallMat(true), ww = d, wd = w * 0.55, side = R() < 0.5 ? -1 : 1;
-			block(F, CUBE, m, [0, 0, h / 2], [w, d, h], { solid: true, colour: c });
-			gableRoof(F, w, d, h, roof);
+			const dx = -side * w / 4, T = ROOMS.T;
 			// The wing runs back from one end, its own roof across the main one's.
 			block(F, CUBE, m, [side * (w / 2 - ww / 2), -d / 2 - wd / 2 + 0.2, h / 2], [ww, wd, h], { solid: true, colour: c });
-			if (m !== STONE) { plinth(F, w, d); plinth(F, ww, wd, side * (w / 2 - ww / 2), -d / 2 - wd / 2 + 0.2); }
+			if (m !== STONE) { ROOMS.footing(F, w, d, dx, DOOR_W); plinth(F, ww, wd - 0.7, side * (w / 2 - ww / 2), -d / 2 - wd / 2 - 0.15); }
 			gableRoof(F, ww, wd + 0.4, h, roof, side * (w / 2 - ww / 2), -d / 2 - wd / 2 + 0.2, 1);
-			door(F, -side * w / 4, d / 2, 1.1, 2.15);
-			windows(F, w, d, h * 0.55, 3);
+			const front = windows(F, w, d, h * 0.55, 3, 1.2, { skip: [dx, DOOR_W / 2], open: true });
 			endWindow(F, w, h * 0.55, -side);
+			ROOMS.shell(F, w, d, h, { mat: m, colour: c, front: [doorway(dx), ...front] });
+			openRoof(F, -w / 2 + T / 2, w / 2 - T / 2, 0, d / 2, h, roof, T, { mat: m, colour: c });
+			ROOMS.openDoor(F, dx, d / 2, DOOR_W, DOOR_H, side);
+			ROOMS.cottageRoom(F, w, d, h, dx, side);
+			ROOMS.chimney(F, side, w, 0.2, h + 0.4, h + d / 2 + 0.9);
 			return h + d * 0.5;
 		}
 		case "workshop": {
 			const h = 4.6;
-			block(F, CUBE, STONE, [0, 0, h / 2], [w, d, h], { solid: true });
-			gableRoof(F, w, d, h, roof);
-			for (const s2 of [-1, 1]) door(F, w / 6 + s2 * 0.85, d / 2, 1.6, 3.0);
+			const dx = w / 6, T = ROOMS.T, DW = 3.0, DH = 3.1;
 			// A lean-to on one end and the yard's crates and barrels.
 			block(F, CUBE, WOOD, [-w / 2 - 1.6, 0, 1.4], [3.2, d - 1, 2.8], { colour: beam });
 			block(F, CUBE, TINT, [-w / 2 - 1.6, 0, 3.0], [3.8, d - 0.4, 0.15], { roll: 0, pitch: -14, colour: slate });
 			for (let c = 0; c < 4; c++) block(F, R() < 0.5 ? CUBE : CYL, WOOD, [w / 2 - 1 - c * 1.1, d / 2 + 1.1, 0.45], [0.8, 0.8, 0.9]);
-			windows(F, w, d, 2.8, 2);
-			backWindows(F, w, d, 2.8, 2); endWindow(F, w, 2.8, 1, 1.3);
+			const front = windows(F, w, d, 2.8, 2, 1.2, { skip: [dx, DW / 2], open: true }), back = backWindows(F, w, d, 2.8, 2, 1.2, true);
+			endWindow(F, w, 2.8, 1, 1.3);
+			ROOMS.shell(F, w, d, h, { mat: STONE, front: [doorway(dx, DW, DH), ...front], back });
+			openRoof(F, -w / 2 + T / 2, w / 2 - T / 2, 0, d / 2, h, roof, T);
+			ROOMS.openDoor(F, dx, d / 2, DW, DH, 1, 2);
+			ROOMS.workRoom(F, w, d, h, dx);
+			ROOMS.chimney(F, -1, w, 0, h + 0.7, h + d / 2 + 0.9);
 			return h + d * 0.5;
 		}
 		case "tower": {
 			// Round, under its conical roof (a round cone on a square tower read wrong, 11-22).
 			const h = 12 + R() * 3, D = (w + d) / 2;
-			block(F, CYL, STONE, [0, 0, h / 2], [D, D, h], { solid: true });
+			const zr = 3.4;
+			ROOMS.towerRoom(F, D, zr, DOOR_W, DOOR_H);
+			block(F, CYL, STONE, [0, 0, (zr + h) / 2], [D, D, h - zr], { solid: true, nosink: true });
 			block(F, CONE, TINT, [0, 0, h + 3.2], [D * 1.3, D * 1.3, 6.4], { colour: roof });
-			block(F, CUBE, WOOD, [0, D / 2 - 0.02, 1.15], [1.2, 0.2, 2.3], { colour: darkWood });
-			for (let z = 4; z < h - 1; z += 3.5) windows(F, D, D - 0.12, z, 1, 1);
+			for (let z = zr + 1.6; z < h - 1; z += 3.5) windows(F, D, D - 0.12, z, 1, 1);
 			return h + 6;
 		}
 		case "garden": {
@@ -916,6 +964,7 @@ function building(kind, F, w, d, look) {
 	return 0;
 }
 const counts = {};
+const HOUSES = [];   // (WR_HOUSES=<file>: where each stands, for the walk-in check)
 {
 	const cands = [];
 	for (let y = -PLAN.CITY_INNER; y <= PLAN.CITY_INNER; y += 6.5) for (let x = -PLAN.CITY_INNER; x <= PLAN.CITY_INNER; x += 6.5) {
@@ -935,6 +984,7 @@ const counts = {};
 		if (!insideCity(fpCheck) || !offStreets(fpCheck, 0.4) || !free(fpCheck, kind === "garden" ? 1.5 : 1.0)) continue;
 		reserve(fpCheck);
 		building(kind, frame(c[0], c[1], CITY_TOP, yaw), w, d, QUARTER_LOOK[quarterOf(bearingOf(...c)).path]);
+		HOUSES.push({ kind, at: c, yaw, w, d });
 		counts[kind] = (counts[kind] || 0) + 1;
 	}
 }
@@ -1530,8 +1580,9 @@ for (const t of trunks) {
 
 fs.writeFileSync(path.join(root, "Data/hearthmoot.json"), JSON.stringify({
 	_comment: "Generated by Tools/terrain/hearthmoot.mjs from the shared plan (Tools/terrain/hearthmoot_plan.mjs; edit the scripts, not this file). Hearthmoot and its meadow, built on every machine by WRRoundIsland.cpp (no replication). blocks: [mesh 0 cube / 1 cylinder / 2 cone / 4 sphere / 5 awning / 6 haystack / 7 rowboat, mat 0 wood / 1 stone / 2 cloth / 3 trim / 4 tinted, cx, cy, cz, sx, sy, sz (game cm), yaw, pitch, roll (degrees), palette index or -1]; palette rows [r, g, b (sRGB), metal, rough, glow, pattern]; nightBlocks: the same, shown only after dusk (lit windows, lantern glass); fires: [kind 0 hearth / 1 brazier / 2 lantern light / 3 torch / 4 fireplace / 5 lamp, cx, cy, cz, scale]; floors: [cx, cy, half x, half y, yaw] rooms you walk into (no grass); people: walks {closed, pts [[x, y]]}, walkers [walk, start point, direction, name, sex, face, build, outfit], sellers [x, y, z, yaw, trade table, name, sex, face, build, outfit], standers [x, y, z, yaw, role, name, sex, face, build, outfit]; solids: [cx, cy, cz, sx, sy, sz, yaw] boxes you bump into; plants: [kind 0 tree / 1 sapling / 2 shrub, variant, cx, cy, cz (its base), yaw, scale].",
-	cityTop: CITY_TOP, palette, blocks, nightBlocks, fires, solids, plants, floors, people,
+	cityTop: CITY_TOP, palette, blocks, nightBlocks, roomBlocks, fires, solids, plants, floors, people,
 }));
-console.log(`Hearthmoot: ${blocks.length} blocks, ${nightBlocks.length} night blocks, ${fires.length} fires (${lanterns} street lanterns), ${solids.length} solids, ${plants.length} plants (${PLAN.trees.length} meadow trees, ${hedge} hedge shrubs), ${stalks} reeds, ${palette.length} colours`);
+console.log(`Hearthmoot: ${blocks.length} blocks, ${nightBlocks.length} night blocks, ${roomBlocks.length} in the rooms, ${fires.length} fires (${lanterns} street lanterns), ${solids.length} solids, ${plants.length} plants (${PLAN.trees.length} meadow trees, ${hedge} hedge shrubs), ${stalks} reeds, ${palette.length} colours`);
 console.log(`people: ${people.walkers.length} walkers on ${people.walks.length} walks, ${people.sellers.length} sellers, ${people.standers.length} standing; ${floors.length} floors`);
 console.log(`buildings: ${Object.entries(counts).map(([k, v]) => `${v} ${k}`).join(", ")}; ${quarterGreens.length} greens; fields ${PLAN.fields.length}, farms ${PLAN.farms.length}, windmills ${PLAN.windmills.length}`);
+if (process.env.WR_HOUSES) fs.writeFileSync(process.env.WR_HOUSES, JSON.stringify(HOUSES));

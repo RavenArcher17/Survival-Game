@@ -7,6 +7,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "Subsystems/WorldSubsystem.h"
+#include "WRBuildLook.h"
 #include "WRRoundIsland.generated.h"
 
 class UInstancedStaticMeshComponent;
@@ -47,6 +48,18 @@ private:
 	/** Server: the Volcanic's and the Frozen tundra's creature dens (Data/wildreach_life.json "dens": map metres, a day
 	 *  pack and a night pack each) and the roaming minis' loops on their lands ("roam"). */
 	void PlaceLife();
+	/** Server: brings the dens' packs out round each player (roundIsland.life.*): the nearest first, a few at a time, never
+	 *  close by before their eyes, no more in all than the machine can keep moving. A den's two spawners are made the first
+	 *  time anyone comes near it, and kept. */
+	void StepLife(float DeltaSeconds);
+	struct FDen { FVector At = FVector::ZeroVector; FName Kind[2]; TWeakObjectPtr<class AWRCreatureSpawner> Out[2]; bool bMade = false; };
+	void MakeDen(FDen& Den);
+	TArray<FDen> Dens;
+	TMap<FIntPoint, TArray<int32>> DenCells;
+	TSet<uint8> NoWalk;                       // ground classes no pack ambles over (water, lava, ice cracks)
+	float DenRespawn = 600.f, LifeClock = 0.f, LifeLog = 0.f;
+	struct FComer { FVector Was = FVector::ZeroVector; double Since = -100.0; };
+	TMap<TWeakObjectPtr<const class APlayerController>, FComer> Comers;   // when each player last came in from afar (joined, woke, travelled)
 	UPROPERTY() TObjectPtr<UProceduralMeshComponent> Lava;
 	/** Server: the meadow is the Commons, a safe zone (roundIsland.safeRadius). */
 	void BuildSafeZone();
@@ -73,7 +86,8 @@ private:
 	UPROPERTY() TObjectPtr<USceneComponent> NightRoot;
 	struct FFire
 	{
-		uint8 Kind = 0;               // 0 hearth, 1 brazier, 2 lantern (a light only), 3 torch (a flame only)
+		uint8 Kind = 0;               // 0 hearth, 1 brazier, 2 lantern (a light only), 3 torch (a flame only), 4 a hall's fireplace,
+		                              // 5 a hall's lamp, 6 a house's hearth, 7 a house's lantern (small lights, made only near you)
 		FVector At = FVector::ZeroVector;
 		float Scale = 1.f;
 		float Phase = 0.f;
@@ -81,6 +95,12 @@ private:
 		TWeakObjectPtr<USceneComponent> Fx;
 	};
 	TArray<FFire> Fires;
+	class UPointLightComponent* MakeFireLight(FFire& F);
+	/** The furniture of the houses you can walk into ("roomBlocks", 12-27), a cell of the town at a time: made as you come
+	 *  near (one cell a step), gone when you leave. Machines that draw. */
+	void StepRooms(const FVector& View);
+	TMap<FIntPoint, TArray<FWRLookBlock>> RoomCells;
+	UPROPERTY() TMap<FIntPoint, TObjectPtr<USceneComponent>> RoomRoots;
 	bool bNightShown = false;
 	/** The hearth's crackle now and then while you're near it. */
 	float CrackleClock = 0.f;

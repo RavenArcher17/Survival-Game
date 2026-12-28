@@ -125,6 +125,9 @@ namespace WRUI
 		if (!Brush.IsValid())
 		{
 			Brush = MakeUnique<FSlateRoundedBoxBrush>(Fill, Radius, Outline, OutlineWidth);
+			// A filled box fades with what it's in, its rim too (the rim stayed, a row of empty frames, when the HUD faded). The
+			// engine takes the rim's strength from the fill's then, so a rim round nothing or on glass keeps its own.
+			if (Fill.A > 0.9f && Outline.A > 0.9f) Brush->OutlineSettings.bUseBrushTransparency = true;
 		}
 		return Brush.Get();
 	}

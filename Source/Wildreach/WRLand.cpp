@@ -2640,6 +2640,26 @@ void AWRLand::LodTick(float DeltaSeconds)
 		const int32 MaxLevel = D.LodRanges.Num();
 		const float HalfDiag = Span * 0.7072f;
 		TArray<FLodJob> Jobs;
+		// Which chunks are near a body, from the bodies' side (12-27: every chunk asked every body, 1,700 by 300, a few ms
+		// of one frame every 0.4 s).
+		TMap<FIntPoint, float> Stand;
+		for (const FBody& B : Bodies)
+		{
+			const FIntPoint Mid = CellOf(B.At);
+			const int32 Reach = FMath::CeilToInt((B.R + HalfDiag) / Span);
+			for (int32 y = -Reach; y <= Reach; ++y)
+			{
+				for (int32 x = -Reach; x <= Reach; ++x)
+				{
+					const FIntPoint Cell = Mid + FIntPoint(x, y);
+					const FVector2D C = D.HfOrigin + (FVector2D(Cell) + FVector2D(0.5f, 0.5f)) * Span;
+					const float Dist = FMath::Max(0.f, float(FVector2D::Distance(C, B.At)) - HalfDiag);
+					if (Dist >= B.R) continue;
+					float& Best = Stand.FindOrAdd(Cell, 1e12f);
+					Best = FMath::Min(Best, Dist);
+				}
+			}
+		}
 		for (const FIntPoint& Cell : LodCells)
 		{
 			const FVector2D C = D.HfOrigin + (FVector2D(Cell) + FVector2D(0.5f, 0.5f)) * Span;
@@ -2652,13 +2672,9 @@ void AWRLand::LodTick(float DeltaSeconds)
 				Level = MaxLevel;
 				for (int32 k = 0; k < MaxLevel; ++k) if (DV < D.LodRanges[k]) { Level = k; break; }
 			}
-			bool bCol = false;
-			float DB = 1e12f;
-			for (const FBody& B : Bodies)
-			{
-				const float Dist = FMath::Max(0.f, float(FVector2D::Distance(C, B.At)) - HalfDiag);
-				if (Dist < B.R) { bCol = true; DB = FMath::Min(DB, Dist); }
-			}
+			const float* Near = Stand.Find(Cell);
+			const bool bCol = Near != nullptr;
+			const float DB = Near ? *Near : 1e12f;
 			if (bCol) Level = 0;
 			const FLodChunk* Have = LodChunks.Find(Cell);
 			if ((Have ? Have->Level : -1) == Level && (Have && Have->bCollision) == bCol) continue;
@@ -2670,7 +2686,9 @@ void AWRLand::LodTick(float DeltaSeconds)
 	}
 	// A few chunks a frame (a far one is a fraction of a near one's work); more while the island first comes in.
 	float Budget = bLodFirstPass ? 24.f : float(D.ChunksPerFrame);
-	while (LodJobs.Num() && Budget > 0.f)
+	// (12-27) and no more than a few ms of it once you're playing: running or flying fast it was long frame after long frame.
+	const double Until = bLodFirstPass ? TNumericLimits<double>::Max() : FPlatformTime::Seconds() + WRTune(TEXT("perf.groundMsPerFrame"), 2.5f) / 1000.0;
+	while (LodJobs.Num() && Budget > 0.f && FPlatformTime::Seconds() < Until)
 	{
 		const FLodJob J = LodJobs.Pop(EAllowShrinking::No);
 		FLodChunk* Have = LodChunks.Find(J.Cell);

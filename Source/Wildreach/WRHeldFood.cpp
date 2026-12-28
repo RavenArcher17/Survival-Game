@@ -11,6 +11,10 @@
 #include "WRHeroAnimInstance.h"
 #include "WRInventory.h"
 #include "WRAttributeSet.h"
+#include "WRPlayerController.h"
+#include "WRPlayerState.h"
+#include "WRResourceNode.h"
+#include "WRWorldDressing.h"
 #include "WRSound.h"
 #include "WRSurvival.h"
 #include "WRToolMesh.h"
@@ -149,6 +153,12 @@ const FWRFoodLook& FWRFoodLook::For(FName Item)
 		const FWRItemDef* Def = FWRItemRegistry::Get().Find(Item);
 		const FName Category = Def ? Def->Category : FName(TEXT("food"));
 		if (L.Shape.IsNone()) L.Shape = T.ByCategory.FindRef(Category);
+		if (L.Shape.IsNone() && Category != TEXT("food"))
+		{
+			// Held from the hotbar but nothing you eat: a rolled page for what's read, a tied pouch for the rest.
+			L.Shape = Category == TEXT("blueprint") ? FName(TEXT("scroll")) : FName(TEXT("pouch"));
+			L.Colour = Category == TEXT("blueprint") ? FLinearColor(0.72f, 0.6f, 0.4f) : FLinearColor(0.36f, 0.25f, 0.14f);
+		}
 		if (L.Shape.IsNone()) L.Shape = TEXT("fruit");
 		if (const FLinearColor* C = T.CategoryColour.Find(Category)) L.Colour = *C;
 	}
@@ -163,7 +173,7 @@ FLinearColor FWRFoodLook::Raw(FName Shape)
 
 bool FWRFoodLook::IsAlongX(FName Shape)
 {
-	return Shape == TEXT("meat") || Shape == TEXT("fish") || Shape == TEXT("skewer") || Shape == TEXT("strip") || Shape == TEXT("loaf");
+	return Shape == TEXT("meat") || Shape == TEXT("fish") || Shape == TEXT("skewer") || Shape == TEXT("strip") || Shape == TEXT("loaf") || Shape == TEXT("scroll");
 }
 
 void FWRFoodLook::Build(FWRToolMesh& M, const FWRFoodLook& L, const FVector& At, float Cooked, float S)
@@ -317,6 +327,21 @@ void FWRFoodLook::Build(FWRToolMesh& M, const FWRFoodLook& L, const FVector& At,
 		M.Tube(Seam, 0.22f * S, 4, Col * 0.45f, 0.9f);
 		return;
 	}
+	if (K == TEXT("scroll"))
+	{
+		// A rolled page: the roll with its inner turn showing at each end, a cord round its middle.
+		M.Lathe(At + FVector(-11.f, 0.f, 0.f) * S, FVector::ForwardVector, 22.f * S, { P(0.f, 1.9f * S), P(0.5f, 2.f * S), P(1.f, 1.9f * S) }, 12, Col, 0.85f, 0.f, Seed);
+		M.Lathe(At + FVector(-11.3f, 0.f, 0.f) * S, FVector::ForwardVector, 22.6f * S, { P(0.f, 1.1f * S), P(1.f, 1.1f * S) }, 10, Darker, 0.9f);
+		M.Lathe(At + FVector(-0.5f, 0.f, 0.f) * S, FVector::ForwardVector, 1.f * S, { P(0.f, 2.2f * S), P(1.f, 2.2f * S) }, 12, FLinearColor(0.35f, 0.08f, 0.05f), 0.8f);
+		return;
+	}
+	if (K == TEXT("pouch"))
+	{
+		// A small leather pouch drawn shut with a cord, its mouth puckered above it.
+		M.Lathe(At + FVector(0.f, 0.f, -5.5f * S), FVector::UpVector, 11.f * S, { PE(0.f, 2.2f * S, 1.8f * S), PE(0.15f, 4.8f * S, 3.8f * S), PE(0.45f, 5.2f * S, 4.2f * S), PE(0.72f, 2.6f * S, 2.2f * S), PE(0.8f, 1.7f * S, 1.6f * S), PE(1.f, 3.f * S, 2.6f * S) }, 14, Col, 0.75f, 0.f, Seed);
+		M.Lathe(At + FVector(0.f, 0.f, 2.9f * S), FVector::UpVector, 0.9f * S, { P(0.f, 1.95f * S), P(1.f, 1.95f * S) }, 10, FLinearColor(0.55f, 0.42f, 0.25f), 0.9f);
+		return;
+	}
 	if (K == TEXT("jar"))
 	{
 		// A clay jar: a round belly, a short neck, a cloth tied over the mouth (the colour of what's in it).
@@ -367,9 +392,70 @@ float AWRCharacter::ConsumeFraction() const
 	return T;
 }
 
+void AWRCharacter::StartReach(bool bDeep)
+{
+	const double Now = GetWorld()->GetTimeSeconds();
+	bReachDeep = bDeep;
+	ReachSeconds = FMath::Max(0.3f, WRTune(bDeep ? TEXT("anim.reach.deepSeconds") : TEXT("anim.reach.seconds"), bDeep ? 1.1f : 0.85f));
+	ReachStart = Now;
+}
+
+bool AWRCharacter::CanPickInFront() const
+{
+	const UCharacterMovementComponent* Move = GetCharacterMovement();
+	if (!IsAlive() || !Move || Move->IsSwimming() || Move->IsFalling() || GetVelocity().SizeSquared2D() > FMath::Square(WRTune(TEXT("gather.pick.stillSpeed"), 220.f)) || IsAimingRanged()) return false;
+	const double Now = GetWorld()->GetTimeSeconds();
+	if (PickLookedAt < 0.0 || Now - PickLookedAt > 0.15 || Now < PickLookedAt)
+	{
+		PickLookedAt = Now;
+		const float Reach = WRTune(TEXT("gather.pick.reach"), 170.f);
+		const AWRDressing* Dressing = UWRDressingSubsystem::FindDressing(GetWorld());
+		bPickThere = (Dressing && Dressing->CanPick(this, Reach)) || AWRResourceNode::FindPlant(this, Reach + 40.f) != nullptr;
+	}
+	return bPickThere;
+}
+
+bool AWRCharacter::PickInFront()
+{
+	if (!HasAuthority() || !IsAlive() || HasTag(WRTags::Status_Staggered)) return false;
+	const UCharacterMovementComponent* Move = GetCharacterMovement();
+	if (!Move || Move->IsSwimming() || Move->IsFalling()) return false;
+	const float Reach = WRTune(TEXT("gather.pick.reach"), 170.f);
+	const AWRDressing* Dressing = UWRDressingSubsystem::FindDressing(GetWorld());
+	if (!(Dressing && Dressing->CanPick(this, Reach)) && !AWRResourceNode::FindPlant(this, Reach + 40.f)) return false;
+	const double Now = GetWorld()->GetTimeSeconds();
+	if (Now < PickAgainAt) return true;   // the hand is still at the last one
+	PickAgainAt = Now + WRTune(TEXT("gather.pick.everySeconds"), 0.8f);
+	MulticastBodyOneShot(TEXT("gather"));
+	// What comes off it comes at the pluck, not at the press.
+	GetWorldTimerManager().SetTimer(PickTimer, FTimerDelegate::CreateWeakLambda(this, [this, Reach]()
+	{
+		if (!IsAlive()) return;
+		const TGuardValue<bool> ByHand(FWRGathering::bByHand, true);
+		if (AWRResourceNode* Plant = AWRResourceNode::FindPlant(this, Reach + 40.f))
+		{
+			Plant->Harvest(this, false);
+		}
+		else if (AWRDressing* At = UWRDressingSubsystem::FindDressing(GetWorld()))
+		{
+			At->HarvestInFront(this, Reach + 30.f, false, TEXT("shrub"));
+		}
+	}), FMath::Max(0.05f, WRTune(TEXT("gather.pick.pluckSeconds"), 0.36f)), false);
+	return true;
+}
+
 void AWRCharacter::FillConsumeInput(FWRHeroAnimInput& H)
 {
 	const FWRTuning& T = FWRTuning::Get();
+	{
+		// The reach: out in a quarter of it, two plucks, back over the last third.
+		const float P = ReachSeconds > 0.f ? static_cast<float>((GetWorld()->GetTimeSeconds() - ReachStart) / ReachSeconds) : 2.f;
+		const auto Smooth = [](float X) { X = FMath::Clamp(X, 0.f, 1.f); return X * X * (3.f - 2.f * X); };
+		const auto Bump = [&Smooth](float X, float C, float W) { return Smooth(1.f - FMath::Abs(X - C) / W); };
+		H.Reach = P >= 0.f && P < 1.f ? Smooth(P / 0.28f) * Smooth((1.f - P) / 0.34f) : 0.f;
+		H.ReachDeep = bReachDeep ? 1.f : 0.f;
+		H.ReachPluck = H.Reach > 0.f ? FMath::Max(Bump(P, 0.42f, 0.12f), bReachDeep ? 0.f : Bump(P, 0.66f, 0.12f)) : 0.f;
+	}
 	const float Frac = ConsumeFraction();
 	H.Consume = 0.f;
 	H.ConsumeBite = 0.f;
@@ -389,6 +475,14 @@ void AWRCharacter::FillConsumeInput(FWRHeroAnimInput& H)
 			}
 		}
 	}
+	// Let go part way, or knocked off it: the hand comes down from the mouth over a fifth of a second, never in one frame.
+	const float ConsumeDt = GetWorld()->GetDeltaSeconds();
+	ConsumeBlend = Frac >= 0.f ? H.Consume : FMath::Max(0.f, ConsumeBlend - ConsumeDt / 0.2f);
+	H.Consume = ConsumeBlend;
+	// The hotbar's item carried ready in front of you, unless the hands are at something else.
+	const bool bCarryItem = HoldsReady() && GetWorld()->GetTimeSeconds() >= BodyOneShotUntil && !GetCharacterMovement()->IsSwimming() && H.Seat < 0.01f && H.Climb < 0.01f && H.Crew < 0.01f;
+	CarryBlend = FMath::FInterpConstantTo(CarryBlend, bCarryItem ? 1.f : 0.f, ConsumeDt, 1.f / FMath::Max(0.05f, T.Num(TEXT("food.carry.easeSeconds"), 0.2f)));
+	H.Carry = CarryBlend * CarryBlend * (3.f - 2.f * CarryBlend);
 	// Asleep on the bed: the breath (rest.breathHz).
 	const UWRSurvivalComponent* Survival = UWRSurvivalComponent::For(this);
 	H.Sleep = bSleepPose ? 1.f : 0.f;
@@ -410,26 +504,22 @@ void AWRCharacter::TickConsumeLook(float DeltaSeconds)
 	TickBodyNeeds();
 	const float Frac = ConsumeFraction();
 	const bool bActive = Frac >= 0.f && Body && Body->IsVisible();
-	if (!bActive)
+	// Eaten with the right hand (Aaron 11-16, r-lefthand: Monster Hunter's way): the weapon or tool in it is put away for
+	// the use and comes back after (RefreshStow); the left keeps its shield or torch, carried at the chest.
+	bOffHandStowed = bActive;
+	// Held from the hotbar and not being had: it stays in the hand, out of the way while the hands do something else.
+	const bool bHeld = !bActive && HoldsReady() && Body && Body->IsVisible() && !bWorkStowed && GetWorld()->GetTimeSeconds() >= BodyOneShotUntil;
+	if (!bActive && Frac < 0.f && ConsumeSeconds > 0.f && GetWorld()->GetTimeSeconds() - ConsumeStart > ConsumeSeconds)
+	{
+		ConsumeItem = NAME_None;
+		ConsumeSeconds = 0.f;
+	}
+	if (!bActive && !bHeld)
 	{
 		if (FoodMesh && FoodMesh->IsVisible()) FoodMesh->SetVisibility(false);
-		if (bOffHandStowed)
-		{
-			// The weapon (or the tool) comes back to the right hand (unless crafting by hand has the hands now).
-			bOffHandStowed = false;
-			if (!bWorkStowed)
-			{
-				if (WeaponMesh) WeaponMesh->SetHiddenInGame(false);
-				if (ToolMesh) ToolMesh->SetHiddenInGame(false);
-			}
-		}
-		if (Frac < 0.f && ConsumeSeconds > 0.f && GetWorld()->GetTimeSeconds() - ConsumeStart > ConsumeSeconds)
-		{
-			ConsumeItem = NAME_None;
-			ConsumeSeconds = 0.f;
-		}
 		return;
 	}
+	const FName Item = bActive ? ConsumeItem : HeldItem;
 
 	if (!FoodMesh)
 	{
@@ -441,23 +531,15 @@ void AWRCharacter::TickConsumeLook(float DeltaSeconds)
 		FoodMesh->SetUsingAbsoluteLocation(true);
 		FoodMesh->SetUsingAbsoluteRotation(true);
 	}
-	const FWRFoodLook& Look = FWRFoodLook::For(ConsumeItem);
-	if (FoodMeshFor != ConsumeItem)
+	const FWRFoodLook& Look = FWRFoodLook::For(Item);
+	if (FoodMeshFor != Item)
 	{
-		FoodMeshFor = ConsumeItem;
+		FoodMeshFor = Item;
 		FWRToolMesh M;
 		FWRFoodLook::Build(M, Look, FVector::ZeroVector);
 		M.ApplyTo(FoodMesh);
 	}
 	FoodMesh->SetVisibility(true);
-	// Eaten with the right hand (Aaron 11-16, r-lefthand: Monster Hunter's way): the weapon or tool in it is put away for
-	// the use and comes back after; the left keeps its shield or torch (the light keeps burning, carried at the chest).
-	if (!bOffHandStowed)
-	{
-		bOffHandStowed = true;
-		if (WeaponMesh) WeaponMesh->SetHiddenInGame(true);
-		if (ToolMesh) ToolMesh->SetHiddenInGame(true);
-	}
 
 	// In the right hand's palm (the bone runs toward the fingers along its X): food held across the face with its far end
 	// tipped up toward the left, standing things upright and tipped toward the mouth (a drink's neck to the lips, more as
@@ -466,18 +548,31 @@ void AWRCharacter::TickConsumeLook(float DeltaSeconds)
 	const FVector Fwd = GetActorForwardVector().GetSafeNormal2D();
 	const FVector Right = GetActorRightVector().GetSafeNormal2D();
 	const FVector Palm = Hand.GetLocation() + Hand.GetUnitAxis(EAxis::X) * 8.f;
-	FRotator Rot;
+	// Carried ready (the hotbar's, not being had): a long thing stands out of the fist up and forward, held nearer its end;
+	// the rest upright, on the palm's inner side. The two blend as the hand goes up and comes down.
+	FQuat Rot, Carried;
+	FVector CarriedAt = Palm;
 	if (FWRFoodLook::IsAlongX(Look.Shape))
 	{
-		Rot = FRotationMatrix::MakeFromXZ((-Right * 0.85f + FVector::UpVector * 0.45f - Fwd * 0.15f).GetSafeNormal(), FVector::UpVector).Rotator();
+		Rot = FRotationMatrix::MakeFromXZ((-Right * 0.85f + FVector::UpVector * 0.45f - Fwd * 0.15f).GetSafeNormal(), FVector::UpVector).ToQuat();
+		const FVector Along = (FVector::UpVector * 0.72f + Fwd * 0.62f - Right * 0.22f).GetSafeNormal();
+		Carried = FRotationMatrix::MakeFromXZ(Along, -Fwd).ToQuat();
+		CarriedAt += Along * (Look.Shape == TEXT("meat") || Look.Shape == TEXT("skewer") ? 9.f : 3.f);
 	}
 	else
 	{
 		const float Tilt = bConsumeDrink ? 25.f + 65.f * FMath::Clamp((Frac - 0.15f) / 0.5f, 0.f, 1.f) : (Look.Shape == TEXT("bowl") ? 35.f : 10.f);
 		const FVector Up = FVector::UpVector.RotateAngleAxis(-Tilt, Right);   // the top tips back toward the face
-		Rot = FRotationMatrix::MakeFromZX(Up, Fwd).Rotator();
+		Rot = FRotationMatrix::MakeFromZX(Up, Fwd).ToQuat();
+		Carried = FRotationMatrix::MakeFromZX((FVector::UpVector + Fwd * 0.12f).GetSafeNormal(), Fwd).ToQuat();
+		CarriedAt += -Right * 2.f + FVector::UpVector * (Look.Shape == TEXT("bowl") ? 2.f : 1.f);
 	}
-	FoodMesh->SetWorldLocationAndRotation(Palm, Rot);
+	const float AtMouth = FMath::Clamp(ConsumeBlend, 0.f, 1.f);
+	FoodMesh->SetWorldLocationAndRotation(FMath::Lerp(CarriedAt, Palm, AtMouth), FQuat::Slerp(Carried, Rot, AtMouth));
+	if (!bActive)
+	{
+		return;
+	}
 
 	// The bites and chews (each machine plays its own; the swallow comes from the server as the worth lands).
 	if (!bConsumeDrink)
@@ -493,6 +588,112 @@ void AWRCharacter::TickConsumeLook(float DeltaSeconds)
 			++ConsumeBitesPlayed;
 		}
 	}
+}
+
+// ---------------------------------------------------------------- held from the hotbar
+
+bool AWRCharacter::IsEaten(FName Item)
+{
+	const FWRItemDef* Def = Item.IsNone() ? nullptr : FWRItemRegistry::Get().Find(Item);
+	return Def && Def->IsUsable() && (Def->Category == TEXT("food") || Def->Category == TEXT("drink") || Def->Category == TEXT("potion"));
+}
+
+bool AWRCharacter::HoldsReady() const
+{
+	return !HeldItem.IsNone() && !IsRangedOut() && !bSleepPose && IsAlive() && !HasTag(WRTags::State_Attacking) && !HasTag(WRTags::State_Blocking);
+}
+
+void AWRCharacter::SetHeldItem(FName Item)
+{
+	if (HeldItem == Item) return;
+	UseHeld(false);
+	HeldItem = Item;
+	if (!HasAuthority()) ServerSetHeldItem(Item);
+}
+
+void AWRCharacter::ServerSetHeldItem_Implementation(FName Item)
+{
+	if (HeldItem == Item) return;
+	ServerUseHeld_Implementation(false);
+	HeldItem = Item;
+}
+
+void AWRCharacter::UseHeld(bool bDown)
+{
+	if (!bDown)
+	{
+		if (!bHeldLocal) return;
+		bHeldLocal = false;
+		ServerUseHeld(false);
+		return;
+	}
+	if (HeldItem.IsNone()) return;
+	if (IsEaten(HeldItem))
+	{
+		bHeldLocal = true;
+		ServerUseHeld(true);
+		return;
+	}
+	// Read, set down, thrown, socketed...: once a press, as from the bag.
+	AWRPlayerController* PC = Cast<AWRPlayerController>(Controller);
+	const AWRPlayerState* PS = GetPlayerState<AWRPlayerState>();
+	const UWRInventoryComponent* Inv = PS ? PS->GetInventory() : nullptr;
+	const int32 Slot = Inv ? Inv->GetSlots().IndexOfByPredicate([this](const FWRItemStack& S) { return !S.IsEmpty() && S.ItemId == HeldItem; }) : INDEX_NONE;
+	if (PC && Slot != INDEX_NONE) PC->SendCommand(FString::Printf(TEXT("slot %d"), Slot));
+}
+
+void AWRCharacter::ServerUseHeld_Implementation(bool bDown)
+{
+	bHeldDown = bDown;
+	bHeldFresh = bDown;
+	if (bDown)
+	{
+		TickHeldUse();
+		return;
+	}
+	AWRPlayerState* PS = GetPlayerState<AWRPlayerState>();
+	if (UWRInventoryComponent* Inv = PS ? PS->GetInventory() : nullptr) Inv->StopHeld();
+}
+
+void AWRCharacter::TickHeldUse()
+{
+	// Server: the attack down on food, a drink or a potion. One after another for as long as it's held and does you good;
+	// knocked off it, it starts again once you've your feet back.
+	if (!bHeldDown) return;
+	AWRPlayerState* PS = GetPlayerState<AWRPlayerState>();
+	UWRInventoryComponent* Inv = PS ? PS->GetInventory() : nullptr;
+	if (!Inv || !IsAlive() || HeldItem.IsNone())
+	{
+		bHeldDown = false;
+		return;
+	}
+	if (Inv->IsUsingHeld() || HasTag(WRTags::State_Drinking) || HasTag(WRTags::Status_Staggered) || HasTag(WRTags::Status_Frozen)
+		|| HasTag(WRTags::State_Dodging) || HasTag(WRTags::State_Attacking) || HasTag(WRTags::State_Blocking))
+	{
+		return;
+	}
+	FString Said;
+	if (Inv->UseHeld(HeldItem, !bHeldFresh, Said))
+	{
+		bHeldFresh = false;
+		return;
+	}
+	if (bHeldFresh && !Said.IsEmpty())
+	{
+		if (AWRPlayerController* PC = Cast<AWRPlayerController>(Controller)) PC->ClientNotify(Said);
+	}
+	bHeldDown = false;
+}
+
+void AWRCharacter::RefreshStow()
+{
+	if (GetNetMode() == NM_DedicatedServer) return;
+	// The weapon or the tool is out of sight while the hand works (crafting), eats, or holds something from the hotbar; at
+	// any other time it's in sight. (One rule read afresh each frame: each of these used to hide and show it itself, so a
+	// missed ending left the sword gone from the hand.)
+	const bool bHide = bWorkStowed || bOffHandStowed || HoldsReady();
+	if (WeaponMesh && WeaponMesh->bHiddenInGame != bHide) WeaponMesh->SetHiddenInGame(bHide);
+	if (ToolMesh && ToolMesh->bHiddenInGame != bHide) ToolMesh->SetHiddenInGame(bHide);
 }
 
 void AWRCharacter::TickBodyNeeds()

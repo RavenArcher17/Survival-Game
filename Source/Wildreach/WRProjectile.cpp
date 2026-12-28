@@ -318,6 +318,12 @@ void AWRProjectile::OnHit(UPrimitiveComponent* HitComp, AActor* OtherActor, UPri
 	{
 		return;
 	}
+	// The shot never sweeps into whoever loosed it, but they can run (or fly) into it in the frame it leaves the string:
+	// that bump isn't a hit. (Raven 12-27: arrows shot on the move struck the archer and were gone.)
+	if (OtherActor && OtherActor == GetInstigator() && Hit.Instigator == OtherActor)
+	{
+		return;
+	}
 	bSpent = true;
 
 	AWRCharacterBase* Target = Cast<AWRCharacterBase>(OtherActor);

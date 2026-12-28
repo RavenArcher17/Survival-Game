@@ -252,8 +252,7 @@ void AWRCharacter::TickWorkLook(float DeltaSeconds)
 	if (bShow != bWorkStowed)
 	{
 		bWorkStowed = bShow;
-		if (WeaponMesh) WeaponMesh->SetHiddenInGame(bShow);
-		if (ToolMesh) ToolMesh->SetHiddenInGame(bShow);
+		// (the weapon and the tool: AWRCharacter::RefreshStow)
 		if (ShieldMesh) ShieldMesh->SetHiddenInGame(bShow);
 		if (LightMesh) LightMesh->SetHiddenInGame(bShow, true);
 	}

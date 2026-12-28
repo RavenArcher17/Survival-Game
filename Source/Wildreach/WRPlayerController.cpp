@@ -93,9 +93,24 @@ void AWRPlayerController::BeginPlay()
 	}
 }
 
+FString AWRPlayerController::ConsoleCommand(const FString& Command, bool bWriteToLog)
+{
+	if (WRGod::IsQuick(Command))
+	{
+		ServerCommand(TEXT("quick ") + Command.TrimStartAndEnd());
+		return FString();
+	}
+	return Super::ConsoleCommand(Command, bWriteToLog);
+}
+
 void AWRPlayerController::OpenChat()
 {
 	SWRChatBox::Open(this);
+}
+
+void AWRPlayerController::OpenCommandLine()
+{
+	SWRChatBox::Open(this, TEXT("/"));
 }
 
 void AWRPlayerController::ServerChat_Implementation(const FString& Message)
@@ -108,6 +123,11 @@ void AWRPlayerController::ServerChat_Implementation(const FString& Message)
 	}
 	// The testers' gate word (WRGod::ChatLine): "god-mode" from a verified tester toggles god mode and never reaches chat.
 	if (WRGod::ChatLine(this, Clean))
+	{
+		return;
+	}
+	// "/fly" and "/ghost" work here too (with the slash: the plain words are just talk).
+	if (Clean.StartsWith(TEXT("/")) && WRGod::Quick(this, Clean, true))
 	{
 		return;
 	}
@@ -140,12 +160,12 @@ void AWRPlayerController::ServerChat_Implementation(const FString& Message)
 		}
 		else
 		{
-			ClientNotify(TEXT("Chat: /g everyone, /l nearby, /c your clan, /w name to whisper, /r to reply"));
+			ClientNotify(TEXT("Chat: /g everyone, /l nearby, /c your clan, /w name to whisper, /r to reply. /help lists the commands"));
 			return;
 		}
 		Clean = Rest.TrimStartAndEnd();
 		// (The chip's channel rides in front: "/l god-mode" is the gate word too.)
-		if (WRGod::ChatLine(this, Clean))
+		if (WRGod::ChatLine(this, Clean) || (Clean.StartsWith(TEXT("/")) && WRGod::Quick(this, Clean, true)))
 		{
 			return;
 		}
@@ -359,6 +379,12 @@ void AWRPlayerController::BindKeys()
 	Bind(TEXT("Artifacts"), IE_Pressed, &AWRPlayerController::ToggleArtifacts);
 	Bind(TEXT("Deeds"), IE_Pressed, &AWRPlayerController::ToggleDeeds);
 	Bind(TEXT("Chat"), IE_Pressed, &AWRPlayerController::OpenChat);
+	// "/" opens the chat line with the slash typed: /fly, /tp... So does ~ in a build without the engine's console (the
+	// players' one).
+	if (Keys.WhoUses(EKeys::Slash).IsNone()) InputComponent->BindKey(EKeys::Slash, IE_Pressed, this, &AWRPlayerController::OpenCommandLine);
+#if !ALLOW_CONSOLE
+	if (Keys.WhoUses(EKeys::Tilde).IsNone()) InputComponent->BindKey(EKeys::Tilde, IE_Pressed, this, &AWRPlayerController::OpenCommandLine);
+#endif
 	Bind(TEXT("Build"), IE_Pressed, &AWRPlayerController::ToggleBuildMenu);
 	Bind(TEXT("Snap"), IE_Pressed, &AWRPlayerController::ToggleSnap);
 	Bind(TEXT("Demolish"), IE_Pressed, &AWRPlayerController::ToggleDemolish);
@@ -403,7 +429,7 @@ void AWRPlayerController::BindKeys()
 	{
 		BindLambda(Keys.Key(FName(*FString::Printf(TEXT("Hotbar%d"), i + 1))), IE_Pressed, [this, i]()
 		{
-			if (UI) UI->UseHotbar(i);
+			if (UI) UI->SelectHotbar(i);
 			else if (AWRCharacter* C = Cast<AWRCharacter>(GetPawn())) { C->PressAbilityInput(static_cast<EWRAbilityInput>(static_cast<int32>(EWRAbilityInput::Slot1) + i)); C->ReleaseAbilityInput(static_cast<EWRAbilityInput>(static_cast<int32>(EWRAbilityInput::Slot1) + i)); }
 		});
 	}
@@ -1439,6 +1465,11 @@ void AWRPlayerController::ServerCommand_Implementation(const FString& Command)
 		if (Args.Num() > 0 && Args[0] == TEXT("god"))
 		{
 			WRGod::Run(this, Args);
+			return;
+		}
+		if (Args.Num() > 1 && Args[0] == TEXT("quick"))
+		{
+			WRGod::Quick(this, Command.TrimStart().RightChop(5));   // the ~ console's /fly and /ghost
 			return;
 		}
 #if !WITH_EDITOR

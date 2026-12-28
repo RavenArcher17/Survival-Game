@@ -41,6 +41,8 @@ struct WILDREACH_API FWRGathering
 	/** A blade in hand: a hatchet or a sword that isn't broken (a body gives it its whole share). */
 	static bool IsSharp(const FWRItemStack& Held);
 	/** Server: one hit's worth of ItemId into the gatherer's bag (held tool, server multiplier, life skills). Returns how many went in. */
+	/** Set while a hand is picking (E on a bush): what's in the weapon hand neither helps nor wears. Server, game thread. */
+	static bool bByHand;
 	static int32 Gather(AWRCharacterBase* Gatherer, FName ItemId, float PerHit, bool bHeavy, const FString& Source);
 	/** Server: the held tool or weapon wears for one gathering hit (gather.tools.wearPerHit for the right tool,
 	 *  wearOther for anything else). Returns true if that hit broke it. */
@@ -70,6 +72,10 @@ public:
 
 	/** Server: a melee swing landed on this node. */
 	void Harvest(AWRCharacterBase* Gatherer, bool bHeavy);
+	/** A plant: picked with the hand (E), not chopped or mined. */
+	bool IsPlant() const;
+	/** The nearest plant that can be picked in front of Who within Reach (cm, centre to centre), or null. */
+	static AWRResourceNode* FindPlant(const class APawn* Who, float Reach);
 	/** Server: a mining charge went off in it (FWRRaiding): all it had left x YieldMult lies in a heap where it stood
 	 *  (loose on the ground for anyone), and it's spent until it grows back. */
 	void Blast(AWRCharacterBase* By, const FString& Placer, float YieldMult);

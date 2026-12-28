@@ -2,6 +2,7 @@
 
 #include "WRSkyWorld.h"
 #include "WRSkyCreatures.h"
+#include "WRSignificance.h"
 #include "Wildreach.h"
 #include "WRSkyIsleTypes.h"
 #include "WRSkyLook.h"
@@ -341,6 +342,7 @@ void AWRSkySpot::BeginPlay()
 void AWRSkySpot::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	if (WRRest::Far(this, WRTune(TEXT("skyWorld.spotRestRange"), 25000.f)) && DoneAt <= 0.f) return;
 	if (MossFloat) TickMossLook(DeltaSeconds);
 	if (!HasAuthority() || DoneAt <= 0.f) return;
 	AWRCharacterBase* P = DoerPawn.Get();

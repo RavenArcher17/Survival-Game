@@ -487,7 +487,7 @@ void AWRGarrison::Tick(float DeltaSeconds)
 	if (HasTag(WRTags::Status_Staggered) || HasTag(WRTags::State_BeingCrit) || HasTag(WRTags::Status_Frozen) || HasTag(WRTags::Status_StanceBroken))
 	{
 		if (HornStarted >= 0.0 && !bHornBlown) HornStarted = -1.0;   // the horn is knocked from its lips
-		if (DrawStarted >= 0.0) { SetAiming(false); DrawStarted = -1.0; }
+		if (DrawStarted >= 0.0) { SetAiming(false); SetDrawing(0.f); DrawStarted = -1.0; }
 		return;
 	}
 	if (IsWarlord() && CurrentMove != INDEX_NONE)
@@ -784,8 +784,9 @@ void AWRGarrison::TickArcher(AActor* Mark, float Dist, float DeltaSeconds)
 		if (T >= NextShot && bSee && Dist <= (R ? R->KeepMax : 3000.f) * 1.15f)
 		{
 			// The draw: the bow comes up (the aim pose and the creak, every machine): the warning before the shot.
+			// (the string comes back over the draw and is held a moment, so you see it coming: AWRCharacter::TickBow)
 			SetAiming(true);
-			if (GetNetMode() != NM_Standalone) WRSound::Broadcast(this, TEXT("bow.draw"));
+			SetDrawing((R ? R->DrawSeconds : 1.1f) * 0.8f);
 			DrawStarted = T;
 		}
 		return;
@@ -793,6 +794,7 @@ void AWRGarrison::TickArcher(AActor* Mark, float Dist, float DeltaSeconds)
 	if (!bSee)
 	{
 		SetAiming(false);
+		SetDrawing(0.f);
 		DrawStarted = -1.0;
 		NextShot = T + 0.5;
 		return;
@@ -800,6 +802,7 @@ void AWRGarrison::TickArcher(AActor* Mark, float Dist, float DeltaSeconds)
 	if (T - DrawStarted >= (R ? R->DrawSeconds : 1.1f))
 	{
 		Shoot(Mark);
+		SetDrawing(0.f, true);
 		SetAiming(false);
 		DrawStarted = -1.0;
 		NextShot = T + (R ? R->Reload : 1.4f);

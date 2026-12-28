@@ -128,7 +128,9 @@ public:
 	int32 SetLookParam(const FString& Kind, FName Param, const TArray<float>& Values);
 
 	/** Server: a swing from Who reached this far (cm from its centre). Gathers from the nearest harvestable decoration in front. */
-	bool HarvestInFront(class AWRCharacterBase* Who, float Reach, bool bHeavy);
+	bool HarvestInFront(class AWRCharacterBase* Who, float Reach, bool bHeavy, const TCHAR* OnlyGroup = nullptr);
+	/** Every machine: is there a bush in front of Who that a hand could pick from (the same test the picking makes)? */
+	bool CanPick(const class APawn* Who, float Reach) const { int32 Kind, Index; return Who && FindInFront(Who, Reach, TEXT("shrub"), Kind, Index); }
 	/** Nearest standing harvestable of a group ("tree", "rock", "shrub"; empty = any) within Range: its ground point, or false. */
 	bool FindNearest(const FVector& From, const FString& Group, float Range, FVector& OutGround) const;
 	/** Every machine: hide or bring back the decorations whose keys are (or no longer are) in the ledger. */
@@ -140,6 +142,8 @@ public:
 	void ClearCircle(const FVector2D& Centre, float Radius);
 
 private:
+	/** The nearest harvestable in front of Who (a group's, or any), as a swing or a hand would take it. */
+	bool FindInFront(const class APawn* Who, float Reach, const TCHAR* OnlyGroup, int32& OutKind, int32& OutIndex) const;
 	UHierarchicalInstancedStaticMeshComponent* MakePart(const TCHAR* Mesh, const FLinearColor& Color, bool bCollision, float CullDistance);
 	/** An instanced part with the mesh's own materials. */
 	UHierarchicalInstancedStaticMeshComponent* MakeMeshPart(class UStaticMesh* Mesh, bool bCollision, float CullDistance);

@@ -1,6 +1,7 @@
 // The testers' god mode: state, gates, the proof at login, the commands, the world's marks (WRGod.h;
 // cooks/build-godmode.md). The panel and the badge are WRUIGod.cpp.
 #include "WRGod.h"
+#include "WRRoundIsland.h"
 #include "Wildreach.h"
 #include "WRGodAuth.h"
 #include "WRMainMenu.h"
@@ -22,6 +23,7 @@
 #include "WRWorldDressing.h"
 #include "WRPortals.h"
 #include "WRFarm.h"
+#include "WRBeds.h"
 #include "WRLand.h"
 #include "WRInventory.h"
 #include "WRCrafting.h"
@@ -72,7 +74,14 @@ namespace WRGodImpl
 			return Hit.ImpactPoint + FVector(0.f, 0.f, 120.f);
 		}
 		const FVector Top(Where.X, Where.Y, 200000.f);
-		if (World->LineTraceSingleByChannel(Hit, Top, Top - FVector(0.f, 0.f, 400000.f), ECC_WorldStatic, Q))
+		bool bHit = World->LineTraceSingleByChannel(Hit, Top, Top - FVector(0.f, 0.f, 400000.f), ECC_WorldStatic, Q);
+		// (On a map with lands of its own, far from players the land has no collision yet: its height, then.)
+		if (WRLand::OwnLandMap() && FMath::IsNearlyZero(Where.Z))
+		{
+			const float Z = WRLand::GroundZAt(Top, -1.0e9f);
+			if (Z > -1.0e8f && (!bHit || Hit.ImpactPoint.Z < Z - 50.f)) return FVector(Where.X, Where.Y, Z + 120.f);
+		}
+		if (bHit)
 		{
 			return Hit.ImpactPoint + FVector(0.f, 0.f, 120.f);
 		}
@@ -123,6 +132,8 @@ namespace WRGodImpl
 				Add(Str(B, TEXT("name")), TEXT("land"), FVector(C, 0.f), FName(*KV.Key));
 			}
 		}
+		// The city in the middle (12-27: "/tp hearthmoot" found nothing): the plaza, clear of its fire.
+		for (TActorIterator<AWRRoundIsland> It(World); It; ++It) Add(TEXT("Hearthmoot"), TEXT("village"), It->GetActorLocation() + FVector(600.0, -2600.0, 0.0));
 		// Actors first (they carry their real spot): villages, shrines (found or not), portals, the other players.
 		for (TActorIterator<AWRVillage> It(World); It; ++It) Add(It->DisplayName, TEXT("village"), It->GetActorLocation(), It->Biome);
 		for (TActorIterator<AWRShrine> It(World); It; ++It) Add(It->DisplayName, TEXT("shrine"), It->GetActorLocation(), It->Biome);
@@ -294,8 +305,10 @@ void UWRGodComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutL
 	DOREPLIFETIME(UWRGodComponent, bTester);
 	DOREPLIFETIME(UWRGodComponent, Label);
 	DOREPLIFETIME(UWRGodComponent, bArmed);
+	DOREPLIFETIME(UWRGodComponent, bHost);
 	DOREPLIFETIME(UWRGodComponent, Flags);
 	DOREPLIFETIME(UWRGodComponent, FlySpeed);
+	DOREPLIFETIME(UWRGodComponent, MoveMult);
 	DOREPLIFETIME(UWRGodComponent, bCharacterTested);
 	DOREPLIFETIME_CONDITION(UWRGodComponent, bWorldTested, COND_OwnerOnly);
 	DOREPLIFETIME_CONDITION(UWRGodComponent, bAIFrozen, COND_OwnerOnly);
@@ -327,7 +340,7 @@ void UWRGodComponent::ApplyMovement()
 	{
 		return;   // a body on the ground is the death flow's: nothing is changed on it (the next one is set up fresh)
 	}
-	const uint16 Want = IsOn() ? uint16(Flags & (EWRGodFlag::Fly | EWRGodFlag::Noclip)) : uint16(0);
+	const uint16 Want = MayUse() ? uint16(Flags & (EWRGodFlag::Fly | EWRGodFlag::Noclip)) : uint16(0);
 	UCharacterMovementComponent* Move = Body->GetCharacterMovement();
 	const bool bNew = AppliedTo.Get() != Body;
 	// Only this machine's own movement is set: the server's and the owner's (a simulated copy follows the server).
@@ -352,7 +365,7 @@ void UWRGodComponent::ApplyMovement()
 void UWRGodComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
-	if (!bTester)
+	if (!bTester && !bHost)
 	{
 		return;
 	}
@@ -559,6 +572,12 @@ float WRGod::FlySpeed(const AActor* Who)
 	return WRGodImpl::Tune(TEXT("flyBase"), 600.f) * FMath::Clamp(G->FlySpeed, WRGodImpl::Tune(TEXT("flySpeedMin"), 0.5f), WRGodImpl::Tune(TEXT("flySpeedMax"), 10.f));
 }
 
+float WRGod::MoveMult(const AActor* Who)
+{
+	const UWRGodComponent* G = UWRGodComponent::For(Who);
+	return G && G->MayUse() && G->MoveMult > 0.f ? G->MoveMult : 1.f;
+}
+
 bool WRGod::IsAIFrozen(const UWorld* World)
 {
 	const UWRGodWorld* G = World ? World->GetSubsystem<UWRGodWorld>() : nullptr;
@@ -620,6 +639,7 @@ bool WRGod::IsDevCommand(const TArray<FString>& Args)
 
 FString WRGod::Block(const AWRPlayerController* PC)
 {
+	if (IsOwnWorld(PC)) return FString();   // your own world: yours to do anything in, no Freedom35 proof (Raven 12-27)
 	const UWRGodComponent* G = UWRGodComponent::For(PC);
 	if (!G || !G->bTester) return TEXT("not a tester");
 	// Public servers too (Aaron 11-16, r-pubserver): only the gate word is needed, on every world.
@@ -667,6 +687,380 @@ bool WRGod::ChatLine(AWRPlayerController* PC, const FString& Line)
 	WRAccess::RefreshRoles(PC->GetWorld());   // moderation follows god mode
 	G->GetOwner()->ForceNetUpdate();
 	UE_LOG(LogWildreach, Log, TEXT("GOD %s (%s) %s god mode"), *G->Label, *Name, G->bArmed ? TEXT("entered") : TEXT("left"));
+	return true;
+}
+
+namespace WRGodImpl
+{
+	/** A typed line's words, the first in lower case without its slash. */
+	TArray<FString> QuickWords(const FString& Line)
+	{
+		TArray<FString> Words;
+		Line.ParseIntoArrayWS(Words);
+		if (Words.Num() > 0)
+		{
+			Words[0].RemoveFromStart(TEXT("."));   // ("./speed 4", as a shell has it)
+			Words[0].RemoveFromStart(TEXT("/"));
+			Words[0].ToLowerInline();
+		}
+		return Words;
+	}
+}
+
+namespace WRGodImpl
+{
+	/** The plain commands and what /help says about each (aliases: the ones with no line of their own). */
+	struct FQuick { const TCHAR* Word; const TCHAR* Help; };
+	const FQuick Quicks[] = {
+		{ TEXT("fly"), TEXT("/fly: fly (again: stop). /fly 8 sets the speed, 0.5 to 10") },
+		{ TEXT("ghost"), TEXT("/ghost: fly through anything (again: stop)") },
+		{ TEXT("speed"), TEXT("/speed 4: walk, run, swim, ride and fly 4 times as fast (/speed alone: back to normal)") },
+		{ TEXT("tp"), TEXT("/tp <place, player or land>: go there. /tp 1200 -340 goes to a spot in metres") },
+		{ TEXT("back"), TEXT("/back: where you were before the last /tp") },
+		{ TEXT("places"), TEXT("/places <word>: the places /tp knows") },
+		{ TEXT("god"), TEXT("/god: nothing hurts you, and hunger, thirst and stamina stay full (again: stop)") },
+		{ TEXT("onehit"), TEXT("/onehit: everything dies in one hit (again: stop)") },
+		{ TEXT("unseen"), TEXT("/unseen: creatures don't notice you (again: stop)") },
+		{ TEXT("freeze"), TEXT("/freeze: every creature stands still (again: they move)") },
+		{ TEXT("heal"), TEXT("/heal: health, food, water and stamina full") },
+		{ TEXT("unstuck"), TEXT("/unstuck: step out to the nearest open ground") },
+		{ TEXT("kill"), TEXT("/kill: die here and choose where to wake") },
+		{ TEXT("give"), TEXT("/give <item> <how many>") },
+		{ TEXT("spawn"), TEXT("/spawn <creature> <how many>, and 'tamed' at the end makes it yours") },
+		{ TEXT("killall"), TEXT("/killall: every wild creature near you") },
+		{ TEXT("time"), TEXT("/time <0 to 24, or dawn, day, dusk, night>") },
+		{ TEXT("weather"), TEXT("/weather <kind, or clear>") },
+		{ TEXT("help"), TEXT("/help: this list") },
+		{ TEXT("commands"), nullptr }, { TEXT("stuck"), nullptr }, { TEXT("killme"), nullptr }, { TEXT("teleport"), nullptr }, { TEXT("invisible"), nullptr }, { TEXT("day"), nullptr }, { TEXT("night"), nullptr },
+	};
+
+	/** Letters and digits only, lower case: "The Bell-Ringer" -> "thebellringer". */
+	FString Plain(const FString& S)
+	{
+		FString Out;
+		for (const TCHAR C : S) if (FChar::IsAlnum(C)) Out.AppendChar(FChar::ToLower(C));
+		return Out;
+	}
+
+	/** How well a typed name fits one: 5 the same, 4 its start, 3 the start of a word in it, 2 somewhere in it, 0 not. */
+	int32 Fit(const FString& Typed, const FString& Name)
+	{
+		const FString T = Plain(Typed);
+		FString N = Plain(Name);
+		if (T.IsEmpty() || N.IsEmpty()) return 0;
+		if (N == T || N == TEXT("the") + T) return 5;
+		if (N.StartsWith(T) || N.StartsWith(TEXT("the") + T)) return 4;
+		TArray<FString> Words;
+		Name.Replace(TEXT("_"), TEXT(" ")).Replace(TEXT("-"), TEXT(" ")).ParseIntoArrayWS(Words);
+		for (int32 i = 1; i < Words.Num(); ++i)
+		{
+			FString Rest;
+			for (int32 k = i; k < Words.Num(); ++k) Rest += Plain(Words[k]);
+			if (Rest.StartsWith(T)) return 3;
+		}
+		return N.Contains(T) ? 2 : 0;
+	}
+
+	/** The best fit of a typed name among N rows (names from NameOf, two each: its id and its name): the closest, then the
+	 *  shortest name. INDEX_NONE: none. */
+	template <typename FNames>
+	int32 Best(const FString& Typed, int32 N, FNames&& NamesOf)
+	{
+		int32 At = INDEX_NONE, Score = 0, Len = 0;
+		for (int32 i = 0; i < N; ++i)
+		{
+			const TPair<FString, FString> Names = NamesOf(i);
+			const int32 S = FMath::Max(Fit(Typed, Names.Key), Fit(Typed, Names.Value));
+			if (S > Score || (S == Score && S > 0 && Names.Value.Len() < Len)) { At = i; Score = S; Len = Names.Value.Len(); }
+		}
+		return At;
+	}
+
+	void Say(AWRPlayerController* PC, const FString& Text, bool bFromChat)
+	{
+		PC->ClientMessage(Text);   // the ~ console
+		if (bFromChat) PC->ClientChat(FString(), Text, WRChat::System);
+	}
+}
+
+bool WRGod::IsOwnWorld(const APlayerController* PC)
+{
+	return PC && PC->HasAuthority() && PC->IsLocalController();
+}
+
+bool WRGod::IsQuick(const FString& Line)
+{
+	const TArray<FString> Words = WRGodImpl::QuickWords(Line);
+	if (Words.Num() == 0) return false;
+	for (const WRGodImpl::FQuick& Q : WRGodImpl::Quicks) if (Words[0] == Q.Word) return true;
+	return false;
+}
+
+/** Every plain command but /fly and /ghost (allowed already: WRGod::Quick checked whose world it is). */
+static void QuickOther(AWRPlayerController* PC, UWRGodComponent* G, const TArray<FString>& Words, bool bFromChat)
+{
+	using namespace WRGodImpl;
+	FString Word = Words[0];
+	UWorld* World = PC->GetWorld();
+	AWRCharacterBase* Body = Cast<AWRCharacterBase>(PC->GetPawn());
+	const auto RunLine = [PC](const FString& L) { TArray<FString> A; (TEXT("god ") + L).ParseIntoArrayWS(A); WRGod::Run(PC, A); };
+	TArray<FString> Rest(Words);
+	Rest.RemoveAt(0);
+
+	if (Word == TEXT("help") || Word == TEXT("commands"))
+	{
+		for (const FQuick& Q : Quicks) if (Q.Help) Say(PC, Q.Help, bFromChat);
+		return;
+	}
+	if (Word == TEXT("god") || Word == TEXT("onehit") || Word == TEXT("unseen") || Word == TEXT("invisible"))
+	{
+		const uint16 F = Word == TEXT("god") ? uint16(EWRGodFlag::Invulnerable | EWRGodFlag::Vitals) : Word == TEXT("onehit") ? uint16(EWRGodFlag::OneHit) : uint16(EWRGodFlag::Unseen);
+		const bool bOn = (G->Flags & F) != F;
+		G->Flags = bOn ? uint16(G->Flags | F) : uint16(G->Flags & ~F);
+		G->GetOwner()->ForceNetUpdate();
+		if (bOn) if (UWRGodWorld* W = UWRGodWorld::Get(PC)) W->Mark(PC->PlayerState ? PC->PlayerState->GetPlayerName() : FString(), G->Label.IsEmpty() ? FString(TEXT("host")) : G->Label, false);
+		const TCHAR* What = Word == TEXT("god") ? TEXT("God") : Word == TEXT("onehit") ? TEXT("One hit") : TEXT("Unseen");
+		const FString Line = FString::Printf(TEXT("%s %s"), What, bOn ? TEXT("on") : TEXT("off"));
+		PC->ClientNotify(Line);
+		Say(PC, Line, bFromChat);
+		UE_LOG(LogWildreach, Log, TEXT("GOD /%s %s"), *Word, bOn ? TEXT("on") : TEXT("off"));
+		return;
+	}
+	if (Word == TEXT("speed"))
+	{
+		// (Raven 12-27: "/speed 4 moves 4x faster", on foot and in the air. On top of /fly's own speed and Sprint.)
+		const float X = Rest.Num() > 0 ? FCString::Atof(*Rest[0]) : 0.f;
+		if (Rest.Num() > 0 && X <= 0.f) { Say(PC, TEXT("/speed <how many times as fast, 0.1 to 30>"), bFromChat); return; }
+		if (Rest.Num() == 0 && G->MoveMult == 1.f) { Say(PC, TEXT("/speed 4 moves you 4 times as fast. /speed alone puts it back"), bFromChat); return; }
+		G->MoveMult = X > 0.f ? FMath::Clamp(X, Tune(TEXT("speedMin"), 0.1f), Tune(TEXT("speedMax"), 30.f)) : 1.f;
+		G->GetOwner()->ForceNetUpdate();
+		if (G->MoveMult != 1.f) if (UWRGodWorld* W = UWRGodWorld::Get(PC)) W->Mark(PC->PlayerState ? PC->PlayerState->GetPlayerName() : FString(), G->Label.IsEmpty() ? FString(TEXT("host")) : G->Label, false);
+		const FString Line = G->MoveMult == 1.f ? FString(TEXT("Speed back to normal")) : FString::Printf(TEXT("Speed x%s. /speed alone puts it back"), *FString::SanitizeFloat(G->MoveMult, 0));
+		PC->ClientNotify(Line);
+		Say(PC, Line, bFromChat);
+		UE_LOG(LogWildreach, Log, TEXT("GOD /speed x%.2f"), G->MoveMult);
+		return;
+	}
+	if (Word == TEXT("freeze"))
+	{
+		const UWRGodWorld* W = UWRGodWorld::Get(PC);
+		RunLine(W && W->bAIFrozen ? TEXT("freeze 0") : TEXT("freeze 1"));
+		return;
+	}
+	if (Word == TEXT("heal") && (!Body || !Body->IsAlive())) { RunLine(TEXT("revive")); return; }
+	if (Word == TEXT("heal") || Word == TEXT("killall")) { RunLine(Word); return; }
+	if (Word == TEXT("day") || Word == TEXT("night")) { Rest = { Word }; Word = TEXT("time"); }
+	if (Word == TEXT("time"))
+	{
+		const FString H = Rest.Num() > 0 ? Rest[0].ToLower() : FString();
+		const float Hour = H == TEXT("dawn") || H == TEXT("morning") ? 6.5f : H == TEXT("day") || H == TEXT("noon") ? 12.f : H == TEXT("dusk") || H == TEXT("evening") ? 19.f
+			: H == TEXT("night") || H == TEXT("midnight") ? 23.f : !H.IsEmpty() && FChar::IsDigit(H[0]) ? FCString::Atof(*H) : -1.f;
+		if (Hour < 0.f) Say(PC, TEXT("/time <0 to 24, or dawn, day, dusk, night>"), bFromChat);
+		else RunLine(FString::Printf(TEXT("hour %.2f"), Hour));
+		return;
+	}
+	if (Word == TEXT("weather"))
+	{
+		const FName Land = Body ? WRBiome::At(World, Body->GetActorLocation()) : NAME_None;
+		const FString Typed = FString::Join(Rest, TEXT(" "));
+		TArray<TPair<FString, FString>> Kinds;
+		if (const TSharedPtr<FJsonObject> J = FWRTuning::LoadDataFile(TEXT("weather.json")))
+		{
+			for (const TSharedPtr<FJsonValue>& B : J->GetArrayField(TEXT("biomes")))
+			{
+				if (FName(*Str(B->AsObject(), TEXT("biome"))) != Land) continue;
+				const TArray<TSharedPtr<FJsonValue>>* List = nullptr;
+				if (B->AsObject()->TryGetArrayField(TEXT("kinds"), List)) for (const TSharedPtr<FJsonValue>& K : *List) Kinds.Emplace(Str(K->AsObject(), TEXT("id")), Str(K->AsObject(), TEXT("name")));
+			}
+		}
+		if (Typed.Equals(TEXT("clear"), ESearchCase::IgnoreCase)) { RunLine(FString::Printf(TEXT("weather %s clear 1"), *Land.ToString())); return; }
+		const int32 i = Best(Typed, Kinds.Num(), [&Kinds](int32 k) { return Kinds[k]; });
+		if (Kinds.IsValidIndex(i)) { RunLine(FString::Printf(TEXT("weather %s %s 15"), *Land.ToString(), *Kinds[i].Key)); return; }
+		FString Names;
+		for (const TPair<FString, FString>& K : Kinds) Names += K.Value + TEXT(", ");
+		Say(PC, FString::Printf(TEXT("Weather in %s: %sclear"), *WRBiome::Name(Land), *Names), bFromChat);
+		return;
+	}
+	if (Word == TEXT("give") || Word == TEXT("spawn"))
+	{
+		const bool bGive = Word == TEXT("give");
+		const bool bTamed = !bGive && Rest.Num() > 1 && Rest.Last().Equals(TEXT("tamed"), ESearchCase::IgnoreCase);
+		if (bTamed) Rest.Pop();
+		int32 Count = 1;
+		if (Rest.Num() > 1 && Rest.Last().IsNumeric()) Count = FMath::Max(1, FCString::Atoi(*Rest.Pop()));
+		const FString Typed = FString::Join(Rest, TEXT(" "));
+		const TArray<FWRItemDef>& Items = FWRItemRegistry::Get().All();
+		const TArray<FWRCreatureDef>& Creatures = FWRCreatureRegistry::Get().All();
+		const int32 i = bGive ? Best(Typed, Items.Num(), [&Items](int32 k) { return TPair<FString, FString>(Items[k].Id.ToString(), Items[k].Name); })
+			: Best(Typed, Creatures.Num(), [&Creatures](int32 k) { return TPair<FString, FString>(Creatures[k].Id.ToString(), Creatures[k].Name); });
+		if (i == INDEX_NONE)
+		{
+			Say(PC, Typed.IsEmpty() ? FString(bGive ? TEXT("/give <item> <how many>") : TEXT("/spawn <creature> <how many>")) : FString::Printf(TEXT("Nothing is called \"%s\""), *Typed), bFromChat);
+			return;
+		}
+		if (bGive) RunLine(FString::Printf(TEXT("give %s %d"), *Items[i].Id.ToString(), Count));
+		else RunLine(FString::Printf(TEXT("spawn %s %d%s"), *Creatures[i].Id.ToString(), Count, bTamed ? TEXT(" tamed") : TEXT("")));
+		return;
+	}
+
+	// The places: /places, /tp, /back.
+	const TArray<FWRGodPlace> Places = BuildPlaces(PC);
+	const FString Typed = FString::Join(Rest, TEXT(" "));
+	if (Word == TEXT("places"))
+	{
+		TArray<FString> Lines;
+		for (const FWRGodPlace& P : Places)
+		{
+			if (Typed.IsEmpty() ? (P.Kind == TEXT("village") || P.Kind == TEXT("camp")) : (Fit(Typed, P.Name) > 0 || Fit(Typed, P.Kind.ToString()) > 0 || Fit(Typed, WRBiome::Name(P.Land)) > 0))
+			{
+				Lines.Add(FString::Printf(TEXT("%s (%s, %s)"), *P.Name, *P.Kind.ToString(), *WRBiome::Name(P.Land)));
+			}
+		}
+		const int32 Show = FMath::Min(Lines.Num(), bFromChat ? 6 : 40);
+		for (int32 i = 0; i < Show; ++i) Say(PC, Lines[i], bFromChat);
+		Say(PC, Lines.Num() == 0 ? FString(TEXT("No place fits that")) : Show < Lines.Num() ? FString::Printf(TEXT("...and %d more: /places <word> narrows it"), Lines.Num() - Show)
+			: FString::Printf(TEXT("%d places. /tp <name> goes there"), Lines.Num()), bFromChat);
+		return;
+	}
+	if (!Body || !Body->IsAlive()) { PC->ClientNotify(TEXT("Not while you're down")); return; }
+	if (Word == TEXT("kill") || Word == TEXT("killme"))
+	{
+		UE_LOG(LogWildreach, Log, TEXT("GOD /kill"));
+		Body->Die(nullptr);
+		return;
+	}
+	if (Word == TEXT("unstuck") || Word == TEXT("stuck"))
+	{
+		const float Half = Body->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+		FVector Feet = Body->GetActorLocation() - FVector(0.f, 0.f, Half), Stand;
+		float LandZ = 0.f;
+		// (under the ground and not in a cave: up to the top of it first)
+		if (WRLand::GroundUnder(Feet, LandZ) && LandZ > Feet.Z + 200.f && !WRBiome::IsUnderground(World, Feet) && !WRLand::InLandCave(Feet)) Feet.Z = LandZ;
+		const bool bFound = WRBeds::FindStand(World, Feet, Half, Body->GetActorRotation().Yaw, 180.f, { Body }, Stand);
+		if (bFound)
+		{
+			Body->TeleportTo(Stand, Body->GetActorRotation(), false, true);
+			Body->GetCharacterMovement()->Velocity = FVector::ZeroVector;
+		}
+		UE_LOG(LogWildreach, Log, TEXT("GOD /unstuck from %s: %s"), *Feet.ToCompactString(), bFound ? *Stand.ToCompactString() : TEXT("no open ground near"));
+		Say(PC, bFound ? TEXT("Stepped out") : TEXT("No open ground near: /ghost walks through things"), bFromChat);
+		return;
+	}
+	FVector To = FVector::ZeroVector;
+	FString Name;
+	if (Word == TEXT("back"))
+	{
+		if (!G->bHasQuickBack) { Say(PC, TEXT("You haven't gone anywhere with /tp yet"), bFromChat); return; }
+		To = G->QuickBack;
+		Name = TEXT("where you were");
+	}
+	else if (Rest.Num() == 2 && Rest[0].IsNumeric() && Rest[1].IsNumeric())
+	{
+		To = FVector(FCString::Atof(*Rest[0]) * 100.f, FCString::Atof(*Rest[1]) * 100.f, 0.f);
+		if (FMath::Abs(To.X) > 3.0e6 || FMath::Abs(To.Y) > 3.0e6) { Say(PC, TEXT("That's off the map"), bFromChat); return; }
+		Name = FString::Printf(TEXT("%s, %s"), *Rest[0], *Rest[1]);
+	}
+	else
+	{
+		if (Typed.IsEmpty()) { Say(PC, TEXT("/tp <place, player or land>. /places lists them"), bFromChat); return; }
+		int32 i = Best(Typed, Places.Num(), [&Places](int32 k) { return TPair<FString, FString>(FString(), Places[k].Name); });
+		const int32 Score = Places.IsValidIndex(i) ? Fit(Typed, Places[i].Name) : 0;
+		if (Score < 4)
+		{
+			// A land's name ("/tp tundra"): its first camp, else its first village, else its first place of any kind.
+			static const TCHAR* Kinds[] = { TEXT("camp"), TEXT("village"), nullptr };
+			int32 Found = INDEX_NONE;
+			for (const TCHAR* Kind : Kinds)
+			{
+				Found = Places.IndexOfByPredicate([&](const FWRGodPlace& P) { return !P.Land.IsNone() && P.Kind != TEXT("player") && (!Kind || P.Kind == Kind) && FMath::Max(Fit(Typed, P.Land.ToString()), Fit(Typed, WRBiome::Name(P.Land))) >= 3; });
+				if (Found != INDEX_NONE) break;
+			}
+			if (Found != INDEX_NONE) i = Found;
+		}
+		if (!Places.IsValidIndex(i)) { Say(PC, FString::Printf(TEXT("No place is called \"%s\". /places <word> looks for one"), *Typed), bFromChat); return; }
+		To = Places[i].Where;
+		Name = Places[i].Name;
+	}
+	const FVector From = Body->GetActorLocation();
+	Body->TeleportTo(Word == TEXT("back") ? To : Land(World, Body, To), Body->GetActorRotation(), false, true);
+	G->QuickBack = From;
+	G->bHasQuickBack = true;
+	if (UWRGodWorld* W = UWRGodWorld::Get(PC)) W->Mark(PC->PlayerState ? PC->PlayerState->GetPlayerName() : FString(), G->Label.IsEmpty() ? FString(TEXT("host")) : G->Label, false);
+	PC->ClientNotify(TEXT("At ") + Name);
+	Say(PC, FString::Printf(TEXT("At %s. /back returns"), *Name), bFromChat);
+	UE_LOG(LogWildreach, Log, TEXT("GOD /%s '%s' -> %s, %s"), *Word, *Typed, *Name, *Body->GetActorLocation().ToCompactString());
+}
+
+bool WRGod::Quick(AWRPlayerController* PC, const FString& Line, bool bFromChat)
+{
+	using namespace WRGodImpl;
+	if (!PC || !IsQuick(Line)) return false;
+	const TArray<FString> Words = QuickWords(Line);
+	const FString Name = PC->PlayerState ? PC->PlayerState->GetPlayerName() : FString(TEXT("?"));
+	UWRGodComponent* G = UWRGodComponent::For(PC);
+	// Your own world (single player, or the one you host): yours to fly round. On anyone else's, only a verified tester.
+	const bool bOwnWorld = IsOwnWorld(PC);
+	if (!G || (!bOwnWorld && !G->IsOn()))
+	{
+		UE_LOG(LogWildreach, Log, TEXT("GOD /%s refused for %s: not their world"), *Words[0], *Name);
+		PC->ClientNotify(FString::Printf(TEXT("/%s only works in a world you host"), *Words[0]));
+		return true;
+	}
+	G->bHost |= bOwnWorld;
+	if (Words[0] != TEXT("fly") && Words[0] != TEXT("ghost"))
+	{
+		TArray<FString> Said(Words);
+		if (Said[0] == TEXT("teleport")) Said[0] = TEXT("tp");
+		QuickOther(PC, G, Said, bFromChat);
+		return true;
+	}
+	AWRCharacterBase* Body = Cast<AWRCharacterBase>(PC->GetPawn());
+	if (!Body || !Body->IsAlive())
+	{
+		PC->ClientNotify(FString::Printf(TEXT("/%s needs you up and about"), *Words[0]));
+		return true;
+	}
+	const bool bGhost = Words[0] == TEXT("ghost");
+	const uint16 Flag = bGhost ? uint16(EWRGodFlag::Noclip) : uint16(EWRGodFlag::Fly);
+	// A number is the speed ("/fly 5", 0.5 to 10), and always turns it on.
+	const bool bSpeed = Words.Num() > 1 && FCString::Atof(*Words[1]) > 0.f;
+	const bool bOn = bSpeed || (G->Flags & Flag) == 0;
+	if (!bOn && (G->Flags & EWRGodFlag::Noclip))
+	{
+		// Solid again inside a rock or a wall would stick you there: it stays on until you're in the open.
+		UWorld* World = PC->GetWorld();
+		Body->SetActorEnableCollision(true);
+		const bool bInside = World->EncroachingBlockingGeometry(Body, Body->GetActorLocation(), Body->GetActorRotation());
+		Body->SetActorEnableCollision(false);
+		if (bInside)
+		{
+			PC->ClientNotify(TEXT("You're inside something solid: move into the open, then type it again"));
+			return true;
+		}
+	}
+	if (bSpeed) G->FlySpeed = FMath::Clamp(FCString::Atof(*Words[1]), Tune(TEXT("flySpeedMin"), 0.5f), Tune(TEXT("flySpeedMax"), 10.f));
+	else if (bOn && (G->Flags & EWRGodFlag::Fly) == 0 && G->FlySpeed == 1.f) G->FlySpeed = Tune(TEXT("quickFlySpeed"), 3.f);   // (the island is 14 km across)
+	uint16 Next = G->Flags;
+	if (bGhost && bOn)
+	{
+		if ((Next & EWRGodFlag::Noclip) == 0) G->bFlewBeforeGhost = (Next & EWRGodFlag::Fly) != 0;
+		Next |= EWRGodFlag::Noclip | EWRGodFlag::Fly;
+	}
+	else if (bGhost) Next &= ~(EWRGodFlag::Noclip | (G->bFlewBeforeGhost ? 0 : EWRGodFlag::Fly));
+	else if (bOn) { Next |= EWRGodFlag::Fly; G->bFlewBeforeGhost = true; }
+	else Next &= ~(EWRGodFlag::Fly | EWRGodFlag::Noclip);
+	G->Flags = Next;
+	G->ApplyMovement();
+	G->GetOwner()->ForceNetUpdate();
+	if (bOn)
+	{
+		if (UWRGodWorld* W = UWRGodWorld::Get(PC)) W->Mark(Name, G->Label.IsEmpty() ? FString(TEXT("host")) : G->Label, false);
+	}
+	const TCHAR* Word = bGhost ? TEXT("Ghost") : TEXT("Fly");
+	Say(PC, FString::Printf(TEXT("%s %s"), Word, bOn ? TEXT("on") : TEXT("off")), bFromChat);
+	PC->ClientNotify(bOn ? FString::Printf(TEXT("%s on: %sJump rises, Dive sinks, Sprint is faster. /%s again turns it off."), Word, bGhost ? TEXT("you pass through things. ") : TEXT(""), *Words[0])
+		: FString::Printf(TEXT("%s off"), Word));
+	UE_LOG(LogWildreach, Log, TEXT("GOD %s /%s %s (speed %.1f, %s)"), *Name, *Words[0], bOn ? TEXT("on") : TEXT("off"), G->FlySpeed, bOwnWorld ? TEXT("host") : TEXT("tester"));
 	return true;
 }
 

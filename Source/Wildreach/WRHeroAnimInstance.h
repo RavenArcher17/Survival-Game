@@ -93,6 +93,19 @@ struct FWRHeroAnimInput
 	float Work = 0.f;
 	int32 WorkKind = 0;
 	float WorkPhase = 0.f;
+	// The hand reached out to pick something (a bush) or down to the ground or the water: 0..1, how far down (0 a bush, 1
+	// the ground), and the hand's pull back at each pluck (0..1).
+	float Reach = 0.f;
+	float ReachDeep = 0.f;
+	float ReachPluck = 0.f;
+	// Something held ready in the right hand (food, a drink, a potion: the hotbar): 0..1.
+	float Carry = 0.f;
+	// A bow up (WRHeldBow.h): the right hand's hold on its string 0..1, how far back that is 0..1, and where the bow and the
+	// string at rest are: BowFrame in BowBone's space, BowRest in the bow's.
+	float BowHold = 0.f, BowPull = 0.f;
+	FTransform BowFrame = FTransform::Identity;
+	FVector BowRest = FVector::ZeroVector;
+	FName BowBone;
 };
 
 /** What the proxy needs for the motion matching, handed over each frame. */
@@ -127,6 +140,11 @@ struct FWRHeroFrame
 	float TorchCarry = 0.f, TorchArmForward = 32.f, TorchElbowBend = 70.f, TorchArmOut = 8.f;
 	float Work = 0.f, WorkPhase = 0.f;
 	int32 WorkKind = 0;
+	float Reach = 0.f, ReachDeep = 0.f, ReachPluck = 0.f, Carry = 0.f;
+	float BowHold = 0.f, BowPull = 0.f;
+	FTransform BowFrame = FTransform::Identity;
+	FVector BowRest = FVector::ZeroVector;
+	FName BowBone;
 	struct FShotNotify { const UAnimSequenceBase* Clip = nullptr; float From = 0.f, Delta = 0.f, Weight = 1.f; };
 	TArray<FShotNotify> ShotNotifies;
 };
@@ -162,6 +180,9 @@ private:
 	void StepStack(float DeltaSeconds);
 	float RootSpeed(const FEntry& Entry, FVector* OutDir = nullptr) const;
 	void TwistSpine(FCompactPose& Pose, float Degrees, const FVector& Axis) const;
+	/** The hips Down (and Back) cm with both feet left where they stand: each knee bends the way its own toes point, a
+	 *  little outward, so the knees never meet. */
+	void LowerHips(FCompactPose& Pose, float Down, float Back, const FVector& Forward, const FVector& Side) const;
 
 	UE::PoseSearch::FPoseHistory History;
 	bool bHistoryReady = false;

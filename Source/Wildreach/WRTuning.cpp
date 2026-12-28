@@ -73,6 +73,7 @@ void FWRTuning::Reload()
 			}
 		}
 	}
+	Changed();
 	UE_LOG(LogWildreach, Log, TEXT("Tuning %s"), Root.IsValid() ? TEXT("loaded") : TEXT("NOT loaded, using code fallbacks"));
 }
 
@@ -117,11 +118,71 @@ bool FWRTuning::Has(const FString& Path) const
 	return Holder.IsValid() && Holder->HasField(Leaf);
 }
 
+namespace WRTuningMemory
+{
+	struct FSlot
+	{
+		const TCHAR* From = nullptr;   // where the path is written (a literal keeps its address)
+		uint32 Version = 0;
+		float Value = 0.f;
+		bool bFound = false;
+		FString Path;                  // what it said: the address may be a built string's, used again for another
+	};
+	constexpr uint32 Slots = 8192;   // (a power of two)
+
+	struct FBuilt { uint32 Version = 0; float Value = 0.f; bool bFound = false; };
+}
+
+float FWRTuning::Num(const TCHAR* Path, float Fallback) const
+{
+	using namespace WRTuningMemory;
+	static thread_local TArray<FSlot> Memory;
+	if (Memory.Num() == 0) Memory.SetNum(Slots);
+	const uint32 V = Version.load(std::memory_order_relaxed);
+	FSlot& S = Memory[(uint32(UPTRINT(Path) >> 1) * 2654435769u) >> 19];
+	if (S.From != Path || S.Version != V || FCString::Strcmp(*S.Path, Path) != 0)
+	{
+		S.Path = Path;
+		S.bFound = Recall(S.Path, S.Value);
+		S.From = Path;
+		S.Version = V;
+	}
+	return S.bFound ? S.Value : Fallback;
+}
+
 float FWRTuning::Num(const FString& Path, float Fallback) const
+{
+	float Value = 0.f;
+	return Recall(Path, Value) ? Value : Fallback;
+}
+
+bool FWRTuning::Recall(const FString& Path, float& Out) const
+{
+	using namespace WRTuningMemory;
+	// (paths put together as it goes: by what they say)
+	static thread_local TMap<FString, FBuilt> Memory;
+	const uint32 V = Version.load(std::memory_order_relaxed);
+	FBuilt* B = Memory.Find(Path);
+	if (!B)
+	{
+		if (Memory.Num() > 20000) Memory.Reset();
+		B = &Memory.Add(Path);
+	}
+	if (B->Version != V)
+	{
+		B->bFound = Look(Path, B->Value);
+		B->Version = V;
+	}
+	Out = B->Value;
+	return B->bFound;
+}
+
+bool FWRTuning::Look(const FString& Path, float& Out) const
 {
 	if (const float* Override = Overrides.Find(Path))
 	{
-		return *Override;
+		Out = *Override;
+		return true;
 	}
 	if (const TSharedPtr<FJsonObject> Holder = Find(Path))
 	{
@@ -134,7 +195,8 @@ float FWRTuning::Num(const FString& Path, float Fallback) const
 		double Value = 0.0;
 		if (Holder->TryGetNumberField(Leaf, Value))
 		{
-			return static_cast<float>(Value);
+			Out = static_cast<float>(Value);
+			return true;
 		}
 	}
 	// (The once-only warning's set is the game thread's: two threads adding to it at once corrupted it, the 0.7 crash in
@@ -142,9 +204,9 @@ float FWRTuning::Num(const FString& Path, float Fallback) const
 	if (IsInGameThread() && !WarnedKeys.Contains(Path))
 	{
 		WarnedKeys.Add(Path);
-		UE_LOG(LogWildreach, Verbose, TEXT("Tuning key %s missing, using %.3f"), *Path, Fallback);
+		UE_LOG(LogWildreach, Verbose, TEXT("Tuning key %s missing, using the code's own"), *Path);
 	}
-	return Fallback;
+	return false;
 }
 
 TArray<FString> FWRTuning::ExportServerSettings() const
@@ -174,6 +236,7 @@ void FWRTuning::ImportServerSettings(const FString& InPreset, const TArray<FStri
 		if (Value.StartsWith(TEXT("s:"))) StrOverrides.Add(Key, Value.RightChop(2));
 		else Overrides.Add(Key, FCString::Atof(*Value));
 	}
+	Changed();
 }
 
 void FWRTuning::ApplyServerPreset()

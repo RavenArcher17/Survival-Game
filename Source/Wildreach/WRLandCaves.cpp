@@ -492,7 +492,9 @@ void AWRLandCaves::Tick(float DeltaSeconds)
 		for (int32 i = 0; i < DayLights.Num(); ++i) if (DayLights[i]) DayLights[i]->SetIntensity(DayLightFull[i] * Day * WRTune(TEXT("landCaves.skyBounce"), 1.f));
 	}
 	if (bBuiltLogged) return;
-	const double Budget = WRTune(TEXT("landCaves.msPerFrame"), 4.f) / 1000.0;
+	// (12-27) 4 ms of every frame only while there's rock missing near you; the rest of the island's (minutes of it after
+	// every start) a millisecond at a time.
+	const double Budget = WRTune(bNextNear ? TEXT("landCaves.msPerFrame") : TEXT("landCaves.msPerFrameFar"), bNextNear ? 4.f : 1.f) / 1000.0;
 	const double Start = FPlatformTime::Seconds();
 	for (int32 i = 0; i < InFlight.Num() && FPlatformTime::Seconds() - Start < Budget;)
 	{
@@ -522,6 +524,7 @@ void AWRLandCaves::Tick(float DeltaSeconds)
 				if (D < BestD) { BestD = D; Best = q; }
 			}
 			Queue.Swap(Next, Best);
+			bNextNear = BestD < FMath::Square(double(WRTune(TEXT("landCaves.nearRange"), 30000.f)));
 		}
 		FCubePtr C = MakeShared<FCube, ESPMode::ThreadSafe>();
 		C->Mesh.Key = Queue[Next++];
@@ -1675,6 +1678,10 @@ void AWRLandCaves::FinishCube(const FCube& C)
 	Mesh->SetCollisionProfileName(TEXT("BlockAll"));
 	Mesh->SetCollisionObjectType(ECC_WorldStatic);
 	Mesh->SetCanEverAffectNavigation(false);
+	// Into the world first, then its rock: the other way round its collision was cooked twice, once here on the game
+	// thread (3-4 ms each) and once in the background.
+	Mesh->SetCullDistance(WRTune(TEXT("landCaves.cullDistance"), 60000.f));
+	Mesh->RegisterComponent();
 	// Each section gets only its own vertices. The rock's come first, the lip's after them (ComputeCube copies every lip
 	// vertex and numbers the rock's first): handed every vertex, each section kept the other's too, twice over in memory
 	// and in the collision.
@@ -1718,8 +1725,6 @@ void AWRLandCaves::FinishCube(const FCube& C)
 		Mesh->SetMaterial(Section, GroundLook ? GroundLook.Get() : FWRToolMesh::Material());
 	}
 	SplitSaved += bSplit && C.Mesh.Tris.Num() > 0 && C.Lip.Num() > 0 ? N : 0;
-	Mesh->SetCullDistance(WRTune(TEXT("landCaves.cullDistance"), 60000.f));
-	Mesh->RegisterComponent();
 	Rock.Add(Mesh);
 	++Meshes;
 }

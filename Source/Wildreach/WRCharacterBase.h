@@ -233,6 +233,7 @@ protected:
 	UPROPERTY(VisibleAnywhere, Category="Mesh") TObjectPtr<UStaticMeshComponent> WeaponMesh;
 	/** The weapon is held by an animated body: don't swing the placeholder pivot. */
 	bool bArtWeapon = false;
+	FLinearColor ShownBodyColor = FLinearColor(-1.f, -1.f, -1.f);   // what the placeholder's material last had
 
 	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> BodyMaterial;
 	FLinearColor BaseBodyColor = FLinearColor(0.6f, 0.6f, 0.65f);

@@ -365,7 +365,9 @@ void AWRGameMode::RescueUnderground()
 					break;
 				}
 				const float Half = C->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
-				C->TeleportTo(FVector(L.X, L.Y, Hit.ImpactPoint.Z + Half + 30.f), C->GetActorRotation(), false, true);
+				FVector Top(L.X, L.Y, Hit.ImpactPoint.Z + Half + 30.f);
+				if (C->IsPlayerControlled()) WRBeds::StepClear(C, Top);   // (not into a rock standing there)
+				C->TeleportTo(Top, C->GetActorRotation(), false, true);
 				C->GetCharacterMovement()->Velocity = FVector::ZeroVector;
 				UE_LOG(LogWildreach, Warning, TEXT("RESCUE %s was %.0f m under the ground at %s%s: put back on top"),
 					*C->GetName(), (Hit.ImpactPoint.Z - L.Z) / 100.f, *L.ToString(), Need < Margin ? TEXT(" (in the water)") : TEXT(""));
@@ -387,7 +389,9 @@ void AWRGameMode::RescueUnderground()
 		else if (bLandUnder && LandZ > L.Z + Need)
 		{
 			const float Half = C->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
-			C->TeleportTo(FVector(L.X, L.Y, LandZ + Half + 30.f), C->GetActorRotation(), false, true);
+			FVector Top(L.X, L.Y, LandZ + Half + 30.f);
+			if (C->IsPlayerControlled()) WRBeds::StepClear(C, Top);   // (not into a rock standing there)
+			C->TeleportTo(Top, C->GetActorRotation(), false, true);
 			C->GetCharacterMovement()->Velocity = FVector::ZeroVector;
 			UE_LOG(LogWildreach, Warning, TEXT("RESCUE %s was %.0f m under a land's ground at %s: put back on top"), *C->GetName(), (LandZ - L.Z) / 100.f, *L.ToString());
 			bRescued = true;

@@ -63,7 +63,12 @@ public:
 	FName GetHotbarItem(int32 Index) const { return Hotbar.IsValidIndex(Index) ? Hotbar[Index] : NAME_None; }
 	int32 GetHotbarSelected() const { return HotbarSelected; }
 	void SetHotbarItem(int32 Index, FName ItemId);
+	/** The pad's way (and riding): what's on this slot is equipped or used at once. */
 	void UseHotbar(int32 Index);
+	/** The keyboard's and the mouse wheel's way (Raven 12-27, Minecraft's hotbar): this slot is the one in your hand. A
+	 *  weapon, a tool or a bow comes out, an empty slot is bare hands, and food, drink, potions and the rest are only held:
+	 *  the attack has them (AWRCharacter::UseHeld). A torch's key lights it or puts it out, armour's puts it on. */
+	void SelectHotbar(int32 Index, bool bWheel = false);
 	void CycleHotbar(int32 Dir);
 	FWRSlotView HotbarView(int32 Index) const;
 
@@ -219,6 +224,17 @@ private:
 
 	TArray<FName> Hotbar;
 	int32 HotbarSelected = 0;
+	/** The slot chosen, waiting to come into the hand: a turn of the wheel passes over slots without drawing each. */
+	bool bHotbarPending = false;
+	bool bHotbarAgain = false;       // its own key pressed on it again
+	bool bHotbarQuiet = false;       // the wheel's: no notice for an item you've none of
+	double HotbarPendingAt = 0.0;
+	double HotbarSentAt = -10.0;     // our own change to the hands was sent then (what follows isn't someone else's)
+	FName HotbarWeapon;              // the weapon hand and the bow as last seen, for changes made elsewhere
+	bool bHotbarRanged = false;
+	TWeakObjectPtr<APawn> HotbarPawn;
+	void ApplyHotbar();
+	void TickHotbar();
 	bool bHotbarLoaded = false;
 	/** Items you took off the bar: they don't come back on their own. */
 	TSet<FName> RemovedFromBar;

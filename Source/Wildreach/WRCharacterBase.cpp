@@ -82,8 +82,13 @@ void AWRCharacterBase::BeginPlay()
 	BodyMesh->SetRelativeScale3D(FVector(Radius / 50.f, Radius / 50.f, HalfHeight / 50.f));
 	FaceMarker->SetRelativeLocation(FVector(Radius, 0.f, HalfHeight * 0.6f));
 	FaceMarker->SetRelativeScale3D(FVector(0.2f, 0.4f, 0.2f));
-	WeaponMesh->SetRelativeLocation(FVector(30.f, Radius + 15.f, 10.f));
-	WeaponMesh->SetRelativeScale3D(FVector(1.1f, 0.06f, 0.12f));
+	// (12-27) Not once the hero's own body is on: it can be built before play begins (a saved character's look), and the
+	// placeholder's size squashed the real sword to a sliver beside the hip: "I can't see my sword".
+	if (!bArtWeapon)
+	{
+		WeaponMesh->SetRelativeLocation(FVector(30.f, Radius + 15.f, 10.f));
+		WeaponMesh->SetRelativeScale3D(FVector(1.1f, 0.06f, 0.12f));
+	}
 
 	BodyMaterial = BodyMesh->CreateAndSetMaterialInstanceDynamic(0);
 	SetBodyColor(BaseBodyColor);
@@ -583,8 +588,9 @@ void AWRCharacterBase::MulticastSound_Implementation(FName Event)
 
 void AWRCharacterBase::SetBodyColor(const FLinearColor& Color)
 {
-	if (BodyMaterial)
+	if (BodyMaterial && Color != ShownBodyColor)
 	{
+		ShownBodyColor = Color;
 		BodyMaterial->SetVectorParameterValue(TEXT("Color"), Color);
 	}
 }

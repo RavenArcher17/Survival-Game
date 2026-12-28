@@ -1,4 +1,5 @@
 #include "WRCharacter.h"
+#include "WROutfitMesh.h"
 #include "WRSiege.h"
 #include "WRGod.h"
 #include "WROceanCreatures.h"
@@ -135,7 +136,7 @@ AWRCharacter::AWRCharacter(const FObjectInitializer& ObjectInitializer)
 	static const TCHAR* OutfitSlots[] = { TEXT("OutfitHead"), TEXT("OutfitChest"), TEXT("OutfitHands"), TEXT("OutfitLegs") };
 	for (const TCHAR* Slot : OutfitSlots)
 	{
-		USkeletalMeshComponent* Piece = CreateDefaultSubobject<USkeletalMeshComponent>(Slot);
+		USkeletalMeshComponent* Piece = CreateDefaultSubobject<UWROutfitMesh>(Slot);
 		Piece->SetupAttachment(Body);
 		Piece->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		Piece->SetVisibility(false);
@@ -194,16 +195,26 @@ void AWRCharacter::BeginPlay()
 
 void AWRCharacter::Tick(float DeltaSeconds)
 {
-	Super::Tick(DeltaSeconds);
+	{ QUICK_SCOPE_CYCLE_COUNTER(STAT_WRHero_Base); Super::Tick(DeltaSeconds); }
+	if (IsPlainFolk())
+	{
+		if (GetNetMode() == NM_DedicatedServer) return;
+		TickBodyAnim();
+		if ((FolkClock -= DeltaSeconds) <= 0.f) { FolkClock = 1.f; TickPathMarks(1.f); }
+		return;
+	}
 	// Blocking keeps you facing where you aim (WRCharacterBase): the movement mustn't also turn the body toward a
 	// strafe or a step back, or the two fight every frame and the body wobbles (worse on a long frame). Same rule as
 	// aiming and first person; set on every machine so prediction agrees.
-	GetCharacterMovement()->bOrientRotationToMovement = !(bFirstPerson || bAiming || HasTag(WRTags::State_Blocking));
-	TickPathMarks(DeltaSeconds);  // the path marks (server picks the strengths, every drawing machine applies them)
+	GetCharacterMovement()->bOrientRotationToMovement = !(bFirstPerson || bAiming || DrawFor > 0.f || HasTag(WRTags::State_Blocking));
+	{ QUICK_SCOPE_CYCLE_COUNTER(STAT_WRHero_Bow); TickBow(DeltaSeconds); }
+	QUICK_SCOPE_CYCLE_COUNTER(STAT_WRHero_Rest);
+	{ QUICK_SCOPE_CYCLE_COUNTER(STAT_WRHero_Marks); TickPathMarks(DeltaSeconds); }  // the path marks (server picks the strengths, every drawing machine applies them)
 	if (GetNetMode() != NM_DedicatedServer)
 	{
 		if (IsLocallyControlled())
 		{
+			QUICK_SCOPE_CYCLE_COUNTER(STAT_WRHero_Local);
 			TickAimCamera(DeltaSeconds);
 			TickDiveInput();
 			FWRRaiding::TickThrowArc(this, DeltaSeconds);   // a fire pot's arc while you aim it
@@ -212,12 +223,14 @@ void AWRCharacter::Tick(float DeltaSeconds)
 			TickFirstPersonCamera(DeltaSeconds);
 		}
 		BodyAimTurn = FMath::FInterpTo(BodyAimTurn, IsAimingRanged() ? RangedAimYaw : 0.f, DeltaSeconds, 10.f);
-		TickBodyAnim();
+		{ QUICK_SCOPE_CYCLE_COUNTER(STAT_WRHero_Anim); TickBodyAnim(); }
 		TickGuardEdge();
 	}
-	TickSurvivalLook(DeltaSeconds);
-	TickConsumeLook(DeltaSeconds);
-	TickWorkLook(DeltaSeconds);
+	{ QUICK_SCOPE_CYCLE_COUNTER(STAT_WRHero_Survival); TickSurvivalLook(DeltaSeconds); }
+	{ QUICK_SCOPE_CYCLE_COUNTER(STAT_WRHero_Consume); TickConsumeLook(DeltaSeconds); }
+	{ QUICK_SCOPE_CYCLE_COUNTER(STAT_WRHero_Work); TickWorkLook(DeltaSeconds); }
+	RefreshStow();
+	if (HasAuthority()) TickHeldUse();
 	if (IsLocallyControlled())
 	{
 		TickInputBuffer();
@@ -250,6 +263,7 @@ void AWRCharacter::Tick(float DeltaSeconds)
 	{
 		const FVector Feet = GetActorLocation() - FVector(0.f, 0.f, GetSimpleCollisionHalfHeight());
 		// (A war-hall's ice flags are slick the same way: WRWarHall.)
+		QUICK_SCOPE_CYCLE_COUNTER(STAT_WRHero_Ice);
 		const bool bIce = (FWRBiomeHazards::KindAt(Feet) == TEXT("ice") || WRWarHall::IceAt(this, Feet)) && !FWRBiomeHazards::Resists(this, TEXT("ice"));
 		if (bIce != bOnIce)
 		{
@@ -272,11 +286,13 @@ void AWRCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
 	DOREPLIFETIME(AWRCharacter, RangedItem);
 	DOREPLIFETIME(AWRCharacter, bRangedMode);
 	DOREPLIFETIME(AWRCharacter, bAiming);
+	DOREPLIFETIME_CONDITION(AWRCharacter, DrawFor, COND_SkipOwner);
 	DOREPLIFETIME(AWRCharacter, SelectedAmmo);
 	DOREPLIFETIME(AWRCharacter, GliderKind);
 	DOREPLIFETIME(AWRCharacter, ChannelEndsAt);
 	DOREPLIFETIME(AWRCharacter, ChannelSeconds);
 	DOREPLIFETIME(AWRCharacter, MeleeItem);
+	DOREPLIFETIME_CONDITION(AWRCharacter, HeldItem, COND_SkipOwner);
 	DOREPLIFETIME(AWRCharacter, Work);
 	DOREPLIFETIME_CONDITION(AWRCharacter, ReplicatedAccel, COND_SimulatedOnly);
 }
@@ -430,6 +446,18 @@ void AWRCharacter::ApplyViewMode()
 		HeadPiece->SetOwnerNoSee(bFirstPerson);  // a crown or circlet (WRHeroLook.cpp), like the Head slot
 	}
 	bEyeInit = false;
+	// (12-27) A switch to first person while the camera had the hero hidden (a wall behind you) kept the sword, the outfit
+	// and everything else on the body out of your sight until you switched back.
+	if (bHiddenByCamera)
+	{
+		bHiddenByCamera = false;
+		for (USceneComponent* Child : Body->GetAttachChildren())
+		{
+			UPrimitiveComponent* P = Cast<UPrimitiveComponent>(Child);
+			const bool bHeadsOwn = P && (P == Face || P == ShieldMesh || P == HaloCrest || P == Canines || P == HeadPiece || (Outfit.Num() > 0 && P == Outfit[0]) || Cast<UGroomComponent>(Child));
+			if (P && !bHeadsOwn) P->SetOwnerNoSee(false);
+		}
+	}
 
 	// First person: body yaw follows the camera. Third person: body turns toward movement.
 	bUseControllerRotationYaw = bFirstPerson;
@@ -510,7 +538,7 @@ void AWRCharacter::UpdateReplicatedAccel()
 		// A dedicated server has no body: the same rules from the movement itself.
 		const float Speed = Move->GetMaxSpeed();
 		const uint8 Gait = Speed >= WRTune(TEXT("player.sprintSpeed"), 750.f) - 1.f ? 2 : Speed <= WRTune(TEXT("anim.mm.walkBelow"), 320.f) ? 0 : 1;
-		const uint8 Stance = IsRangedOut() ? (bAiming ? 2 : 1) : HasTag(WRTags::State_Blocking) ? 4 : 0;
+		const uint8 Stance = IsRangedOut() ? (bAiming || IsBowRaised() ? 2 : 1) : HasTag(WRTags::State_Blocking) ? 4 : 0;
 		Next.Bits = Gait | (Stance << 2);
 	}
 	if (FMemory::Memcmp(&Next, &ReplicatedAccel, sizeof(FWRReplicatedAccel)) != 0)
@@ -1007,7 +1035,7 @@ void AWRCharacter::TickBodyAnim()
 		{
 			In.UpperLoop = BodyClip(TEXT("rifle_aim"));  // shouldered crossbow / blowgun over the walking legs
 		}
-		else if (bAiming && Group == TEXT("bow"))
+		else if (Group == TEXT("bow") && IsBowRaised())
 		{
 			In.UpperLoop = BodyClip(TEXT("bow_aim"));
 		}
@@ -1057,7 +1085,7 @@ void AWRCharacter::TickBodyAnim()
 	{
 		const float Sprint = WRTune(TEXT("player.sprintSpeed"), 750.f);
 		H.Gait = H.MaxSpeed >= Sprint - 1.f ? EWRHeroGait::Sprint : H.MaxSpeed <= WRTune(TEXT("anim.mm.walkBelow"), 320.f) ? EWRHeroGait::Walk : EWRHeroGait::Run;
-		H.Stance = IsRangedOut() ? (bAiming ? (Group == TEXT("rifle") ? EWRHeroStance::RifleAim : EWRHeroStance::BowAim) : EWRHeroStance::Ranged)
+		H.Stance = IsRangedOut() ? (bAiming || IsBowRaised() ? (Group == TEXT("rifle") ? EWRHeroStance::RifleAim : EWRHeroStance::BowAim) : EWRHeroStance::Ranged)
 			: bBlocking ? EWRHeroStance::Block : EWRHeroStance::Melee;
 		const AWRPlayerController* PC = Cast<AWRPlayerController>(Controller);
 		H.bLockedOn = PC && PC->GetLockTarget() != nullptr;
@@ -1301,6 +1329,17 @@ void AWRCharacter::OnSwingVisual(EWRSwingKind Kind, float Duration)
 			Key = TEXT("chop");
 		}
 	}
+	if (Key == TEXT("gather"))
+	{
+		// Bare hands at a bush: the hand goes to it and plucks. With a blade or a tool in hand it's cut: the swing itself.
+		if (MeleeItem.IsNone())
+		{
+			StartReach(false);
+			BodyOneShotUntil = GetWorld()->GetTimeSeconds() + ReachSeconds * 0.8f;
+			return;
+		}
+		Key = Kind == EWRSwingKind::Heavy ? FName(TEXT("heavy")) : FName(TEXT("light"));
+	}
 	BodyAnim = NAME_None;  // restart even if the same set just played
 	// A swing with a move row is warped to it (COMBAT-AND-LESSONS L2, cooks/build-combat-core.md 3.2): the chain's clip
 	// (variant), its coil fitted to the wind-up (never faster than clipWarp.maxCoilRate: a longer lead-in starts later),
@@ -1360,6 +1399,12 @@ void AWRCharacter::MulticastBodyOneShot_Implementation(FName Key)
 	}
 	if (GetNetMode() == NM_DedicatedServer || !Body->IsVisible() || GetWorld()->GetTimeSeconds() < BodyOneShotUntil)
 	{
+		return;
+	}
+	if (Key == TEXT("gather") || Key == TEXT("pickup"))
+	{
+		StartReach(Key == TEXT("pickup"));
+		BodyOneShotUntil = GetWorld()->GetTimeSeconds() + ReachSeconds * 0.8f;
 		return;
 	}
 	BodyAnim = NAME_None;
@@ -1438,6 +1483,13 @@ void AWRCharacter::PressAbilityInput(EWRAbilityInput Input)
 		else if (Input == EWRAbilityInput::Block) PC->CancelPlacement();
 		return;
 	}
+	// The hotbar's food, drink or potion in the hand: the attack held down has it (UseHeld); no swings with it. The guard
+	// and the abilities still work, with the weapon back for as long as they last.
+	if (!HeldItem.IsNone() && !IsRangedOut() && (Input == EWRAbilityInput::Light || Input == EWRAbilityInput::Heavy))
+	{
+		if (Input == EWRAbilityInput::Light) UseHeld(true);
+		return;
+	}
 	// A fishing rod in hand: the attack casts, strikes and reels (WRFishing), Block lets the line go; no swings.
 	if (IsHoldingRod() && !IsRangedOut() && (Input == EWRAbilityInput::Light || Input == EWRAbilityInput::Heavy || Input == EWRAbilityInput::Block))
 	{
@@ -1456,7 +1508,9 @@ void AWRCharacter::PressAbilityInput(EWRAbilityInput Input)
 	if (IsRangedOut() && (Input == EWRAbilityInput::Block || Input == EWRAbilityInput::Light || Input == EWRAbilityInput::Heavy))
 	{
 		if (Input == EWRAbilityInput::Block) SetAiming(true);
+		else if (Input == EWRAbilityInput::Light && IsBowOut()) StartDraw();   // (let go: LooseDraw)
 		else if (Input == EWRAbilityInput::Light) FireRanged();
+		else if (IsDrawing()) CancelDraw();   // the heavy attack lets a drawn bow down
 		return;
 	}
 	if (!AbilitySystem)
@@ -1735,6 +1789,16 @@ void AWRCharacter::ReleaseAbilityInput(EWRAbilityInput Input)
 {
 	if (FWRSiege::CrewInput(this, int32(Input), false))
 	{
+		return;
+	}
+	if (Input == EWRAbilityInput::Light && bHeldLocal)
+	{
+		UseHeld(false);
+		return;
+	}
+	if (Input == EWRAbilityInput::Light && (bDrawWanted || IsDrawing()) && IsLocallyControlled())
+	{
+		LooseDraw();
 		return;
 	}
 	if (Input == EWRAbilityInput::Light && (IsHoldingRod() || FishChargeLocal >= 0.0))
@@ -2175,6 +2239,7 @@ void AWRCharacter::DropHeldInputs()
 	DodgeHeldSince = -1.0;
 	bDiveKey = false;
 	if (UWRCharacterMovementComponent* Move = Cast<UWRCharacterMovementComponent>(GetCharacterMovement())) { Move->bWantsToDive = false; Move->bWantsToRise = false; }
+	if (bDrawWanted || IsDrawing()) CancelDraw();   // (a menu opening isn't the finger letting go: no arrow flies)
 	for (const EWRAbilityInput Input : Held) ReleaseAbilityInput(Input);
 	StopSprint();
 	StopJumping();

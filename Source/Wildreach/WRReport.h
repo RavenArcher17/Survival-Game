@@ -28,7 +28,10 @@ namespace WRReport
 	/** A gameplay event for the ring ("menu inventory", "died to Cinderfang"...). */
 	WILDREACH_API void Event(const TCHAR* Kind, const FString& Text);
 
-	/** F8: freeze this frame and open the report panel (a no-op while one is open). Via: "F8", "pad", "menu". */
+	/** F8: freeze this frame and open the report panel (a no-op while one is open). Via: "F8", "pad", "menu"; or "note"
+	 *  ("?" while playing, testers and development builds): the same frozen frame with one box to type in, Enter saves it.
+	 *  A note also holds the camera's own place and angle, and what lies under the middle of the screen; it stays on this
+	 *  machine (and the host's), in Saved/Reports, and never goes to the studio's inbox. */
 	WILDREACH_API void Open(const TCHAR* Via);
 	WILDREACH_API bool IsOpen();
 	/** Close the panel without sending. */

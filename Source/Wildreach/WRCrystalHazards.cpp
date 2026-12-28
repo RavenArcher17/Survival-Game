@@ -6,6 +6,7 @@
 
 #include "WRCrystalHazards.h"
 #include "WRCrystalThings.h"
+#include "WRSignificance.h"
 #include "WRCrystalWorld.h"
 #include "WRCrystalCaves.h"
 #include "WRCrystalTypes.h"
@@ -189,8 +190,10 @@ void AWRWardField::Tick(float DeltaSeconds)
 	Super::Tick(DeltaSeconds);
 	const FWRCrystalData& D = FWRCrystalData::Get();
 	if (!D.Wards.IsValidIndex(Ward)) return;
+	const bool bRest = WRRest::Far(this, WRTune(TEXT("hazards.crystal.ward.restRange"), 9000.f), 0.25f);
 	if (HasAuthority()) StepServer();
-	if (GetNetMode() == NM_DedicatedServer) return;
+	if (GetNetMode() == NM_DedicatedServer || (bRest && Tell <= 0.f && !Hum && bRested)) return;
+	bRested = bRest;   // (once more after it goes to rest, so it rests dark)
 	// The tell, on every machine: an unattuned character within 3 m of the sheet (crystal 2.8): it rises over 0.9 s.
 	const FWRCrystalData::FWard& W = D.Wards[Ward];
 	float Want = 0.f;
@@ -490,6 +493,7 @@ void AWRChandelier::BuildLook()
 void AWRChandelier::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	const bool bRest = WRRest::Far(this, WRTune(TEXT("hazards.crystal.chandelier.restRange"), 15000.f), 0.25f);
 	const float T = CzNow(this);
 	if (HasAuthority())
 	{
@@ -497,7 +501,8 @@ void AWRChandelier::Tick(float DeltaSeconds)
 		else if (Phase == 2 && MassZ(T) <= FloorZ + 141.f) Land();
 		else if (Phase == 4 && T - PhaseAt >= CzTn(TEXT("hazards.crystal.chandelier.rehangSeconds"), 20.f)) { Phase = 0; PhaseAt = T; ForceNetUpdate(); }
 	}
-	if (GetNetMode() == NM_DedicatedServer || !Mass) return;
+	if (GetNetMode() == NM_DedicatedServer || !Mass || (bRest && Phase == 0 && ShownPhase == 0 && bHung)) return;
+	bHung = true;
 	// Every machine draws the same moment: shiver (the points tremble), fall, lie, rise.
 	const float Z = MassZ(T);
 	FRotator Shiver = FRotator::ZeroRotator;

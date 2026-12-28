@@ -3888,9 +3888,22 @@ int32 AWRCreatureSpawner::NumAlive() const
 	return N;
 }
 
+bool AWRCreatureSpawner::HasAnyoneToBring() const
+{
+	const double Now = GetWorld()->GetTimeSeconds();
+	int32 Waiting = 0;
+	for (double At : PendingRespawns) Waiting += At > Now;
+	return Count - Waiting > 0;
+}
+
 void AWRCreatureSpawner::Activate()
 {
 	bActive = true;
+	if (RoamReach > 0.f)
+	{
+		if (!bLivesSet) { LivesAt = FVector2D(GetActorLocation()); bLivesSet = true; }
+		AmbleAt = GetWorld()->GetTimeSeconds() + FMath::FRandRange(5.f, 40.f);
+	}
 	AloneSince = -1.0;
 	GroundWaits = 0;
 	SpawnsWaiting = 0;
@@ -4201,7 +4214,7 @@ void AWRCreatureSpawner::Tick(float DeltaSeconds)
 		const bool bNear = PlayerNear(bActive ? ActivationRadius * WRTune(TEXT("wildlife.leaveRadiusMult"), 1.2f) : ActivationRadius);
 		if (!bActive)
 		{
-			if (bNear && (!bRoams || Count > 0) && !IsLyingUp())
+			if (bNear && !bHeldBack && (!bRoams || Count > 0) && !IsLyingUp())
 			{
 				Activate();
 			}
@@ -4215,7 +4228,7 @@ void AWRCreatureSpawner::Tick(float DeltaSeconds)
 		{
 			AloneSince = Now;
 		}
-		else if (Now - AloneSince >= WRTune(TEXT("wildlife.despawnSeconds"), 90.f))
+		else if (Now - AloneSince >= (QuietSeconds > 0.f ? QuietSeconds : WRTune(TEXT("wildlife.despawnSeconds"), 90.f)))
 		{
 			Deactivate();
 			return;
@@ -4243,7 +4256,33 @@ void AWRCreatureSpawner::Tick(float DeltaSeconds)
 			Advance(DeltaSeconds);
 		}
 	}
-	for (int32 i = PendingRespawns.Num() - 1; i >= 0; --i)
+	if (RoamReach > 0.f && bActive && Alive.Num() > 0)
+	{
+		// Out and about: now and then the pack moves on to another spot of its own ground, at a walk (ARK's animals are always
+		// going somewhere); one caught up in something is waited for.
+		if (IsBusy())
+		{
+			Path.Reset();
+			AmbleAt = Now + 15.0;
+		}
+		else if (Path.Num() > 0)
+		{
+			Advance(DeltaSeconds);
+		}
+		else if (Now >= AmbleAt)
+		{
+			AmbleAt = Now + FMath::FRandRange(WRTune(TEXT("roundIsland.life.ambleMin"), 18.f), WRTune(TEXT("roundIsland.life.ambleMax"), 60.f));
+			const FVector2D Here(GetActorLocation());
+			for (int32 t = 0; t < 6; ++t)
+			{
+				const FVector2D To = LivesAt + FMath::RandPointInCircle(RoamReach);
+				if (FVector2D::Distance(To, Here) > 1000.0 && (!CanWalk || CanWalk(Here, To))) { Path = { To }; break; }
+			}
+			Advance(0.f);   // (nowhere to go: it stays, its heading cleared)
+		}
+	}
+	const bool bCrowded = bHeldBack && PendingRespawns.Num() > 0 && PlayerNear(WRTune(TEXT("roundIsland.life.unseen"), 9000.f));
+	for (int32 i = PendingRespawns.Num() - 1; i >= 0 && !bCrowded; --i)
 	{
 		if (PendingRespawns[i] <= Now)
 		{

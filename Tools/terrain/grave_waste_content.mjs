@@ -22,6 +22,7 @@ import zlib from "zlib";
 import { fileURLToPath } from "url";
 import * as RI from "./round_island.mjs";
 import * as GW from "./grave_waste.mjs";
+import * as GD from "./grave_dales.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const read = (p) => JSON.parse(fs.readFileSync(path.join(root, p), "utf8"));
@@ -114,11 +115,30 @@ function campSites(id, sites) {
 	// off it (the neck, the Spine past the crest, the filled sea) its old ground isn't the land's: on the island's ground)
 	const onGround = (x, y, z, keep = 1.5) => { const [X, Y] = M.xy(x, y), l = GW.isOldLand(id, [x, y]) ? Math.max(-keep, Math.min(keep, M.lift(x, y, z))) : 0; return r2(hAt(X, Y) + l); };
 	const inLand = (X, Y) => "()[]{-".includes(zoneLetter(X, Y));
+	// The graveyards as round_ground.mjs laid them (grave_dales.mjs: each whole and square on level ground) and the
+	// winterbourne in its bed: what lay in a graveyard goes with it; a tree or a toro that would come down among the graves
+	// or in the water stands beside them.
+	const GG = read("Saved/RoundIsland/grave_ground.json"), inField = (x, y, pad = 0) => { const p = GD.withPlot(GG.plots, [x, y], pad); return p ? [r1(p[0]), r1(p[1])] : null; };
+	const beside = (X, Y, gap) => {
+		for (let t = 0; t < 4; t++) {
+			const q = GD.inPlot(GG.plots, [X, Y], gap);
+			if (q) {
+				const p = q[2], u = q[0] - p.ox, v = q[1] - p.oy, eu = p.hu + gap + 0.5 - Math.abs(u), ev = p.hv + gap + 0.5 - Math.abs(v), c = Math.cos(p.yaw * RAD), s = Math.sin(p.yaw * RAD);
+				const nu = eu < ev ? u + (u < 0 ? -eu : eu) : u, nv = eu < ev ? v : v + (v < 0 ? -ev : ev);
+				X = p.x + nu * c - nv * s; Y = p.y + nu * s + nv * c;
+			}
+			let best = null; for (const w of GG.stream) { const d = Math.hypot(X - w[0], Y - w[1]) - w[3] / 2; if (!best || d < best.d) best = { d, w }; }
+			if (best && best.d < gap) { const L = Math.hypot(X - best.w[0], Y - best.w[1]) || 1, k = (best.w[3] / 2 + gap + 0.5) / L; X = best.w[0] + (X - best.w[0]) * k; Y = best.w[1] + (Y - best.w[1]) * k; } else if (!q) break;
+		}
+		return [r1(X), r1(Y)];
+	};
 	const out = {};
 	for (const [k, v] of Object.entries(D)) if (!DROP.includes(k)) out[k] = SPECIAL.includes(k) ? v : M.walk(v);
 	// sites on the island's ground (the old ground under some, the Bone Giant's and the Root-Split Tombs' in the pass, is
 	// the forest's cut: they stood 15 and 42 m over the moved ground)
-	out.sites = D.sites.map((s) => { const o = M.mvObj(s); o.z = r2(hAt(o.x, o.y)); return o; });
+	out.sites = D.sites.map((s) => { const o = M.mvObj(s); if (s.id === "H4") [o.x, o.y] = GG.stream[GG.ford]; o.z = r2(hAt(o.x, o.y)); return o; });
+	out.stream = GG.stream;
+	out.walls = D.walls.map((w) => ({ ...w, pts: w.pts.map(([x, y]) => inField(x, y, 8) || M.xy(x, y)) }));
 	// (the Foot of the Stair's gate faces up the stair road it stands on: the map turned it 25 degrees off it, its passage
 	// across the way; on the Old Island too it stood 41 off. It stays at the road's foot, 140 m below the Stair proper.)
 	{
@@ -373,6 +393,8 @@ function campSites(id, sites) {
 				if (tk) [a, b] = [a * Math.cos(tk) - b * Math.sin(tk), a * Math.sin(tk) + b * Math.cos(tk)];
 				return [r1(o[1].x + a), r1(o[1].y + b), r2(z + (o[1].z - o[0].z)), owner];
 			}
+			const own = inField(x, y);   // (a mortsafe over one of a graveyard's graves)
+			if (own) return [own[0], own[1], r2(hAt(own[0], own[1])), ...(owner ? [owner] : [])];
 			const [X, Y] = M.xy(x, y);
 			return [X, Y, onGround(x, y, z), ...(owner ? [owner] : [])];
 		}).filter((r) => !(r[3] && kitOld[r[3]] && !kitNew[r[3]]))]));
@@ -380,7 +402,7 @@ function campSites(id, sites) {
 	// bone pits [x, y, r, depth, z]
 	out.bonePits = D.bonePits.map(([x, y, r, d, z]) => { const [X, Y] = M.xy(x, y); return [X, Y, r, d, r2(hAt(X, Y) + M.lift(x, y, z))]; });
 	// toro [x, y, z, yaw, flag] on the ground (the neck road's were 45 m under it, Rootgrave's up to 188 m over)
-	out.toro = D.toro.map(([x, y, z, yw, f]) => { const [X, Y] = M.xy(x, y); return [X, Y, onGround(x, y, z, 0.5), M.yaw(x, y, yw), f]; });
+	out.toro = D.toro.map(([x, y, z, yw, f]) => { const [X, Y] = f ? M.xy(x, y) : beside(...M.xy(x, y), 3); return [X, Y, onGround(x, y, z, 0.5), M.yaw(x, y, yw), f]; });
 	// (the ones the island's road runs over stand on its verge instead: they lined the old funeral road, which the land's
 	// road follows only roughly, and 39 stood in it, some on its middle)
 	{
@@ -402,14 +424,14 @@ function campSites(id, sites) {
 		if (moved) console.log(`graveyard: ${moved} toro moved off the road to its verge`);
 	}
 	// trees [kind, x, y, z, height, yaw, flag]
-	out.trees = D.trees.map(([k, x, y, z, h, yw, f]) => { const [X, Y] = M.xy(x, y); return [k, X, Y, r2(hAt(X, Y) + M.lift(x, y, z)), h, M.yaw(x, y, yw), f]; });
-	// fields: the field's middle and its grave rows [x0, y0, x1, y1, n] (each end moved)
-	out.fields = D.fields.map((f) => { const o = M.mvObj({ ...f, rows: undefined }); o.rows = (f.rows || []).map(([a, b, c, d, n]) => [...M.xy(a, b), ...M.xy(c, d), n]); return o; });
+	out.trees = D.trees.map(([k, x, y, z, h, yw, f]) => { const [X, Y] = beside(...M.xy(x, y), 5); return [k, X, Y, r2(hAt(X, Y) + M.lift(x, y, z)), h, M.yaw(x, y, yw), f]; });
+	// fields: the field's middle and its grave rows [x0, y0, x1, y1, n], whole
+	out.fields = D.fields.map((f) => { const o = M.mvObj({ ...f, rows: undefined }); [o.x, o.y] = inField(f.x, f.y); if (typeof o.z === "number") o.z = r2(hAt(o.x, o.y)); o.rows = (f.rows || []).map(([a, b, c, d, n]) => [...inField(a, b, 2), ...inField(c, d, 2), n]); return o; });
 	// hazards: subsidence [x, y, top, floor, flag] (round_ground.mjs digs each 3 m at its mapped spot's ground), lime pits
 	// [x, y, r, surface] (round_ground.mjs levels each at its mapped spot's ground)
 	out.hazards = { ...D.hazards,
 		// (its rim: 4 m out, where round_ground.mjs left the ground at the top it dug down from)
-		subsidence: (D.hazards.subsidence || []).map(([x, y, z, f, g]) => { const [X, Y] = M.xy(x, y); let top = 0; for (let q = 0; q < 8; q++) top += hAt(X + 4 * Math.cos(q * Math.PI / 4), Y + 4 * Math.sin(q * Math.PI / 4)); top /= 8; return [X, Y, r2(top), r2(top - (z - f)), g]; }),
+		subsidence: (D.hazards.subsidence || []).map((q) => [q, inField(q[0], q[1]) || M.xy(q[0], q[1])]).filter(([q, at]) => GD.pitStands(GG.plots, GG.stream, q, at)).map(([[, , z, f, g], [X, Y]]) => { let top = 0; for (let q = 0; q < 8; q++) top += hAt(X + 4 * Math.cos(q * Math.PI / 4), Y + 4 * Math.sin(q * Math.PI / 4)); top /= 8; return [X, Y, r2(top), r2(top - (z - f)), g]; }),
 		lime: (D.hazards.lime || []).map(([x, y, r, s]) => { const [X, Y] = M.xy(x, y); return [X, Y, r, r2(hAt(X, Y))]; }) };
 	campSites(id, out.sites);
 	out.camps = camps(id);

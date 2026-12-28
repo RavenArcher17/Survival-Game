@@ -270,12 +270,13 @@ namespace WRGraveSites
 		// bed of pale flint gravel, the stepping stones across it, the washing stones on its near bank.)
 		const FWRGraveData& D = FWRGraveData::Get();
 		FVector2D Along(1.f, 0.f), At(0.f, 0.f);
-		float Best = 1.0e9f, Wd = 400.f;
+		float Best = 1.0e9f, Wd = 400.f, Level = 0.f;
+		const bool bOwnBed = D.bMapFile && D.Stream.Num() > 30;   // (the stream's own water is wide and level here: WRGraveScenery Stream)
 		for (int32 i = 0; i + 1 < D.Stream.Num(); ++i)
 		{
 			const FVector P0 = B.Local(FVector(D.Stream[i].X, D.Stream[i].Y, D.Stream[i].Z)), P1 = B.Local(FVector(D.Stream[i + 1].X, D.Stream[i + 1].Y, D.Stream[i + 1].Z));
 			const FVector Q = FMath::ClosestPointOnSegment(FVector::ZeroVector, FVector(P0.X, P0.Y, 0.f), FVector(P1.X, P1.Y, 0.f));
-			if (Q.Size2D() < Best) { Best = float(Q.Size2D()); At = FVector2D(Q.X, Q.Y); Along = FVector2D(P1.X - P0.X, P1.Y - P0.Y).GetSafeNormal(); Wd = FMath::Lerp(D.Stream[i].W, D.Stream[i + 1].W, 0.5f) + 60.f; }
+			if (Q.Size2D() < Best) { Best = float(Q.Size2D()); At = FVector2D(Q.X, Q.Y); Along = FVector2D(P1.X - P0.X, P1.Y - P0.Y).GetSafeNormal(); Wd = FMath::Lerp(D.Stream[i].W, D.Stream[i + 1].W, 0.5f) + 60.f; Level = float(FMath::Min(P0.Z, P1.Z)); }
 		}
 		if (Best > 3000.f) { At = FVector2D::ZeroVector; Along = FVector2D(1.f, 0.f); }
 		const FVector2D Across(-Along.Y, Along.X);
@@ -285,7 +286,8 @@ namespace WRGraveSites
 		for (int32 k = -2; k <= 2; ++k) { const FVector2D P = Pt(k * 150.f, 0.f); Zw = FMath::Min(Zw, GZ(B, P.X, P.Y)); }
 		Zw += 16.f;
 		// The shallow: still water 9 m along the stream and 6 m across, its edge gravel.
-		WaterPond(A, FVector(At, Zw), 480.f, 300.f + Wd * 0.2f, Yaw);
+		if (bOwnBed) { Zw = Level; Wd = 300.f; }
+		else WaterPond(A, FVector(At, Zw), 480.f, 300.f + Wd * 0.2f, Yaw);
 		static const TCHAR* Peb[3] = { TEXT("SM_Pebbles_A"), TEXT("SM_Pebbles_B"), TEXT("SM_Pebbles_C") };
 		for (int32 k = 0; k < 10; ++k)
 		{

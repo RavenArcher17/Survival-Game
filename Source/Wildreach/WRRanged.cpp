@@ -3,6 +3,8 @@
 // slower, facing the crosshair) and left mouse fires along the crosshair. The server spends the ammo, keeps the
 // weapon's reload, and launches a real projectile (WRProjectile) with drop.
 #include "WRCharacter.h"
+#include "WRHeldBow.h"
+#include "WRHeroAnimInstance.h"
 #include "WRKeyBindings.h"
 #include "WRAbilitiesTide.h"
 #include "WROceanBosses.h"
@@ -175,11 +177,26 @@ void AWRCharacter::UpdateWeaponLook()
 	// ...and while a torch is lit in that hand (WRSurvival); the torch or lantern itself (WRHeldLight.cpp).
 	ShieldMesh->SetVisibility(!bRanged && bShieldShown && !FWRWeapons::IsTwoHanding(this) && !UWRSurvivalComponent::HoldsTorch(this));
 	UpdateHeldLightLook();
-	RangedMesh->SetVisibility(Model != nullptr && Body->IsVisible());
+	// A bow is built in code, so it can bend (WRHeldBow.h): fitted to the hand by the frame its old model was.
+	const bool bBow = Model && Def->RangedKind == TEXT("bow") && Body->IsVisible();
+	RangedMesh->SetVisibility(Model != nullptr && Body->IsVisible() && !bBow);
 	if (Model && Body->IsVisible())
 	{
 		AttachHeld(RangedMesh, Model, *Def);
 	}
+	if (bBow)
+	{
+		if (!HeldBow)
+		{
+			HeldBow = NewObject<UWRHeldBow>(this, TEXT("HeldBow"));
+			HeldBow->SetupAttachment(Body);
+			HeldBow->RegisterComponent();
+		}
+		HeldBow->Fit(RangedItem);
+		HeldBow->AttachToComponent(Body, FAttachmentTransformRules::KeepRelativeTransform, RangedMesh->GetAttachSocketName());
+		HeldBow->SetRelativeTransform(FTransform(RangedMesh->GetRelativeRotation().Quaternion() * RangedMeshFrame, RangedMesh->GetRelativeLocation()));
+	}
+	if (HeldBow) HeldBow->SetShown(bBow);
 	// A worn weapon glow follows the weapon into the hand (WREndgameLook).
 	ApplyDeedsLook();
 }
@@ -279,6 +296,7 @@ void AWRCharacter::AttachHeld(UStaticMeshComponent* Comp, UStaticMesh* Model, co
 	const FQuat Want = FQuat(FRotationMatrix::MakeFromXY(SocketCS.InverseTransformVectorNoScale(Along), SocketCS.InverseTransformVectorNoScale(FaceDir)));
 	const FQuat Have = FQuat(FRotationMatrix::MakeFromXY(LocalAlong, LocalFace));
 	const FQuat Rot = FQuat(Def.HeldRot) * Want * Have.Inverse();
+	if (Comp == RangedMesh) RangedMeshFrame = Have;
 	Comp->SetStaticMesh(Model);
 	Comp->EmptyOverrideMaterials();
 	Comp->AttachToComponent(Body, FAttachmentTransformRules::SnapToTargetNotIncludingScale, Socket ? SocketName : Ref.GetBoneName(Bone));
@@ -298,10 +316,6 @@ void AWRCharacter::SetAiming(bool bOn)
 	}
 	bAiming = bOn;
 	ApplyAimRotation();
-	if (bOn && RangedAnimGroup() == TEXT("bow"))
-	{
-		WRSound::PlayOn(this, TEXT("bow.draw"));
-	}
 	if (!HasAuthority())
 	{
 		ServerSetAiming(bOn);
@@ -316,7 +330,7 @@ void AWRCharacter::ServerSetAiming_Implementation(bool bOn)
 
 void AWRCharacter::ApplyAimRotation()
 {
-	if (bAiming)
+	if (bAiming || DrawFor > 0.f)
 	{
 		// Face the crosshair while aiming, in either view.
 		bUseControllerRotationYaw = true;
@@ -331,7 +345,8 @@ void AWRCharacter::ApplyAimRotation()
 
 void AWRCharacter::TickAimCamera(float DeltaSeconds)
 {
-	AimBlend = FMath::FInterpTo(AimBlend, IsAimingRanged() ? 1.f : 0.f, DeltaSeconds, 10.f);
+	// (a bow drawn without the right mouse leans the camera in a little as it comes back; the right mouse is the full zoom)
+	AimBlend = FMath::FInterpTo(AimBlend, bAiming && IsRangedOut() ? 1.f : IsDrawing() ? WRTune(TEXT("ranged.bow.drawZoom"), 0.4f) * DrawPower() : 0.f, DeltaSeconds, 10.f);
 	// Under water the camera comes in close (cooks/biome-ocean.md 2.6: 250 cm), eased, so murk and kelp don't fill it.
 	UnderwaterBlend = FMath::FInterpTo(UnderwaterBlend, WRUnderwater::IsUnder(this) ? 1.f : 0.f, DeltaSeconds, 3.f);
 	ThirdPersonBoom->TargetArmLength = FMath::Lerp(FMath::Lerp(420.f, WRTune(TEXT("underwater.cameraArm"), 250.f), UnderwaterBlend), WRTune(TEXT("ranged.aimArmLength"), 170.f), AimBlend);
@@ -440,13 +455,239 @@ bool AWRCharacter::CrosshairPoint(float Range, bool bPawns, FVector& OutPoint) c
 	return bHit;
 }
 
+// ---- the bow's draw
+
+float AWRCharacter::BowDrawSeconds() const
+{
+	const FWRItemDef* Bow = ItemDef(RangedItem);
+	return Bow ? FMath::Max(0.25f, Bow->Reload * WRTune(TEXT("ranged.bow.drawOfReload"), 0.75f) * WRWind::DrawTimeScale(this)) : 0.7f;
+}
+
+float AWRCharacter::DrawPower() const
+{
+	return DrawFor > 0.f && GetWorld() ? FMath::Clamp(float(GetWorld()->GetTimeSeconds() - DrawBeganAt) / DrawFor, 0.f, 1.f) : 0.f;
+}
+
+bool AWRCharacter::IsBowRaised() const
+{
+	return IsBowOut() && (bAiming || DrawFor > 0.f || (GetWorld() && GetWorld()->GetTimeSeconds() - BowLoosedAt < WRTune(TEXT("ranged.bow.followSeconds"), 0.55f)));
+}
+
+bool AWRCharacter::DrawStopped() const
+{
+	return !IsAlive() || !IsBowOut() || HasTag(WRTags::Status_Staggered) || HasTag(WRTags::Status_Frozen) || HasTag(WRTags::Status_Unconscious)
+		|| HasTag(WRTags::State_Dodging) || WRUnderwater::IsUnder(this);
+}
+
+void AWRCharacter::StartDraw(bool bLoose)
+{
+	if (!IsBowOut() || !IsAlive()) return;
+	bLooseWhenFull |= bLoose;
+	if (IsDrawing()) return;
+	AWRPlayerController* PC = Cast<AWRPlayerController>(GetController());
+	if (WRUnderwater::IsUnder(this))
+	{
+		if (PC) PC->ClientNotify(TEXT("Your bow won't draw under water"));
+		bLooseWhenFull = false;
+		return;
+	}
+	const FWRItemDef* Bow = ItemDef(RangedItem);
+	const UWRInventoryComponent* Inv = UWRInventoryComponent::FindFor(this);
+	if (Inv && Bow && Inv->FindAmmo(Bow->AmmoKind, SelectedAmmo).IsNone())
+	{
+		if (PC) PC->ClientNotify(TEXT("No arrows"));
+		bLooseWhenFull = false;
+		return;
+	}
+	bDrawWanted = true;
+	TryDraw();
+}
+
+void AWRCharacter::TryDraw()
+{
+	const double Now = GetWorld()->GetTimeSeconds();
+	if (!bDrawWanted || IsDrawing() || Now < LocalNextShotAt || DrawStopped()) return;
+	const FWRItemDef* Bow = ItemDef(RangedItem);
+	const UWRInventoryComponent* Inv = UWRInventoryComponent::FindFor(this);
+	if (!Bow || (Inv && Inv->FindAmmo(Bow->AmmoKind, SelectedAmmo).IsNone())) { bDrawWanted = false; return; }
+	if (HasAuthority())
+	{
+		ServerSetDraw_Implementation(true);
+		return;
+	}
+	DrawFor = BowDrawSeconds();
+	DrawBeganAt = Now;
+	ApplyAimRotation();
+	WRSound::PlayOn(this, TEXT("bow.draw"));
+	ServerSetDraw(true);
+}
+
+void AWRCharacter::ServerSetDraw_Implementation(bool bOn)
+{
+	if (!bOn)
+	{
+		if (IsDrawing()) SetDrawing(0.f);
+		return;
+	}
+	const FWRItemDef* Bow = ItemDef(RangedItem);
+	const UWRInventoryComponent* Inv = UWRInventoryComponent::FindFor(this);
+	if (!Bow || DrawStopped() || (Inv && Inv->FindAmmo(Bow->AmmoKind, SelectedAmmo).IsNone()))
+	{
+		if (!IsLocallyControlled()) ClientDrawOver();
+		return;
+	}
+	SetDrawing(BowDrawSeconds());
+	// (pressed a touch early by this clock: the pull counts from when the last shot's hands were free)
+	DrawBeganAt = FMath::Max(DrawBeganAt, NextShotAt);
+}
+
+void AWRCharacter::SetDrawing(float Seconds, bool bShot)
+{
+	const double Now = GetWorld()->GetTimeSeconds();
+	DrawFor = FMath::Max(0.f, Seconds);
+	if (DrawFor > 0.f)
+	{
+		DrawBeganAt = Now;
+		if (GetNetMode() != NM_DedicatedServer) WRSound::PlayOn(this, TEXT("bow.draw"));
+	}
+	else if (bShot) BowLoosedAt = Now;
+	ApplyAimRotation();
+	ForceNetUpdate();
+}
+
+void AWRCharacter::OnRep_DrawFor()
+{
+	if (DrawFor > 0.f)
+	{
+		DrawBeganAt = GetWorld()->GetTimeSeconds();
+		WRSound::PlayOn(this, TEXT("bow.draw"));
+	}
+}
+
+void AWRCharacter::ClientDrawOver_Implementation()
+{
+	DrawFor = 0.f;
+	bDrawWanted = false;
+	bLooseWhenFull = false;
+	ApplyAimRotation();
+}
+
+void AWRCharacter::CancelDraw(bool bForget)
+{
+	if (bForget) { bDrawWanted = false; bLooseWhenFull = false; }
+	if (!IsDrawing()) return;
+	if (HasAuthority())
+	{
+		SetDrawing(0.f);
+		if (!IsLocallyControlled() && GetNetConnection()) ClientDrawOver();
+		return;
+	}
+	DrawFor = 0.f;
+	ApplyAimRotation();
+	ServerSetDraw(false);
+}
+
+void AWRCharacter::LooseDraw()
+{
+	bDrawWanted = false;
+	bLooseWhenFull = false;
+	if (!IsDrawing()) return;
+	if (DrawPower() < WRTune(TEXT("ranged.bow.leastPull"), 0.25f))
+	{
+		CancelDraw();   // let down: the arrow stays in the quiver
+		return;
+	}
+	const double Now = GetWorld()->GetTimeSeconds();
+	FVector Point, Dir;
+	AimPointNow(Point, Dir);
+	const FWRItemDef* Bow = ItemDef(RangedItem);
+	LocalNextShotAt = Now + (Bow ? Bow->Reload : 1.f) * WRTune(TEXT("ranged.bow.nockOfReload"), 0.35f) * WRWind::DrawTimeScale(this);
+	ServerFireRanged(Point, Dir);
+	if (!HasAuthority())
+	{
+		DrawFor = 0.f;
+		BowLoosedAt = Now;
+		ApplyAimRotation();
+	}
+}
+
+void AWRCharacter::TickBow(float DeltaSeconds)
+{
+	const double Now = GetWorld()->GetTimeSeconds();
+	const bool bOwner = IsLocallyControlled() && IsPlayerControlled();
+	if (IsDrawing() && (HasAuthority() || bOwner) && DrawStopped())
+	{
+		// Knocked out of it. With the attack still held it starts again once you're steady.
+		CancelDraw(!bOwner || !IsBowOut() || !IsAlive());
+	}
+	if (bOwner)
+	{
+		if (bDrawWanted && !IsBowOut()) bDrawWanted = bLooseWhenFull = false;
+		if (bDrawWanted && !IsDrawing()) TryDraw();
+		if (bLooseWhenFull && IsDrawing() && DrawPower() >= 1.f) LooseDraw();
+	}
+	if (GetNetMode() == NM_DedicatedServer) return;
+	// What's seen: the string comes back quickly at first and slower as the limbs stack up; loosed, it's home at once;
+	// let down, the hand eases it forward.
+	const float P = DrawPower();
+	if (IsDrawing()) BowPull = 1.f - FMath::Pow(1.f - P, 1.7f);
+	else if (Now - BowLoosedAt < 0.4) BowPull = 0.f;
+	else BowPull = FMath::FInterpConstantTo(BowPull, 0.f, DeltaSeconds, 3.5f);
+	// The hand is on the string while the bow's up, but for the moment after a shot (the arm follows through, then goes
+	// for the next arrow).
+	const bool bHand = IsBowRaised() && (IsDrawing() || Now - BowLoosedAt > 0.35);
+	BowHold = FMath::FInterpConstantTo(BowHold, bHand ? 1.f : 0.f, DeltaSeconds, bHand ? 7.f : 9.f);
+	if (UWRHeroAnimInstance* Anim = BodyAnimInstance())
+	{
+		FWRHeroAnimInput& H = Anim->HeroInput;
+		H.BowHold = HeldBow && HeldBow->GetAttachParent() ? BowHold : 0.f;
+		H.BowPull = BowPull;
+		if (H.BowHold > 0.f)
+		{
+			// The bow in the bone its socket hangs from.
+			const FName Socket = HeldBow->GetAttachSocketName();
+			const USkeletalMeshSocket* S = Body->GetSkeletalMeshAsset() ? Body->GetSkeletalMeshAsset()->FindSocket(Socket) : nullptr;
+			H.BowFrame = HeldBow->GetRelativeTransform() * (S ? S->GetSocketLocalTransform() : FTransform::Identity);
+			H.BowBone = S ? S->BoneName : Socket;
+			H.BowRest = UWRHeldBow::RestNock(RangedItem);
+		}
+	}
+	if (!HeldBow || !IsBowOut() || !Body->IsVisible()) return;
+	static const FName Finger(TEXT("middle_02_r"));
+	const FVector Hand = HeldBow->GetComponentTransform().InverseTransformPosition(Body->GetSocketLocation(Finger));
+	HeldBow->Draw(BowPull, Hand, float(FMath::Min(Now - BowLoosedAt, 100.0)));
+	// The arrow: on the string while the hand is. Which one: the loaded kind (another player's bag isn't known here).
+	FString Model, Along;
+	if (BowHold > 0.6f || IsDrawing())
+	{
+		const FWRItemDef* Bow = ItemDef(RangedItem);
+		const UWRInventoryComponent* Inv = IsPlayerControlled() ? UWRInventoryComponent::FindFor(this) : nullptr;
+		FName Ammo = Inv && Bow && (bOwner || HasAuthority()) ? Inv->FindAmmo(Bow->AmmoKind, SelectedAmmo) : SelectedAmmo.IsNone() ? FName(TEXT("stone_arrow")) : SelectedAmmo;
+		if (const FWRItemDef* A = ItemDef(Ammo)) { Model = A->ProjectileMesh; Along = A->MeshAlong; }
+	}
+	HeldBow->Nock(Model, Along);
+}
+
 void AWRCharacter::FireRanged()
 {
 	const double Now = GetWorld()->GetTimeSeconds();
+	if (IsBowOut())
+	{
+		StartDraw(true);
+		return;
+	}
 	if (!IsRangedOut() || !IsAlive() || Now < LocalNextShotAt)
 	{
 		return;
 	}
+	FVector Point, ViewDir;
+	AimPointNow(Point, ViewDir);
+	LocalNextShotAt = Now + 0.15;
+	ServerFireRanged(Point, ViewDir);
+}
+
+void AWRCharacter::AimPointNow(FVector& OutPoint, FVector& OutDir) const
+{
 	// Aim at whatever is under the crosshair; the server launches from the weapon toward that point.
 	FVector ViewLoc;
 	FRotator ViewRot;
@@ -462,9 +703,8 @@ void AWRCharacter::FireRanged()
 	Objects.AddObjectTypesToQuery(ECC_WorldDynamic);
 	Objects.AddObjectTypesToQuery(ECC_Pawn);
 	Objects.AddObjectTypesToQuery(ECC_PhysicsBody);
-	const FVector Point = GetWorld()->LineTraceSingleByObjectType(Hit, ViewLoc + ViewDir * 60.f, End, Objects, Query) ? Hit.ImpactPoint : End;
-	LocalNextShotAt = Now + 0.15;
-	ServerFireRanged(Point, ViewDir);
+	OutPoint = GetWorld()->LineTraceSingleByObjectType(Hit, ViewLoc + ViewDir * 60.f, End, Objects, Query) ? FVector(Hit.ImpactPoint) : End;
+	OutDir = ViewDir;
 }
 
 void AWRCharacter::ServerFireRanged_Implementation(FVector_NetQuantize AimPoint, FVector_NetQuantizeNormal ViewDir)
@@ -472,7 +712,19 @@ void AWRCharacter::ServerFireRanged_Implementation(FVector_NetQuantize AimPoint,
 	const double Now = GetWorld()->GetTimeSeconds();
 	UWRInventoryComponent* Inv = UWRInventoryComponent::FindFor(this);
 	const FWRItemDef* Gun = ItemDef(RangedItem);
-	if (!Inv || !Gun || !bRangedMode || !IsAlive() || Now < NextShotAt
+	// A bow goes with the pull it has by this clock (press and let-go come the same way, so the time between them holds; a
+	// hair short of full is full). No draw, or hardly any: nothing flies.
+	const bool bBow = Gun && Gun->RangedKind == TEXT("bow");
+	ShotPower = 1.f;
+	if (bBow)
+	{
+		if (!IsDrawing()) return;
+		ShotPower = FMath::Min(1.f, DrawPower() / 0.95f);
+		const bool bGoes = ShotPower >= WRTune(TEXT("ranged.bow.leastPull"), 0.25f) * 0.8f;
+		SetDrawing(0.f, bGoes);
+		if (!bGoes) return;
+	}
+	if (!Inv || !Gun || !bRangedMode || !IsAlive() || (!bBow && Now < NextShotAt)
 		|| HasTag(WRTags::Status_Staggered) || HasTag(WRTags::Status_Frozen) || HasTag(WRTags::Status_Unconscious))
 	{
 		return;
@@ -507,18 +759,22 @@ void AWRCharacter::ServerFireRanged_Implementation(FVector_NetQuantize AimPoint,
 	{
 		Dir = View;
 	}
-	if (!bAiming)
+	// Hip fire wanders; a bow the less the further back it is, and not at all at full draw.
+	const bool bFull = bBow ? ShotPower >= 1.f : bAiming;
+	if (!bFull)
 	{
-		Dir = FMath::VRandCone(Dir, FMath::DegreesToRadians(WRTune(TEXT("ranged.hipSpreadDegrees"), 4.f)));  // hip fire wanders
+		Dir = FMath::VRandCone(Dir, FMath::DegreesToRadians(WRTune(TEXT("ranged.hipSpreadDegrees"), 4.f) * (bBow ? 1.f - ShotPower : 1.f)));
 	}
 	// Swift draw (the Wind path): the draw and the throw's wind-up go faster.
 	const float Draw = WRWind::DrawTimeScale(this);
 	const float Delay = bThrow ? WRTune(TEXT("ranged.throwDelay"), 0.45f) * Draw : 0.f;
-	NextShotAt = Now + Gun->Reload * Draw + Delay;
+	// (a bow: the time to get the next arrow on the string; the pull itself is the archer's)
+	NextShotAt = Now + Gun->Reload * Draw * (bBow ? WRTune(TEXT("ranged.bow.nockOfReload"), 0.35f) : 1.f) + Delay;
 	const FName Group = RangedAnimGroup();
 	MulticastRangedShot(Group == TEXT("throw") ? FName(TEXT("throw")) : FName(*(Group.ToString() + TEXT("_fire"))),
-		Group == TEXT("throw") ? NAME_None : FName(*(Group.ToString() + TEXT("_reload"))), Gun->Reload);
-	UE_LOG(LogWildreach, Log, TEXT("RANGED %s fires %s (%s)%s"), *GetName(), *Gun->Id.ToString(), bThrow ? TEXT("thrown") : *Ammo.ToString(), bAiming ? TEXT(" aimed") : TEXT(""));
+		Group == TEXT("throw") || bBow ? NAME_None : FName(*(Group.ToString() + TEXT("_reload"))), Gun->Reload);
+	UE_LOG(LogWildreach, Log, TEXT("RANGED %s fires %s (%s)%s%s"), *GetName(), *Gun->Id.ToString(), bThrow ? TEXT("thrown") : *Ammo.ToString(), bFull ? TEXT(" aimed") : TEXT(""),
+		bBow ? *FString::Printf(TEXT(" pull %.2f"), ShotPower) : TEXT(""));
 	WRSound::Broadcast(this, bThrow ? FName(TEXT("throw")) : Gun->RangedKind == TEXT("bow") ? FName(TEXT("bow.release"))
 		: Gun->RangedKind == TEXT("blowgun") ? FName(TEXT("blowgun.fire")) : FName(TEXT("crossbow.fire")));
 	if (bThrow)
@@ -539,7 +795,7 @@ void AWRCharacter::ServerFireRanged_Implementation(FVector_NetQuantize AimPoint,
 		LaunchProjectile(*Gun, Ammo, Dir, Inv->GetRangedMultiplier());
 		Inv->WearEquipped(EWREquipSlot::Ranged, WRTune(TEXT("ranged.wearPerShot"), 1.f));
 		// Tailwind shot (the Wind path): an aimed (fully drawn) shot pushes you back unless Sprint is held.
-		WRWind::OnShotFired(this, nullptr, bAiming);
+		WRWind::OnShotFired(this, nullptr, bFull);
 	}
 }
 
@@ -552,11 +808,13 @@ void AWRCharacter::LaunchProjectile(const FWRItemDef& Launcher, FName AmmoId, co
 	const FWRItemDef* Ammo = ItemDef(AmmoId);
 	FWRHit Hit;
 	Hit.Instigator = this;
-	Hit.Damage = (Launcher.RangedDamage * LauncherMult + (Ammo ? Ammo->AmmoDamage : 0.f)) * WRWind::ProjectileDamageScale(this);   // Crosswind
+	const bool bBow = Launcher.RangedKind == TEXT("bow");
+	Hit.Damage = (Launcher.RangedDamage * LauncherMult + (Ammo ? Ammo->AmmoDamage : 0.f)) * WRWind::ProjectileDamageScale(this)   // Crosswind
+		* (bBow ? FMath::Lerp(WRTune(TEXT("ranged.bow.leastDamage"), 0.25f), 1.f, ShotPower) : 1.f);
 	Hit.PoiseDamage = Hit.Damage * WRTune(TEXT("ranged.poisePerDamage"), 0.4f);
 	Hit.Element = WRTags::Element_Physical;
 	// A drawn and aimed shot lands with a heavy blow's weight (hit-stop, flash, shake: cookpass-combat 3.6); a hip shot light.
-	if (bAiming) Hit.Tier = EWRHitTier::Heavy;
+	if (bBow ? ShotPower >= 1.f : bAiming) Hit.Tier = EWRHitTier::Heavy;
 	Hit.Torpor = (Ammo ? Ammo->AmmoTorpor : 0.f) * Launcher.TorporMult * LauncherMult;
 	// An arrow's own status (items.json ammo: the Murkjaw-tooth arrow's bleed 25): WRSwampSystems reads it.
 	if (Ammo) WRSwamp::AddAmmoBuildups(Ammo->Id, Hit);
@@ -607,7 +865,8 @@ void AWRCharacter::LaunchProjectile(const FWRItemDef& Launcher, FName AmmoId, co
 			: Ammo && !Ammo->ProjectileMesh.IsEmpty() ? Ammo->ProjectileMesh : Launcher.HeldMesh;
 		const FString MeshAlong = Ammo && !Ammo->ProjectileMesh.IsEmpty() ? Ammo->MeshAlong : Launcher.MeshAlong;
 		const float WaterMult = WRUnderwater::IsUnder(this) && Launcher.RangedKind == TEXT("crossbow") ? WRTune(TEXT("underwater.crossbowRange"), 0.5f) : 1.f;
-		Projectile->InitPhysical(Hit, Dir * Launcher.ProjectileSpeed * WaterMult * WRWind::ProjectileSpeedScale(this) * (Ammo ? Ammo->AmmoSpeedMult : 1.f), Launcher.ProjectileGravity, Model, MeshAlong, Launcher.RangedKind,
+		const float PullMult = bBow ? FMath::Lerp(WRTune(TEXT("ranged.bow.leastSpeed"), 0.35f), 1.f, ShotPower) : 1.f;
+		Projectile->InitPhysical(Hit, Dir * Launcher.ProjectileSpeed * PullMult * WaterMult * WRWind::ProjectileSpeedScale(this) * (Ammo ? Ammo->AmmoSpeedMult : 1.f), Launcher.ProjectileGravity, Model, MeshAlong, Launcher.RangedKind,
 			Launcher.IsThrowable() && Launcher.RangedKind == TEXT("spear") ? Launcher.Id : NAME_None);
 		// Through bodies: the ammo's own pierce (items.json) and Piercing gale's one (the Wind path).
 		Projectile->PierceLeft = WRWind::ShotPierce(this, AmmoId);

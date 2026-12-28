@@ -884,6 +884,19 @@ public:
 	UPROPERTY(EditAnywhere, Category="Spawner") float ActivationRadius = 0.f;
 	/** Set each creature (and the nest) on the ground under its spawn point: sites on open terrain. */
 	UPROPERTY(EditAnywhere, Category="Spawner") bool bTraceGround = false;
+	// --- The round island's dens (AWRRoundIsland::StepLife; Raven 12-27, ARK's spawns): brought out by it, near players and
+	// never before their eyes, a few at a time; out, the pack ambles about its own ground.
+	/** Waits to be told to come out (BringOut), and its dead come back only with nobody close by. */
+	bool bHeldBack = false;
+	/** How far (cm) the pack strays from where it lives; 0: it stands about its den. */
+	float RoamReach = 0.f;
+	/** Seconds with nobody near before it goes quiet (0: wildlife.despawnSeconds). */
+	float QuietSeconds = 0.f;
+	/** May the pack walk straight from A to B (cm)? (The land's own ground: no water, no lava, no steep bank.) */
+	TFunction<bool(const FVector2D& A, const FVector2D& B)> CanWalk;
+	/** Anything left to bring out just now? */
+	bool HasAnyoneToBring() const;
+	void BringOut() { if (!bActive) Activate(); }
 
 	/** Everyone in this spawner's pack turns on an attacker (herds defend; nests swarm). */
 	void AlertPack(AActor* Attacker);
@@ -911,6 +924,9 @@ private:
 	FVector GroundAt(const FVector& Point, bool& bFound) const;
 	TArray<TWeakObjectPtr<AWRCreature>> Alive;
 	TArray<double> PendingRespawns;
+	FVector2D LivesAt = FVector2D::ZeroVector;
+	bool bLivesSet = false;
+	double AmbleAt = 0.0;
 	bool bActive = false;
 	double AloneSince = -1.0;
 	/** A roaming pack can come into view before its ground has streamed in: these wait a few seconds for it. */

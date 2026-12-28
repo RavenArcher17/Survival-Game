@@ -19,6 +19,7 @@ import * as FS from "./forest_swamp.mjs";
 import * as SD from "./storm_desert.mjs";
 import * as GWM from "./grave_waste.mjs";
 import * as OCM from "./ocean_map.mjs";
+import * as GD from "./grave_dales.mjs";
 import { caveAir } from "./cave_shape.mjs";
 import { layoutCave, coverNeeds, addSkylight, dressCave } from "./cave_layout.mjs";
 import { checkCave, checkMouth } from "./cave_check.mjs";
@@ -877,8 +878,45 @@ function easeWalls(label, fixed = null) {
 	}
 	log(`the Graveyard's and the Wasteland's walls eased to ${GR_TALUS} degrees (${label}): ${total} samples, ${it} passes`);
 }
+// The Graveyard's trenches filled to shallow dales, before the walls are eased (12-27, Raven: "the biome i spawned in as a
+// necromancer looks impossible to traverse just a bunch of deep grooves"): grave_dales.mjs. None on the Spine's face, and
+// thinning out over 160 m at the land's borders.
+{
+	const GL = LAND_INDEX.graveyard, M = new Uint8Array(N * N), W = new Float32Array(N * N), F = new Float32Array(N * N).fill(1e9);
+	for (let k = 0; k < N * N; k++) {
+		if (OWN[k] !== GL) { if (H[k] > SEA_LEVEL + 0.6) F[k] = 0; continue; }
+		const o = GWM.fromRound("graveyard", [-HALF + (k % N) * STEP, -HALF + Math.floor(k / N) * STEP]);
+		if (o.beyond > 0) continue;
+		M[k] = 1; W[k] = 1 - smooth(0.62, 0.8, o.u);
+	}
+	const A = STEP, B = STEP * Math.SQRT2;
+	for (let k = N + 1; k < N * N - 1; k++) F[k] = Math.min(F[k], F[k - 1] + A, F[k - N] + A, F[k - N - 1] + B, F[k - N + 1] + B);
+	for (let k = N * N - N - 2; k > 0; k--) F[k] = Math.min(F[k], F[k + 1] + A, F[k + N] + A, F[k + N + 1] + B, F[k + N - 1] + B);
+	for (let k = 0; k < N * N; k++) if (M[k]) W[k] *= smooth(0, 160, F[k]);
+	const r = GD.fillDales({ H, N, step: STEP, inLand: (k) => M[k], weight: (k) => W[k], seaLevel: SEA_LEVEL });
+	log(`the Graveyard's trenches filled to dales: ${r.filled} samples raised, by ${r.most.toFixed(1)} m at most`);
+}
 easeWalls("their shapes");
 probe("talus");
+// The winterbourne's line down its dale, then the graveyards, each whole and square on level ground clear of it, of the
+// roads and of the other places (grave_dales.mjs). Written for the content (grave_waste_content.mjs moves each plot's
+// rows, walls and what lies in it the same way): Saved/RoundIsland/grave_ground.json, with the stream's water below.
+const GRAVE_TO = (p) => GWM.toRound("graveyard", p);
+let GRAVE_STREAM = [], GRAVE_PLOTS = [];
+{
+	const G = GWM.OLD_GRAVE, at = (x, y) => { const fi = (x + HALF) / STEP, fj = (y + HALF) / STEP, i = Math.max(0, Math.min(N - 2, Math.floor(fi))), j = Math.max(0, Math.min(N - 2, Math.floor(fj))), u = fi - i, v = fj - j, k = j * N + i; return (H[k] * (1 - u) + H[k + 1] * u) * (1 - v) + (H[k + N] * (1 - u) + H[k + N + 1] * u) * v; };
+	const P = G.stream.map(GRAVE_TO), xs = P.map((p) => p[0]), ys = P.map((p) => p[1]);
+	GRAVE_STREAM = GD.routeStream({ height: at, from: P[0], to: P[P.length - 1], box: [Math.min(...xs) - 320, Math.min(...ys) - 160, Math.max(...xs) + 320, Math.max(...ys) + 130], seaLevel: SEA_LEVEL });
+	const to = (o) => GRAVE_TO([o.x, o.y]);
+	// (the camps stand where the island's do: grave_waste_content.mjs campSites)
+	const clear = [...G.sites.filter((q) => q.kind !== "camp").map((q) => [...to(q), q.landmark ? 55 : 26]), ...G.kit.map((q) => [...to(q), 12]), ...G.crypts.map((q) => [...to(q), 14]), ...RI.byId.graveyard.camps.map((c) => [...(Array.isArray(c) ? c : c.at), 40])];
+	const dense = (pts) => { const o = []; for (let i = 1; i < pts.length; i++) { const [ax, ay] = pts[i - 1], [bx, by] = pts[i], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / 8)); for (let q = i === 1 ? 0 : 1; q <= n; q++) o.push([ax + (bx - ax) * q / n, ay + (by - ay) * q / n]); } return o; };
+	const lines = [...G.roads.map((r) => [dense(r.pts.map((p) => GRAVE_TO([p[0], p[1]]))), (r.w || 5) / 2 + 5]), [dense(RI.byId.graveyard.road), 11], [GRAVE_STREAM, 12]];
+	GRAVE_PLOTS = GD.layPlots({ H, N, step: STEP, half: HALF, fields: G.fields, toRound: GRAVE_TO, turnAt: (p) => GWM.turnAt("graveyard", p), sampleH: at, clear, lines,
+		inLand: (x, y) => { const k = Math.round((y + HALF) / STEP) * N + Math.round((x + HALF) / STEP); return OWN[k] === LAND_INDEX.graveyard; } });
+	log(`the graveyards laid level: ${GRAVE_PLOTS.length} (the ground each was levelled from stood up to ${Math.max(...GRAVE_PLOTS.map((p) => p.off))} m off it; ${GRAVE_PLOTS.filter((p) => p.bad > 0).map((p) => p.id).join(", ") || "none"} touching something); the winterbourne ${GRAVE_STREAM.length} points`);
+}
+probe("plots");
 // The Graveyard's and the Wasteland's ground cut at their mapped spots, round and square to themselves (slices 8 and 9;
 // through the map their old cuts came out stretched): the crypt mouths' porches flat and their holes hidden (the old
 // generator's numbers: a 9 x 7 m yard, the hole over the stair's first 7 m), the subsidence pits dug 3 m (their lids lie
@@ -930,8 +968,9 @@ const GW_UNDER = [], OC_UNDER = [];
 		around(X, Y, r + 8, (k, d) => { H[k] = lerp(lv, H[k], smooth(r + 1, r + 8, d)); });
 	}
 	for (const [x, y] of G.hazards.subsidence || []) {
-		const [X, Y] = GWM.toRound("graveyard", [x, y]), k0 = at(X, Y);
-		if (k0 < 0) continue;
+		// (one among a graveyard's graves goes with it; one that would fall in another's or in the stream isn't dug)
+		const [X, Y] = GD.withPlot(GRAVE_PLOTS, [x, y], 0) || GWM.toRound("graveyard", [x, y]), k0 = at(X, Y);
+		if (k0 < 0 || !GD.pitStands(GRAVE_PLOTS, GRAVE_STREAM, [x, y], [X, Y])) continue;
 		const top = H[k0];
 		around(X, Y, 9, (k, d) => { H[k] = d < 3.2 ? top - 3 : lerp(top, H[k], smooth(5, 9, d)); });
 		pits++;
@@ -1423,7 +1462,11 @@ for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
 			const o = GWM.fromRound("graveyard", [x, y]);
 			// G5 the Downs: grass, the chalk showing grey through it on the swells
 			if (o.beyond > 0) { S[k] = fbm(x / 90, y / 90, 1531, 3) > 0.38 ? SURF.g_grey : cur; continue; }
-			S[k] = GRAVE_SURF[GWM.graveOldSurface(o.at)] || cur;
+			// (a graveyard's own soil goes with it; and the coombes' chalk cliffs only where it's still steep: on the filled
+			// dales they were white patches on a lawn)
+			const pl = GD.inPlot(GRAVE_PLOTS, [x, y], 6), os = GRAVE_SURF[GWM.graveOldSurface(pl ? pl : o.at)];
+			const steep = Math.hypot(H[k + 1] - H[k - 1], H[k + N] - H[k - N]) / (2 * STEP);
+			S[k] = os === SURF.g_cliff && steep < 0.62 ? (steep > 0.42 ? SURF.g_grey : cur) : os || cur;
 			continue;
 		}
 		const o = GWM.fromRound("wasteland", [x, y]);
@@ -2856,6 +2899,15 @@ if (GREAT_FALLS) {
 	}
 	log(`the forest's stream beds cut: ${cutN} samples, deepest ${deepest.toFixed(1)} m (${deepAt}); ${lipN} raised to a lip`);
 }
+// (12-27) The Graveyard's winterbourne in its bed down the dale (its line above), wide and level at the Ford of Washing.
+{
+	const H4 = GWM.OLD_GRAVE.sites.find((s) => s.id === "H4"), ford = GRAVE_TO([H4.x, H4.y]);
+	const r = GD.cutStream({ H, S, N, step: STEP, half: HALF, line: GRAVE_STREAM, widthAt: (s) => 2.4 + 2.4 * s, sampleH, ford, seaLevel: SEA_LEVEL, bed: SURF.bed, side: SURF.g_shingle, keep: (k) => S[k] === 255 });
+	const f = r.points[r.ford];
+	log(`the winterbourne's bed cut: ${r.cut} samples, deepest ${r.deepest.toFixed(1)} m, ${r.lips} raised to a lip; the ford at ${f[0]}, ${f[1]} (water ${f[2]} m)`);
+	fs.writeFileSync(path.join(root, "Saved/RoundIsland/grave_ground.json"), JSON.stringify({ plots: GRAVE_PLOTS, stream: r.points, ford: r.ford }, null, 1));
+}
+probe("winterbourne");
 // (11-25) No needles: the old lands resampled to 4 m (and cuts either side of a narrow rise) left single samples standing
 // over both their neighbours along a line, up to 36 m (by the Great Falls' pool a jagged blade 8-35 m high, which the
 // land drew as a streaked wall). In the forest and the swamp, away from their caves, a sample (or a pair of samples) more
@@ -3482,12 +3534,12 @@ const land = {
 	camps: { tag: "hearthmoot", safeRadius: 40, stationsAt: -1, list: [[0, 34, 0], [30, -17, 120], [-30, -17, 240]],
 		// (slices 8-9 left the Graveyard and the Wasteland out: Necromancy and Void players woke at Hearthmoot, their camps
 		// with no starts, safe zones or stations)
-		groups: ["volcanic", "tundra", "forest", "swamp", "storm_peaks", "desert", "graveyard", "wasteland", "ocean"].map((id) => ({ tag: id, safeRadius: 40, stationsAt: 1, stations: ["forge", "armorer", "alchemy_table", "workbench"], stationsBack: 25,
+		groups: ["volcanic", "tundra", "forest", "swamp", "storm_peaks", "desert", "graveyard", "wasteland", "ocean"].map((id) => ({ tag: id, safeRadius: 40, stationsAt: -1,
 			list: RI.byId[id].camps.map((c) => { const p = Array.isArray(c) ? c : c.at; return [Math.round(p[0]), Math.round(p[1]), Math.round(Math.atan2(p[1], p[0]) * 180 / Math.PI)]; }) }))
 			// (12-02, the layers: the Arcane and the Spore players wake in a hall under the ground, the content scripts' "start"
-			// in their cuts files: a 4th number, the floor; the starter stations round the hall's middle; the Wind players on the
+			// in their cuts files: a 4th number, the floor; no starter stations: 12-27, every camp had a forge, an armourer, an alchemy table and a workbench standing free, and a survivor should build their own; the Wind players on the
 			// waking isle over the north coast, sky_content.mjs's, its floor the isle's top)
-			.concat(["crystal", "fungal", "sky_islands"].map((layer) => { const f = path.join(root, `Saved/RoundIsland/${layer}_cuts.json`); const st = fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, "utf8")).start : null; return st && { tag: st.tag, safeRadius: 18, stationsAt: 0, stationsBack: 4, stations: ["forge", "armorer", "alchemy_table", "workbench"], list: [[Math.round(st.at[0]), Math.round(st.at[1]), Math.round(st.yaw + 180), st.floor + 0.5]] }; }).filter(Boolean)) },
+			.concat(["crystal", "fungal", "sky_islands"].map((layer) => { const f = path.join(root, `Saved/RoundIsland/${layer}_cuts.json`); const st = fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, "utf8")).start : null; return st && { tag: st.tag, safeRadius: 18, stationsAt: -1, list: [[Math.round(st.at[0]), Math.round(st.at[1]), Math.round(st.yaw + 180), st.floor + 0.5]] }; }).filter(Boolean)) },
 };
 fs.writeFileSync(path.join(root, "Data/lands/island.json"), JSON.stringify(land));
 

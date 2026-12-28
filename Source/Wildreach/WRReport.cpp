@@ -6,6 +6,9 @@
 #include "WRGod.h"
 #include "Wildreach.h"
 #include "WRAttributeSet.h"
+#include "WRSurvival.h"
+#include "WRGameState.h"
+#include "WRSky.h"
 #include "WRCharacter.h"
 #include "WRKeyBindings.h"
 #include "WRMainMenu.h"
@@ -102,6 +105,7 @@ namespace WRReportDetail
 	bool bCapturing = false;
 	double CaptureDeadline = 0.0;
 	FString CaptureVia;
+	TSharedPtr<FJsonObject> CaptureLook;   // a note's view, as it was when "?" went down
 	FDelegateHandle CaptureHandle;
 	TArray<FColor> Captured;
 	FIntPoint CapturedSize = FIntPoint::ZeroValue;
@@ -152,6 +156,29 @@ namespace WRReportDetail
 	const TCHAR* NetModeName(ENetMode M)
 	{
 		return M == NM_Standalone ? TEXT("standalone") : M == NM_ListenServer ? TEXT("host") : M == NM_DedicatedServer ? TEXT("dedicated") : TEXT("client");
+	}
+
+	/** Exactly how the player is looking at it: the camera's own place, angle and field of view, the ground's land and
+	 *  hour, and what lies under the middle of the screen. "goTo" is the command that puts a camera back there. */
+	TSharedPtr<FJsonObject> BuildLook(APlayerController* PC)
+	{
+		UWorld* World = PC ? PC->GetWorld() : nullptr;
+		if (!World || !PC->PlayerCameraManager) return nullptr;
+		TSharedRef<FJsonObject> L = MakeShared<FJsonObject>();
+		const FVector At = PC->PlayerCameraManager->GetCameraLocation();
+		const FRotator View = PC->PlayerCameraManager->GetCameraRotation();
+		L->SetStringField(TEXT("camera"), FString::Printf(TEXT("%.0f %.0f %.0f"), At.X, At.Y, At.Z));
+		L->SetNumberField(TEXT("yaw"), FMath::RoundToFloat(View.Yaw * 10.f) / 10.f);
+		L->SetNumberField(TEXT("pitch"), FMath::RoundToFloat(View.Pitch * 10.f) / 10.f);
+		L->SetNumberField(TEXT("fov"), FMath::RoundToInt(PC->PlayerCameraManager->GetFOVAngle()));
+		L->SetStringField(TEXT("goTo"), FString::Printf(TEXT("wr.Cam %.0f %.0f %.0f %.1f %.1f"), At.X, At.Y, At.Z, View.Yaw, View.Pitch));
+		L->SetStringField(TEXT("mapMetres"), FString::Printf(TEXT("%.1f %.1f"), At.X / 100.0, At.Y / 100.0));
+		L->SetStringField(TEXT("biome"), WRBiome::At(World, At).ToString());
+		if (const AWRGameState* S = AWRGameState::Get(World)) L->SetNumberField(TEXT("hour"), FMath::RoundToFloat(S->GetHour() * 100.f) / 100.f);
+		TArray<TSharedPtr<FJsonValue>> Under;
+		for (const FString& What : AWRSky::LookedAt(World, 0.5f, 0.5f, 3000.f)) Under.Add(MakeShared<FJsonValueString>(What));
+		L->SetArrayField(TEXT("underCrosshair"), Under);
+		return L;
 	}
 
 	/** Everything a developer needs to find the problem (and the last 60 s). */
@@ -406,7 +433,9 @@ namespace WRReportDetail
 	void BuildShot(FDraft& D)
 	{
 		if (!bCaptured || CapturedSize.X <= 0 || CapturedSize.Y <= 0 || Captured.Num() != CapturedSize.X * CapturedSize.Y) return;
-		const int32 MaxW = FMath::Max(320, static_cast<int32>(WRTune(TEXT("report.shotMaxWidth"), 1280.f)));
+		// (a note's picture is looked at closely, and goes nowhere: whole, and hardly pressed)
+		const bool bNote = D.Via == TEXT("note");
+		const int32 MaxW = FMath::Max(320, static_cast<int32>(bNote ? WRTune(TEXT("report.noteMaxWidth"), 2560.f) : WRTune(TEXT("report.shotMaxWidth"), 1280.f)));
 		int32 W = CapturedSize.X, H = CapturedSize.Y;
 		TArray<FColor> Pixels;
 		if (W > MaxW)
@@ -423,8 +452,8 @@ namespace WRReportDetail
 		for (FColor& P : Pixels) P.A = 255;
 		IImageWrapperModule& Wrappers = FModuleManager::LoadModuleChecked<IImageWrapperModule>(TEXT("ImageWrapper"));
 		TSharedPtr<IImageWrapper> Jpg = Wrappers.CreateImageWrapper(EImageFormat::JPEG);
-		const int32 MaxBytes = static_cast<int32>(WRTune(TEXT("report.shotMaxBytes"), 330000.f));
-		for (int32 Q = 75; Jpg.IsValid() && Q >= 35; Q -= 10)
+		const int32 MaxBytes = static_cast<int32>(bNote ? WRTune(TEXT("report.noteMaxBytes"), 1800000.f) : WRTune(TEXT("report.shotMaxBytes"), 330000.f));
+		for (int32 Q = bNote ? 90 : 75; Jpg.IsValid() && Q >= 35; Q -= 10)
 		{
 			if (!Jpg->SetRaw(Pixels.GetData(), Pixels.Num() * sizeof(FColor), W, H, ERGBFormat::BGRA, 8)) break;
 			const TArray64<uint8> Bytes = Jpg->GetCompressed(Q);
@@ -459,9 +488,12 @@ namespace WRReportDetail
 		BuildShot(*Draft);
 		Draft->Context = BuildContext(PC);
 		Draft->Context->SetStringField(TEXT("via"), CaptureVia);
-		// Alone, the world waits while you write (a client or host can't stop the others' game).
+		if (CaptureLook.IsValid()) Draft->Context->SetObjectField(TEXT("look"), CaptureLook);
+		CaptureLook.Reset();
+		// Alone, the world waits while you write (a client can't stop the others' game, nor a host with someone in it).
 		UWorld* World = PC->GetWorld();
-		if (World && World->GetNetMode() == NM_Standalone && !SWRMainMenu::IsOpen() && !UGameplayStatics::IsGamePaused(World))
+		const bool bAlone = World && (World->GetNetMode() == NM_Standalone || (World->GetNetMode() == NM_ListenServer && World->GetGameState() && World->GetGameState()->PlayerArray.Num() <= 1));
+		if (bAlone && !SWRMainMenu::IsOpen() && !UGameplayStatics::IsGamePaused(World))
 		{
 			Draft->bPaused = UGameplayStatics::SetGamePaused(World, true);
 		}
@@ -712,6 +744,7 @@ void WRReport::Open(const TCHAR* Via)
 	bCapturing = true;
 	bCaptured = false;
 	CaptureVia = Via;
+	CaptureLook = CaptureVia == TEXT("note") ? BuildLook(LocalPC()) : nullptr;
 	Captured.Reset();
 	// The next frame drawn (this one, with the interface) comes back here instead of going to a file.
 	CaptureHandle = UGameViewportClient::OnScreenshotCaptured().AddLambda([](int32 W, int32 H, const TArray<FColor>& Colors)
@@ -738,7 +771,8 @@ void WRReport::Send(int32 Kind, const FString& Note)
 	if (!Draft.IsValid()) return;
 	const TArray<FString>& All = Kinds();
 	Kind = FMath::Clamp(Kind, 0, All.Num() - 1);
-	const FString Category = All[Kind];
+	const bool bNote = Draft->Via == TEXT("note");
+	const FString Category = bNote ? FString(TEXT("Note")) : All[Kind];
 	const FString Clean = Note.TrimStartAndEnd().Left(3500);
 	APlayerController* PC = LocalPC();
 	const FString Player = PC && PC->PlayerState ? PC->PlayerState->GetPlayerName() : FString(TEXT("player"));
@@ -763,7 +797,8 @@ void WRReport::Send(int32 Kind, const FString& Note)
 	if (Draft->Jpeg.Num() > 0) FFileHelper::SaveArrayToFile(Draft->Jpeg, *(ReportsDir() / (Name + TEXT(".jpg"))));
 	UE_LOG(LogWildreach, Log, TEXT("REPORT saved: %s"), *(ReportsDir() / Name));
 
-	// 2. The studio's inbox, through the outbox (sent now, or later if it can't be).
+	// 2. The studio's inbox, through the outbox (sent now, or later if it can't be). Not a note: it's between the testers
+	// and whoever works on this machine.
 	TSharedRef<FJsonObject> Post = MakeShared<FJsonObject>();
 	Post->SetStringField(TEXT("game"), FWRTuning::Get().Str(TEXT("report.game"), TEXT("wildreach")));
 	Post->SetStringField(TEXT("body"), Body);
@@ -771,9 +806,12 @@ void WRReport::Send(int32 Kind, const FString& Note)
 	Post->SetStringField(TEXT("label"), LabelFor(Kind));
 	Post->SetObjectField(TEXT("context"), Compact(Context, static_cast<int32>(WRTune(TEXT("report.contextMaxChars"), 3900.f))));
 	if (!Draft->Shot.IsEmpty()) Post->SetStringField(TEXT("screenshot"), TEXT("data:image/jpeg;base64,") + Draft->Shot);
-	IFileManager::Get().MakeDirectory(*OutboxDir(), true);
-	FFileHelper::SaveStringToFile(ToJson(Post), *(OutboxDir() / (Name + TEXT(".json"))), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
-	NextOutbox = 0.0;
+	if (!bNote)
+	{
+		IFileManager::Get().MakeDirectory(*OutboxDir(), true);
+		FFileHelper::SaveStringToFile(ToJson(Post), *(OutboxDir() / (Name + TEXT(".json"))), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+		NextOutbox = 0.0;
+	}
 
 	// 3. A client's report goes to the host too.
 	if (PC && PC->GetNetMode() == NM_Client)
@@ -786,7 +824,7 @@ void WRReport::Send(int32 Kind, const FString& Note)
 	}
 	WRReport::Event(TEXT("report"), Body.Left(120));
 	ClosePanel();
-	Notify(TEXT("Report saved: sending it to the studio"));
+	Notify(bNote ? TEXT("Note saved") : TEXT("Report saved: sending it to the studio"));
 }
 
 void WRReport::Tick(float DeltaTime)

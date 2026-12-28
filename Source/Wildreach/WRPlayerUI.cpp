@@ -112,6 +112,7 @@ void FWRPlayerUI::Tick(float DeltaTime)
 	if (!bHotbarLoaded) LoadHotbar();
 	if (!bWheelsLoaded) LoadWheels();
 	AutoFillHotbar();
+	TickHotbar();
 	SyncScreen();
 	TickTracked();       // the tracked recipe clears once made
 	TickSetComplete();   // a worn set reaching its full bonus
@@ -643,7 +644,12 @@ void FWRPlayerUI::UseHotbar(int32 Index)
 	AWRCharacter* Survivor = Cast<AWRCharacter>(P->GetPawn());
 	if (Def->IsEquipment())
 	{
-		HotbarSelected = Index;
+		// (a torch or armour doesn't take the hand: what you hold stays the slot you're on)
+		if (Def->Slot == EWREquipSlot::Weapon || Def->Slot == EWREquipSlot::Ranged)
+		{
+			HotbarSelected = Index;
+			if (Survivor) Survivor->SetHeldItem(NAME_None);
+		}
 		const FWRItemStack& Worn = Inv->GetEquipped(Def->Slot);
 		if (!Worn.IsEmpty() && Worn.ItemId == Id)
 		{
@@ -670,16 +676,152 @@ void FWRPlayerUI::UseHotbar(int32 Index)
 
 void FWRPlayerUI::CycleHotbar(int32 Dir)
 {
-	// The wheel steps through the weapons on the bar (what "selected" means for the hand).
-	for (int32 Step = 1; Step <= 8; ++Step)
+	// Every slot in turn, the empty ones too, round the ends.
+	SelectHotbar(((HotbarSelected + Dir) % 8 + 8) % 8, true);
+}
+
+void FWRPlayerUI::SelectHotbar(int32 Index, bool bWheel)
+{
+	AWRPlayerController* P = PC.Get();
+	if (!P || !Hotbar.IsValidIndex(Index)) return;
+	if (!Cast<AWRCharacter>(P->GetPawn()))
 	{
-		const int32 i = ((HotbarSelected + Dir * Step) % 8 + 8) % 8;
-		const FWRItemDef* Def = Hotbar[i].IsNone() ? nullptr : FWRItemRegistry::Get().Find(Hotbar[i]);
-		// Weapons, tools and ranged: not armour, talismans, rings or lights.
-		if (Def && (Def->Slot == EWREquipSlot::Weapon || Def->Slot == EWREquipSlot::Ranged))
+		UseHotbar(Index);   // on a mount: as before
+		return;
+	}
+	const FName Id = Hotbar[Index];
+	const FWRItemDef* Def = Id.IsNone() ? nullptr : FWRItemRegistry::Get().Find(Id);
+	const bool bGear = Def && Def->IsEquipment() && Def->Slot != EWREquipSlot::Weapon && Def->Slot != EWREquipSlot::Ranged;
+	if (bGear && !bWheel)
+	{
+		// A torch by its key: lit or put out, with what's in the other hand left alone. Armour, a ring: put on.
+		UseHotbar(Index);
+		return;
+	}
+	bHotbarAgain = !bWheel && Index == HotbarSelected;
+	bHotbarQuiet = bWheel;
+	HotbarSelected = Index;
+	bHotbarPending = true;
+	// The wheel: once you've stopped on it (a torch, a little longer: passing over one shouldn't light it).
+	HotbarPendingAt = FPlatformTime::Seconds() + (!bWheel ? 0.0 : bGear ? 0.4 : 0.12);
+	if (bWheel) WRSound::PlayUI(P, TEXT("ui.click"));
+	else ApplyHotbar();
+}
+
+void FWRPlayerUI::ApplyHotbar()
+{
+	bHotbarPending = false;
+	AWRPlayerController* P = PC.Get();
+	AWRCharacter* Survivor = P ? Cast<AWRCharacter>(P->GetPawn()) : nullptr;
+	const AWRPlayerState* PS = P ? P->GetPlayerState<AWRPlayerState>() : nullptr;
+	const UWRInventoryComponent* Inv = PS ? PS->GetInventory() : nullptr;
+	if (!Survivor || !Inv) return;
+	const FName Id = GetHotbarItem(HotbarSelected);
+	const FWRItemDef* Def = Id.IsNone() ? nullptr : FWRItemRegistry::Get().Find(Id);
+	HotbarSentAt = FPlatformTime::Seconds();
+	UE_LOG(LogWildreach, Log, TEXT("HOTBAR slot %d: %s"), HotbarSelected + 1, Id.IsNone() ? TEXT("empty") : *Id.ToString());
+	if (!Def)
+	{
+		// An empty slot: bare hands, the weapon back in the bag.
+		Survivor->SetHeldItem(NAME_None);
+		if (Survivor->IsRangedOut()) Survivor->SetRangedMode(false);
+		if (!Inv->GetEquipped(EWREquipSlot::Weapon).IsEmpty()) P->SendCommand(TEXT("hands"));
+		return;
+	}
+	const auto BagSlot = [Inv, Id]() { return Inv->GetSlots().IndexOfByPredicate([Id](const FWRItemStack& S) { return !S.IsEmpty() && S.ItemId == Id; }); };
+	const auto Missing = [this, P, Def]() { if (!bHotbarQuiet) P->ShowLocalNotice(FString::Printf(TEXT("No %s in your bag"), *Def->Name)); };
+	if (Def->IsEquipment())
+	{
+		const FWRItemStack& Worn = Inv->GetEquipped(Def->Slot);
+		const bool bWorn = !Worn.IsEmpty() && Worn.ItemId == Id;
+		const int32 Slot = bWorn ? INDEX_NONE : BagSlot();
+		if (Def->Slot == EWREquipSlot::Light)
 		{
-			UseHotbar(i);
+			// The wheel came to rest on a torch: it's lit (never put out by scrolling past).
+			Survivor->SetHeldItem(NAME_None);
+			const UWRSurvivalComponent* Survival = PS->GetSurvival();
+			if (bWorn && Survival && !Survival->IsLightOn()) P->SendCommand(TEXT("light"));
+			else if (Slot != INDEX_NONE) P->SendCommand(FString::Printf(TEXT("slot %d quiet"), Slot));
 			return;
+		}
+		if (Def->Slot != EWREquipSlot::Weapon && Def->Slot != EWREquipSlot::Ranged)
+		{
+			Survivor->SetHeldItem(NAME_None);   // armour on the bar: its key puts it on, the wheel only passes over it
+			return;
+		}
+		if (!bWorn && Slot == INDEX_NONE)
+		{
+			Missing();
+			return;
+		}
+		Survivor->SetHeldItem(NAME_None);
+		if (Slot != INDEX_NONE) P->SendCommand(FString::Printf(TEXT("slot %d quiet"), Slot));
+		// A bow comes out with its slot, and its own key again puts it by; a blade or a tool puts the bow by.
+		const bool bBow = Def->Slot == EWREquipSlot::Ranged && !(bWorn && bHotbarAgain && Survivor->IsRangedOut());
+		Survivor->SetRangedMode(bBow);
+		return;
+	}
+	if (Inv->CountOf(Id) <= 0)
+	{
+		Survivor->SetHeldItem(NAME_None);
+		Missing();
+		return;
+	}
+	if (Survivor->IsRangedOut()) Survivor->SetRangedMode(false);
+	Survivor->SetHeldItem(Id);
+}
+
+void FWRPlayerUI::TickHotbar()
+{
+	AWRPlayerController* P = PC.Get();
+	AWRCharacter* Survivor = P ? Cast<AWRCharacter>(P->GetPawn()) : nullptr;
+	const AWRPlayerState* PS = P ? P->GetPlayerState<AWRPlayerState>() : nullptr;
+	const UWRInventoryComponent* Inv = PS ? PS->GetInventory() : nullptr;
+	if (!Survivor || !Inv) return;
+	const double Now = FPlatformTime::Seconds();
+	const FWRItemStack& Worn = Inv->GetEquipped(EWREquipSlot::Weapon);
+	const FName Weapon = Worn.IsEmpty() ? NAME_None : Worn.ItemId;
+	const bool bRanged = Survivor->IsRangedOut();
+	const auto Follow = [this](FName Id)
+	{
+		const int32 At = Id.IsNone() ? INDEX_NONE : Hotbar.IndexOfByKey(Id);
+		if (At != INDEX_NONE) HotbarSelected = At;
+	};
+	if (HotbarPawn.Get() != Survivor)
+	{
+		// A new body (you joined, or woke at your bed): the weapon it came with is in its hand.
+		HotbarPawn = Survivor;
+		HotbarWeapon = NAME_None;
+		bHotbarRanged = false;
+		bHotbarPending = false;
+	}
+	if (bHotbarPending && Now >= HotbarPendingAt) ApplyHotbar();
+	if (WRInput::UsingPad())
+	{
+		if (!Survivor->GetHeldItem().IsNone()) Survivor->SetHeldItem(NAME_None);   // the pad's belt uses things itself
+	}
+	const FName Held = Survivor->GetHeldItem();
+	if (!Held.IsNone() && Inv->CountOf(Held) <= 0 && Survivor->ConsumeFraction() < 0.f)
+	{
+		// The last of it gone: the weapon comes back to the hand, and the bar with it.
+		Survivor->SetHeldItem(NAME_None);
+		Follow(Weapon);
+	}
+	// Changed somewhere else (the Inventory, the swap key, one that broke): the bar follows what's in the hand. What we sent
+	// ourselves takes a moment to come back and isn't that.
+	if (Weapon != HotbarWeapon || bRanged != bHotbarRanged)
+	{
+		const bool bOurs = bHotbarPending || Now - HotbarSentAt < 1.0;
+		HotbarWeapon = Weapon;
+		bHotbarRanged = bRanged;
+		if (!bOurs && !WRInput::UsingPad())
+		{
+			const FName InHand = bRanged ? Survivor->GetRangedItem() : Weapon;
+			if (!InHand.IsNone())
+			{
+				Survivor->SetHeldItem(NAME_None);
+				Follow(InHand);
+			}
 		}
 	}
 }
@@ -694,7 +836,11 @@ FWRSlotView FWRPlayerUI::HotbarView(int32 Index) const
 	const AWRPlayerState* PS = PC.IsValid() ? PC->GetPlayerState<AWRPlayerState>() : nullptr;
 	const UWRInventoryComponent* Inv = PS ? PS->GetInventory() : nullptr;
 	const FWRItemDef* Def = V.ItemId.IsNone() ? nullptr : FWRItemRegistry::Get().Find(V.ItemId);
-	if (!Inv || !Def) return V;
+	if (!Inv || !Def)
+	{
+		V.bSelected = !WRInput::UsingPad() && Index == HotbarSelected;   // an empty slot can be the chosen one: bare hands
+		return V;
+	}
 	V.Count = Inv->CountOf(V.ItemId);
 	if (Def->IsEquipment())
 	{
@@ -725,6 +871,8 @@ FWRSlotView FWRPlayerUI::HotbarView(int32 Index) const
 		V.bShowCount = true;
 		V.bDimmed = V.Count <= 0;
 	}
+	// Keyboard and mouse: one slot is the chosen one, whatever it holds. (On a pad the belt's things are worn or used.)
+	if (!WRInput::UsingPad()) V.bSelected = Index == HotbarSelected;
 	return V;
 }
 

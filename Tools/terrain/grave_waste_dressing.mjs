@@ -46,6 +46,7 @@ for (const r of read("Data/wildreach_world.json").shrines.list) if ((r.biome ===
 // pits, crypt mouths, pits, the pond, the star mound
 for (const f of G.fields || []) CLEAR.push([f.x, f.y, Math.hypot(f.hu || 30, f.hv || 30) + 6]);
 for (const w of G.walls || []) for (let q = 1; q < w.pts.length; q++) for (let s = 0; s <= 1; s += 0.1) CLEAR.push([w.pts[q - 1][0] + (w.pts[q][0] - w.pts[q - 1][0]) * s, w.pts[q - 1][1] + (w.pts[q][1] - w.pts[q - 1][1]) * s, 4]);
+for (const w of G.stream || []) CLEAR.push([w[0], w[1], (w[3] || 3) / 2 + 2.5]);
 for (const tr of G.trees || []) CLEAR.push([tr[1], tr[2], 5]);
 for (const o of G.toro || []) CLEAR.push([o[0], o[1], 2.5]);
 for (const b of G.bonePits || []) CLEAR.push([b[0], b[1], b[2] + 4]);
