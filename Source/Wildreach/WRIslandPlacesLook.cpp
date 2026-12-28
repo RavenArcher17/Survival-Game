@@ -529,8 +529,8 @@ namespace WRIsleV
 		TArray<FTransform> Pines[4], Shrubs;
 		// (round 14: the green pine, with now and then an old gnarled one; the snow-laden spruce stood in the warm kipuka in
 		// a coat of snow, and half of them gnarled read as a bonsai garden)
-		const TCHAR* PineMesh[4] = { TEXT("/Game/Props/PineB/pine_b_textured/StaticMeshes/pine_b_textured.pine_b_textured"), TEXT("/Game/Props/PineB/pine_b_textured/StaticMeshes/pine_b_textured.pine_b_textured"),
-			TEXT("/Game/Props/PineC/pine_c_textured/StaticMeshes/pine_c_textured.pine_c_textured"), TEXT("/Game/Props/PineB/pine_b_textured/StaticMeshes/pine_b_textured.pine_b_textured") };
+		// (12-28: our own Scots pines and a spruce, Tools/art/conifers.py)
+		const TCHAR* PineMesh[4] = { TEXT("/Game/Art/Gen/SM_Pine_A.SM_Pine_A"), TEXT("/Game/Art/Gen/SM_Pine_B.SM_Pine_B"), TEXT("/Game/Art/Gen/SM_Spruce_B.SM_Spruce_B"), TEXT("/Game/Art/Gen/SM_Pine_C.SM_Pine_C") };
 		int32 Placed = 0, Moths = 0;
 		for (int32 i = 0; i < 90 && Placed < 34; ++i)
 		{

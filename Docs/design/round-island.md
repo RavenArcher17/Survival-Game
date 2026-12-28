@@ -877,6 +877,10 @@ where the map brings it (WRFarm's brought list: `crystal`, `fungal`, `sky_island
   wall_rock (rock walls grow), scree only on its floor and within 24 m of the gate. The fungal ways down a doline or a
   shaft (WRFungalScenery Helix, Embed) follow the rock's real wall (the caverns' Air). The sky islands' tops are one model (WRSkyTop: paths, terraces, beds, turf layers) that the ground, the
   dressing (WRSkyDecor) and the near grass (WRSkyCover) read; skyWorld.topStep (3 m), decor.*, cover.* tune them.
+- **The conifers** (12-28): `SM_Spruce_A..C`, `SM_Pine_A..C`, `SM_WindPine_A..C` in /Game/Art/Gen, Nanite, made by us:
+  `Tools/art/conifers.py` (the shapes), `pine_bark.py` (the bark, drawn in Blender), `make_conifers.py` (run in the
+  editor: bark, materials, meshes), `conifer_preview.py` (a picture without the editor). Wind pines stream along their
+  own +X. M_ConiferNeedle / M_ConiferBark take Snow 0..1 (`world.pineSnow` in the Tundra).
 - **Run order now:** as above, with `crystal_content.mjs`, `fungal_content.mjs` and `sky_content.mjs` after
   `ocean_content.mjs` (the sky reads the Fungal caverns' flue); each cuts file is applied by the next `round_ground.mjs`.
 

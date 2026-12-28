@@ -572,11 +572,13 @@ void AWRDressing::Build(const TSharedPtr<FJsonObject>& Instances)
 		    Prop(TEXT("CharTreeC"), TEXT("char_tree_c_textured")), Prop(TEXT("CharTreeD"), TEXT("char_tree_d_textured")) },
 			FVector(0, 0, 720), 25, false, 24000, FVector::ZeroVector, true, nullptr, {}, {}, true } },
 		// (round 14: green pines only: the kipuka's grew the Tundra's snow-laden spruce and frosted birch in summer green)
-		{ TEXT("pine"), { { Prop(TEXT("PineB"), TEXT("pine_b_textured")), Prop(TEXT("PineB"), TEXT("pine_b_textured")), Prop(TEXT("PineC"), TEXT("pine_c_textured")) }, FVector(0, 0, 1000), 25, false, 24000, FVector::ZeroVector, true, nullptr, {}, {}, true } },
+		// (12-28: the conifers are our own, every needle a sliver of its own (Tools/art/conifers.py): Scots pines here. The art
+		// pack's pines were low-poly lumps, nearly black)
+		{ TEXT("pine"), { Gen(TEXT("SM_Pine"), TEXT("ABC")), FVector(0, 0, 1150), 25, false, 24000, FVector::ZeroVector, true, nullptr, {}, {}, true } },
 		// The Tundra's (round 14): the snow-laden spruce (FirA) twice over, the dark green pine (PineB) and the frosted one
 		// (PineA) (PineC, gnarled and red-trunked, read as a bonsai in the snow; BirchA as crumpled foil up close).
-		{ TEXT("snow_pine"), { { Prop(TEXT("FirA"), TEXT("fir_a_textured")), Prop(TEXT("PineB"), TEXT("pine_b_textured")), Prop(TEXT("FirA"), TEXT("fir_a_textured")),
-		    Prop(TEXT("PineA"), TEXT("pine_a_cropped")) }, FVector(0, 0, 1000), 25, false, 24000, FVector::ZeroVector, true, nullptr, {}, {}, true } },
+		// (12-28: spruces with snow lying on their boughs)
+		{ TEXT("snow_pine"), { Gen(TEXT("SM_Spruce"), TEXT("ABC")), FVector(0, 0, 1050), 25, false, 24000, FVector::ZeroVector, true, nullptr, {}, { { TEXT("Snow"), WRTune(TEXT("world.pineSnow"), 0.78f) } }, true } },
 		{ TEXT("basalt_rock"), { Rocks, FVector(260, 220, 150), 25, true, 24000, FVector(8, 0, 0), false, RockMat, { { TEXT("Tint"), FLinearColor(0.11f, 0.1f, 0.095f) } }, { { TEXT("Dust"), 0.55f } } } },
 		// (M_Rock's coats, 11-22: snow lying on the tundra's rocks, ash settled on the volcanic's.)
 		{ TEXT("ice_rock"), { Rocks, FVector(200, 170, 160), 25, true, 24000, FVector(12, 0, 18), false, RockMat, { { TEXT("Tint"), FLinearColor(0.62f, 0.74f, 0.88f) } }, { { TEXT("Snow"), 0.9f } } } },
@@ -633,8 +635,9 @@ void AWRDressing::Build(const TSharedPtr<FJsonObject>& Instances)
 		// shrubs coated a lichen grey-green where the wind keeps them low.
 		// (slice 6: on the round island's Storm peaks the frosted pine and the snow-laden fir stood on green grass by the
 		// sea, white; the dark green pine and the gnarled red-trunked one, wind-bent krummholz up here)
-		{ TEXT("storm_pine"), { { Prop(TEXT("PineB"), TEXT("pine_b_textured")), Prop(TEXT("PineC"), TEXT("pine_c_textured")), Prop(TEXT("PineB"), TEXT("pine_b_textured")),
-		    Prop(TEXT("PineC"), TEXT("pine_c_textured")) }, FVector(0, 0, 1000), 25, false, 24000, FVector::ZeroVector, true, nullptr, {}, {}, true } },
+		// (12-28: pines swept over by the wind, a spruce or a Scots pine among them)
+		{ TEXT("storm_pine"), { { Gen(TEXT("SM_WindPine"), TEXT("A"))[0], Gen(TEXT("SM_Spruce"), TEXT("A"))[0], Gen(TEXT("SM_WindPine"), TEXT("B"))[0], Gen(TEXT("SM_Pine"), TEXT("C"))[0],
+		    Gen(TEXT("SM_WindPine"), TEXT("C"))[0], Gen(TEXT("SM_Spruce"), TEXT("C"))[0] }, FVector(0, 0, 1000), 25, false, 24000, FVector::ZeroVector, true, nullptr, {}, {}, true } },
 		// The round island's Storm peaks (slice 6): their granite as the Old Island's boulders but lichened, not snowed on
 		// (it lies by the sea).
 		// (look round 7: at 0.6 the Storm's boulders read black on its grey ground: M_Rock's texture is very dark, ~0.03 of

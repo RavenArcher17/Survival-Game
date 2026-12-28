@@ -188,8 +188,8 @@ void WRResourceLook::Apply(AWRResourceNode* Node, UStaticMeshComponent* Collider
 	{
 		static const TCHAR* Char[][2] = { { TEXT("CharTreeA"), TEXT("char_tree_a_textured") }, { TEXT("CharTreeB"), TEXT("char_tree_b_textured") },
 			{ TEXT("CharTreeC"), TEXT("char_tree_c_textured") }, { TEXT("CharTreeD"), TEXT("char_tree_d_textured") } };
-		static const TCHAR* Pine[][2] = { { TEXT("PineB"), TEXT("pine_b_textured") }, { TEXT("PineC"), TEXT("pine_c_textured") }, { TEXT("FirA"), TEXT("fir_a_textured") } };
-		Main = (bTundra || bStorm) ? LoadMesh(Prop(Pine[Seed % 3][0], Pine[Seed % 3][1])) : LoadMesh(Prop(Char[Seed % 4][0], Char[Seed % 4][1]));
+		static const TCHAR* Pine[] = { TEXT("/Game/Art/Gen/SM_Spruce_A.SM_Spruce_A"), TEXT("/Game/Art/Gen/SM_Pine_A.SM_Pine_A"), TEXT("/Game/Art/Gen/SM_Spruce_B.SM_Spruce_B") };
+		Main = (bTundra || bStorm) ? LoadMesh(Pine[Seed % 3]) : LoadMesh(Prop(Char[Seed % 4][0], Char[Seed % 4][1]));
 		if (bForest)
 		{
 			if (UStaticMesh* Broadleaf = WRTreeKit::Mesh(Node, Seed % 3 ? FName(TEXT("oak")) : FName(TEXT("beech")), int32(Seed % 4))) Main = Broadleaf;

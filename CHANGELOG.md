@@ -43,6 +43,9 @@ The goal from here: a game people would pay money for (ARK, Valheim). No release
 - **Rivers are running water** (`WRRiver`, `M_RiverWater`, tuning `rivers`): a clear bed you see into, flow that follows the banks, foam where it is steep or shallow, in place of a blue sheet; `Tools/terrain/clear_rivers.mjs` moves the trees that stood in them up the bank.
 - **The "strings" under the floating islands** were waterfall streams, stairs and shrine runes reaching for the land far below: they end where their island does. **The giant round shadow by the Sun Colossus** was a floating island's own: islands cast shadows only when you are up among them.
 - **The sky islands grow the same grass as the land**, blade by blade in their own turf's colours; their bushes had been wearing bark for leaves (black).
+- **New pines, of our own making**: full spruces (snow lying on their boughs in the Tundra), Scots pines with orange trunks, and pines swept over by
+  the wind in the Storm peaks and on the sky islands, where young hornbeams and elder now grow among them. Every needle
+  is modelled; the old low-poly pines, nearly black, are gone from all five lands.
 - Shaded sides of things are lighter by day (`sky.daySkyLight`). The Desert and Ocean camps' fires are ash, charred logs and coals instead of a glowing white plate, the storm camp's crate no longer hangs in the air, and /tp to a camp lands beside its fire, not in it.
 
 ### The packaged game checked (12-09, Raven: "What's next")

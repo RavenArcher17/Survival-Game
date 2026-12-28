@@ -140,7 +140,46 @@ void WRSkyParts::Decorate(FCtx& C)
 	// and its dark one: the tree kit's low cedars read as paper cut-outs, 12-03); a trunk box each ----
 	const float TreeArea = WRTune(TEXT("skyWorld.decor.treeArea"), 650.f);
 	const float TreeCull = WRTune(TEXT("skyWorld.decor.treeCull"), 90000.f);
-	UStaticMesh* Pines[2] = { Load(Prop(TEXT("PineC"), TEXT("pine_c_textured"))), Load(Prop(TEXT("PineB"), TEXT("pine_b_textured"))) };
+	// (12-28: our own wind-bent pines and spruces, Tools/art/conifers.py, and the scanned hornbeams of the meadow among them)
+	const auto Gen = [](const TCHAR* Name, TCHAR L) { return FString::Printf(TEXT("/Game/Art/Gen/%s_%c.%s_%c"), Name, L, Name, L); };
+	TArray<UStaticMesh*> WindPines, Spruces, Leafy, Saplings, Elders;
+	const FString Horn = TEXT("/Game/Megascans/3D_Plants/EuropeanHornbeam/Geometry/SimpleWind/SM_EuropeanHornbeam_");
+	if (!bServer)
+	{
+		for (const TCHAR L : { TEXT('A'), TEXT('B'), TEXT('C') })
+		{
+			if (UStaticMesh* M = Load(Gen(TEXT("SM_WindPine"), L))) WindPines.Add(M);
+			if (UStaticMesh* M = Load(Gen(TEXT("SM_Spruce"), L))) Spruces.Add(M);
+		}
+		for (int32 i = 1; i <= 8; ++i) if (UStaticMesh* M = Load(FString::Printf(TEXT("%sForest_%02d.SM_EuropeanHornbeam_Forest_%02d"), *Horn, i, i))) Leafy.Add(M);
+		for (int32 i = 1; i <= 6; ++i) if (UStaticMesh* M = Load(FString::Printf(TEXT("%sSapling_%02d.SM_EuropeanHornbeam_Sapling_%02d"), *Horn, i, i))) Saplings.Add(M);
+		for (const int32 i : { 1, 3, 5, 10, 12 }) if (UStaticMesh* M = Load(FString::Printf(TEXT("/Game/Megascans/3D_Plants/Elderberry/SM_Elderberry_%02d.SM_Elderberry_%02d"), i, i))) Elders.Add(M);
+	}
+	// A scanned tree or sapling, its leaves as the meadow's are (brighter, more light through them: AWRRoundIsland::BuildPlants).
+	TSet<UStaticMesh*> LeavesSet;
+	const auto FitLeafy = [&](UStaticMesh* M, const FVector& Base, const FRotator& Rot, float H, float Sink, float Cull)
+	{
+		Parts.Fit(M, Base, Rot, FVector::ZeroVector, H, Sink, false, Cull, true);
+		if (LeavesSet.Contains(M)) return;
+		LeavesSet.Add(M);
+		UHierarchicalInstancedStaticMeshComponent* Hm = Parts.Get(M, false, Cull, true);
+		for (int32 Slot = 0; Hm && SkyW && Slot < M->GetStaticMaterials().Num(); ++Slot)
+		{
+			UMaterialInterface* Mi = M->GetMaterial(Slot);
+			if (!Mi || !Mi->GetPathName().Contains(TEXT("TwoSided"))) continue;
+			bool bNew = false;
+			UMaterialInstanceDynamic* L = SkyW->SkyDecorLook(FName(*(TEXT("leaf_") + Mi->GetName())), Mi, bNew);
+			if (!L) continue;
+			if (bNew)
+			{
+				const float Br = WRTune(TEXT("roundIsland.leafBright"), 1.45f);
+				L->SetVectorParameterValue(TEXT("Albedo Tint Leaves"), FLinearColor(Br, Br, Br * 0.92f));
+				L->SetScalarParameterValue(TEXT("LightInfluence Subsurface Strength"), WRTune(TEXT("roundIsland.leafSubsurface"), 0.55f));
+				L->SetScalarParameterValue(TEXT("Specular Leaves"), WRTune(TEXT("roundIsland.leafSpecular"), 0.8f));
+			}
+			Hm->SetMaterial(Slot, L);
+		}
+	};
 	UStaticMesh* Dead[4] = { Load(Prop(TEXT("CharTreeA"), TEXT("char_tree_a_textured"))), Load(Prop(TEXT("CharTreeB"), TEXT("char_tree_b_textured"))),
 		Load(Prop(TEXT("CharTreeC"), TEXT("char_tree_c_textured"))), Load(Prop(TEXT("CharTreeD"), TEXT("char_tree_d_textured"))) };
 	// (up to 420: the Drift's landmasses, to 830 m since 12-03, kept the small islands' density; at 140 they stood bare)
@@ -187,7 +226,13 @@ void WRSkyParts::Decorate(FCtx& C)
 		const float TrunkR = FMath::Max(16.f, H * 0.02f);
 		C.B.Box(Base + FVector(0, 0, H * 0.2f), FVector(TrunkR, TrunkR, H * 0.2f));
 		if (bServer) continue;
-		UStaticMesh* M = I.bSpore ? Dead[Pick] : Pines[bDark ? 1 : 0];
+		if (!I.bSpore && bDark && !bWet && Leafy.Num())
+		{
+			FitLeafy(Leafy[(Pick * 2 + (Hr > 0.5f ? 1 : 0)) % Leafy.Num()], Base, Rot, H, 0.f, TreeCull);
+			continue;
+		}
+		const TArray<UStaticMesh*>& Pines = bDark && Spruces.Num() ? Spruces : WindPines;
+		UStaticMesh* M = I.bSpore ? Dead[Pick] : Pines.Num() ? Pines[Pick % Pines.Num()] : nullptr;
 		if (M) Parts.Fit(M, Base, Rot, FVector::ZeroVector, H, 0.f, false, TreeCull, true);
 		else if (UStaticMesh* Kit = WRTreeKit::Mesh(GetTransientPackage(), TEXT("cloud_cedar"), Pick))
 		{
@@ -205,25 +250,19 @@ void WRSkyParts::Decorate(FCtx& C)
 		if (UStaticMesh* M = Load(FString::Printf(TEXT("/Game/GV_FreeShrubsPack/Meshes/Shrubs/Wind/Shrub_%s/GV_Vol7_Shrub_%s_full_type1.GV_Vol7_Shrub_%s_full_type1"), L, L, L))) Shrubs.Add(M);
 	}
 	for (int32 f = 1; f <= 6; ++f) if (UStaticMesh* M = Load(FString::Printf(TEXT("/Game/Megascans/3D_Plants/Fern/SM_Fern_%02d.SM_Fern_%02d"), f, f))) Ferns.Add(M);
-	// The scrub wind-burnt grey at its tips on the exposed zones (the pack's coat, kept light: a heavy coat on these
-	// shrubs hung the GPU, cooks/cookpass-world.md 3.7).
-	UMaterialInterface* ShrubCoat[3] = { nullptr, nullptr, nullptr };
-	if (!bServer && SkyW && Zn != '2' && Zn != '5')
+	// (12-28: one coat, of the bark's material, went over the leaves too, and every bush was black. Now the scrub is young
+	// hornbeams and elder in the lee, and pines the wind has kept down on the open zones; the shrubs pack's in its own leaves
+	// among them, or alone where the scans aren't installed.)
+	const bool bExposed = bRock || Zn == '3' || Zn == '4' || bCrown;
+	const auto Scrub = [&](const FVector& Base, const FRotator& Rot, float H)
 	{
-		const FLinearColor Coat = Zn == '4' ? FLinearColor(0.6f, 0.62f, 0.58f) : Zn == '3' ? FLinearColor(0.45f, 0.44f, 0.36f) : FLinearColor(0.42f, 0.45f, 0.36f);
-		for (int32 s = 0; s < Shrubs.Num(); ++s)
-		{
-			bool bNew = false;
-			UMaterialInstanceDynamic* M = SkyW->SkyDecorLook(FName(*FString::Printf(TEXT("shrub_%c_%d"), Zn, s)), Shrubs[s]->GetMaterial(0), bNew);
-			if (M && bNew)
-			{
-				M->SetVectorParameterValue(TEXT("Snow Color"), Coat);
-				M->SetScalarParameterValue(TEXT("Amount Min"), 0.f);
-				M->SetScalarParameterValue(TEXT("Amount Max"), 0.25f);
-			}
-			ShrubCoat[s] = M;
-		}
-	}
+		const float Kind = Rs.FRand();
+		const int32 Which = Rs.RandHelper(60);
+		if (WindPines.Num() && Kind < (bExposed ? 0.6f : 0.14f)) Parts.Fit(WindPines[Which % WindPines.Num()], Base, FRotator(-6.f, WindLocal + 40.f * (Rot.Yaw / 360.f - 0.5f), 0.f), FVector::ZeroVector, H * 0.95f, 10.f, false, ShrubCull, true);
+		else if (Saplings.Num() && Kind < (bExposed ? 0.72f : 0.55f)) FitLeafy(Saplings[Which % Saplings.Num()], Base, Rot, H * 1.05f, 5.f, ShrubCull);
+		else if (Elders.Num() && Kind < 0.82f) Parts.Fit(Elders[Which % Elders.Num()], Base, Rot, FVector::ZeroVector, H * 0.55f, 5.f, false, ShrubCull, true);
+		else if (Shrubs.Num()) Parts.Fit(Shrubs[Which % Shrubs.Num()], Base, Rot, FVector::ZeroVector, H, 5.f, false, ShrubCull, true);
+	};
 	// (the scrub draws from its own stream: it doesn't collide, and a server builds none of it)
 	Rs.Initialize(I.Seed * 7919 + 202);
 	{
@@ -254,8 +293,7 @@ void WRSkyParts::Decorate(FCtx& C)
 				else if (I.bSpore && Dead[0]) Parts.Fit(Dead[Rs.RandHelper(4)], Base, Rot, FVector::ZeroVector, Rs.FRandRange(150.f, 260.f), 8.f, false, ShrubCull, true);
 				else if (Shrubs.Num())
 				{
-					const int32 Si = Rs.RandHelper(Shrubs.Num());
-					Parts.Fit(Shrubs[Si], Base, Rot, FVector::ZeroVector, Rs.FRandRange(170.f, 300.f) * (S.bBank ? 1.15f : 1.f), 5.f, false, ShrubCull, true, ShrubCoat[Si]);
+					Scrub(Base, Rot, Rs.FRandRange(170.f, 300.f) * (S.bBank ? 1.15f : 1.f));
 				}
 			}
 		}
@@ -269,8 +307,8 @@ void WRSkyParts::Decorate(FCtx& C)
 				const float Ang = 2.f * PI * (s + Rs.FRand()) / Ns;
 				const FVector2D P = FVector2D(FMath::Cos(Ang), FMath::Sin(Ang)) * I.EdgeRadius(Ang) * Plan.Risers[k];
 				if (Rs.FRand() < 0.5f || !Free(P, Clear * 0.45f) || WRSkyTop::At(I, P).Path > 0.02f || bServer) continue;
-				const int32 Si = Rs.RandHelper(Shrubs.Num());
-				Parts.Fit(Shrubs[Si], FVector(P, Ground(P)), FRotator(0.f, Rs.FRand() * 360.f, 0.f), FVector::ZeroVector, Rs.FRandRange(180.f, 280.f), 5.f, false, ShrubCull, true, ShrubCoat[Si]);
+				const float Yaw = Rs.FRand() * 360.f;
+				Scrub(FVector(P, Ground(P)), FRotator(0.f, Yaw, 0.f), Rs.FRandRange(180.f, 280.f));
 			}
 		}
 	}
