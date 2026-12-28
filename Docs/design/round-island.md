@@ -235,6 +235,14 @@ alive-and-explorable pass, as slice 1.
   fast and deep the water is there for `M_RiverWater` (`Tools/terrain/build_river_material.py`); looks in tuning.json
   `rivers`. `Tools/terrain/clear_rivers.mjs` runs after the dressing scripts and before far_canopy.mjs: it moves trees
   and bushes standing in the water up their bank (never removes one: saves know a tree by its number).
+- **The Storm's coast and its cliffs** (12-28): `Tools/terrain/storm_finish.mjs`, called by round_ground.mjs last of all.
+  SD.fromRound squeezes the old land's whole width into the sliver of land a circle round the middle meets near the shore,
+  so the coast was combed; mending the map would move every camp and road there, so the ground is smoothed where it
+  squeezes instead, fins one or two samples thick come down to 8 m over the higher side (not the Nine Spans' piers), and
+  lone samples of rock paint go. The faces themselves are shaped when the ground's pieces are built (WRLand.cpp
+  `WRLandCliff`: heights never change, so nothing walks differently): `Tools/terrain/cliff_keep.mjs` writes
+  `Data/cliff_keep.json`, the places whose ground must stay as drawn. Run it after anything is moved (it goes last, after
+  far_canopy.mjs and before round_map.mjs).
 - **Underground caves (11-20):** a land file's `caves` (`FWRLandCave`; `Tools/terrain/cave_shape.mjs` is the same
   formula) each a flat-floored passage along `pts` [x, y, floor] going down from its `mouth` into a `hall` (a
   flat-floored ellipsoid, `hallR` along and across `dir`), joined smoothly. `round_ground.mjs` sites them (near the

@@ -259,6 +259,21 @@ def build_material(path="/Game/Terrain/M_ForestGround", strong_tint=False):
     rock_c = lerp(mask(rock_y, "r", "g", "b"), mask(rock_x, "r", "g", "b"), side)
     rock_n = sample(MW + "Rock_nrm", mul(append2(wx, wz), k=1.0 / 420.0))
     if strong_tint:
+        # (12-28: one 4.2 m tile over a cliff 200 m tall drew as basket weave, and its relief was laid from one side only,
+        # smeared into streaks on every face looking east or west. Each face takes the relief from the side it looks to,
+        # and a 19 m scale of the same rock over the small one, which takes over with distance.)
+        turned = sat(add(mul(add(side, k=-0.5), k=3.0), k=0.5))
+        away = sat(mul(add(expr(unreal.MaterialExpressionPixelDepth), k=-2500.0), k=1.0 / 20000.0))
+        big_w = add(mul(away, k=0.5), k=0.38)
+        def rock_at(name, tile, off=0.0):
+            u = 1.0 / tile
+            at_x = sample(MW + name, append2(add(mul(wy, k=u), k=off), mul(wz, k=u)))
+            at_y = sample(MW + name, append2(add(mul(wx, k=u), k=off), mul(wz, k=u)))
+            return lerp(mask(at_y, "r", "g", "b"), mask(at_x, "r", "g", "b"), turned)
+        rock_c = lerp(rock_at("Rock_col", 420.0), rock_at("Rock_col", 1900.0, 0.31), big_w)
+        rock_n = lerp(rock_at("Rock_nrm", 420.0), rock_at("Rock_nrm", 1900.0, 0.31), big_w)
+        # (the two averaged come out flatter than either)
+        rock_n = append2(mul(mask(rock_n, "r", "g"), k=1.35), mask(rock_n, "b"))
         # (round 14) steep ground layered: the Volcanic's cliffs (their rock panels gone: brick walls) and the Tundra's
         # rock faces are flows laid one on another, bands lighter and darker a metre or three thick, wandering a little,
         # finer ones in them; a cliff no longer reads as one smooth draped face.

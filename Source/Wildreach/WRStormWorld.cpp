@@ -1205,10 +1205,42 @@ void AWRStormScenery::Build()
 				const float A = bTerr ? -60.f + 120.f * i / N : 360.f * i / N;
 				if (!bTerr && i < (bBell ? 4 : 2)) continue;              // the gate
 				if (bBell && (i % 9 == 4)) continue;                       // fallen gaps
-				const FVector P2 = FRotator(0.f, A, 0.f).Vector() * Rad + (bTerr ? FVector(-Rad, 0, 0) : FVector::ZeroVector);
+				const FVector2D Off(bTerr ? -Rad : 0.f, 0.f);
+				const FVector P2 = FRotator(0.f, A, 0.f).Vector() * Rad + FVector(Off, 0.f);
 				const FVector P = At(P2.X, P2.Y);
-				K.Add(Stone(Slate * (0.9f + 0.2f * K.Rand(P, 1)), 0.95f), FVector(70.f, 2.f * PI * Rad / N + 20.f, 110.f + 20.f * K.Rand(P, 2)), P + FVector(0, 0, 40.f), FRotator(0.f, A, 0.f));
-				K.Add(Stone(Slate * 0.8f, 0.95f), FVector(40.f, 2.f * PI * Rad / N, 18.f), P + FVector(0, 0, 105.f), FRotator(0.f, A, 0.f));
+				// (12-28: one smooth near-black band all round, and nobody bumped into it) Laid stone by stone: courses of
+				// rough blocks narrowing as they rise, each seated on the ground under it, slabs set on edge along the top,
+				// here and there one fallen at the foot; and solid.
+				const float Step = 2.f * PI * Rad / N, StepA = (bTerr ? 120.f : 360.f) / N;
+				const float High = bBell ? 55.f + 60.f * K.Rand(P, 9) : 100.f + 12.f * K.Rand(P, 9);
+				const int32 Across = FMath::Max(2, FMath::RoundToInt(Step / 58.f));
+				const auto OnRing = [&](float Deg, float Out) { const FVector V = FRotator(0.f, Deg, 0.f).Vector() * (Rad + Out) + FVector(Off, 0.f); return At(V.X, V.Y); };
+				// (a fold against a crag ends at its foot, no wall up the face of it)
+				if (FMath::Max(FMath::Abs(OnRing(A + StepA, 0.f).Z - OnRing(A - StepA, 0.f).Z) / (2.f * Step), FMath::Abs(OnRing(A, 150.f).Z - OnRing(A, -150.f).Z) / 300.f) > 0.75f) continue;
+				const auto Rock = [&](const FVector& Key) { const float T0 = K.Rand(Key, 3); return Stone(T0 < 0.3f ? Slate * (1.3f + 0.7f * K.Rand(Key, 4)) : Granite * (0.3f + 0.26f * K.Rand(Key, 4)), 0.95f); };
+				float Up = -18.f;
+				for (int32 c = 0; Up < High; ++c)
+				{
+					const float Tall = 24.f + 9.f * K.Rand(P + FVector(c * 31.f, 0, 0), 5), Wide = FMath::Lerp(74.f, 44.f, FMath::Clamp(Up / 100.f, 0.f, 1.f));
+					for (int32 s = 0; s < Across; ++s)
+					{
+						const FVector Key = P + FVector(c * 17.f, s * 23.f, 0.f);
+						const FVector Q = OnRing(A + StepA * ((s + (c % 2 ? 0.5f : 0.f)) / Across - 0.5f), 5.f * (K.Rand(Key, 6) - 0.5f));
+						K.Add(Rock(Key), FVector(Wide * (0.92f + 0.16f * K.Rand(Key, 7)), Step / Across * (0.9f + 0.18f * K.Rand(Key, 8)), Tall * 1.06f), Q + FVector(0, 0, Up + Tall * 0.5f), FRotator(5.f * (K.Rand(Key, 1) - 0.5f), A + 9.f * (K.Rand(Key, 2) - 0.5f), 7.f * (K.Rand(Key, 5) - 0.5f)));
+					}
+					Up += Tall;
+				}
+				if (!bBell) for (int32 s = 0; s < Across * 2; ++s)
+				{
+					const FVector Key = P + FVector(400.f, s * 23.f, 0.f);
+					K.Add(Rock(Key), FVector(46.f + 8.f * K.Rand(Key, 7), Step / (Across * 2) * 0.82f, 24.f + 12.f * K.Rand(Key, 8)), OnRing(A + StepA * ((s + 0.5f) / (Across * 2) - 0.5f), 0.f) + FVector(0, 0, Up + 9.f), FRotator(0.f, A + 9.f * (K.Rand(Key, 2) - 0.5f), 13.f + 12.f * (K.Rand(Key, 5) - 0.5f)));
+				}
+				if (K.Rand(P, 11) < (bBell ? 0.8f : 0.22f))
+				{
+					const FVector Q = OnRing(A, (K.Rand(P, 12) < 0.5f ? -1.f : 1.f) * (62.f + 40.f * K.Rand(P, 13)));
+					K.Add(Rock(Q), FVector(44.f, 34.f, 24.f), Q + FVector(0, 0, 6.f), FRotator(14.f * (K.Rand(Q, 1) - 0.5f), 360.f * K.Rand(Q, 2), 18.f * (K.Rand(Q, 3) - 0.5f)));
+				}
+				Block(this, P + FVector(0, 0, Up * 0.5f - 20.f), FVector(28.f, Step * 0.5f, Up * 0.5f + 25.f), FRotator(0.f, A, 0.f));
 				if (bTerr && i % 2 == 0)
 				{
 					for (int32 s = 0; s < 6; ++s)
@@ -1221,9 +1253,30 @@ void AWRStormScenery::Build()
 		}
 		if (Kd == TEXT("puffram_fold"))
 		{
+			const float Rad0 = 900.f;
 			const FVector S = At(-500.f, 0.f);
 			for (const float Y : { -260.f, 260.f }) K.Rod(Wood(), S + FVector(0, Y, 0), S + FVector(0, Y, 220.f), 12.f);
-			K.Add(Stone(Slate * 0.6f), FVector(320.f, 640.f, 10.f), S + FVector(-130.f, 0, 200.f), FRotator(20.f, 0.f, 0.f));
+			// The lean-to's roof: rafters from the wall's top out to the posts' beam, rows of slates lapped down over them.
+			const float Back = G(-860.f, 0.f) + 130.f, Front = S.Z + 218.f;
+			const auto Roof = [&](float X, float Y) { return FVector(X, Y, FMath::Lerp(Back, Front, FMath::Clamp((X + 880.f) / 380.f, 0.f, 1.1f))); };
+			K.Rod(Wood(), FVector(-500.f, -300.f, Front - 8.f), FVector(-500.f, 300.f, Front - 8.f), 11.f);
+			for (int32 i = 0; i < 6; ++i) K.Rod(Wood(0.8f), Roof(-880.f, -275.f + 110.f * i), Roof(-465.f, -275.f + 110.f * i), 8.f);
+			const float Pitch = FMath::RadiansToDegrees(FMath::Atan2(Front - Back, 380.f));
+			for (int32 r = 0; r < 8; ++r) for (int32 s = 0; s < 11; ++s)
+			{
+				const FVector Key(r * 41.f, s * 67.f, Seed);
+				if (K.Rand(Key, 1) < 0.05f) continue;   // (slipped off)
+				K.Add(Stone(Slate * (0.75f + 0.75f * K.Rand(Key, 2)), 0.8f), FVector(74.f, 57.f, 3.5f), Roof(-860.f + 54.f * r, -300.f + 58.f * s + (r % 2 ? 29.f : 0.f)) + FVector(0, 0, 10.f + 4.f * K.Rand(Key, 3)), FRotator(Pitch - 4.f, 5.f * (K.Rand(Key, 4) - 0.5f), 0.f));
+			}
+			// The gate: two posts in the gap, a hurdle swung open inward; a stone trough by the shed.
+			const FVector GateA = At(Rad0 * FMath::Cos(FMath::DegreesToRadians(-3.f)), Rad0 * FMath::Sin(FMath::DegreesToRadians(-3.f))), GateB = At(Rad0 * FMath::Cos(FMath::DegreesToRadians(13.f)), Rad0 * FMath::Sin(FMath::DegreesToRadians(13.f)));
+			for (const FVector& Post : { GateA, GateB }) K.Rod(Wood(), Post - FVector(0, 0, 40.f), Post + FVector(0, 0, 150.f), 13.f, true);
+			const FVector Swing = FRotator(0.f, 150.f, 0.f).Vector();
+			for (int32 i = 0; i < 5; ++i) K.Rod(Wood(0.85f), GateA + Swing * 12.f + FVector(0, 0, 25.f + 24.f * i), GateA + Swing * 215.f + FVector(0, 0, 29.f + 24.f * i), 5.f);
+			for (const float Along : { 25.f, 118.f, 205.f }) K.Rod(Wood(0.8f), GateA + Swing * Along + FVector(0, 0, 14.f), GateA + Swing * Along + FVector(0, 0, 136.f), 6.f);
+			const FVector Tr = At(-420.f, 420.f);
+			K.Add(Stone(Granite * 0.4f), FVector(150.f, 60.f, 44.f), Tr + FVector(0, 0, 18.f), FRotator(0.f, 25.f, 0.f));
+			K.Add(Stone(FLinearColor(0.01f, 0.018f, 0.02f), 0.06f), FVector(128.f, 40.f, 2.f), Tr + FVector(0, 0, 40.5f), FRotator(0.f, 25.f, 0.f));
 		}
 		if (bBell)
 		{

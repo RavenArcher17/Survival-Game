@@ -24,6 +24,7 @@ import { caveAir } from "./cave_shape.mjs";
 import { layoutCave, coverNeeds, addSkylight, dressCave } from "./cave_layout.mjs";
 import { checkCave, checkMouth, floodCave } from "./cave_check.mjs";
 import { bestCavern, cavernSkylight, dressCavern } from "./cave_cavern.mjs";
+import { finishStorm } from "./storm_finish.mjs";
 
 const { LANDS, lands, coastR, meadowR, warpDeg, fbm, pt, bearingOf, norm, gauss, RAD, CITY_WALL, lakeOutline, stream, trunks, islets, edgeOf, FIRST_DEG, inPoly } = RI;
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
@@ -3220,6 +3221,7 @@ for (const layer of ["crystal", "fungal"]) {
 		log(`the ${layer} layer's cuts: ${g ? `its gorge ${gorgeCut} samples cut (${deepest.toFixed(0)} m at the most), ` : ""}${hidden} samples hidden (${(CC.holes || []).length} holes${(CC.ramp || []).length ? ", the ramp" : ""}, the waking hall's mouth)${bowled ? `, ${bowled} samples bowled` : ""}, ${CR_UNDER.length - before} underground ways`);
 	} else log(`the ${layer} layer's cuts: none yet (run Tools/terrain/${layer}_content.mjs, then this again)`);
 }
+finishStorm({ H, S, N, STEP, HALF, own: (k) => LANDS[OWN[k]] && LANDS[OWN[k]].id, roads: new Set([SURF.road, SURF.snow_road, SURF.main_road, SURF.plaza, SURF.verge, SURF.trail]), rock: new Set([SURF.p_scree, SURF.p_granite, SURF.p_lichen, SURF.p_snow]), log });
 const bytes = Buffer.alloc(N * N * 3);
 let lo = 1e9, hi = -1e9;
 for (let k = 0; k < N * N; k++) {

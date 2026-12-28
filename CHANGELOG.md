@@ -47,6 +47,12 @@ The goal from here: a game people would pay money for (ARK, Valheim). No release
   the wind in the Storm peaks and on the sky islands, where young hornbeams and elder now grow among them. Every needle
   is modelled; the old low-poly pines, nearly black, are gone from all five lands.
 - Shaded sides of things are lighter by day (`sky.daySkyLight`). The Desert and Ocean camps' fires are ash, charred logs and coals instead of a glowing white plate, the storm camp's crate no longer hangs in the air, and /tp to a camp lands beside its fire, not in it.
+- **The Storm peaks' cliffs are rock**: smooth rims in place of comb teeth, faces with ribs, ledges and strata (the ground's
+  own steep faces, WRLand.cpp `WRLandCliff`; `land.cliffs` 0 = as before), a rock texture at two sizes on every steep
+  slope of the island. Its coast and cape are a coast (they were pleated like a skirt, with a wall like a sheet of card
+  118 m high along them: Tools/terrain/storm_finish.mjs); what stands on a cliff keeps its ground (cliff_keep.mjs).
+- The Storm's sheepfolds, terraces and the Bellwether's fold: laid stone by stone, solid, with a gate, trough and lean-to.
+- Steam where the lava meets the sea is a plume (from the hills it was a white ball on the horizon).
 
 ### The packaged game checked (12-09, Raven: "What's next")
 

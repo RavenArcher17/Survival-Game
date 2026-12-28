@@ -2799,6 +2799,136 @@ void AWRLand::LodTick(float DeltaSeconds)
 	}
 }
 
+// (12-28) Cliffs. On the ground's 4 m grid a wall that crosses it on the slant came out as a comb (its rim a stair of
+// squares, a fold down the face at every step), and a face 100 m tall was one flat stretched pane. Two things, both worked
+// out from the samples alone, so every chunk, every machine and the ground's collision agree:
+//  - the points along a cliff's rim and its foot slide (0.6 of a square at most) onto the smooth line the cliff really runs along;
+//  - its tall edges are split into rows, pushed out and in as rock: buttresses with gullies between, ribs, layers.
+// Heights never change. None of it within reach of a cave's mouth, on a road, where rock or ice walls are grown
+// (AWRLandCaves), or round anything that stands on a cliff (Data/cliff_keep.json, Tools/terrain/cliff_keep.mjs).
+namespace WRLandCliff
+{
+	struct FPoint
+	{
+		FVector2D Shift = FVector2D::ZeroVector;   // (m)
+		FVector2D Out = FVector2D::ZeroVector;     // the way out of the face (unit)
+		float Mid = 0.f;                           // how far down a face it is (0 at the rim and the foot)
+		float Drop = 0.f;                          // the fall round it (m)
+		float Keep = 0.f;                          // 0: left as it is
+	};
+
+	float Sm(float A, float B, float X)
+	{
+		const float T = FMath::Clamp((X - A) / (B - A), 0.f, 1.f);
+		return T * T * (3.f - 2.f * T);
+	}
+
+	/** Cliff_keep.json's circles (map m: x, y, radius), by 40 m square. */
+	const TMap<FIntPoint, TArray<FVector>>& Kept()
+	{
+		static TMap<FIntPoint, TArray<FVector>> All;
+		static bool bRead = false;
+		if (!bRead)
+		{
+			bRead = true;
+			FString Text;
+			TSharedPtr<FJsonObject> J;
+			const TArray<TSharedPtr<FJsonValue>>* List = nullptr;
+			if (FFileHelper::LoadFileToString(Text, *(FPaths::ProjectDir() / TEXT("Data/cliff_keep.json"))) && FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), J) && J.IsValid() && J->TryGetArrayField(TEXT("keep"), List))
+			{
+				for (int32 i = 0; i + 2 < List->Num(); i += 3)
+				{
+					const FVector K((*List)[i]->AsNumber(), (*List)[i + 1]->AsNumber(), (*List)[i + 2]->AsNumber());
+					const float R = K.Z + 8.f;
+					for (int32 y = FMath::FloorToInt((K.Y - R) / 40.f); y <= FMath::FloorToInt((K.Y + R) / 40.f); ++y)
+						for (int32 x = FMath::FloorToInt((K.X - R) / 40.f); x <= FMath::FloorToInt((K.X + R) / 40.f); ++x) All.FindOrAdd(FIntPoint(x, y)).Add(K);
+				}
+			}
+		}
+		return All;
+	}
+
+	FPoint At(const FWRLandDef& D, int32 SI, int32 SJ, int32 Sx)
+	{
+		FPoint P;
+		const float Step = D.HfStep * Sx, H = D.HfSample(SI, SJ);
+		float Hi = H, Lo = H;
+		for (int32 j = -1; j <= 1; ++j) for (int32 i = -1; i <= 1; ++i)
+		{
+			const float V = D.HfSample(SI + i * Sx, SJ + j * Sx);
+			Hi = FMath::Max(Hi, V);
+			Lo = FMath::Min(Lo, V);
+		}
+		P.Drop = Hi - Lo;
+		const float Steep = FMath::Max(Hi - H, H - Lo) / Step;
+		if (Steep < 1.2f) return P;
+		// The ground smoothed over a square or so: its slope there, and how far this point is from half way up the face.
+		float Sum = 0.f, W = 0.f, Gx = 0.f, Gy = 0.f;
+		for (int32 j = -2; j <= 2; ++j) for (int32 i = -2; i <= 2; ++i)
+		{
+			static const float K[3] = { 1.f, 0.6065f, 0.1353f };
+			const float Wt = K[FMath::Abs(i)] * K[FMath::Abs(j)], V = D.HfSample(SI + i * Sx, SJ + j * Sx) - H;
+			Sum += V * Wt;
+			Gx += V * Wt * i;
+			Gy += V * Wt * j;
+			W += Wt;
+		}
+		const float G = FMath::Sqrt(Gx * Gx + Gy * Gy) / W;
+		if (G < 0.12f * P.Drop || G < 0.01f) return P;   // (a blade or a needle one point wide: no face to follow)
+		const FVector2D Up = FVector2D(Gx, Gy) / (G * W);
+		P.Out = -Up;
+		// what leaves it as it is
+		const FVector2D M = D.HfOrigin + FVector2D(float(SI), float(SJ)) * D.HfStep;
+		float Keep = Sm(0.12f, 0.2f, G / P.Drop);
+		for (int32 j = -3; j <= 3 && Keep > 0.f; ++j) for (int32 i = -3; i <= 3; ++i)
+		{
+			const uint8 C = D.HfSurfaceAt(SI + i, SJ + j);
+			if (C == FWRLandDef::HfHidden) { Keep = 0.f; break; }
+			if (FMath::Abs(i) > 1 || FMath::Abs(j) > 1) continue;
+			// (round_ground.mjs SURF: roads, the plaza, the snow road, verges, trails, the Desert's and the Graveyard's paving)
+			if (C == 7 || C == 10 || C == 11 || C == 57 || C == 58 || C == 62 || C == 87 || C == 101 || C == 128 || D.SlopeIceClasses.Contains(C) || D.RockWallAnywhere.Contains(C)) { Keep = 0.f; break; }
+		}
+		if (Keep > 0.f && !D.RockWallBiome.IsNone() && D.BiomeAtMap(M) == D.RockWallBiome) Keep = 0.f;
+		if (Keep > 0.f)
+		{
+			if (const TArray<FVector>* Here = Kept().Find(FIntPoint(FMath::FloorToInt(M.X / 40.f), FMath::FloorToInt(M.Y / 40.f))))
+			{
+				for (const FVector& K : *Here) Keep = FMath::Min(Keep, Sm(K.Z, K.Z + 8.f, float(FVector2D::Distance(M, FVector2D(K.X, K.Y)))));
+			}
+		}
+		P.Keep = Keep;
+		if (Keep <= 0.f) return P;
+		const float R = (Hi - H) / FMath::Max(0.01f, P.Drop), End = 1.f - Sm(0.1f, 0.3f, FMath::Min(R, 1.f - R));
+		const float Away = (Sum / W + H - (Hi + Lo) * 0.5f) / G;   // (squares uphill of the line half way up the face)
+		const float Want = R < 0.5f ? 0.2f : -0.2f;
+		P.Shift = Up * (FMath::Clamp(Want - Away, -0.6f, 0.6f) * Step * End * Sm(1.2f, 2.4f, Steep) * Keep);
+		P.Mid = (1.f - End) * Sm(1.2f, 2.4f, Steep) * Keep;
+		return P;
+	}
+
+	/** How far the rock stands out of (+) or back in (-) a face at P (map m), on a face Drop m tall. */
+	float Relief(const FVector& P, float Drop)
+	{
+		const auto N = [](float X, float Y, float Z) { return FMath::PerlinNoise3D(FVector(X, Y, Z)); };
+		const float Tall = Sm(6.f, 45.f, Drop);
+		const float Butt = 2.4f * FMath::Abs(N(P.X / 37.f + 3.1f, P.Y / 37.f, P.Z / 190.f)) - 0.5f;
+		const float Rib = 2.2f * FMath::Abs(N(P.X / 13.f, P.Y / 13.f + 7.7f, P.Z / 70.f)) - 0.45f;
+		// its layers: each stands out or back by its own amount, the amount wandering along the face
+		const float T = P.Z / 6.7f + 1.5f * N(P.X / 90.f, P.Y / 90.f, 3.3f), F = FMath::FloorToFloat(T);
+		const auto Layer = [&](float K) { return N(K * 0.737f + 0.31f, P.X / 34.f, P.Y / 34.f); };
+		const float Bed = FMath::Lerp(Layer(F), Layer(F + 1.f), Sm(0.72f, 1.f, T - F));
+		return FMath::Clamp(Butt * (0.7f + 2.6f * Tall) + Rib * (0.5f + 0.7f * Tall) + Bed * 1.9f + 0.7f * N(P.X / 5.3f, P.Y / 5.3f, P.Z / 5.3f), -3.2f, 2.4f);
+	}
+
+	/** The face's own light and dark there: its layers, and the stains water leaves down it. */
+	float Tone(const FVector& P)
+	{
+		const auto N = [](float X, float Y, float Z) { return FMath::PerlinNoise3D(FVector(X, Y, Z)); };
+		const float T = P.Z / 6.7f + 1.5f * N(P.X / 90.f, P.Y / 90.f, 3.3f);
+		return (1.f + 0.3f * N(FMath::FloorToFloat(T) * 0.913f + 0.17f, P.X / 120.f, P.Y / 120.f) + 0.24f * N(P.X / 60.f, P.Y / 60.f, P.Z / 40.f)) * (1.f - 0.34f * Sm(0.08f, 0.4f, N(P.X / 7.f, P.Y / 7.f, P.Z / 120.f)));
+	}
+}
+
 bool AWRLand::BuildLodChunk(const FIntPoint& Cell, int32 Level, bool bCollision, bool bAsync)
 {
 	const FWRLandDef& D = *Def();
@@ -2825,6 +2955,18 @@ bool AWRLand::BuildLodChunk(const FIntPoint& Cell, int32 Level, bool bCollision,
 		TArray<int32> Tris;
 	};
 	FSection G, Sk;
+	const bool bCliffs = WRTune(TEXT("land.cliffs"), 1.f) > 0.f;
+	TArray<WRLandCliff::FPoint> Cliff;   // (the grid's points; the skirts' take theirs again)
+	TArray<FVector2D> On;                 // where each stands before its face's relief (map m)
+	// (12-28: every tangent was +X, along the normal itself on a face looking that way: such a cliff lost its relief. On a
+	// face it runs along the face, the way the rock's texture is laid on it.)
+	const auto FaceTangent = [](const FVector& N)
+	{
+		if (N.Z > 0.7f) return FProcMeshTangent(FVector(1.f, 0.f, 0.f), false);
+		FVector T(-N.Y, N.X, 0.f);
+		if ((FMath::Abs(T.X) > FMath::Abs(T.Y) ? T.X : T.Y) < 0.f) T = -T;
+		return FProcMeshTangent(T.GetSafeNormal(), (N ^ T).Z < 0.f);
+	};
 	const auto AddVert = [&](FSection& S, int32 SI, int32 SJ, float DropM)
 	{
 		const FVector2D M = D.HfOrigin + FVector2D(float(SI), float(SJ)) * D.HfStep;
@@ -2843,7 +2985,11 @@ bool AWRLand::BuildLodChunk(const FIntPoint& Cell, int32 Level, bool bCollision,
 		const float Z = Ground - DropM;
 		const float DX = D.HfSample(SI + Sx, SJ) - D.HfSample(SI - Sx, SJ);
 		const float DY = D.HfSample(SI, SJ + Sx) - D.HfSample(SI, SJ - Sx);
-		const FVector Nrm = FVector(-DX, -DY, 2.f * D.HfStep * Sx).GetSafeNormal();
+		FVector Nrm = FVector(-DX, -DY, 2.f * D.HfStep * Sx).GetSafeNormal();
+		const WRLandCliff::FPoint Cl = bCliffs ? WRLandCliff::At(D, SI, SJ, Sx) : WRLandCliff::FPoint();
+		if (&S == &G) Cliff.Add(Cl);
+		FVector2D Stand = M + Cl.Shift;
+		if (&S == &G) On.Add(Stand);
 		float Rough = 0.9f;
 		FLinearColor C = bLook ? D.HfGround(SI, SJ, Nrm, Rough) : FLinearColor::White;
 		float L[6] = { 0.f, 0.f, 0.f, 0.f, 0.f, 0.f };
@@ -2872,8 +3018,18 @@ bool AWRLand::BuildLodChunk(const FIntPoint& Cell, int32 Level, bool bCollision,
 			Rough = RSum / 6.f;
 			for (int32 L2 = 0; L2 < 6; ++L2) L[L2] /= 6.f;
 		}
+		if (Cl.Mid > 0.f)
+		{
+			// part way down a face: out and in with its rock, turned to it
+			const FVector P(M, Ground);
+			const FVector2D T(-Cl.Out.Y, Cl.Out.X);
+			const float R0 = WRLandCliff::Relief(P, Cl.Drop), Rs = WRLandCliff::Relief(P + FVector(T * 1.5f, 0.f), Cl.Drop), Rz = WRLandCliff::Relief(P + FVector(0.f, 0.f, 1.5f), Cl.Drop);
+			Stand += Cl.Out * (R0 * Cl.Mid);
+			Nrm = (Nrm - (FVector(T, 0.f) * (Rs - R0) + FVector(0.f, 0.f, Rz - R0)) * (Cl.Mid / 1.5f)).GetSafeNormal();
+			if (bLook) C *= FMath::Lerp(1.f, WRLandCliff::Tone(P), Cl.Mid);
+		}
 		C.A = 1.f - Rough;
-		S.Verts.Add(D.ToWorld(M, Z) - D.Origin);
+		S.Verts.Add(D.ToWorld(Stand, Z) - D.Origin);
 		S.Normals.Add(Nrm);
 		S.Colours.Add(C);
 		const float ShoreWet = D.HfWet(SI, SJ);
@@ -2884,7 +3040,7 @@ bool AWRLand::BuildLodChunk(const FIntPoint& Cell, int32 Level, bool bCollision,
 			S.UV2.Add(FVector2D(L[2], L[3]));
 			S.UV3.Add(FVector2D(L[4], L[5]));
 		}
-		S.Tangents.Add(FProcMeshTangent(FVector(1.f, 0.f, 0.f), false));
+		S.Tangents.Add(FaceTangent(Nrm));
 	};
 	TArray<uint8> Gone;
 	Gone.Reserve(VX * VY);
@@ -2898,6 +3054,88 @@ bool AWRLand::BuildLodChunk(const FIntPoint& Cell, int32 Level, bool bCollision,
 		}
 	}
 	const bool bFlatDiag = WRTune(TEXT("land.flatDiagonal"), 1.f) > 0.f;
+	// A tall edge's rows of points between its two ends (the first one's index, how many), made once and shared by the
+	// triangles on both its sides; a chunk's neighbour works out the same ones along their border.
+	struct FRow { int32 First = 0, Num = 0; };
+	TMap<uint64, FRow> Rows;
+	const int32 GridVerts = VX * VY;
+	TArray<FVector> Turned;   // (their normals, summed from the triangles)
+	const float RowH = FMath::Max(1.5f, WRTune(TEXT("land.cliffRow"), 3.5f)) * Sx;
+	const auto RowOf = [&](int32 A, int32 B) -> FRow
+	{
+		if (A > B) Swap(A, B);
+		const FVector Pa = G.Verts[A], Pb = G.Verts[B];
+		const float Fall = FMath::Abs(Pb.Z - Pa.Z) / 100.f;
+		if (!bCliffs || Fall < 1.6f * RowH) return FRow();
+		const uint64 Key = (uint64(A) << 32) | uint64(B);
+		if (const FRow* Have = Rows.Find(Key)) return *Have;
+		const WRLandCliff::FPoint &Ca = Cliff[A], &Cb = Cliff[B];
+		FRow Row;
+		Row.First = G.Verts.Num();
+		Row.Num = FMath::Clamp(FMath::CeilToInt(Fall / RowH), 2, 60) - 1;
+		const FVector2D Wa = On[A], Wb = On[B];
+		const float Za = float(Pa.Z) / 100.f, Zb = float(Pb.Z) / 100.f, Keep = FMath::Min(Ca.Keep, Cb.Keep), Drop = FMath::Max3(Ca.Drop, Cb.Drop, Fall);
+		for (int32 r = 1; r <= Row.Num; ++r)
+		{
+			const float T = float(r) / (Row.Num + 1);
+			FVector2D Out = FMath::Lerp(Ca.Out, Cb.Out, T);
+			if (!Out.Normalize()) Out = Ca.Out.IsNearlyZero() ? FVector2D(1.f, 0.f) : Ca.Out;
+			// (nothing at an end that is the cliff's rim or foot, all of it 4 m from there)
+			const float W = Keep * FMath::Max(FMath::Lerp(Ca.Mid, Cb.Mid, T), WRLandCliff::Sm(0.f, 4.f, FMath::Min(T, 1.f - T) * Fall));
+			const FVector P(FMath::Lerp(Wa, Wb, T), FMath::Lerp(Za, Zb, T));
+			G.Verts.Add(D.ToWorld(FVector2D(P) + Out * (WRLandCliff::Relief(P, Drop) * W), P.Z) - D.Origin);
+			G.Normals.Add(FVector(Out, 0.f));
+			FLinearColor C = FMath::Lerp(G.Colours[A], G.Colours[B], T);
+			if (bLook) { const float Al = C.A; C *= FMath::Lerp(1.f, WRLandCliff::Tone(P), WRLandCliff::Sm(0.f, 4.f, FMath::Min(T, 1.f - T) * Fall)); C.A = Al; }
+			G.Colours.Add(C);
+			G.UV.Add(FMath::Lerp(G.UV[A], G.UV[B], T));
+			if (bLayers)
+			{
+				G.UV1.Add(FMath::Lerp(G.UV1[A], G.UV1[B], T));
+				G.UV2.Add(FMath::Lerp(G.UV2[A], G.UV2[B], T));
+				G.UV3.Add(FMath::Lerp(G.UV3[A], G.UV3[B], T));
+			}
+			G.Tangents.Add(FaceTangent(FVector(Out, 0.f)));
+			Turned.Add(FVector::ZeroVector);
+		}
+		Rows.Add(Key, Row);
+		return Row;
+	};
+	// The points up an edge from its low end to its high one, both ends in.
+	const auto Climb = [&](int32 Lo, int32 Hi, TArray<int32, TInlineAllocator<64>>& Out)
+	{
+		const FRow R = RowOf(Lo, Hi);
+		if (Out.Num() == 0) Out.Add(Lo);
+		for (int32 k = 0; k < R.Num; ++k) Out.Add(Lo < Hi ? R.First + k : R.First + R.Num - 1 - k);
+		Out.Add(Hi);
+	};
+	const auto AddTri = [&](int32 A, int32 B, int32 C)
+	{
+		// Low, middle, high (Even: that order winds as A B C does); one side goes up the long edge, the other over the middle.
+		int32 V[3] = { A, B, C };
+		bool bEven = true;
+		for (const int32 k : { 0, 1, 0 }) if (G.Verts[V[k]].Z > G.Verts[V[k + 1]].Z) { Swap(V[k], V[k + 1]); bEven = !bEven; }
+		if ((G.Verts[V[2]].Z - G.Verts[V[0]].Z) / 100.f < 1.6f * RowH || !bCliffs) { G.Tris.Append({ A, B, C }); return; }
+		TArray<int32, TInlineAllocator<64>> L, R;
+		Climb(V[0], V[2], L);
+		Climb(V[0], V[1], R);
+		Climb(V[1], V[2], R);
+		const auto Tri = [&](int32 P, int32 Q, int32 S)
+		{
+			if (P == Q || Q == S || P == S) return;
+			if (!bEven) Swap(Q, S);
+			G.Tris.Append({ P, Q, S });
+			const FVector N = (G.Verts[S] - G.Verts[P]) ^ (G.Verts[Q] - G.Verts[P]);
+			for (const int32 K : { P, Q, S }) if (K >= GridVerts) Turned[K - GridVerts] += N;
+		};
+		int32 i = 0, j = 0;
+		while (i + 1 < L.Num() || j + 1 < R.Num())
+		{
+			const bool bRight = i + 1 >= L.Num() || (j + 1 < R.Num() && G.Verts[R[j + 1]].Z <= G.Verts[L[i + 1]].Z);
+			if (bRight) { Tri(L[i], R[j], R[j + 1]); ++j; }
+			else { Tri(L[i], R[j], L[i + 1]); ++i; }
+		}
+	};
 	for (int32 j = 0; j + 1 < VY; ++j)
 	{
 		for (int32 i = 0; i + 1 < VX; ++i)
@@ -2906,11 +3144,26 @@ bool AWRLand::BuildLodChunk(const FIntPoint& Cell, int32 Level, bool bCollision,
 			if (Gone[A] || Gone[B] || Gone[C] || Gone[E]) continue;
 			// Split along the diagonal whose ends are closest in height: a steep face running across the grid
 			// (a crater wall, a sea cliff, an ice cliff) then has no staircase in its edge or silhouette.
-			if (!bFlatDiag || FMath::Abs(G.Verts[A].Z - G.Verts[E].Z) <= FMath::Abs(G.Verts[B].Z - G.Verts[C].Z)) G.Tris.Append({ A, C, E, A, E, B });
-			else G.Tris.Append({ A, C, B, C, E, B });
+			if (!bFlatDiag || FMath::Abs(G.Verts[A].Z - G.Verts[E].Z) <= FMath::Abs(G.Verts[B].Z - G.Verts[C].Z)) { AddTri(A, C, E); AddTri(A, E, B); }
+			else { AddTri(A, C, B); AddTri(C, E, B); }
 		}
 	}
 	if (G.Tris.Num() == 0) return false;
+	for (const TPair<uint64, FRow>& Row : Rows)
+	{
+		// (along the chunk's border the triangles of only one side are here: there the way out of the face, as next door)
+		const int32 A = int32(Row.Key >> 32), B = int32(Row.Key & 0xffffffff);
+		const bool bBorder = (A % VX == B % VX && (A % VX == 0 || A % VX == VX - 1)) || (A / VX == B / VX && (A / VX == 0 || A / VX == VY - 1));
+		if (bBorder) continue;
+		for (int32 k = 0; k < Row.Value.Num; ++k)
+		{
+			const int32 V = Row.Value.First + k;
+			FVector N = Turned[V - GridVerts].GetSafeNormal();
+			if (N.IsNearlyZero()) continue;
+			G.Normals[V] = N;
+			G.Tangents[V] = FaceTangent(N);
+		}
+	}
 	if (bLook)
 	{
 		// The skirt: the chunk's rim, and the same points dropped, joined both ways round (seen from either side).
@@ -2920,19 +3173,36 @@ bool AWRLand::BuildLodChunk(const FIntPoint& Cell, int32 Level, bool bCollision,
 		for (int32 i = VX - 2; i >= 0; --i) Rim.Add(FIntPoint(i, VY - 1));
 		for (int32 j = VY - 2; j >= 0; --j) Rim.Add(FIntPoint(0, j));
 		const float Drop = 2.f + D.HfStep * Sx;
-		for (const FIntPoint& R : Rim)
+		// (12-28: the ground's own points, copied: up a cliff its rows too)
+		const auto Copy = [&](int32 V)
 		{
-			AddVert(Sk, I0 + Is[R.X], J0 + Js[R.Y], 0.f);
-			AddVert(Sk, I0 + Is[R.X], J0 + Js[R.Y], Drop);
-		}
+			for (int32 Low = 0; Low < 2; ++Low)
+			{
+				Sk.Verts.Add(G.Verts[V] - FVector(0.f, 0.f, Low ? Drop * 100.f : 0.f));
+				Sk.Normals.Add(G.Normals[V]);
+				Sk.Colours.Add(G.Colours[V]);
+				Sk.UV.Add(G.UV[V]);
+				if (bLayers) { Sk.UV1.Add(G.UV1[V]); Sk.UV2.Add(G.UV2[V]); Sk.UV3.Add(G.UV3[V]); }
+				Sk.Tangents.Add(G.Tangents[V]);
+			}
+		};
 		for (int32 r = 0; r + 1 < Rim.Num(); ++r)
 		{
 			// (Not along a stretch of the rim with no ground over it: a square with a corner in a cut is dropped on both
 			// sides of the chunk's edge, so a skirt there hung in the open as a band across the cut. Slice 9: two bands
 			// crossed the Great Rift's hole where the chunks' edges run through it.)
 			if (Gone[Rim[r].Y * VX + Rim[r].X] || Gone[Rim[r + 1].Y * VX + Rim[r + 1].X]) continue;
-			const int32 T0 = r * 2, B0 = T0 + 1, T1 = T0 + 2, B1 = T0 + 3;
-			Sk.Tris.Append({ T0, B0, T1, T1, B0, B1, T0, T1, B0, T1, B1, B0 });
+			const int32 Va = Rim[r].Y * VX + Rim[r].X, Vb = Rim[r + 1].Y * VX + Rim[r + 1].X;
+			const FRow Row = RowOf(Va, Vb);
+			int32 T0 = Sk.Verts.Num();
+			Copy(Va);
+			for (int32 k = 0; k < Row.Num; ++k) Copy(Va < Vb ? Row.First + k : Row.First + Row.Num - 1 - k);
+			Copy(Vb);
+			for (; T0 + 3 < Sk.Verts.Num(); T0 += 2)
+			{
+				const int32 B0 = T0 + 1, T1 = T0 + 2, B1 = T0 + 3;
+				Sk.Tris.Append({ T0, B0, T1, T1, B0, B1, T0, T1, B0, T1, B1, B0 });
+			}
 		}
 		// And a short one round every cut in it (a cave's mouth, round 14): the caves' skin over the cut lies under the land
 		// along its edge, and from inside the cut that step showed as a dark hairline along each edge of it, across the snow

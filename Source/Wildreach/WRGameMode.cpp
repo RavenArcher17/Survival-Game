@@ -398,6 +398,14 @@ void AWRGameMode::RescueUnderground()
 		// places a body rightly stands under it (the forest's Hollow Root, its squeezes) were skipped by InHole above.
 		float LandZ = 0.f;
 		const bool bLandUnder = !bRescued && WRLand::GroundUnder(L, LandZ);
+		// (12-28: at the foot of a cliff the ground's height a step into the face is the cliff's top: whoever stood against it
+		// was "put back on top" of it. Under the ground is under all the ground round you, not only what is over your head.)
+		for (int32 k = 0; bLandUnder && k < 8 && LandZ > L.Z + Need; ++k)
+		{
+			float Z = 0.f;
+			const float A = k * (PI / 4.f);
+			if (WRLand::GroundUnder(L + FVector(FMath::Cos(A), FMath::Sin(A), 0.f) * 700.f, Z)) LandZ = FMath::Min(LandZ, Z);
+		}
 		if (bLandUnder && LandZ > L.Z + Need && (WRBiome::IsUnderground(this, L) || WRLand::InLandCave(L)))
 		{
 			// Rightly under it, as under the landscape above: the catacombs, a cave, a fold (12-01: on the round island a
