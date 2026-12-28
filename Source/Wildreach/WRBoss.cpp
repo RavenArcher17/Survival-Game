@@ -184,7 +184,11 @@ void AWRHazard::Tick(float DeltaSeconds)
 			continue;
 		}
 		const FVector Feet = Who->GetActorLocation() - FVector(0.f, 0.f, Who->GetSimpleCollisionHalfHeight());
-		if (FVector::Dist2D(Feet, GetActorLocation()) > Radius || FMath::Abs(Feet.Z - GetActorLocation().Z) > 600.f)
+		if (FVector::Dist2D(Feet, GetActorLocation()) > Radius || Feet.Z - GetActorLocation().Z > UpReach || GetActorLocation().Z - Feet.Z > 600.f)
+		{
+			continue;
+		}
+		if (Across < 0.99f && FMath::Abs(GetActorTransform().InverseTransformPositionNoScale(Feet).Y) > Radius * Across * FMath::Sqrt(FMath::Max(0.0, 1.0 - FMath::Square(GetActorTransform().InverseTransformPositionNoScale(Feet).X / Radius))))
 		{
 			continue;
 		}

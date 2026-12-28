@@ -31,6 +31,7 @@
 #include "WRForestHollow.h"
 #include "WRForestWorld.h"
 #include "WRLand.h"
+#include "WRRiver.h"
 #include "WRStormWorld.h"
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
@@ -1423,6 +1424,7 @@ void AWRForestWater::EndPlay(const EEndPlayReason::Type Reason)
 void AWRForestWater::Build()
 {
 	if (Points.Num() < 2) return;
+	if (Kind != TEXT("pool") && WRLand::OwnLandMap()) WRRiver::Settle(Points, Widths);
 	Along.Reset();
 	float Sum = 0.f;
 	for (int32 i = 0; i < Points.Num(); ++i)
@@ -1500,6 +1502,8 @@ void AWRForestWater::Build()
 		Pushes.Add(P);
 	}
 
+	// (12-28) on the round island the river is WRRiver's: real water, its boulders the same on every machine.
+	if (Kind != TEXT("pool") && WRLand::OwnLandMap() && (Mat = WRRiver::Build(this, Points, Widths, TEXT("forest"))) != nullptr) { bRiver = true; return; }
 	if (GetNetMode() == NM_DedicatedServer) return;
 	// The surface: a ribbon along the polyline at its widths, run 1.5 m into each bank so its edge hides under the
 	// ground, U along the flow (the river material scrolls along it). The WaterMaterials river; the lake if it's missing.
@@ -1582,7 +1586,18 @@ void AWRForestWater::Tick(float DeltaSeconds)
 	SpateLook = FMath::FInterpConstantTo(SpateLook, bSpate ? 1.f : 0.f, DeltaSeconds, 1.f / 20.f);   // turns over 20 s
 	if (GetNetMode() != NM_DedicatedServer)
 	{
-		if (Mat)
+		if (Mat && bRiver)
+		{
+			// (set while it turns: clear, or brown and fast with the rain off the hills)
+			if (SpateLook != SpateShown)
+			{
+				SpateShown = SpateLook;
+				FLinearColor Ab, Sc;
+				WRRiver::LookColours(TEXT("forest"), Ab, Sc);
+				WRRiver::SetWater(Mat, FMath::Lerp(Ab, FLinearColor(1.6f, 2.3f, 3.6f), SpateLook), FMath::Lerp(Sc, FLinearColor(1.5f, 0.95f, 0.5f), SpateLook), FMath::Lerp(1.f, 1.7f, SpateLook));
+			}
+		}
+		else if (Mat)
 		{
 			// Clear forest water (a dark green-brown over the gravel), brown and fast in spate.
 			const FLinearColor Clear(0.05f, 0.085f, 0.07f), ClearDeep(0.012f, 0.03f, 0.025f);

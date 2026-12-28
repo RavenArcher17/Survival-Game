@@ -289,6 +289,9 @@ private:
 	double ReachStart = -100.0;
 	float ReachSeconds = 0.f;
 	bool bReachDeep = false;
+	/** Turning to the bush the hand goes to. */
+	bool bReachTurn = false;
+	float ReachYaw = 0.f;
 	double PickAgainAt = 0.0;                 // server
 	FTimerHandle PickTimer;                   // server: the pluck
 	mutable double PickLookedAt = -1.0;

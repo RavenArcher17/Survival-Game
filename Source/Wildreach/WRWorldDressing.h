@@ -130,6 +130,14 @@ public:
 	/** Server: a swing from Who reached this far (cm from its centre). Gathers from the nearest harvestable decoration in front. */
 	bool HarvestInFront(class AWRCharacterBase* Who, float Reach, bool bHeavy, const TCHAR* OnlyGroup = nullptr);
 	/** Every machine: is there a bush in front of Who that a hand could pick from (the same test the picking makes)? */
+	/** The ground under the shrub a hand would go to; false if none is in reach. */
+	bool PickSpot(const class APawn* Who, float Reach, FVector& Out) const
+	{
+		int32 Kind, Index;
+		if (!Who || !FindInFront(Who, Reach, TEXT("shrub"), Kind, Index)) return false;
+		Out = Harvestables[Kind].Ground[Index];
+		return true;
+	}
 	bool CanPick(const class APawn* Who, float Reach) const { int32 Kind, Index; return Who && FindInFront(Who, Reach, TEXT("shrub"), Kind, Index); }
 	/** Nearest standing harvestable of a group ("tree", "rock", "shrub"; empty = any) within Range: its ground point, or false. */
 	bool FindNearest(const FVector& From, const FString& Group, float Range, FVector& OutGround) const;
@@ -234,6 +242,8 @@ protected:
 private:
 	void BuildShell();
 	void SpawnContents();
+	/** A cavern's more (FWRLandCave::bCavern): ore over the seven, packs along its ways and the guardian of its lair. */
+	void SpawnCavern(const struct FWRLandDef& Land, const struct FWRLandCave& C);
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> Rock;
 	UPROPERTY() TObjectPtr<UPointLightComponent> Glow;
 	/** Server: waits for the landscape under the cave before placing the ore on it. */

@@ -22,7 +22,8 @@ import * as OCM from "./ocean_map.mjs";
 import * as GD from "./grave_dales.mjs";
 import { caveAir } from "./cave_shape.mjs";
 import { layoutCave, coverNeeds, addSkylight, dressCave } from "./cave_layout.mjs";
-import { checkCave, checkMouth } from "./cave_check.mjs";
+import { checkCave, checkMouth, floodCave } from "./cave_check.mjs";
+import { bestCavern, cavernSkylight, dressCavern } from "./cave_cavern.mjs";
 
 const { LANDS, lands, coastR, meadowR, warpDeg, fbm, pt, bearingOf, norm, gauss, RAD, CITY_WALL, lakeOutline, stream, trunks, islets, edgeOf, FIRST_DEG, inPoly } = RI;
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
@@ -2951,6 +2952,40 @@ probe("winterbourne");
 	}
 	log(`the forest's and the swamp's needles taken down: ${n} samples (the worst ${worst.toFixed(1)} m at ${worstAt})`);
 }
+// The lands' caves are caverns (12-27, Raven: "like ARK caves", not "long tunnels and little bubbles"): under each small
+// cave's mouth, its few little rooms give way to a great cavern with its galleries, terrace, bridge, lake and lair
+// (cave_cavern.mjs), deep enough that the ground over it stays as it is. Kept clear of everything else under the ground:
+// the Crystal and Fungal layers, the Hourhold, the catacombs, the Ocean's ways, the other caves.
+{
+	const UNDER = [], cap = (a, b, r, lo = -1e4, hi = 1e4) => UNDER.push([a[0], a[1], b[0], b[1], r, lo, hi]);
+	for (const layer of ["crystal", "fungal"]) {
+		const D = JSON.parse(fs.readFileSync(path.join(root, `Data/wildreach_${layer}.json`), "utf8"));
+		for (const h of D.halls) cap([h.x, h.y], [h.x, h.y], Math.max(h.rx, h.ry) + 2, h.floor - 3, h.h && !h.open ? h.floor + h.h + 3 : 1e4);
+		for (const t of D.tubes) for (let i = 1; i < t.pts.length; i++) cap(t.pts[i - 1], t.pts[i], (t.r || 4) + 2, Math.min(t.pts[i - 1][2], t.pts[i][2]) - 3, Math.max(t.pts[i - 1][2], t.pts[i][2]) + 2 * (t.r || 4) + 3);
+		for (const h of [...D.shafts, ...D.descents]) cap([h.x, h.y], [h.x, h.y], (h.r || 6) + 8);
+	}
+	for (const w of [...GW_UNDER, ...OC_UNDER]) cap([w[0], w[1]], [w[2], w[3]], w[4]);
+	{
+		const Hh = SD.OLD_DESERT.hourhold, [hx, hy] = Hh.at, [HX, HY] = SD.toRound("desert", [hx, hy]), t = SD.turnAt("desert", [hx, hy]) * RAD, at = (x, y) => [HX + x * Math.cos(t) - y * Math.sin(t), HY + x * Math.sin(t) + y * Math.cos(t)];
+		for (const q of Hh.rooms || []) { const p = at(q.dx || 0, q.dy || 0); cap(p, p, Math.hypot(q.w, q.d) / 2 + 3); }
+		for (const w of Hh.ways || []) cap(SD.toRound("desert", [w.from[0], w.from[1]]), at(w.toAt[0] - hx, w.toAt[1] - hy), 6);
+	}
+	const own = (c) => { for (const q of c.shapes) { if (q.k === "tube") for (let i = 1; i < q.p.length; i++) cap(q.p[i - 1], q.p[i], Math.max(q.p[i - 1][3], q.p[i][3]) + 2, Math.min(q.p[i - 1][2], q.p[i][2]) - 3, Math.max(q.p[i - 1][2] + q.p[i - 1][4], q.p[i][2] + q.p[i][4]) + 3); else if (q.k === "hall") cap(q.c, q.c, Math.max(...q.r) + 2, q.c[2] - 3, q.c[2] + q.h + 3); else if (q.k === "shaft") cap(q.c, q.c, q.r + 6); } };
+	const small = (c) => /^[vtfspdw]\d$/.test(c.id);
+	for (const c of CAVES) if (!small(c)) own(c);
+	const clear = (x, y, r, lo, hi) => UNDER.every(([ax, ay, bx, by, q, a, b]) => { if (hi < a || lo > b) return true; const dx = bx - ax, dy = by - ay, t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / Math.max(1e-6, dx * dx + dy * dy))); return Math.hypot(x - ax - dx * t, y - ay - dy * t) > r + q; });
+	const triesFile = path.join(root, "Tools/terrain/cavern_tries.json"), won = fs.existsSync(triesFile) ? JSON.parse(fs.readFileSync(triesFile, "utf8")) : {};
+	for (const c of CAVES) {
+		if (!small(c)) continue;
+		const tally = {}, b = bestCavern({ first: won[c.id] ?? -1, mouth: c.mouth, dir: c.dir, seed: 4241 + c.id.charCodeAt(0) * 131 + c.id.charCodeAt(1) * 17, H: sampleH, clear, tally });
+		if (!b) { log(`  cavern ${c.id} (${c.name}): NO LAYOUT, the small cave kept ${JSON.stringify(tally)}`); own(c); continue; }
+		won[c.id] = b.k;
+		Object.assign(c, { shapes: b.shapes, main: b.main, cavern: true, dais: b.dais, seed: b.seed, bench: undefined });
+		own(c);
+		log(`  cavern ${c.id} (${c.name}): size ${b.size}, ${(c.mouth[2] - b.deepest).toFixed(0)} m deep, ${b.bridged ? "a bridge, " : ""}${b.shapes.filter((q) => q.k === "pillar").length} pillars`);
+	}
+	fs.writeFileSync(triesFile, JSON.stringify(won) + "\n");
+}
 // The caves' skylights (a collapsed roof over the big hall where its fall is under 13 m: the Volcanic's lava tubes
 // often, the Tundra's less), their formations, lights and contents' spots, all from the final ground; then the hole at
 // each mouth and skylight: every sample whose ground the cave's air reaches (or comes within 1.2 m of, the rock's noise
@@ -2959,10 +2994,11 @@ probe("winterbourne");
 	let n = 0, skies = 0;
 	for (const c of CAVES) {
 		// The Volcanic's are lava tubes: a bench (a shelf) along their walls where the flow's level stood, 1-1.4 m up.
-		if (c.biome === "volcanic") { const R = rng(c.seed ^ 0xbe7c); c.bench = [+(1.0 + 0.4 * R()).toFixed(2), +(0.3 + 0.12 * R()).toFixed(2)]; }
-		if (c.kind === "cave" && addSkylight(c, sampleH, c.seed, { volcanic: 0.85, tundra: 0.55, forest: 0.45, swamp: 0.3 }[c.biome] ?? 0.5)) skies++;
+		if (c.biome === "volcanic" && !c.cavern) { const R = rng(c.seed ^ 0xbe7c); c.bench = [+(1.0 + 0.4 * R()).toFixed(2), +(0.3 + 0.12 * R()).toFixed(2)]; }
+		const odds = { volcanic: 0.85, tundra: 0.55, forest: 0.45, swamp: 0.3 }[c.biome] ?? 0.5;
+		if (c.kind === "cave" && (c.cavern ? cavernSkylight(c, sampleH, c.seed, odds) : addSkylight(c, sampleH, c.seed, odds))) skies++;
 		// (the Hollow Root's rooms are dressed by its own actor, AWRHollowRoot)
-		Object.assign(c, c.kind === "hollow" ? { feats: [], lights: [], spots: { ore: [] } } : dressCave(c, sampleH, c.biome, c.seed));
+		Object.assign(c, c.kind === "hollow" ? { feats: [], lights: [], spots: { ore: [] } } : c.cavern ? dressCavern(c, sampleH, c.biome, c.seed) : dressCave(c, sampleH, c.biome, c.seed));
 		if (c.kind === "cave") {
 			// The mouth opens into the slope under a crag: a rough mass of rock (a solid the cave's rock is drawn round,
 			// WRLandCaves) over the way in, its underside 3.4 m over it, its back in the hillside;
@@ -2981,8 +3017,8 @@ probe("winterbourne");
 			}
 		}
 		const xs = [], ys = [];
-		for (const q of c.shapes) { if (q.k === "tube") for (const p of q.p) { xs.push(p[0]); ys.push(p[1]); } else { xs.push(q.c[0]); ys.push(q.c[1]); } }
-		const M = 20;
+		for (const q of c.shapes) { if (q.p) for (const p of q.p) { xs.push(p[0]); ys.push(p[1]); } else { xs.push(q.c[0]); ys.push(q.c[1]); } }
+		const M = c.cavern ? 34 : 20;
 		for (let j = Math.floor((Math.min(...ys) - M + HALF) / STEP); j <= Math.ceil((Math.max(...ys) + M + HALF) / STEP); j++) for (let i = Math.floor((Math.min(...xs) - M + HALF) / STEP); i <= Math.ceil((Math.max(...xs) + M + HALF) / STEP); i++) {
 			if (i < 0 || j < 0 || i >= N || j >= N) continue;
 			const k = j * N + i;
@@ -2992,7 +3028,7 @@ probe("winterbourne");
 	log(`caves: ${CAVES.length} (${skies} skylights), ${CAVES.reduce((t, c) => t + c.feats.length, 0)} formations, ${n} samples of ground cut`);
 	// Every passage walkable both ways, with the game's rock noise (cave_check.mjs).
 	// (the Ocean's sea caves are swum: left out)
-	const bad = CAVES.filter((c) => !c.swim).map((c) => [c, [...checkCave(c), ...(c.brow ? checkMouth(c, sampleH) : [])]]).filter(([, i]) => i.length);
+	const bad = CAVES.filter((c) => !c.swim).map((c) => [c, [...checkCave(c).filter((q) => !c.cavern || !/: grade/.test(q)), ...(c.cavern ? floodCave(c).map((q) => `the ${q} is out of reach`) : []), ...(c.brow ? checkMouth(c, sampleH) : [])]]).filter(([, i]) => i.length);
 	log(bad.length ? `CAVES NOT WALKABLE:${bad.map(([c, i]) => `\n  ${c.id}: ${i.join("; ")}`).join("")}` : "caves walkable: every passage and mouth, both ways");
 }
 // ---- the Crevasse Maze's crevasses (round 14) ----------------------------------------------------------------------
@@ -3323,9 +3359,9 @@ const land = {
 	// Each zone carries its own biome: zoneBiomes is a JSON object, and the game matches its keys without case ("c" = "C").
 	zones: ZONES.map((z) => ({ id: z.id, letter: z.letter, name: z.name, biome: ZONE_BIOME[z.letter], ground: z.ground, groundAlt: z.groundAlt, ...(z.slopeRock ? { slopeRock: z.slopeRock } : {}), rough: 0.9, ...(z.speck ? { speck: z.speck } : {}), layers: z.layers })),
 	surfaces: [
-		{ id: "bed", class: SURF.bed, soft: 1, color: [70, 76, 78], rough: 0.45, layers: { stones: 0.85, sand: 0.15 } },
+		{ id: "bed", class: SURF.bed, soft: 1, color: [176,168,146], rough: 0.55, layers: { stones: 0.85, sand: 0.15 } },
 		// (round 9: its moss layer drew a lime stripe round the lake and down the stream: the water's edge mud and trodden grass)
-		{ id: "bank", class: SURF.bank, soft: 1, color: [72, 78, 50], rough: 0.6, layers: { grass: 0.45, soil: 0.45, stones: 0.1 } },
+		{ id: "bank", class: SURF.bank, soft: 1, color: [152,146,108], rough: 0.75, layers: { grass: 0.45, soil: 0.2, stones: 0.25, sand: 0.1 } },
 		{ id: "sand", class: SURF.sand, color: [182, 168, 134], rough: 0.8, layers: { sand: 1 } },
 		{ id: "shore_rock", class: SURF.shore_rock, color: [110, 106, 100], rough: 0.8, layers: { stones: 0.9, sand: 0.1 } },
 		{ id: "verge", class: SURF.verge, color: [104, 112, 70], rough: 0.85, layers: { grass: 0.55, soil: 0.3, stones: 0.15 } },
@@ -3513,14 +3549,15 @@ const land = {
 	// middle one with the starter stations.
 	caves: CAVES.map((c) => {
 		const R2 = (v) => Math.round(v * 100) / 100;
-		const shape = (q) => q.k === "tube" ? { k: "tube", role: q.role, p: q.p.map((p) => p.map(R2)) } : q.k === "hall" ? { k: "hall", role: q.role, c: q.c.map(R2), r: q.r.map(R2), yaw: R2(q.yaw), h: R2(q.h) } : { k: "shaft", role: q.role, under: q.under, c: q.c.map(R2), r: R2(q.r), z: q.z.map(R2), ...(q.talus ? { talus: q.talus.map(R2) } : {}) };
+		const shape = (q) => q.k === "tube" ? { k: "tube", role: q.role, p: q.p.map((p) => p.map(R2)) } : q.k === "hall" ? { k: "hall", role: q.role, c: q.c.map(R2), r: q.r.map(R2), yaw: R2(q.yaw), h: R2(q.h) } : q.p ? { k: q.k, role: q.role, p: q.p.map((p) => p.map(R2)) } : q.k === "pillar" ? { k: "pillar", role: q.role, c: q.c.map(R2), r: R2(q.r), z: q.z.map(R2) } : q.k === "dish" ? { k: "dish", role: q.role, c: q.c.map(R2), r: q.r.map(R2), yaw: R2(q.yaw), d: R2(q.d) } : { k: "shaft", role: q.role, under: q.under, c: q.c.map(R2), r: R2(q.r), z: q.z.map(R2), ...(q.talus ? { talus: q.talus.map(R2) } : {}) };
 		return { id: c.id, name: c.name, biome: c.biome, ...(c.room ? { room: c.room } : {}), ...(c.site ? { site: c.site, theme: c.theme } : {}), dir: c.dir.map((v) => +v.toFixed(4)), mouth: c.mouth.map(R2), hall: c.main.c.map(R2),
-			...(c.bench ? { bench: c.bench } : {}), ...(c.brow ? { brow: c.brow } : {}), shapes: c.shapes.map(shape), feats: c.feats, lights: c.lights, spots: c.spots };
+			...(c.cavern ? { cavern: true } : {}), ...(c.bench ? { bench: c.bench } : {}), ...(c.brow ? { brow: c.brow } : {}), shapes: c.shapes.map(shape), feats: c.feats, lights: c.lights, spots: c.spots };
 	}),
 	// (round 14) open crevasses cut into the ground (WRLandCaves draws them): each field's frame (u across, v down the
 	// slope) and its slots [x, y, half length, half width, depth, ramp] (m)
 	crevasses: CREVASSES,
 	underground: { _comment: "Where a body is rightly under the ground (no rescue): every cave's passages, chambers and skylights, [x1, y1, x2, y2, r] m.", ways: CAVES.flatMap((c) => c.shapes.flatMap((q) => {
+		if (q.k === "fill" || q.k === "pillar" || q.k === "dish") return [];
 		if (q.k === "tube") return q.p.slice(1).map((p, i) => [q.p[i][0], q.p[i][1], p[0], p[1], p[3] + 1.5]);
 		if (q.k === "hall") { const a = q.yaw * Math.PI / 180, e = Math.max(0, q.r[0] - q.r[1]); return [[q.c[0] - Math.cos(a) * e, q.c[1] - Math.sin(a) * e, q.c[0] + Math.cos(a) * e, q.c[1] + Math.sin(a) * e, q.r[1] + 1.5]]; }
 		return [[q.c[0], q.c[1], q.c[0], q.c[1], q.r + 1]];

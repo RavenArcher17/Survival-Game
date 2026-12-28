@@ -135,6 +135,8 @@ private:
 	float CrystalCave = 0.f;
 	/** 0..1: the view is in the Graveyard's catacombs (eased): their own dark, thin air over the land's haze. */
 	float GraveUnder = 0.f;
+	float LandUnder = 0.f;   // in one of the round island's caves (0..1, eased): their own dark air
+	FLinearColor LandUnderColor = FLinearColor::Black;
 	/** 0..1: how far into the Graveyard's air the camera is (eased), its mist layer's height (knee for Ground mist,
 	 *  chest for Corpse fog) and whether the second fog layer was last set by it (so leaving it clears the layer). */
 	float GraveAir = -1.f;

@@ -139,17 +139,28 @@ bool AWRResourceNode::IsPlant() const
 	return FWRGathering::ToolKindFor(ItemId).IsNone() && !ItemId.ToString().StartsWith(TEXT("sulfur"));
 }
 
+bool AWRResourceNode::AheadToPick(const APawn* Who, const FVector& To, float MinDot)
+{
+	// In third person the body stands any way it likes while you look at the bush: where you look counts too.
+	const FVector Dir = To.GetSafeNormal2D();
+	if (FVector::DotProduct(Dir, Who->GetActorForwardVector().GetSafeNormal2D()) > MinDot) return true;
+	return Who->IsPlayerControlled() && FVector::DotProduct(Dir, FRotator(0.f, Who->GetControlRotation().Yaw, 0.f).Vector()) > MinDot;
+}
+
 AWRResourceNode* AWRResourceNode::FindPlant(const APawn* Who, float Reach)
 {
 	AWRResourceNode* Best = nullptr;
 	if (!Who) return Best;
-	const FVector Here = Who->GetActorLocation(), Forward = Who->GetActorForwardVector().GetSafeNormal2D();
+	const FVector Here = Who->GetActorLocation();
 	float BestD = Reach;
 	for (TActorIterator<AWRResourceNode> It(Who->GetWorld()); It; ++It)
 	{
 		const FVector To = It->GetActorLocation() - Here;
-		const float D = To.Size2D();
-		if (D < BestD && !It->IsDepleted() && It->IsPlant() && FMath::Abs(To.Z) < 250.f && (D < 60.f || FVector::DotProduct(To.GetSafeNormal2D(), Forward) > 0.35f))
+		if (It->IsDepleted() || !It->IsPlant() || FMath::Abs(To.Z) > 250.f) continue;
+		// A big bush is reached at its leaves, not at its middle.
+		const FVector Size = It->Mesh ? It->Mesh->Bounds.BoxExtent : FVector::ZeroVector;
+		const float D = To.Size2D() - FMath::Clamp(0.75f * FMath::Min(Size.X, Size.Y) - 40.f, 0.f, 110.f);
+		if (D < BestD && (D < 60.f || AheadToPick(Who, To, 0.35f)))
 		{
 			BestD = D;
 			Best = *It;

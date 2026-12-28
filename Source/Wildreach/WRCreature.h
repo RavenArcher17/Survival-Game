@@ -415,6 +415,11 @@ public:
 	/** A rank-coloured glow on a fold's boss or warden (alpha = how bright: the Alpha's mane lit or doused). */
 	UPROPERTY(ReplicatedUsing=OnRep_PortalMark) FColor PortalMark = FColor(0, 0, 0, 0);
 	UFUNCTION() void OnRep_PortalMark();
+	/** How much bigger than its kind it stands (a cavern lair's guardian): 1 ordinary. Never tamed while over 1. */
+	UPROPERTY(ReplicatedUsing=OnRep_Great) float Great = 1.f;
+	UFUNCTION() void OnRep_Great();
+	/** Server: makes it a lair's guardian: Health times its kind's health, half as much again of its bite, a third bigger. */
+	void MakeGuardian(float Health);
 	UPROPERTY(ReplicatedUsing=OnRep_Tamed) FString TamedBy;
 	UPROPERTY(Replicated) EWRTameOrder TameOrder = EWRTameOrder::Follow;
 	UPROPERTY(Replicated) bool bTameAggressive = true;
@@ -888,6 +893,9 @@ public:
 	// never before their eyes, a few at a time; out, the pack ambles about its own ground.
 	/** Waits to be told to come out (BringOut), and its dead come back only with nobody close by. */
 	bool bHeldBack = false;
+	/** A lair's guardian (a cavern's, AWRCave::SpawnCavern): this many times its kind's health and half as much more of its
+	 *  bite, a bigger body. 1: an ordinary one. */
+	float Guardian = 1.f;
 	/** How far (cm) the pack strays from where it lives; 0: it stands about its den. */
 	float RoamReach = 0.f;
 	/** Seconds with nobody near before it goes quiet (0: wildlife.despawnSeconds). */

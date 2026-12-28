@@ -4,6 +4,7 @@
 // million clumps). What grows where is the top's own model (WRSkyTop), so the grass keeps off the paths the ground shows.
 
 #include "WRSkyWorld.h"
+#include "WRGroundCover.h"
 #include "WRSkyTop.h"
 #include "WRSkyIsleTypes.h"
 #include "WRTuning.h"
@@ -111,10 +112,13 @@ void UWRSkyWorld::StepCover()
 	if (!World || World->GetNetMode() == NM_DedicatedServer) return;
 	const APlayerController* PC = World->GetFirstPlayerController();
 	if (!PC || !PC->PlayerCameraManager) return;
-	const TArray<UStaticMesh*> Grass = SkyGrass();
-	if (Grass.Num() != 4) return;
+	// The round island's own ground cover grows here too, blade by blade in the top's own colours (12-28: the old pack's dark
+	// clumps stood on a flat green). Without it (the old map) the clumps are still what grows.
+	AWRGroundCover* Cover = AWRGroundCover::Find(World);
+	const TArray<UStaticMesh*> Grass = Cover ? TArray<UStaticMesh*>() : SkyGrass();
+	if (!Cover && Grass.Num() != 4) return;
 	const FVector View = PC->PlayerCameraManager->GetCameraLocation();
-	const float Cell = Tc(TEXT("skyWorld.cover.cell"), 1400.f), Range = Tc(TEXT("skyWorld.cover.range"), 5500.f);
+	const float Cell = Tc(TEXT("skyWorld.cover.cell"), 1400.f), Range = Cover ? Tc(TEXT("groundCover.range"), 68.f) * 100.f : Tc(TEXT("skyWorld.cover.range"), 5500.f);
 	const FWRSkyIsleData& D = FWRSkyIsleData::Get();
 
 	// The cells wanted: on every built island within reach of the view (its top within Range), their middles within reach.
@@ -140,13 +144,24 @@ void UWRSkyWorld::StepCover()
 			if (WRSkyTop::RhoOf(I, Mid) > 1.f + Cell * 0.75f / FMath::Max(1.f, I.RMin())) continue;
 			const FIntVector K(I.Index, x, y);
 			Want.Add(K);
-			if (!CoverCells.Contains(K)) Todo.Emplace(Dd, K);
+			FCoverCell* Have = CoverCells.Find(K);
+			if (!Have) Todo.Emplace(Dd, K);
+			else if (Have->Patches.Num())
+			{
+				const int32 Lod = AWRGroundCover::LodFor(FMath::Sqrt(Dd * Dd + Dz * Dz) / 100.f, Have->Lod);
+				if (Lod != Have->Lod)
+				{
+					Have->Lod = Lod;
+					for (TWeakObjectPtr<UInstancedStaticMeshComponent>& P : Have->Patches) if (P.IsValid()) P->SetForcedLodModel(Lod + 1);
+				}
+			}
 		}
 	}
 	for (auto It = CoverCells.CreateIterator(); It; ++It)
 	{
 		if (Want.Contains(It.Key())) continue;
 		for (TWeakObjectPtr<UInstancedStaticMeshComponent>& P : It.Value().Parts) if (P.IsValid()) P->DestroyComponent();
+		for (TWeakObjectPtr<UInstancedStaticMeshComponent>& P : It.Value().Patches) if (P.IsValid()) P->DestroyComponent();
 		It.RemoveCurrent();
 	}
 	if (Todo.Num() == 0) return;
@@ -174,9 +189,26 @@ void UWRSkyWorld::StepCover()
 		TArray<FTransform> Clump[4], Stems, Heads;
 		TArray<FLinearColor> StemC, HeadC;
 		float MeshH[4];
-		for (int32 m = 0; m < 4; ++m) { const FBox B = Grass[m]->GetBoundingBox(); MeshH[m] = FMath::Max(10.f, float(B.Max.Z - B.Min.Z)); }
+		for (int32 m = 0; m < Grass.Num(); ++m) { const FBox B = Grass[m]->GetBoundingBox(); MeshH[m] = FMath::Max(10.f, float(B.Max.Z - B.Min.Z)); }
 		const float GrassH0 = I.Zone == '4' ? 28.f : I.Zone == '3' ? 30.f : I.Zone == '5' ? 45.f : 38.f;
 		const int32 Tries = int32(Cell * Cell / 10000.f * Density * 1.4f);
+		AWRGroundCover::FPatchSet Set;
+		const FName Row(*FString::Printf(TEXT("sky_%c"), I.Zone));
+		if (Cover)
+		{
+			Cover->GrowOn(Set, Row, Origin, Cell, int32(HashCombine(GetTypeHash(I.Seed * 131 + K.Y * 92821), GetTypeHash(K.Z * 68917 + 7))), [&](const FVector2D& L)
+			{
+				AWRGroundCover::FSpot P;
+				const WRSkyTop::FSample S = WRSkyTop::RhoOf(I, L) > 0.985f ? WRSkyTop::FSample() : WRSkyTop::At(I, L);
+				P.bNo = S.bWater || S.Paved > 0.5f || S.Bed == 0 || WRSkyTop::RhoOf(I, L) > 0.985f;
+				P.Col = S.Col;
+				for (int32 k = 0; k < 6; ++k) P.Layers[k] = S.Layers[k];
+				P.Grass = S.Bed == 1 ? 0.f : FMath::Clamp(S.Grass * (1.f - S.Path) * (S.bBank || S.Bed == 2 ? 1.4f : 1.15f), 0.f, 1.f);
+				P.Flowers = S.Flowers * (1.f - S.Path);
+				P.Petal = S.Petal * 0.8f;
+				return P;
+			}, ZAt);
+		}
 		for (int32 n = 0; n < Tries; ++n)
 		{
 			const FVector2D L = Origin + FVector2D(Rs.FRand(), Rs.FRand()) * Cell;
@@ -187,6 +219,16 @@ void UWRSkyWorld::StepCover()
 			const float Roll = Rs.FRand();
 			const auto AddClump = [&](float H, float Lean)
 			{
+				if (Cover)
+				{
+					// (in a temple's joints, a cloudberry bed's leaves: a small tuft, a low mat)
+					const bool bMat = S.Bed == 1;
+					const float Sz = bMat ? Rs.FRandRange(0.7f, 1.2f) : H / 60.f;
+					const FLinearColor C = S.Col * 0.5f;
+					Set.Add(bMat ? AWRGroundCover::Mat : AWRGroundCover::Tussock, Rs.RandHelper(3), FTransform(FQuat(FVector::UpVector, Rs.FRand() * 2.f * PI), Root + FVector(0.f, 0.f, 1.f), FVector(bMat ? Sz : Sz * 0.7f, bMat ? Sz : Sz * 0.7f, Sz)),
+						bMat ? FLinearColor(0.05f, 0.10f, 0.03f) : FLinearColor(C.R * 0.6f, C.G * 0.8f, C.B * 0.5f), FLinearColor(0.20f, 0.20f, 0.09f), 0.3f);
+					return;
+				}
 				const int32 Mi = Rs.RandHelper(4);
 				const FQuat Q = FRotator(-Lean, Down + Rs.FRandRange(-30.f, 30.f), 0.f).Quaternion() * FQuat(FVector::UpVector, Rs.FRand() * 2.f * PI);
 				Clump[Mi].Emplace(Q, Root, FVector(H / MeshH[Mi]) * FVector(1.f, 1.f, Rs.FRandRange(0.85f, 1.2f)));
@@ -233,6 +275,7 @@ void UWRSkyWorld::StepCover()
 				}
 				continue;
 			}
+			if (Cover) continue;   // (its grass and flowers are the cover's, above)
 			// Wildflowers: a few thin stems, each with its head, one colour to the clump.
 			if (S.Flowers > 0.05f && Roll < S.Flowers * 0.4f)
 			{
@@ -258,7 +301,12 @@ void UWRSkyWorld::StepCover()
 			}
 		}
 		const float Cull = Range + Cell;
-		UMaterialInterface* GrassLook = SkyGrassLook(I.Zone, true);
+		if (Cover)
+		{
+			Out.Lod = AWRGroundCover::LodFor(Todo[t].Key / 100.f, -1);
+			Cover->Put(Set, A, Out.Lod, Cull, Out.Patches);
+		}
+		UMaterialInterface* GrassLook = Cover ? nullptr : SkyGrassLook(I.Zone, true);
 		for (int32 m = 0; m < 4; ++m)
 		{
 			if (Clump[m].Num() == 0) continue;

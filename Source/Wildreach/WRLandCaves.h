@@ -13,6 +13,9 @@
 #include "WRLandCaves.generated.h"
 
 class UProceduralMeshComponent;
+struct FWRLandCave;
+struct FWRLandCaveFeat;
+namespace WRLandCavesImpl { struct FLcGrown; }
 class UMaterialInterface;
 struct FWRLandDef;
 
@@ -25,6 +28,10 @@ public:
 	AWRLandCaves();
 	virtual void Tick(float DeltaSeconds) override;
 	bool IsBuilt() const { return bQueued && Next >= Queue.Num() && InFlight.Num() == 0; }
+	/** The rock a body at P would stand on is there, its collision cooked (true too where no cave's rock belongs). */
+	static bool RockReady(const UWorld* World, const FVector& P);
+	/** That rock now, whatever it costs: before something is put down there. */
+	static void StandUnder(UWorld* World, const FVector& P);
 
 protected:
 	virtual void BeginPlay() override;
@@ -54,14 +61,60 @@ private:
 	using FCubePtr = TSharedPtr<FCube, ESPMode::ThreadSafe>;
 	struct FJob { UE::Tasks::FTask Task; FCubePtr Cube; };
 	static void ComputeCube(const FWRLandDef* Land, const FIntVector& Key, float Cell, int32 Cells, const FVector& ActorLoc, float GroundSkin, FCube& Out);
-	void FinishCube(const FCube& C);
+	/** The cube's mesh in the world (null: nothing in it); bNow: its collision cooked at once, for someone standing there. */
+	UProceduralMeshComponent* FinishCube(const FCube& C, bool bNow);
 	/** The cave mesh's rock: M_CaveRock (the Volcanic's basalt) or M_CaveIce (the Tundra's ice). */
 	UMaterialInterface* WallMaterial(FName Biome);
 	/** The formations' rock meshes (rocks, benches): M_Rock tinted. */
 	UMaterialInterface* FormationMaterial(FName Biome);
-	/** The caves' formations (the look kit's spikes, rods and slabs; the rock set's rocks), their collision (every machine)
-	 *  and their lights (clients). */
-	void BuildFormations();
+	// ---- (12-27) The deep rock (cubes wholly under the ground's surface) and what stands in each cave come as a player nears
+	// and go when everyone has left: every machine its own, by the players it knows of (the server by everyone).
+	struct FDeep { uint8 State = 0; double FarSince = -1.0; TWeakObjectPtr<UProceduralMeshComponent> Mesh; };   // 0 not there, 1 at a worker, 2 standing, 3 nothing to stand
+	/** A cave's inside worked out on a worker: where each thing stands on the rock's own floor, the grown rock (the walls'
+	 *  material), the crystals (M_CrystalGlow), the caps and glow-worms (M_FungalGlow). */
+	struct FInsideWork;
+	struct FInside
+	{
+		uint8 State = 0;   // 0 bare, 1 on its way, 2 dressed
+		int32 Step = 0;
+		double FarSince = -1.0;
+		TSharedPtr<FInsideWork, ESPMode::ThreadSafe> Work;
+		UE::Tasks::FTask Task;
+		TWeakObjectPtr<USceneComponent> Holder;
+		TArray<TWeakObjectPtr<AActor>> Actors;
+	};
+	static void GrowInside(const FWRLandDef* L, int32 CaveIndex, const FVector& Here, bool bDraw, FInsideWork& Out);
+	/** The next part of a cave's inside into the world (the look kit's pieces, the rock set's rocks, their collision on every
+	 *  machine, their lights); true when it was the last. */
+	bool PlaceInside(int32 CaveIndex, FInside& In);
+	/** A cavern's sunken lake, by its land: water to swim in, lava, black water, ice to walk on. */
+	void PlaceLake(const FWRLandCave& Cave, const FWRLandCaveFeat& F, USceneComponent* Holder, FInside& In);
+	/** The crystals' and the glowing caps' material in a land's light. */
+	UMaterialInterface* GlowMaterial(FName Biome, bool bCrystal);
+	/** What stands along a ray, cube by cube, and where the air ends (wr.Pick). */
+public:
+	TArray<FString> RayLines(const FVector& From, const FVector& Dir) const;
+private:
+	void StandDeep(FDeep& D, UProceduralMeshComponent* Mesh);
+	using FKeys = TArray<FIntVector, TInlineAllocator<12>>;
+	void KeysUnder(const FVector& P, float Down, FKeys& Out) const;
+	bool CubeReady(const FIntVector& K) const;
+	void CubeNow(const FIntVector& K);
+	/** Every tick: no player stands on nothing (this machine's own; the server's all). */
+	void HoldPlayers();
+	TSet<FIntVector> ShallowKeys;   // the cubes built once and kept (Queue), and those of them that stand
+	TMap<FIntVector, TWeakObjectPtr<UProceduralMeshComponent>> Shallow;
+	void Refresh();
+	void StepInsides(double Start, double Budget);
+	void DropInside(FInside& I);
+	TMap<FIntVector, FDeep> Deep;
+	TArray<FIntVector> WantDeep;
+	TArray<FInside> Insides;
+	TArray<FVector> Bodies;
+	double BodiesAt = 0.0, StreamLogAt = 0.0;
+	float StreamClock = 0.f;
+	int32 StreamLogged = -1;
+	bool bInsideWork = false;
 
 	const FWRLandDef* Land = nullptr;
 	TArray<FIntVector> Queue;

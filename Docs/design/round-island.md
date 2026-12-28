@@ -223,6 +223,18 @@ alive-and-explorable pass, as slice 1.
   - Checking: probe the air with the game's noise (LcAir's hash noise ported to JS) along every passage before
     building. Then walk a bot through with `WRWalkTo x y 120` + `waitwalk`. A 4 m arrival radius cuts the corners
     of narrow passages and gets the bot "stuck" on walls a player would never touch.
+- **Caverns (12-27/28, after Raven's play test):** `Tools/terrain/cave_cavern.mjs` lays what is under each cave's mouth:
+  a way in that widens, an entry chamber, a winding gallery, then a balcony high in the wall of a great cavern (50-65 m
+  across, 18-23 m high) with a ramp down, or a rock bridge over to a terrace, pillars, a sunken lake (lava in the
+  Volcanic); a deep gallery to the lair (its guardian, the best ore, the great chest) and a second way round into it, so
+  nothing is walked twice. round_ground.mjs sites the mouths with cave_layout.mjs as before and lays these under them;
+  each is walked by cave_check.mjs or laid again (`cavern_tries.json`: the seed each came to). `AWRLandCaves` builds a
+  cave's rock only near a player and holds anyone whose cave floor isn't in yet.
+- **Running water (12-28):** `WRRiver::Build` (WRRiver.cpp) lays the Forest's river and brooks, the Meadow's stream and
+  the winterbourne as a sheet reaching into each bank until the ground stands over it, each vertex carrying how steep,
+  fast and deep the water is there for `M_RiverWater` (`Tools/terrain/build_river_material.py`); looks in tuning.json
+  `rivers`. `Tools/terrain/clear_rivers.mjs` runs after the dressing scripts and before far_canopy.mjs: it moves trees
+  and bushes standing in the water up their bank (never removes one: saves know a tree by its number).
 - **Underground caves (11-20):** a land file's `caves` (`FWRLandCave`; `Tools/terrain/cave_shape.mjs` is the same
   formula) each a flat-floored passage along `pts` [x, y, floor] going down from its `mouth` into a `hall` (a
   flat-floored ellipsoid, `hallR` along and across `dir`), joined smoothly. `round_ground.mjs` sites them (near the

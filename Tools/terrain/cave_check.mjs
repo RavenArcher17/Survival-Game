@@ -5,9 +5,8 @@
 // in places, under a survivor's height), and ways under 1.1 m wide at the knee. The ledge's own drop is one-way by
 // design (the ramp is the way back up), so its last 4 m are left out.
 // round_ground.mjs logs it for every cave; on its own: node Tools/terrain/cave_check.mjs [caveId ...]
-import { shapeAir, talusCut, CAVE } from "./cave_shape.mjs";
+import { caveAir } from "./cave_shape.mjs";
 
-const smin = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k / 4; };
 const sm = (e0, e1, x) => { const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
 const hash = (a, b) => { let v = (Math.imul(a, 0x8da6b343) ^ Math.imul(b, 0xd8163841) ^ 0x2c1b3) >>> 0; v = (v ^ (v >>> 13)) >>> 0; v = Math.imul(v, 0x5bd1e995) >>> 0; v = (v ^ (v >>> 15)) >>> 0; return (v & 0xffff) / 32767.5 - 1; };
 const n2 = (x, y) => {
@@ -19,15 +18,15 @@ const n3 = (x, y, z) => n2(x + z * 0.37, y - z * 0.61) * 0.6 + n2(y * 0.73 + 11,
 
 /** The cave's air at a point (map m) as the game builds it: negative inside. */
 export function gameAir(c, x, y, z) {
-	let v = Infinity, best = Infinity, floor = 0, width = 1;
-	for (const s of c.shapes) {
-		const [d, f, w] = shapeAir(s, x, y, z, c.bench);
-		if (d < best) { best = d; floor = f; width = w; }
-		v = v === Infinity ? d : smin(v, d, CAVE.join);
+	const out = {}, v = caveAir(c, x, y, z, out), { floor, width, w: calm } = out;
+	const wall = Math.min(0.7, Math.max(0.18, 0.22 * width)), up = z - floor, amp = 0.12 + (wall - 0.12) * sm(0.4, 1.6, up) * (1 - calm);
+	let big = 0;
+	if (c.cavern && width > 3) {
+		// (a cavern's own: its floor swells and dips, its walls and roof stand in great lumps and bays)
+		const k = sm(3, 9, width), high = sm(1.5, 5, up) * (1 - calm);
+		big = k * (0.42 * (1 - sm(1.5, 3, up)) * (1 - calm) * n3(x / 7, y / 7, 0.5) + 1.7 * high * n3(x / 8 + 3, y / 8 + 7, z / 6 + 1));
 	}
-	v = talusCut(c, x, y, z, v);
-	const wall = Math.min(0.7, Math.max(0.18, 0.22 * width)), amp = 0.12 + (wall - 0.12) * sm(0.4, 1.6, z - floor);
-	return v + amp * (n3(x / 2.2, y / 2.2, z / 2.2) + 0.35 * n3(x / 0.7 + 5, y / 0.7 + 1, z / 0.7 + 3));
+	return v + big + amp * (n3(x / 2.2, y / 2.2, z / 2.2) + 0.35 * n3(x / 0.7 + 5, y / 0.7 + 1, z / 0.7 + 3));
 }
 
 /** The cave's floor under a map point, from a guess (m): up out of the rock if the guess is in it, then down to the rock;
@@ -66,6 +65,32 @@ export function checkMouth(c, H) {
 		prev = z;
 	}
 	return Math.abs(steep.g) > 0.84 ? [`mouth: grade ${steep.g.toFixed(2)} at (${steep.at.map((v) => v.toFixed(1)).join(", ")})`] : [];
+}
+
+/** Everywhere a survivor can walk from a cave's mouth, there and back: floors joined over a grid (step m) where the rise
+ *  between neighbours is under 42 degrees and there is room to stand; the chambers it never reached. */
+export function floodCave(c, step = 0.6, keep = false) {
+	const seen = new Map(), key = (i, j, z) => i + "," + j + "," + Math.round(z / 1.2), rise = step * 0.9;
+	const [mx, my, mz] = c.mouth, [dx, dy] = c.dir, start = [mx + dx * 5, my + dy * 5];
+	// the floor within a step of a height, with 2.2 m over it
+	const floor = (x, y, z) => { let t = z + rise; if (gameAir(c, x, y, t) >= 0) return NaN; while (t > z - rise - 0.06 && gameAir(c, x, y, t - 0.06) < 0) t -= 0.06; if (t <= z - rise) return NaN; return gameAir(c, x, y, t + 1.2) < 0 && gameAir(c, x, y, t + 2.2) < 0 ? t : NaN; };
+	const z0 = caveFloorAt(c, start[0], start[1], mz), todo = [[0, 0, z0]], pts = [];
+	seen.set(key(0, 0, z0), 1);
+	while (todo.length && seen.size < 60000) {
+		const [i, j, z] = todo.pop();
+		pts.push([start[0] + i * step, start[1] + j * step, z]);
+		for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+			const x = start[0] + (i + a) * step, y = start[1] + (j + b) * step;
+			if ((x - mx) * dx + (y - my) * dy < 1) continue;   // (out of the mouth)
+			const f = floor(x, y, z);
+			if (isNaN(f)) continue;
+			const q = key(i + a, j + b, f);
+			if (seen.has(q)) continue;
+			seen.set(q, 1); todo.push([i + a, j + b, f]);
+		}
+	}
+	const missed = c.shapes.filter((s) => s.k === "hall" && !pts.some(([x, y, z]) => Math.hypot(x - s.c[0], y - s.c[1]) < Math.min(...s.r) * 0.45 && Math.abs(z - s.c[2]) < 2.2)).map((s) => s.role);
+	return keep ? { missed, pts } : missed;
 }
 
 /** The problems found walking the cave's passages (empty: all walkable). */

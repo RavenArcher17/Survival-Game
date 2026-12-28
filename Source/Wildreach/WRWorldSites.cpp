@@ -123,7 +123,8 @@ namespace WRSiteLook
 		const float LandZ = WRLand::GroundZAt(W, TNumericLimits<float>::Lowest());
 		// (an actor deep under the land's ground, the Watchers' Vault's shrine in the catacombs, stands on its room's floor:
 		// its standing stones and cairns stood on the downs' grass 40 m over it, a ring of stones in the open with no shrine)
-		const bool bUnder = LandZ > TNumericLimits<float>::Lowest() && LandZ - W.Z > 1500.f;
+		// (nor one on a sky island: its stones' runes and cairns stood on the land half a kilometre under it, 12-28)
+		const bool bUnder = LandZ > TNumericLimits<float>::Lowest() && FMath::Abs(LandZ - W.Z) > 900.f;
 		if (LandZ > TNumericLimits<float>::Lowest() && !bUnder) return T.InverseTransformPosition(FVector(W.X, W.Y, LandZ)).Z;
 		FHitResult Hit;
 		FCollisionQueryParams Q(SCENE_QUERY_STAT(WRSiteGround), false, Owner);
@@ -1197,6 +1198,7 @@ void AWRWorldCache::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLif
 	DOREPLIFETIME(AWRWorldCache, Biome);
 	DOREPLIFETIME(AWRWorldCache, Title);
 	DOREPLIFETIME(AWRWorldCache, bTaken);
+	DOREPLIFETIME(AWRWorldCache, Grade);
 }
 
 void AWRWorldCache::BeginPlay()
@@ -1253,6 +1255,48 @@ void AWRWorldCache::BuildLook()
 		Glowing.Add(SiteRock(this, RootComponent, 2, FVector(170.f, 150.f, 120.f), FVector(0, 0, 0), FRotator(18.f, 0.f, 8.f), Star, false, 50.f));
 		Smoke = WRFx::Attach(RootComponent, TEXT("crater.smoke"), NAME_None, 1.5f);
 		Light = WRSiteLook::SiteLight(this, RootComponent, FVector(0, 0, 180.f), FLinearColor(0.6f, 0.75f, 1.f), 7000.f, 4000.f);
+		return;
+	}
+	if (Grade > 0)
+	{
+		// A cavern's chest: an old timber one, a lantern's worth of light on it. The great one (the
+		// actor's own scale makes it bigger) has what others left behind spilled round it: coin, a few bones.
+		SiteBlock(this, RootComponent, FVector(0, 0, 38.f), FVector(56.f, 38.f, 38.f));
+		if (!bDraw) return;
+		if (UStaticMesh* Chest = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Props/StorageChest/chest_game/StaticMeshes/chest_game.chest_game")))
+		{
+			const FBox Bm = Chest->GetBoundingBox();
+			const float S = 108.f / FMath::Max(1.f, float(FMath::Max(Bm.GetSize().X, Bm.GetSize().Y)));
+			UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this);
+			C->SetStaticMesh(Chest);
+			C->SetupAttachment(RootComponent);
+			C->SetRelativeScale3D(FVector(S));
+			C->SetRelativeLocation(FVector(-Bm.GetCenter().X * S, -Bm.GetCenter().Y * S, -Bm.Min.Z * S - 1.f));
+			C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			C->SetCanEverAffectNavigation(false);
+			C->RegisterComponent();
+		}
+		TArray<FWRLookBlock> Spill;
+		FKit Ks(GetActorTransform(), Spill);
+		FRandomStream Rs(GetTypeHash(Title));
+		const FSurf Coin = FSurf::Steel(FLinearColor(0.72f, 0.46f, 0.12f), 0.34f), Pale = FSurf::Stone(FLinearColor(0.6f, 0.54f, 0.44f), 0.7f);
+		if (Grade > 1)
+		{
+			for (int32 i = 0; i < 70; ++i)
+			{
+				const float A = Rs.FRandRange(-75.f, 75.f), D = 44.f + 62.f * FMath::Square(Rs.FRand());
+				const FVector2D Lt = FVector2D(FMath::Sin(FMath::DegreesToRadians(A)) * D * 1.25f, D) * (i % 3 ? 1.f : -1.f);
+				Ks.Add(Coin.Dim(Rs.FRandRange(0.7f, 1.1f)), FVector(4.6f, 4.6f, 0.9f), FVector(Lt, 1.2f + (D < 58.f ? Rs.FRandRange(0.f, 4.f) : 0.f)), FRotator(Rs.FRandRange(-24.f, 24.f), Rs.FRandRange(0.f, 360.f), Rs.FRandRange(-24.f, 24.f)), EWRLookMesh::Cylinder);
+			}
+			for (int32 i = 0; i < 3; ++i)
+			{
+				const FVector2D Lb(Rs.FRandRange(-110.f, 110.f), Rs.FRandRange(75.f, 120.f));
+				const FVector P0(Lb, 3.f);
+				Ks.Rod(Pale, P0, P0 + FRotator(0.f, Rs.FRandRange(0.f, 360.f), 0.f).Vector() * Rs.FRandRange(24.f, 40.f), 4.f);
+			}
+		}
+		FWRBuildLook::Spawn(this, RootComponent, Spill, FLinearColor(0.3f, 0.25f, 0.2f), false);
+		Light = WRSiteLook::SiteLight(this, RootComponent, FVector(0, 60.f, 120.f), FLinearColor(1.f, 0.72f, 0.4f), 900.f, 600.f);
 		return;
 	}
 	// A cache in a hidden room: a stone coffer with iron bands and a carved lid, a lore tablet leaning on it.

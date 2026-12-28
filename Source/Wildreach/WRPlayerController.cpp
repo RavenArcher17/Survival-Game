@@ -1,5 +1,6 @@
 #include "WRPlayerController.h"
 #include "WRLand.h"
+#include "GameFramework/WorldSettings.h"
 #include "WRSiege.h"
 #include "WRSporePath.h"
 #include "WRCrystalCreatures.h"
@@ -2343,6 +2344,13 @@ void AWRPlayerController::TickBot(float DeltaTime)
 		{
 			Cmds.ParseIntoArray(BotCmdQueue, TEXT("|"));
 		}
+		// (-wrbotfile=<path>: the same, a command a line: a command line holds 16,000 letters, a walk of every cave more)
+		if (FParse::Value(FCommandLine::Get(), TEXT("wrbotfile="), Cmds, false))
+		{
+			TArray<FString> Lines;
+			FFileHelper::LoadFileToStringArray(Lines, *Cmds);
+			for (const FString& L : Lines) if (!L.TrimStartAndEnd().IsEmpty() && !L.StartsWith(TEXT("#"))) BotCmdQueue.Add(L.TrimStartAndEnd());
+		}
 	}
 	while (BotCmdQueue.Num() > 0 && BotClock >= BotCmdResume && ShotSeqTaken >= ShotSeqCount)  // a shot sequence finishes first
 	{
@@ -2368,16 +2376,24 @@ void AWRPlayerController::TickBot(float DeltaTime)
 		if (Cmd.StartsWith(TEXT("waitwalk")))
 		{
 			// Until the walk (WRWalkTo) ends, arrived or stuck, at most N s: a walk test needn't sit out a fixed wait.
-			if (WaitWalkUntil < 0.f) WaitWalkUntil = BotClock + FMath::Max(1.f, FCString::Atof(*Cmd.RightChop(8)));
+			if (WaitWalkUntil < 0.f) WaitWalkUntil = BotClock + FMath::Max(1.f, FCString::Atof(*Cmd.RightChop(Cmd.StartsWith(TEXT("waitwalk!")) ? 9 : 8)));
+			// (waitwalk! N: looks every frame and goes straight on, for a route of many short legs)
+			const bool bQuick = Cmd.StartsWith(TEXT("waitwalk!"));
 			if (bWalking && BotClock < WaitWalkUntil)
 			{
 				BotCmdQueue.Insert(Cmd, 0);
-				BotCmdResume = BotClock + 0.25f;
+				BotCmdResume = BotClock + (bQuick ? 0.01f : 0.25f);
 				break;
 			}
 			WaitWalkUntil = -1.f;
-			BotCmdResume = BotClock + 0.5f;
+			BotCmdResume = BotClock + (bQuick ? 0.01f : 0.5f);
 			break;
+		}
+		if (Cmd.StartsWith(TEXT("slomo ")))
+		{
+			// The world's clock x N (the engine's own slomo wants a cheat manager): a long walk test at 3x.
+			if (AWorldSettings* Ws = GetWorldSettings(); Ws && HasAuthority()) Ws->SetTimeDilation(FMath::Clamp(FCString::Atof(*Cmd.RightChop(6)), 0.1f, 8.f));
+			continue;
 		}
 		if (Cmd.StartsWith(TEXT("waitready")))
 		{
@@ -2507,8 +2523,12 @@ void AWRPlayerController::TickBot(float DeltaTime)
 		FVector Best = FVector::ZeroVector;
 		float BestDist = 1e9f;
 		float Reach = 180.f;
-		for (TActorIterator<AWRResourceNode> It(GetWorld()); It && (BotGatherGroup == TEXT("node") || BotGatherGroup == TEXT("any")); ++It)
+		// (WRGather node: any of them; WRGather berr: the nearest whose item's name holds that)
+		const bool bAnyNode = BotGatherGroup == TEXT("node") || BotGatherGroup == TEXT("any");
+		const bool bByItem = !bAnyNode && BotGatherGroup != TEXT("tree") && BotGatherGroup != TEXT("rock") && BotGatherGroup != TEXT("shrub");
+		for (TActorIterator<AWRResourceNode> It(GetWorld()); It && (bAnyNode || bByItem); ++It)
 		{
+			if (bByItem && !It->ItemId.ToString().Contains(BotGatherGroup)) continue;
 			const float D = FVector::Dist2D(It->GetActorLocation(), Here);
 			if (!It->IsDepleted() && D < BestDist)
 			{
@@ -2516,7 +2536,7 @@ void AWRPlayerController::TickBot(float DeltaTime)
 				Best = It->GetActorLocation();
 			}
 		}
-		const AWRDressing* Dressing = BotGatherGroup == TEXT("node") ? nullptr : UWRDressingSubsystem::FindDressing(GetWorld());
+		const AWRDressing* Dressing = BotGatherGroup == TEXT("node") || bByItem ? nullptr : UWRDressingSubsystem::FindDressing(GetWorld());
 		FVector Ground;
 		if (Dressing && Dressing->FindNearest(Here, BotGatherGroup == TEXT("any") ? FString() : BotGatherGroup, FMath::Min(BestDist, 6000.f), Ground))
 		{

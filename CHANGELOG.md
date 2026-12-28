@@ -28,7 +28,7 @@ The goal from here: a game people would pay money for (ARK, Valheim). No release
   /places /god /onehit /unseen /freeze /heal /unstuck /kill /give /spawn /time /weather /help.
 - **? leaves a note** for whoever works on the game: a picture, where you stand, how you look at it and your words
   (Saved/Reports; F8 also sends it).
-- Bushes are gathered ARK's way (one bend and a pull), creatures come in round you more as ARK's do.
+- **Bushes are gathered ARK's way**: E picks whichever bush you look at (it was only what your body faced), you turn to it, bend once and pull, hands only, nothing wears. Creatures come in round you more as ARK's do.
 - The Graveyard: broad dales in place of the deep grooves, its graveyards on level plots; the floating puddle by Washing
   Cove is a stream in a bed.
 - Waking at a shrine-stone puts you beside it, not in it; a new start has no free stations (every land); a Wind start's
@@ -39,6 +39,10 @@ The goal from here: a game people would pay money for (ARK, Valheim). No release
 - **Grass and ground cover for every land** (`WRGroundCover`, `Data/ground_cover.json`, `WR.CoverReload`): blades, tussocks, moss mats, flowers, pebbles and fallen leaves within 68 m of you, coloured by the ground they stand on, with real detail up close instead of losing it. Camps have trodden ground round their fires, and nothing grows through floors, roads or your base. About 2 ms of graphics time.
 - **Every scanned tree, bush and fern had been drawing black**: the forest kit's materials were saved for Substrate. `Tools/art/fix_substrate_materials.py` repairs them (run once after copying the kit in; `check_setup.ps1` says so).
 - **The graphics crash right after a world loads**: the new map stays undrawn, behind the loading cover, until the art is in and frames run evenly (it was a fixed two seconds). The shader warm-up now really draws while the cover is down.
+- **Caves like ARK's** (Raven: "long tunnels and little bubbles with stuff in them"): all 25 open into a great cavern 50-65 m across (a balcony, a ramp or a rock bridge, a lake or lava, crystals or glowing mushrooms, formations floor to roof), with a lair and its Great guardian at the end, chests with treasure and a second way back (`Tools/terrain/cave_cavern.mjs`). Bots walked all of them from the mouth to the chest and back. The rock is built only near a player, and nobody falls through a floor still loading. New rock and ice materials, `M_CaveGlow`.
+- **Rivers are running water** (`WRRiver`, `M_RiverWater`, tuning `rivers`): a clear bed you see into, flow that follows the banks, foam where it is steep or shallow, in place of a blue sheet; `Tools/terrain/clear_rivers.mjs` moves the trees that stood in them up the bank.
+- **The "strings" under the floating islands** were waterfall streams, stairs and shrine runes reaching for the land far below: they end where their island does. **The giant round shadow by the Sun Colossus** was a floating island's own: islands cast shadows only when you are up among them.
+- **The sky islands grow the same grass as the land**, blade by blade in their own turf's colours; their bushes had been wearing bark for leaves (black).
 - Shaded sides of things are lighter by day (`sky.daySkyLight`). The Desert and Ocean camps' fires are ash, charred logs and coals instead of a glowing white plate, the storm camp's crate no longer hangs in the air, and /tp to a camp lands beside its fire, not in it.
 
 ### The packaged game checked (12-09, Raven: "What's next")

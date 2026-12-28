@@ -1,7 +1,7 @@
 """The two underground layers' rock (the Crystal caves, the Fungal caverns) and the steep walls lined over the island's
 ground where it was cut into them (the Great Doline). Safe to re-run.
 Run: UnrealEditor-Cmd Wildreach.uproject -run=pythonscript -script="Tools/terrain/build_cave_rock_materials.py"
-     WR_MATERIALS=crystal (comma list of crystal, fungal, wall, skyroot, skydeck, skyfall) rebuilds only those.
+     WR_MATERIALS=crystal (comma list of crystal, fungal, caveglow, wall, skyroot, skydeck, skyfall) rebuilds only those.
 
 Shares the graph helpers of Tools/make_build_materials.py (read from it, up to its first material). All three have no
 tangents: they light world-space normals made here (tangent_space_normal off), the MW rock's grain projected along the
@@ -31,6 +31,11 @@ speck broke into sharp triangles).
   M_SkyRoot      the sky islands' rim and root (WRSkyIsland): vertex rgb its strata colour; the MW rock projected along
                  the three axes, fine bedding lines every 75 cm, and Bounce (the light thrown up from the land below, x
                  the day: UWRSkyWorld sets it) as a glow, strongest on the faces turned down.
+  M_CaveGlow     the round island's caverns' crystals and glowing mushrooms (WRLandCaves GrowInside): no lamp lights them (their
+                 mesh is in no lighting channel: a lamp stands in every cluster and burnt it white), so the look is all
+                 here, held steady on screen whatever the eye's exposure. Vertex rgb its own colour, alpha its light.
+                 Parameters: GlowColor, GlowScale, Self (the vertex colour's own light), Veil (1 crystal: flaws and
+                 veils seen inside it, moving behind its faces; 0 a mushroom).
   M_SkyDeck      the Bridge Sentinel's deck slabs (WRSkyScenery2, one cube each): dressed stone in "Tint", the MW rock's
                  grain gentle, Bounce as M_SkyRoot's (set with it).
   M_SkyFall      the sky islands' waterfalls (WRSkyScenery2 Falls): translucent, two-sided, white streaks streaming down
@@ -322,6 +327,44 @@ return pow(saturate(dot(Rn, Vd)), 180.0) * Amt * saturate(2.0 - Dist / 750.0) * 
     emissive = add(add(mul(mul(mul(rgb, power(dh, 4.0)), druse), tip), mul(const3((0.85, 0.8, 1.0)), glit)), mul(base, amb))
     mel.connect_material_property(emissive, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     finish_n(base, rough, normal, specular=lerp(const(0.5), const(0.55), druse))
+
+# ================================================================ M_CaveGlow
+if want("caveglow"):
+    begin("/Game/Terrain/M_CaveGlow")
+    mat.set_editor_property("tangent_space_normal", False)
+    wp = expr(unreal.MaterialExpressionWorldPosition)
+    n = expr(unreal.MaterialExpressionVertexNormalWS)
+    view = expr(unreal.MaterialExpressionCameraVectorWS)
+    vc = expr(unreal.MaterialExpressionVertexColor)
+    rgb, a = mask(vc, "r", "g", "b"), vc_alpha(vc)
+    glow = expr(unreal.MaterialExpressionVectorParameter, parameter_name="GlowColor", default_value=unreal.LinearColor(0.45, 0.72, 1.0, 1.0))
+    scale, self_l, veil = [expr(unreal.MaterialExpressionScalarParameter, parameter_name=p, default_value=d) for p, d in (("GlowScale", 1.0), ("Self", 0.5), ("Veil", 1.0))]
+    look = custom("CaveGlow", F3, r"""
+float3 Nn = normalize(N), Vv = normalize(V);
+float Fr = pow(1.0 - saturate(abs(dot(Nn, Vv))), 3.0);
+float Shade = 0.66 + 0.34 * dot(Nn, normalize(float3(0.45, 0.3, 0.84)));
+if (Veil < 0.5) return VC * Self * Shade + Glow * A * A * 1.5 + Glow * Fr * 0.12;
+// (what is inside is seen through the face: its place shifts behind it as you walk past)
+float3 P1 = (P - Vv * 9.0) / float3(7.0, 7.0, 21.0), P2 = (P - Vv * 26.0) / float3(19.0, 19.0, 52.0);
+"""+vnoise("Va","P1",301)+vnoise("Vb","P2",302)+vnoise("Vc","(P - Vv * 15.0) / 60.0",303)+r"""
+float Flaw = smoothstep(0.52, 0.86, Va) * 0.55 + smoothstep(0.48, 0.8, Vb) * 0.75;
+float Dark = smoothstep(0.2, 0.8, Vc);
+// (deep in colour at the root and through the body, the light gathering toward the tip and along the edges)
+float3 Deep = Glow * Glow;
+float3 C = lerp(Deep, Glow, A) * (0.05 + A * 0.6) * Shade * Shade * 1.3 * lerp(0.7, 1.0, Dark);
+C += lerp(Deep, lerp(Glow, 1.0, 0.12), A) * Flaw * (0.06 + A * 0.5) * 0.5;
+C += lerp(Glow, 1.0, 0.3) * A * A * A * 0.35;
+C += lerp(Glow, 1.0, 0.3) * Fr * (0.1 + 0.4 * A);
+return C;
+""", [("VC", rgb), ("A", a), ("N", n), ("V", view), ("P", wp), ("Glow", mask(glow, "r", "g", "b")), ("Self", self_l), ("Veil", veil)])
+    level = mul(look, scale)
+    steady = expr(unreal.MaterialExpressionEyeAdaptationInverse)
+    ok_l = any(mel.connect_material_expressions(level, "", steady, p) for p in ("LightValue", "Light Value", "LightValueInput"))
+    ok_a = any(mel.connect_material_expressions(const(0.85), "", steady, p) for p in ("Alpha", "AlphaInput"))
+    if not (ok_l and ok_a):
+        unreal.log_error(f"[Wildreach] caveglow: EyeAdaptationInverse inputs not connected ({ok_l} {ok_a})")
+    mel.connect_material_property(steady, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    finish_n(mul(rgb, k=0.12), lerp(const(0.6), const(0.2), veil), n, specular=lerp(const(0.2), const(0.5), veil))
 
 # ================================================================ M_FungalRock
 if want("fungal"):

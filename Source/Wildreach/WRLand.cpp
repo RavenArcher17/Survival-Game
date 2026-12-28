@@ -427,6 +427,7 @@ namespace WRLandHfImpl
 				O->TryGetStringField(TEXT("name"), C.Name);
 				if (O->TryGetStringField(TEXT("site"), S)) C.Site = FName(*S);
 				C.bRoom = O->HasField(TEXT("room"));
+				O->TryGetBoolField(TEXT("cavern"), C.bCavern);
 				const TArray<TSharedPtr<FJsonValue>>* X = nullptr;
 				if (O->TryGetArrayField(TEXT("dir"), X)) C.Dir = FVector2D(V3(*X)).GetSafeNormal();
 				if (O->TryGetArrayField(TEXT("mouth"), X)) C.Mouth = V3(*X);
@@ -440,9 +441,10 @@ namespace WRLandHfImpl
 					SO->TryGetStringField(TEXT("k"), K);
 					if (SO->TryGetStringField(TEXT("role"), S)) Sh.Role = FName(*S);
 					const TArray<TSharedPtr<FJsonValue>>* Y = nullptr;
-					if (K == TEXT("tube") && SO->TryGetArrayField(TEXT("p"), Y))
+					if ((K == TEXT("tube") || K == TEXT("fill")) && SO->TryGetArrayField(TEXT("p"), Y))
 					{
-						Sh.Kind = 0;
+						const bool bFill = K == TEXT("fill");
+						Sh.Kind = bFill ? 4 : 0;
 						for (const TSharedPtr<FJsonValue>& PV : *Y)
 						{
 							const TArray<TSharedPtr<FJsonValue>>* Q = nullptr;
@@ -450,6 +452,7 @@ namespace WRLandHfImpl
 							Sh.P.Add(FVector4f(Num(*Q, 0), Num(*Q, 1), Num(*Q, 2), Num(*Q, 3)));
 							Sh.PH.Add(Num(*Q, 4));
 							const float W = Num(*Q, 3) + 1.f;
+							if (bFill) { Sh.Box += FVector(Num(*Q, 0), Num(*Q, 1), Num(*Q, 2)); continue; }
 							Sh.Box += FVector(Num(*Q, 0) - W, Num(*Q, 1) - W, Num(*Q, 2) - 0.5f);
 							Sh.Box += FVector(Num(*Q, 0) + W, Num(*Q, 1) + W, Num(*Q, 2) + Num(*Q, 4) + 0.5f);
 						}
@@ -473,6 +476,24 @@ namespace WRLandHfImpl
 						if (SO->TryGetArrayField(TEXT("z"), Y)) { Sh.Z0 = Num(*Y, 0); Sh.Z1 = Num(*Y, 1); }
 						if (SO->TryGetArrayField(TEXT("talus"), Y) && Y->Num() >= 3) Sh.Talus = FVector(Num(*Y, 0), Num(*Y, 1), Num(*Y, 2));
 						Sh.Box = FBox(FVector(Sh.C.X - Sh.R.X - 0.5f, Sh.C.Y - Sh.R.X - 0.5f, Sh.Z0 - 0.5f), FVector(Sh.C.X + Sh.R.X + 0.5f, Sh.C.Y + Sh.R.X + 0.5f, Sh.Z1 + 0.5f));
+					}
+					else if (K == TEXT("dish"))
+					{
+						Sh.Kind = 3;
+						if (SO->TryGetArrayField(TEXT("c"), Y)) Sh.C = V3(*Y);
+						if (SO->TryGetArrayField(TEXT("r"), Y)) Sh.R = FVector2D(Num(*Y, 0), Num(*Y, 1));
+						Sh.Yaw = float(SO->GetNumberField(TEXT("yaw")));
+						Sh.H = float(SO->GetNumberField(TEXT("d")));
+						const float Rm = FMath::Max(Sh.R.X, Sh.R.Y) + 0.5f;
+						Sh.Box = FBox(Sh.C - FVector(Rm, Rm, Sh.H + 0.5f), Sh.C + FVector(Rm, Rm, 0.6f));
+					}
+					else if (K == TEXT("pillar"))
+					{
+						Sh.Kind = 5;
+						if (SO->TryGetArrayField(TEXT("c"), Y)) Sh.C = FVector(Num(*Y, 0), Num(*Y, 1), 0.f);
+						Sh.R = FVector2D(float(SO->GetNumberField(TEXT("r"))), 0.f);
+						if (SO->TryGetArrayField(TEXT("z"), Y)) { Sh.Z0 = Num(*Y, 0); Sh.Z1 = Num(*Y, 1); }
+						Sh.Box = FBox(FVector(Sh.C.X, Sh.C.Y, Sh.Z0), FVector(Sh.C.X, Sh.C.Y, Sh.Z1));
 					}
 					else continue;
 					C.Shapes.Add(MoveTemp(Sh));
@@ -513,8 +534,18 @@ namespace WRLandHfImpl
 					if ((*Sp)->TryGetArrayField(TEXT("hazard"), X)) C.HazardSpot = V3(*X);
 					if ((*Sp)->TryGetArrayField(TEXT("den"), X)) C.DenSpot = V3(*X);
 					if ((*Sp)->TryGetArrayField(TEXT("cache"), X)) { C.CacheSpot = V3(*X); C.CacheYaw = Num(*X, 3); C.bHasCache = true; }
+					if ((*Sp)->TryGetArrayField(TEXT("veins"), X)) for (const TSharedPtr<FJsonValue>& PV : *X) { const TArray<TSharedPtr<FJsonValue>>* Q = nullptr; if (PV->TryGetArray(Q)) C.Veins.Add(V3(*Q)); }
+					if ((*Sp)->TryGetArrayField(TEXT("packs"), X)) for (const TSharedPtr<FJsonValue>& PV : *X) { const TArray<TSharedPtr<FJsonValue>>* Q = nullptr; if (PV->TryGetArray(Q)) C.Packs.Add(FVector4(V3(*Q), Num(*Q, 3))); }
+					if ((*Sp)->TryGetArrayField(TEXT("chests"), X)) for (const TSharedPtr<FJsonValue>& PV : *X)
+					{
+						const TArray<TSharedPtr<FJsonValue>>* Q = nullptr;
+						if (!PV->TryGetArray(Q)) continue;
+						FWRLandCave::FChest& Ch = C.Chests.AddDefaulted_GetRef();
+						Ch.At = V3(*Q); Ch.Yaw = Num(*Q, 3); Ch.Tier = FMath::RoundToInt(Num(*Q, 4));
+					}
 				}
 				if (C.Shapes.Num() == 0) D.Caves.Pop();
+				else C.AirBox = C.Bounds(0.f);
 			}
 		}
 		UE_LOG(LogWildreach, Log, TEXT("LAND %s: heightfield %d x %d at %.0f m from (%.0f, %.0f)"), *D.Id.ToString(), D.HfN, D.HfN, D.HfStep, D.HfOrigin.X, D.HfOrigin.Y);
@@ -1305,13 +1336,50 @@ float FWRLandCaveShape::Air(const FVector& Pm, float& OutFloor, float& OutWidth,
 	return FMath::Max3(float(FVector2D::Distance(FVector2D(Pm), FVector2D(C))) - float(R.X), Z0 - float(Pm.Z), float(Pm.Z) - Z1);
 }
 
-float FWRLandCave::Air(const FVector& P, float* OutFloor, float* OutWidth) const
+float FWRLandCaveShape::Dish(const FVector& Pm) const
 {
+	const float Ar = FMath::DegreesToRadians(Yaw), Ca = FMath::Cos(Ar), Sa = FMath::Sin(Ar), Dx = float(Pm.X - C.X), Dy = float(Pm.Y - C.Y), Up = float(Pm.Z - C.Z);
+	const float T = FMath::Sqrt(FMath::Square((Dx * Ca + Dy * Sa) / float(R.X)) + FMath::Square((-Dx * Sa + Dy * Ca) / float(R.Y))), Q = FMath::Max(0.f, 1.f - T * T);
+	return FMath::Max3((T - 1.f) * float(FMath::Min(R.X, R.Y)), -H * Q * Q - Up, Up - 0.6f);
+}
+
+float FWRLandCaveShape::Solid(const FVector& Pm, float& Calm) const
+{
+	const float Z = float(Pm.Z);
+	if (Kind == 5)
+	{
+		const float Mid = (Z0 + Z1) * 0.5f, Half = FMath::Max(0.5f, (Z1 - Z0) * 0.5f), U = FMath::Min(1.1f, FMath::Abs(Z - Mid) / Half), U2 = U * U;
+		const float D = float(FVector2D::Distance(FVector2D(Pm), FVector2D(C))) - float(R.X) * (1.f + 0.3f * U2 + 0.6f * U2 * U2 * U2);
+		// (the walls' great lumps kept off it: they ate a waist through, a pillar hung from the roof by a thread)
+		const float T = FMath::Clamp((D - 0.6f) / 1.6f, 0.f, 1.f);
+		Calm = FMath::Max(Calm, 0.72f * (1.f - T * T * (3.f - 2.f * T)));
+		return D;
+	}
+	float Near = TNumericLimits<float>::Max(), Top = 0.f, W = 1.f, Th = 0.f;
+	for (int32 i = 1; i < P.Num(); ++i)
+	{
+		const float Ax = P[i - 1].X, Ay = P[i - 1].Y, Dx = P[i].X - Ax, Dy = P[i].Y - Ay;
+		const float U = FMath::Clamp(((float(Pm.X) - Ax) * Dx + (float(Pm.Y) - Ay) * Dy) / FMath::Max(1e-6f, Dx * Dx + Dy * Dy), 0.f, 1.f);
+		const float Lat = FMath::Sqrt(FMath::Square(float(Pm.X) - Ax - Dx * U) + FMath::Square(float(Pm.Y) - Ay - Dy * U));
+		if (Lat < Near) { Near = Lat; Top = FMath::Lerp(P[i - 1].Z, P[i].Z, U); W = FMath::Lerp(P[i - 1].W, P[i].W, U); Th = FMath::Lerp(PH[i - 1], PH[i], U); }
+	}
+	const auto Sm = [](float E0, float E1, float X) { const float T = FMath::Clamp((X - E0) / (E1 - E0), 0.f, 1.f); return T * T * (3.f - 2.f * T); };
+	const float Under = Th > 0.f ? Top - Th - Z : -99.f, Foot = Th > 0.f ? 0.f : FMath::Min(2.5f, 0.28f * FMath::Max(0.f, Top - Z));
+	Calm = FMath::Max(Calm, (1.f - Sm(0.3f, 0.9f, Near - W)) * Sm(-1.f, -0.4f, Z - Top) * (1.f - Sm(0.4f, 1.6f, Z - Top)));
+	return FMath::Max3(Near - W - Foot, Z - Top, Under);
+}
+
+float FWRLandCave::Air(const FVector& P, float* OutFloor, float* OutWidth, float* OutCalm, const TArray<int32>* Only) const
+{
+	const int32 Num = Only ? Only->Num() : Shapes.Num();
+	const auto Sh = [this, Only](int32 i) -> const FWRLandCaveShape& { return Shapes[Only ? (*Only)[i] : i]; };
 	// The union of the shapes, joined smoothly in order (cave_shape.mjs caveAir).
 	float V = TNumericLimits<float>::Max(), Best = V, Floor = 0.f, Width = 1.f;
 	bool bFirst = true;
-	for (const FWRLandCaveShape& S : Shapes)
+	for (int32 q = 0; q < Num; ++q)
 	{
+		const FWRLandCaveShape& S = Sh(q);
+		if (S.Kind > 2) continue;
 		float F = 0.f, W = 1.f;
 		const float D = S.Air(P, F, W, Bench);
 		if (D < Best) { Best = D; Floor = F; Width = W; }
@@ -1319,6 +1387,20 @@ float FWRLandCave::Air(const FVector& P, float* OutFloor, float* OutWidth) const
 		const float H = FMath::Max(WRCaveShape::Join - FMath::Abs(V - D), 0.f) / WRCaveShape::Join;
 		V = FMath::Min(V, D) - H * H * WRCaveShape::Join * 0.25f;
 	}
+	// A cavern's hollows and the rock put back into it (cave_shape.mjs solidCut).
+	float Calm = 0.f;
+	if (bCavern)
+	{
+		for (int32 q = 0; q < Num; ++q) if (Sh(q).Kind == 3) V = FMath::Min(V, Sh(q).Dish(P));
+		for (int32 q = 0; q < Num; ++q)
+		{
+			const FWRLandCaveShape& S = Sh(q);
+			if (S.Kind != 4 && S.Kind != 5) continue;
+			const float D = S.Solid(P, Calm), H = FMath::Max(0.8f - FMath::Abs(V + D), 0.f) / 0.8f;
+			V = FMath::Max(V, -D) + H * H * 0.8f * 0.25f;
+		}
+	}
+	if (OutCalm) *OutCalm = Calm;
 	// The skylights' debris cones: rock heaped on the floor under the hole (cave_shape.mjs talusCut).
 	for (const FWRLandCaveShape& S : Shapes)
 	{
@@ -1846,7 +1928,7 @@ const FWRLandCave* WRLand::FindCaveBySite(FName Site, const FWRLandDef** OutLand
 	return nullptr;
 }
 
-bool WRLand::InLandCave(const FVector& World, float Depth)
+bool WRLand::InLandCave(const FVector& World, float Depth, const FWRLandCave** Which)
 {
 	const FWRLandDef* D = At(World);
 	if (!D || D->Caves.Num() == 0) return false;
@@ -1854,13 +1936,14 @@ bool WRLand::InLandCave(const FVector& World, float Depth)
 	const FVector Pm(M.X, M.Y, (World.Z - D->Origin.Z) / 100.f);
 	for (const FWRLandCave& C : D->Caves)
 	{
-		if (C.Air(Pm) >= 0.5f) continue;
+		if (!C.AirBox.ExpandBy(1.0).IsInsideOrOn(Pm) || C.Air(Pm) >= 0.5f) continue;
 		// (an open hole, the Sinkroot's shaft and the ledge round its wall: under the sky, not in a cave, so the sky's light
 		// and the weather reach down it; a skylight's narrow shaft over a chamber still is a cave's)
 		for (const FWRLandCaveShape& S : C.Shapes)
 		{
 			if (S.Kind == 2 && S.R.X >= 6.f && S.Z1 >= D->Height(FVector2D(S.C)) && FVector2D::Distance(M, FVector2D(S.C)) < S.R.X + 3.5f) return false;
 		}
+		if (Which) *Which = &C;
 		return D->Height(M) > Pm.Z + Depth / 100.f;
 	}
 	return false;
@@ -1873,7 +1956,8 @@ float WRLand::CaveAir(const FVector& World)
 	const FVector2D M = D->ToMap(World);
 	const FVector Pm(M.X, M.Y, (World.Z - D->Origin.Z) / 100.f);
 	float Best = 1.0e6f;
-	for (const FWRLandCave& C : D->Caves) Best = FMath::Min(Best, C.Air(Pm));
+	// (the air is never nearer than the box round it: a cave whose box is further than the best so far isn't asked)
+	for (const FWRLandCave& C : D->Caves) if (C.AirBox.ComputeSquaredDistanceToPoint(Pm) < FMath::Square(double(FMath::Max(0.f, Best) + 2.f))) Best = FMath::Min(Best, C.Air(Pm));
 	return Best;
 }
 
@@ -1885,7 +1969,7 @@ float WRLand::SkylightNear(const FVector& World)
 	const FVector Pm(M.X, M.Y, (World.Z - D->Origin.Z) / 100.f);
 	for (const FWRLandCave& C : D->Caves)
 	{
-		if (C.Air(Pm) >= 0.5f) continue;
+		if (!C.AirBox.ExpandBy(1.0).IsInsideOrOn(Pm) || C.Air(Pm) >= 0.5f) continue;
 		float Best = 0.f;
 		for (const FWRLandCaveShape& S : C.Shapes)
 		{

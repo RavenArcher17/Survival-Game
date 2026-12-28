@@ -334,7 +334,7 @@ void SWRChatBox::Construct(const FArguments& InArgs)
 {
 	Owner = InArgs._Owner;
 	if (Channel == WRChat::Clan && !InClan()) Channel = WRChat::Global;
-	ChildSlot.HAlign(HAlign_Left).VAlign(VAlign_Bottom).Padding(FMargin(20.f, 0.f, 0.f, 240.f))
+	ChildSlot.HAlign(HAlign_Left).VAlign(VAlign_Bottom).Padding(FMargin(20.f, 0.f, 0.f, 296.f))
 	[
 		SNew(SBox).WidthOverride(620.f)
 		[
@@ -342,7 +342,7 @@ void SWRChatBox::Construct(const FArguments& InArgs)
 			// The channel chip: click it (or Tab) for the next; its colour is the channel's lines' colour.
 			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.f, 0.f, 6.f, 0.f)
 			[
-				SNew(SBox).WidthOverride(96.f)
+				SNew(SBox).WidthOverride(124.f)
 				[
 					SNew(SWRButton).Ghost(true).FontSize(12).MinHeight(30.f)
 					.Text_Lambda([]() { return ChannelName(Channel); })

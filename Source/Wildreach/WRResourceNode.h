@@ -76,6 +76,8 @@ public:
 	bool IsPlant() const;
 	/** The nearest plant that can be picked in front of Who within Reach (cm, centre to centre), or null. */
 	static AWRResourceNode* FindPlant(const class APawn* Who, float Reach);
+	/** Whether To (flat, from Who) lies ahead of them: the way they look or the way their body points, whichever is nearer. */
+	static bool AheadToPick(const class APawn* Who, const FVector& To, float MinDot);
 	/** Server: a mining charge went off in it (FWRRaiding): all it had left x YieldMult lies in a heap where it stood
 	 *  (loose on the ground for anyone), and it's spent until it grows back. */
 	void Blast(AWRCharacterBase* By, const FString& Placer, float YieldMult);

@@ -45,6 +45,8 @@ public:
 	int32 Index = -1;
 	FName Island;
 	void BuildSky();
+	/** Its look is all there (UWRSkyWorld::StepShadows switches its parts' shadows). */
+	bool bLookDone = false;
 	/** Parts that move on their own (the Fallen Span's pendulum, the Great Kite's yaw, the Wind Wheel's hub, wind-pole
 	 *  cloth): every machine turns them from the server time, so they glide and never snap. */
 	UPROPERTY(Transient) TObjectPtr<USceneComponent> Swing;
@@ -284,6 +286,8 @@ public:
 	virtual void Tick(float DeltaSeconds) override;
 	FVector A = FVector::ZeroVector, B = FVector::ZeroVector;
 	float Sag = 1500.f;
+	/** Its look: drawn near it only (from far off a rope half a kilometre long was a string hung in the sky). */
+	UPROPERTY(Transient) TObjectPtr<UPrimitiveComponent> LineLook;
 	FVector PointAt(float T) const;
 	/** The line's nearest T to a point and how far off it is. */
 	float Nearest(const FVector& P, float& OutDist) const;
@@ -422,7 +426,8 @@ private:
 	/** Clients: the grass, wildflowers and the beds' crops on the island tops near the view, in cells built as it comes
 	 *  near and dropped as it goes (WRSkyCover.cpp; skyWorld.cover). */
 	void StepCover();
-	struct FCoverCell { TArray<TWeakObjectPtr<UInstancedStaticMeshComponent>> Parts; };
+	/** Parts: the beds' stems and heads (and, with no ground cover to grow, the old clumps); Patches: the ground cover's, in Lod. */
+	struct FCoverCell { TArray<TWeakObjectPtr<UInstancedStaticMeshComponent>> Parts, Patches; int32 Lod = -1; };
 	TMap<FIntVector, FCoverCell> CoverCells;
 	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMesh>> GrassMeshes;
 	UPROPERTY(Transient) TMap<int32, TObjectPtr<UMaterialInstanceDynamic>> GrassLooks;
@@ -446,6 +451,10 @@ private:
 	TArray<TWeakObjectPtr<AWRSkySpot>> Spots;
 	TArray<TWeakObjectPtr<AWRSkyShard>> Shards;
 	TMap<FName, TWeakObjectPtr<AWRSkyScenery>> IslandActors;
+	/** The islands' shadows (StepShadows): cast while you're up among them, none on the land from below. */
+	void StepShadows();
+	bool bShadowsUp = false;
+	TMap<TWeakObjectPtr<AActor>, bool> ShadowsOf;
 	UPROPERTY(Transient) TObjectPtr<AWRSkyState> State;
 	UPROPERTY(Transient) TObjectPtr<AWRSkyEventLook> EventLook;
 	float LightClock = 0.f;

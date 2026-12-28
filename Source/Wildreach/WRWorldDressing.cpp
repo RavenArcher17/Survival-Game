@@ -1613,6 +1613,7 @@ bool AWRDressing::FindInFront(const APawn* Who, float Reach, const TCHAR* OnlyGr
 	const float FeetZ = Here.Z - Who->GetSimpleCollisionHalfHeight();
 	const FVector Forward = Who->GetActorForwardVector().GetSafeNormal2D();
 	const FIntPoint Cell(FMath::FloorToInt(Here.X / HarvestCell), FMath::FloorToInt(Here.Y / HarvestCell));
+	const bool bPicking = OnlyGroup && FCString::Strcmp(OnlyGroup, TEXT("shrub")) == 0;   // by hand: where you look counts too
 	int32 BestKind = INDEX_NONE, BestIndex = INDEX_NONE;
 	float BestGap = Reach;
 	for (int32 k = 0; k < Harvestables.Num(); ++k)
@@ -1634,7 +1635,7 @@ bool AWRDressing::FindInFront(const APawn* Who, float Reach, const TCHAR* OnlyGr
 					const float Gap = To.Size2D() - HK.Radius * HK.Scale[i];
 					// In reach, roughly at your feet (slopes), and in front unless you're standing in it.
 					if (Gap > BestGap || HK.Ground[i].Z < FeetZ - 200.f || HK.Ground[i].Z > FeetZ + 250.f
-						|| (Gap > 0.f && FVector::DotProduct(To.GetSafeNormal2D(), Forward) < 0.4f) || Hidden.Contains((k << KeyShift) | i) || Cleared.Contains((k << KeyShift) | i))
+						|| (Gap > 0.f && FVector::DotProduct(To.GetSafeNormal2D(), Forward) < 0.4f && !(bPicking && AWRResourceNode::AheadToPick(Who, To, 0.4f))) || Hidden.Contains((k << KeyShift) | i) || Cleared.Contains((k << KeyShift) | i))
 					{
 						continue;
 					}
@@ -2133,6 +2134,68 @@ void AWRCave::BuildShell()
 	}
 }
 
+void AWRCave::SpawnCavern(const FWRLandDef& Land, const FWRLandCave& C)
+{
+	const auto At = [&Land](const FVector& M) { return Land.ToWorld(FVector2D(M), M.Z) + FVector(0.f, 0.f, 5.f); };
+	// Ore over the seven, best deepest (cave_cavern.mjs dressCavern: three in the lair, three in the great chamber, then the
+	// upper chambers'). "gem": a stone face with a gem in it most times.
+	struct FStock { const TCHAR* Ore[11]; const TCHAR* Small[3]; int32 SmallN[3]; const TCHAR* Guard; };
+	static const TMap<FName, FStock> Stocks = {
+		{ TEXT("volcanic"), { { TEXT("star_iron_ore"), TEXT("gem"), TEXT("iron_ore"), TEXT("iron_ore"), TEXT("sulfur_crystal"), TEXT("iron_ore"), TEXT("copper_ore"), TEXT("sulfur_crystal"), TEXT("tin_ore"), TEXT("saltpetre"), TEXT("copper_ore") },
+			{ TEXT("cinderfang"), TEXT("kilnmite"), TEXT("kilnmite") }, { 3, 3, 2 }, TEXT("magmaw") } },
+		{ TEXT("tundra"), { { TEXT("silver_ore"), TEXT("gem"), TEXT("iron_ore"), TEXT("iron_ore"), TEXT("lichen"), TEXT("iron_ore"), TEXT("lichen"), TEXT("tin_ore"), TEXT("copper_ore"), TEXT("saltpetre"), TEXT("copper_ore") },
+			{ TEXT("gloomhowl"), TEXT("glacimaw"), TEXT("gloomhowl") }, { 3, 1, 2 }, TEXT("rimeclaw") } },
+		{ TEXT("forest"), { { TEXT("silver_ore"), TEXT("gem"), TEXT("iron_ore"), TEXT("iron_ore"), TEXT("copper_ore"), TEXT("tin_ore"), TEXT("copper_ore"), TEXT("clay"), TEXT("tin_ore"), TEXT("saltpetre"), TEXT("copper_ore") },
+			{ TEXT("rootcoil"), TEXT("thornlynx"), TEXT("truffler") }, { 1, 1, 3 }, TEXT("mossmaul") } },
+		{ TEXT("swamp"), { { TEXT("silver_ore"), TEXT("gem"), TEXT("iron_ore"), TEXT("iron_ore"), TEXT("tin_ore"), TEXT("copper_ore"), TEXT("copper_ore"), TEXT("clay"), TEXT("tin_ore"), TEXT("saltpetre"), TEXT("clay") },
+			{ TEXT("bogstalker"), TEXT("gorgeleech"), TEXT("slimeshell") }, { 1, 3, 2 }, TEXT("murkjaw") } },
+		{ TEXT("storm_peaks"), { { TEXT("star_iron_ore"), TEXT("gem"), TEXT("silver_ore"), TEXT("copper_ore"), TEXT("iron_ore"), TEXT("copper_ore"), TEXT("tin_ore"), TEXT("rock_salt"), TEXT("copper_ore"), TEXT("saltpetre"), TEXT("tin_ore") },
+			{ TEXT("voltfang"), TEXT("coilburrow"), TEXT("coilburrow") }, { 2, 3, 3 }, TEXT("raiju") } },
+		{ TEXT("desert"), { { TEXT("gold_flakes"), TEXT("gem"), TEXT("sunstone"), TEXT("sunstone"), TEXT("rock_salt"), TEXT("iron_ore"), TEXT("copper_ore"), TEXT("nitre"), TEXT("tin_ore"), TEXT("clay"), TEXT("nitre") },
+			{ TEXT("glasstail"), TEXT("duskjackal"), TEXT("scarab_digger") }, { 1, 3, 2 }, TEXT("dunejaw") } },
+		{ TEXT("wasteland"), { { TEXT("voidglass"), TEXT("gem"), TEXT("voidglass"), TEXT("iron_ore"), TEXT("voidglass"), TEXT("iron_ore"), TEXT("saltpetre"), TEXT("copper_ore"), TEXT("tin_ore"), TEXT("saltpetre"), TEXT("iron_ore") },
+			{ TEXT("hollowfang"), TEXT("gnawer"), TEXT("gnawer") }, { 2, 5, 4 }, TEXT("hush") } },
+	};
+	const FStock* S = Stocks.Find(C.Biome);
+	if (!S) S = Stocks.Find(TEXT("forest"));
+	int32 Ores = 0, Dens = 0;
+	for (int32 i = 0; i < C.Veins.Num(); ++i)
+	{
+		const FTransform T(FRotator(0.f, FMath::FRandRange(0.f, 360.f), 0.f), At(C.Veins[i]));
+		AWRResourceNode* Node = GetWorld()->SpawnActorDeferred<AWRResourceNode>(AWRResourceNode::StaticClass(), T, this, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+		if (!Node) continue;
+		const FName Ore = S->Ore[i % 11];
+		const bool bGem = Ore == TEXT("gem");
+		Node->ItemId = bGem ? FName(TEXT("stone")) : Ore;
+		// (the deeper, the likelier a gem lies in it)
+		Node->GemChance = bGem ? WRTune(TEXT("caves.gemPocketChance"), 0.5f) : WRTune(TEXT("caves.gemChance"), 0.12f) * (i < 6 ? 1.5f : 1.f);
+		if (bGem) Node->Hits = 6;
+		Node->FinishSpawning(T);
+		++Ores;
+	}
+	if (!WRBiome::CreaturesHeld(C.Biome))
+	{
+		int32 Small = 0;
+		for (const FVector4& P : C.Packs)
+		{
+			const bool bGuard = P.W > 0.5;
+			const int32 k = bGuard ? 0 : Small++ % 3;
+			const FTransform T(FRotator::ZeroRotator, At(FVector(P)));
+			AWRCreatureSpawner* Den = GetWorld()->SpawnActorDeferred<AWRCreatureSpawner>(AWRCreatureSpawner::StaticClass(), T, this);
+			if (!Den) continue;
+			Den->CreatureId = bGuard ? S->Guard : S->Small[k];
+			Den->Count = bGuard ? 1 : S->SmallN[k];
+			Den->Radius = bGuard ? 60.f : 260.f;
+			Den->Guardian = bGuard ? WRTune(TEXT("caves.guardianHealth"), 3.f) : 1.f;
+			Den->RespawnSeconds = bGuard ? WRTune(TEXT("caves.guardianRespawnMinutes"), 60.f) * 60.f : WRTune(TEXT("caves.packRespawnMinutes"), 12.f) * 60.f;
+			Den->bTraceGround = false;   // (the chamber's floor, not the hill over it)
+			Den->FinishSpawning(T);
+			++Dens;
+		}
+	}
+	UE_LOG(LogWildreach, Log, TEXT("CAVERN %s (%s): %d more ore nodes, %d dens"), *C.Id.ToString(), *C.Biome.ToString(), Ores, Dens);
+}
+
 void AWRCave::SpawnContents()
 {
 	// The landscape under a cave may not have streamed in when the server starts the caves: the floor traces then missed
@@ -2150,6 +2213,12 @@ void AWRCave::SpawnContents()
 			GetWorldTimerManager().SetTimer(ContentTimer, this, &AWRCave::SpawnContents, 1.f, false);
 			return;
 		}
+	}
+	// (a cavern's chambers and lair, whichever land it lies under)
+	{
+		const FWRLandDef* Under = nullptr;
+		const FWRLandCave* Cv = bUnderground && !CaveId.IsNone() ? WRLand::FindCave(CaveId, &Under) : nullptr;
+		if (Cv && Under && Cv->bCavern) SpawnCavern(*Under, *Cv);
 	}
 	// (the Desert's caves are filled by the Desert itself: its own nodes, creatures and caches, UWRDesertWorld)
 	if (Biome == TEXT("desert")) return;
@@ -2263,7 +2332,7 @@ void AWRCave::SpawnContents()
 		else if (Theme == TEXT("gullet")) Pack = { { TEXT("gorgeleech"), 4 }, { TEXT("murkjaw"), 1 } };
 		else Pack = { { TEXT("lanterntoad"), 4 }, { TEXT("slimeshell"), 3 } };
 		// (Held off where the Swamp comes by a map's own file: WRBiome::CreaturesHeld.)
-		if (WRBiome::CreaturesHeld(Biome)) Pack.Reset();
+		if (WRBiome::CreaturesHeld(Biome) || (LC && LC->bCavern)) Pack.Reset();   // (a cavern's: SpawnCavern)
 		for (int32 p = 0; p < Pack.Num(); ++p)
 		{
 			const FTransform PackAt(FRotator::ZeroRotator, Floor(FVector(-300.f + 500.f * p, p % 2 ? 300.f : -200.f, 0.f)));
@@ -2291,7 +2360,7 @@ void AWRCave::SpawnContents()
 		else if (Theme == TEXT("foxfire_cellar")) ForestPack = { { TEXT("rootcoil"), 2 } };
 		else ForestPack = { { TEXT("mossmaul"), 1 }, { TEXT("rootcoil"), 2 } };
 		// (Held off where the forest comes by a map's own file: WRBiome::CreaturesHeld.)
-		if (WRBiome::CreaturesHeld(Biome)) ForestPack.Reset();
+		if (WRBiome::CreaturesHeld(Biome) || (LC && LC->bCavern)) ForestPack.Reset();   // (a cavern's: SpawnCavern)
 		for (int32 p = 0; p < ForestPack.Num(); ++p)
 		{
 			const FTransform PackAt(FRotator::ZeroRotator, Floor(FVector(-350.f + 450.f * p, p % 2 ? 320.f : -260.f, 0.f)));
@@ -2312,7 +2381,7 @@ void AWRCave::SpawnContents()
 	// (the Storm peaks' Coilburrows held off where the land comes by a map's own file: WRBiome::CreaturesHeld)
 	// (slices 8-9: any land brought by its map file holds its caves' creatures, not only the Storm's: the Desert's and the
 	// Wasteland's land caves spawned kilnmites while their creatures were held)
-	if (AWRCreatureSpawner* Spawner = WRBiome::CreaturesHeld(Biome) ? nullptr : GetWorld()->SpawnActorDeferred<AWRCreatureSpawner>(AWRCreatureSpawner::StaticClass(), SpawnAt, this))
+	if (AWRCreatureSpawner* Spawner = WRBiome::CreaturesHeld(Biome) || (LC && LC->bCavern) ? nullptr : GetWorld()->SpawnActorDeferred<AWRCreatureSpawner>(AWRCreatureSpawner::StaticClass(), SpawnAt, this))
 	{
 		Spawner->CreatureId = bStormCave ? FName(TEXT("coilburrow")) : bFrost ? FName(TEXT("glacimaw")) : FName(TEXT("kilnmite"));
 		Spawner->Count = bStormCave ? 3 : bFrost ? 1 : 2;

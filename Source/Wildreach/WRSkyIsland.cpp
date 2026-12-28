@@ -14,6 +14,7 @@
 // pack's clumps; the roots, vines and crystals are look blocks (day: pale glass; night: lit cores).
 
 #include "WRSkyWorld.h"
+#include "WRGroundCover.h"
 #include "WRSkyIsleTypes.h"
 #include "WRSkyLook.h"
 #include "WRSkyTop.h"
@@ -488,6 +489,8 @@ void AWRSkyScenery::BuildIsland()
 		// hanging down the face's first metre, in runs with bare gaps. (Look round 12-03: three green spikes a tuft read as
 		// claw marks, and their shadows as scratches down the face; these cast none.)
 		UWRSkyWorld* SkyW = UWRSkyWorld::Get(this);
+		AWRGroundCover* Cover = AWRGroundCover::Find(GetWorld());
+		AWRGroundCover::FPatchSet Lip;
 		const TArray<UStaticMesh*> GrassM = SkyW ? SkyW->SkyGrass() : TArray<UStaticMesh*>();
 		UMaterialInterface* GrassLook = SkyW ? SkyW->SkyGrassLook(I.Zone, false) : nullptr;
 		if (GrassM.Num() == 4 && GrassLook)
@@ -515,8 +518,17 @@ void AWRSkyScenery::BuildIsland()
 				const FVector2D L = Dir * E * Rho;
 				const float H = (bHang ? 70.f + 70.f * B.Rand(t * 5 + 704) : 70.f + 60.f * B.Rand(t * 5 + 704)) * (I.Zone == '5' ? 1.3f : 1.f);
 				const FQuat Q = FQuat(FVector(Side, 0.f), Tilt) * FQuat(FVector::UpVector, 2.f * PI * B.Rand(t * 5 + 705));
+				if (Cover)
+				{
+					// (the round island's own tussocks, in the turf's colour at the edge)
+					const float Sz = H / 52.f, Tone = 0.55f + 0.2f * B.Rand(t * 5 + 706);
+					Lip.Add(AWRGroundCover::Tussock, Mi % 3, FTransform(Q, FVector(L, TopAt(L) - (bHang ? 12.f : 4.f)), FVector(Sz * 1.15f, Sz * 1.15f, Sz)), FLinearColor(S.Col.R * Tone, S.Col.G * Tone, S.Col.B * Tone), FLinearColor(0.26f, 0.24f, 0.12f), 0.4f);
+					continue;
+				}
 				Fringe[Mi].Emplace(Q, FVector(L, TopAt(L) - (bHang ? 12.f : 4.f)), FVector(H / MeshH));
 			}
+			TArray<TWeakObjectPtr<UInstancedStaticMeshComponent>> LipParts;
+			if (Cover) Cover->Put(Lip, this, -1, LipCull, LipParts);
 			for (int32 m = 0; m < 4; ++m)
 			{
 				if (Fringe[m].Num() == 0) continue;
@@ -761,7 +773,12 @@ void AWRSkyScenery::BuildIsland()
 		// The way down: the third cave's ledge runs along the face behind the fall; the others a cut stair.
 		const bool bSecret = S.bSecret;
 		const int32 Steps = 26;
-		const FVector TopLip(Out * (Edge - 120.f) + Side * (bSecret ? 900.f : 700.f), TopAt(Out * (Edge - 120.f) + Side * (bSecret ? 900.f : 700.f)));
+		// (its head round the rim from the mouth, inside the island's own outline there: straight out sideways it was past the
+		// edge of a round island, the top looked up there was the land's 900 m down, and the stair hung from the lip to the
+		// ground, a grey line down the sky. Raven, 12-27: "strings coming down from the floating islands")
+		const float Ah = A + (bSecret ? 900.f : 700.f) / FMath::Max(1000.f, Edge);
+		const FVector2D Head = FVector2D(FMath::Cos(Ah), FMath::Sin(Ah)) * (I.EdgeRadius(Ah) - 160.f);
+		const FVector TopLip(Head, FMath::Max(TopAt(Head), FloorZ));
 		for (int32 st = 0; st < Steps; ++st)
 		{
 			const float T0 = float(st) / Steps, T1 = float(st + 1) / Steps;

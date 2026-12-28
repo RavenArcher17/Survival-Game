@@ -5,6 +5,7 @@
 #include "WRSurvival.h"
 #include "WRTuning.h"
 #include "Camera/PlayerCameraManager.h"
+#include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Dom/JsonObject.h"
 #include "Engine/StaticMesh.h"
@@ -309,6 +310,10 @@ void AWRGroundCover::BuildMeshes()
 	if (!Base) return;
 	const FWRTuning& T = FWRTuning::Get();
 	const float Range = T.Num(TEXT("groundCover.range"), 68.f) * 100.f;
+	FarMat = UMaterialInstanceDynamic::Create(Base, this);
+	FarMat->SetScalarParameterValue(TEXT("FadeFrom"), 1.0e6f);
+	FarMat->SetScalarParameterValue(TEXT("FadeTo"), 1.1e6f);
+	FarMat->SetScalarParameterValue(TEXT("Wind"), T.Num(TEXT("groundCover.wind"), 11.f));
 	SoftMat = UMaterialInstanceDynamic::Create(Base, this);
 	HardMat = UMaterialInstanceDynamic::Create(Base, this);
 	for (UMaterialInstanceDynamic* M : { SoftMat.Get(), HardMat.Get() })
@@ -370,6 +375,132 @@ void AWRGroundCover::Drop(FCell& Cell)
 {
 	for (UInstancedStaticMeshComponent* P : Cell.Parts) if (P) P->DestroyComponent();
 	Cell.Parts.Reset();
+}
+
+AWRGroundCover* AWRGroundCover::Find(const UWorld* World)
+{
+	if (World) for (TActorIterator<AWRGroundCover> It(World); It; ++It) return It->bReady ? *It : nullptr;
+	return nullptr;
+}
+
+int32 AWRGroundCover::LodFor(float Away, int32 Have)
+{
+	const float Lod1 = WRTune(TEXT("groundCover.lod1"), 15.f), Lod2 = WRTune(TEXT("groundCover.lod2"), 34.f);
+	const auto LodAt = [&](float A) { return A < Lod1 ? 0 : A < Lod2 ? 1 : 2; };
+	const int32 Lod = LodAt(Away);
+	return Have < 0 || Lod == Have || LodAt(Away + (Lod > Have ? -1.5f : 1.5f)) == Lod ? Lod : Have;
+}
+
+void AWRGroundCover::FPatchSet::Add(EKind Kind, int32 Variant, const FTransform& At, const FLinearColor& Col, const FLinearColor& Second, float Amount)
+{
+	const int32 k = Kind * WRGroundCoverImpl::Variants + Variant;
+	Xf[k].Add(At);
+	Data[k].Append({ Col.R, Col.G, Col.B, Second.R, Second.G, Second.B, Amount });
+}
+
+void AWRGroundCover::GrowOn(FPatchSet& Set, FName RowName, const FVector2D& Origin, float Size, int32 Seed, TFunctionRef<FSpot(const FVector2D&)> SpotAt, TFunctionRef<float(const FVector2D&)> ZAt) const
+{
+	using namespace WRGroundCoverImpl;
+	const FRow& Row = RowFor(RowName);
+	// The ground every metre, blended between.
+	const int32 Nq = FMath::Max(2, FMath::CeilToInt(Size / 100.f) + 1);
+	const float St = Size / (Nq - 1);
+	TArray<FSpot> S;
+	TArray<float> H;
+	S.SetNum(Nq * Nq);
+	H.SetNum(Nq * Nq);
+	bool bAny = false;
+	for (int32 j = 0; j < Nq; ++j) for (int32 i = 0; i < Nq; ++i)
+	{
+		const FVector2D P = Origin + FVector2D(i, j) * St;
+		FSpot& Q = S[j * Nq + i];
+		Q = SpotAt(P);
+		H[j * Nq + i] = ZAt(P);
+		bAny |= !Q.bNo;
+	}
+	if (!bAny) return;
+	const FWRTuning& T = FWRTuning::Get();
+	FRandomStream R(Seed);
+	const float Thick = T.Num(TEXT("groundCover.density"), 1.f), Area = Size * Size / 10000.f, Dim = T.Num(TEXT("groundCover.tone"), 0.62f);
+	const auto Try = [&](EKind Kind, float PerM2, const TFunctionRef<float(const FSpot&)>& Weight, const FVector2D& Scale, const FLinearColor* Second, float Amount)
+	{
+		const int32 N = FMath::RoundToInt(PerM2 * Thick * Area + R.FRandRange(-0.5f, 0.5f));
+		for (int32 n = 0; n < N; ++n)
+		{
+			const FVector2D U(R.FRand(), R.FRand());
+			const float Dice = R.FRand(), Big = R.FRand(), Yaw = R.FRand() * 2.f * PI, Tone = Dim * Row.Shade * R.FRandRange(0.88f, 1.12f);
+			const int32 Va = R.RandHelper(Variants);
+			const float Fx = float(U.X) * (Nq - 1), Fy = float(U.Y) * (Nq - 1);
+			const int32 i = FMath::Clamp(int32(Fx), 0, Nq - 2), j = FMath::Clamp(int32(Fy), 0, Nq - 2);
+			const float A = Fx - i, B = Fy - j;
+			const int32 Q[4] = { j * Nq + i, j * Nq + i + 1, (j + 1) * Nq + i, (j + 1) * Nq + i + 1 };
+			const float W[4] = { (1 - A) * (1 - B), A * (1 - B), (1 - A) * B, A * B };
+			FSpot G;
+			G.Col = FLinearColor(0, 0, 0, 0);
+			G.Grass = 0.f;
+			G.Layers[3] = 0.f;
+			float Ok = 0.f, Best = 0.f;
+			for (int32 q = 0; q < 4; ++q)
+			{
+				const FSpot& O = S[Q[q]];
+				if (O.bNo) continue;
+				Ok += W[q];
+				G.Col += O.Col * W[q];
+				G.Grass += O.Grass * W[q];
+				G.Flowers += O.Flowers * W[q];
+				for (int32 k = 0; k < 6; ++k) G.Layers[k] += O.Layers[k] * W[q];
+				if (W[q] > Best) { Best = W[q]; G.Petal = O.Petal; }
+			}
+			if (Ok < 0.6f || Dice > Weight(G)) continue;
+			G.Col /= Ok;
+			const FVector2D P = Origin + U * Size;
+			const FVector Nrm = FVector(-((H[Q[1]] - H[Q[0]]) * (1 - B) + (H[Q[3]] - H[Q[2]]) * B) / St, -((H[Q[2]] - H[Q[0]]) * (1 - A) + (H[Q[3]] - H[Q[1]]) * A) / St, 1.f).GetSafeNormal();
+			if (Nrm.Z < 0.6f) continue;
+			const float Sz = FMath::Lerp(float(Scale.X), float(Scale.Y), Big);
+			const FLinearColor Two = (Second ? *Second : G.Petal) * (Kind == Flower ? 1.f : Dim * 1.15f);
+			const float K = Tone * FMath::Lerp(1.f, 0.5f, FMath::Clamp(G.Layers[4] / Ok, 0.f, 1.f));
+			Set.Add(Kind, Va, FTransform(FQuat::FindBetweenNormals(FVector::UpVector, Nrm) * FQuat(FVector::UpVector, Yaw), FVector(P, ZAt(P) - 1.f), FVector(FMath::Lerp(1.f, Sz, 0.4f), FMath::Lerp(1.f, Sz, 0.4f), Sz)),
+				FLinearColor(G.Col.R * K, G.Col.G * K, G.Col.B * K), Two, Amount);
+		}
+	};
+	const auto Step = [](float A, float B, float X) { return FMath::SmoothStep(A, B, X); };
+	const auto On = [](const FSpot& G, const float* W) { float Sum = 0.f; for (int32 k = 0; k < 6; ++k) Sum += G.Layers[k] * W[k]; return Sum; };
+	const float Tuft = FMath::Min(1.f, Row.TipAmount * 1.7f);
+	const FLinearColor Stone(0.32f, 0.31f, 0.29f), Dead(0.26f, 0.13f, 0.05f);
+	Try(Lawn, Row.Lawn, [&](const FSpot& G) { return G.Grass * Step(0.08f, 0.5f, On(G, Row.LawnOn)); }, Row.Height, &Row.Tip, Row.TipAmount);
+	Try(Tussock, Row.Tussock, [&](const FSpot& G) { return G.Grass * Step(0.1f, 0.5f, G.Layers[3]); }, FVector2D(0.7, 1.2) * Row.Height.Y, &Row.Tip, Tuft);
+	Try(Mat, Row.Mat, [&](const FSpot& G) { return FMath::Max(0.35f, G.Grass) * Step(0.1f, 0.6f, On(G, Row.MatOn)); }, FVector2D(0.7, 1.4), &Row.Tip, 0.15f);
+	Try(Pebbles, Row.Pebbles, [&](const FSpot& G) { return 0.12f + 0.88f * Step(0.15f, 0.8f, G.Layers[4] + 0.2f * G.Layers[2]); }, FVector2D(0.6, 1.5), &Stone, 0.25f);
+	Try(Leaves, Row.Leaves, [&](const FSpot& G) { return Step(0.1f, 0.6f, G.Layers[0]); }, FVector2D(0.8, 1.2), &Dead, 0.8f);
+	Try(Flower, Row.Flower, [&](const FSpot& G) { return G.Flowers; }, FVector2D(0.7, 1.2), nullptr, 0.f);
+}
+
+void AWRGroundCover::Put(const FPatchSet& Set, AActor* On, int32 Lod, float Cull, TArray<TWeakObjectPtr<UInstancedStaticMeshComponent>>& Out)
+{
+	using namespace WRGroundCoverImpl;
+	if (!bReady || !On) return;
+	for (int32 k = 0; k < Kinds * Variants; ++k)
+	{
+		if (Set.Xf[k].Num() == 0) continue;
+		UInstancedStaticMeshComponent* P = Lod < 0 ? NewObject<UHierarchicalInstancedStaticMeshComponent>(On) : NewObject<UInstancedStaticMeshComponent>(On);
+		P->SetStaticMesh(Meshes[k]);
+		P->SetMaterial(0, k / Variants == Pebbles ? HardMat : Lod < 0 ? FarMat : SoftMat);
+		P->SetupAttachment(On->GetRootComponent());
+		P->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		P->SetCanEverAffectNavigation(false);
+		P->SetGenerateOverlapEvents(false);
+		P->SetCastShadow(false);
+		P->SetAffectDynamicIndirectLighting(false);
+		P->SetAffectDistanceFieldLighting(false);
+		P->bReceivesDecals = false;
+		if (Lod >= 0) P->SetForcedLodModel(Lod + 1);
+		P->SetCullDistances(0, int32(Cull));
+		P->SetNumCustomDataFloats(7);
+		P->RegisterComponent();
+		P->AddInstances(Set.Xf[k], false, false, false);
+		for (int32 i = 0; i < Set.Xf[k].Num(); ++i) P->SetCustomData(i, MakeArrayView(&Set.Data[k][i * 7], 7), i == Set.Xf[k].Num() - 1);
+		Out.Add(P);
+	}
 }
 
 void AWRGroundCover::Tick(float DeltaSeconds)

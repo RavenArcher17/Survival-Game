@@ -65,6 +65,8 @@ protected:
 private:
 	/** Puts anyone who fell through the island back on top of it (checked once a second). */
 	void RescueUnderground();
+	/** Where each body last stood in one of the round island's caves: one that falls through its rock goes back there. */
+	TMap<TWeakObjectPtr<class AWRCharacterBase>, FVector> CaveFoot;
 	/** Players given the map's own start before the land's camps stood (a listen host logs in while the map loads, before
 	 *  WRLand spawns the camps' starts): moved to the start that is theirs once the camps are up (once a second, a while). */
 	TArray<TWeakObjectPtr<AController>> EarlyStarts;

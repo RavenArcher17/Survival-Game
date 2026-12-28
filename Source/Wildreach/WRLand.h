@@ -88,7 +88,9 @@ struct WILDREACH_API FWRLandCaveShape
 {
 	/** 0 a tube (a passage along P: x, y, floor, half-width; PH its height at each point), 1 a hall (an ellipsoid cut
 	 *  flat by its floor: C its floor centre, R its half-axes along and across Yaw, H its height), 2 a shaft (a vertical
-	 *  cylinder at C, radius R.X, from Z0 up to Z1). */
+	 *  cylinder at C, radius R.X, from Z0 up to Z1). The caverns' own (cave_shape.mjs, 12-27): 3 a dish (a hollow in a
+	 *  hall's floor at C, R its half-axes, H deep), 4 a fill (rock put back along P: x, y, its flat top, half-width; PH how
+	 *  thick, 0 down to the floor: a ramp, a ledge, a bridge), 5 a pillar (at C, radius R.X, Z0 to Z1). */
 	uint8 Kind = 0;
 	FName Role;
 	TArray<FVector4f> P;
@@ -102,6 +104,10 @@ struct WILDREACH_API FWRLandCaveShape
 	/** Signed distance (m, approximate: negative inside), the floor under the point and the shape's size there. Bench:
 	 *  the cave's lava bench (height above the floor, depth; 0 depth for none). */
 	float Air(const FVector& Pm, float& OutFloor, float& OutWidth, const FVector2f& Bench = FVector2f::ZeroVector) const;
+	/** A dish's air under its hall's floor (negative inside). */
+	float Dish(const FVector& Pm) const;
+	/** A fill's or a pillar's rock (negative inside it); Calm: raised to how much the point lies on its walked top. */
+	float Solid(const FVector& Pm, float& Calm) const;
 };
 
 /** A formation of a cave (drip, icicle, mite, icemite, column, icecolumn, rock, rimrock, bench, crack, sulfur, icefall,
@@ -149,6 +155,9 @@ struct WILDREACH_API FWRLandCave
 	FName Site;
 	/** A hidden tube's room (<tube>_r<room>): its contents are the tube's. */
 	bool bRoom = false;
+	/** A cavern (land file "cavern"; Tools/terrain/cave_cavern.mjs): great chambers, ramps, a bridge, a lake, a lair. Its rock
+	 *  has the bigger noise (WRLandCaves LcAir) and is built only near someone. */
+	bool bCavern = false;
 	FVector2D Dir = FVector2D(1.f, 0.f);
 	FVector Mouth = FVector::ZeroVector;
 	/** A lava tube's bench (height above the floor, depth, m; land file "bench"): below it the way is narrower. */
@@ -168,9 +177,19 @@ struct WILDREACH_API FWRLandCave
 	FVector StarSpot = FVector::ZeroVector, HazardSpot = FVector::ZeroVector, DenSpot = FVector::ZeroVector, CacheSpot = FVector::ZeroVector;
 	float CacheYaw = 0.f;
 	bool bHasCache = false, bHasSpots = false;
+	/** A cavern's more: ore over the seven, where packs live (W: 0 a small pack, 1 the lair's guardian), its chests (W of
+	 *  At: the way it faces; Tier 1 a chest, 2 the great chest). */
+	TArray<FVector> Veins;
+	TArray<FVector4> Packs;
+	struct FChest { FVector At = FVector::ZeroVector; float Yaw = 0.f; int32 Tier = 1; };
+	TArray<FChest> Chests;
+	/** The air's box (Bounds(0), kept). */
+	FBox AirBox = FBox(ForceInit);
 	/** Signed distance (m) to the cave's air at a map point with an absolute height (m): negative inside. OutFloor: the
-	 *  floor of the shape nearest it, OutWidth that shape's size there (m). */
-	float Air(const FVector& P, float* OutFloor = nullptr, float* OutWidth = nullptr) const;
+	 *  floor of the shape nearest it, OutWidth that shape's size there (m).
+	 *  OutCalm: how much the point lies on a ramp's or a bridge's walked top (0..1: the rock's noise is held down there).
+	 *  Only: just these of its shapes (a cube's, WRLandCaves). */
+	float Air(const FVector& P, float* OutFloor = nullptr, float* OutWidth = nullptr, float* OutCalm = nullptr, const TArray<int32>* Only = nullptr) const;
 	/** The cave's air's box (map metres, z absolute), grown by Grow. */
 	FBox Bounds(float Grow) const;
 };
@@ -467,7 +486,7 @@ namespace WRLand
 	/** The live land cave made for a land's own cave site (FWRLandCave::Site), or null. */
 	WILDREACH_API const FWRLandCave* FindCaveBySite(FName Site, const FWRLandDef** OutLand = nullptr);
 	/** In one of a live land's underground caves, more than Depth cm under its ground (the sky's light fades there). */
-	WILDREACH_API bool InLandCave(const FVector& World, float Depth = 150.f);
+	WILDREACH_API bool InLandCave(const FVector& World, float Depth = 150.f, const FWRLandCave** Which = nullptr);
 	/** How far (m) a game point stands from the air of a live land's underground caves: negative inside one, a big number
 	 *  away from them all (scenery keeps out of a cave's way with it). */
 	WILDREACH_API float CaveAir(const FVector& World);

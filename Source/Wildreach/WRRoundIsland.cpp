@@ -5,6 +5,7 @@
 #include "Wildreach.h"
 #include "WRBuildLook.h"
 #include "WRLand.h"
+#include "WRRiver.h"
 #include "WRSkyIsleTypes.h"
 #include "WRFarm.h"
 #include "WRSea.h"
@@ -1448,7 +1449,9 @@ void AWRRoundIsland::BuildWater()
 			const TArray<TSharedPtr<FJsonValue>>& R = V->AsArray();
 			Pts.Add(FVector(At(R, 0), At(R, 1), At(R, 2)) * 100.f);
 		}
-		const float Half = T.Num(TEXT("roundIsland.streamWidth"), 700.f) * 0.5f;
+		// (12-28) the island's running water, WRRiver's; the old ribbon only if its material isn't there.
+		StreamMat = WRRiver::Build(this, Pts, { T.Num(TEXT("roundIsland.streamWidth"), 700.f) }, TEXT("meadow"));
+		const float Half = StreamMat ? 0.f : T.Num(TEXT("roundIsland.streamWidth"), 700.f) * 0.5f;
 		TArray<FVector> V, N;
 		TArray<int32> Tri;
 		TArray<FVector2D> UV;
@@ -1475,8 +1478,8 @@ void AWRRoundIsland::BuildWater()
 			// Both windings (it faced down, a dry ditch from above; the lava ribbon had the same fault).
 			Tri.Append({ a, c, b, b, c, d, a, b, c, b, d, c });
 		}
-		Water->CreateMeshSection_LinearColor(1, V, Tri, N, UV, Col, Tan, false);
-		if (UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, *T.Str(TEXT("roundIsland.streamMaterial"), TEXT("/Game/WaterMaterials/Materials/M_River.M_River"))))
+		if (!StreamMat) Water->CreateMeshSection_LinearColor(1, V, Tri, N, UV, Col, Tan, false);
+		if (UMaterialInterface* Base = StreamMat ? nullptr : LoadObject<UMaterialInterface>(nullptr, *T.Str(TEXT("roundIsland.streamMaterial"), TEXT("/Game/WaterMaterials/Materials/M_River.M_River"))))
 		{
 			StreamMat = UMaterialInstanceDynamic::Create(Base, this);
 			StreamMat->SetVectorParameterValue(TEXT("Colour"), FLinearColor(0.05f, 0.085f, 0.07f));
@@ -1484,6 +1487,13 @@ void AWRRoundIsland::BuildWater()
 			StreamMat->SetScalarParameterValue(TEXT("River_Speed"), T.Num(TEXT("roundIsland.streamSpeed"), 0.5f));
 			Water->SetMaterial(1, StreamMat);
 		}
+	}
+	else if (!bLook && L->TryGetArrayField(TEXT("stream"), S) && S->Num() >= 2)
+	{
+		// (a dedicated server: the stream's boulders, which stop you on every machine)
+		TArray<FVector> Pts;
+		for (const TSharedPtr<FJsonValue>& V : *S) { const TArray<TSharedPtr<FJsonValue>>& R = V->AsArray(); Pts.Add(FVector(At(R, 0), At(R, 1), At(R, 2)) * 100.f); }
+		WRRiver::Build(this, Pts, { T.Num(TEXT("roundIsland.streamWidth"), 700.f) }, TEXT("meadow"));
 	}
 	// The lake you swim in: its 4 m cells inside the shore, merged into boxes, from its bed up to its surface.
 	if (Outline.Num() >= 3)
@@ -1525,7 +1535,7 @@ namespace WRRoundIslandImpl
 	{
 		const float MinH = (Args.Num() ? FCString::Atof(*Args[0]) : 60.f) * 100.f;
 		int32 N = 0;
-		for (TActorIterator<AActor> It(World); It && N < 60; ++It)
+		for (TActorIterator<AActor> It(World); It && N < 600; ++It)
 		{
 			TArray<UPrimitiveComponent*> Prims;
 			It->GetComponents(Prims);

@@ -47,6 +47,7 @@ void AWRSkyScenery::BuildSky()
 		WRSkyParts::FCtx C0(this, 0.f);
 		WRSkyParts::Decorate(C0);
 		C0.B.Finish();
+		bLookDone = true;
 		return;
 	}
 	const float Cull = IsLandmark(K) ? 0.f : IsKit(K) ? WRTune(TEXT("skyWorld.kitCull"), 40000.f) : WRTune(TEXT("skyWorld.siteCull"), 70000.f);
@@ -64,6 +65,7 @@ void AWRSkyScenery::BuildSky()
 	else bBuilt = WRSkyParts::Site(C);
 	if (!bBuilt) UE_LOG(LogTemp, Verbose, TEXT("SKY scenery: nothing to build for %s"), *K.ToString());
 	C.B.Finish();
+	bLookDone = true;
 }
 
 void AWRSkyScenery::Tick(float DeltaSeconds)

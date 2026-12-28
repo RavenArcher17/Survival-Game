@@ -398,6 +398,21 @@ void AWRCharacter::StartReach(bool bDeep)
 	bReachDeep = bDeep;
 	ReachSeconds = FMath::Max(0.3f, WRTune(bDeep ? TEXT("anim.reach.deepSeconds") : TEXT("anim.reach.seconds"), bDeep ? 1.1f : 0.85f));
 	ReachStart = Now;
+	// Turn to what you pick (the hand goes out ahead of the body).
+	bReachTurn = false;
+	const float Reach = WRTune(TEXT("gather.pick.reach"), 170.f);
+	FVector At;
+	const AWRDressing* Dressing = bDeep ? nullptr : UWRDressingSubsystem::FindDressing(GetWorld());
+	if (const AWRResourceNode* Plant = bDeep ? nullptr : AWRResourceNode::FindPlant(this, Reach + 40.f))
+	{
+		At = Plant->GetActorLocation();
+		bReachTurn = true;
+	}
+	else if (Dressing && Dressing->PickSpot(this, Reach + 30.f, At))
+	{
+		bReachTurn = true;
+	}
+	if (bReachTurn) ReachYaw = (At - GetActorLocation()).Rotation().Yaw;
 }
 
 bool AWRCharacter::CanPickInFront() const
@@ -497,6 +512,12 @@ void AWRCharacter::FillConsumeInput(FWRHeroAnimInput& H)
 
 void AWRCharacter::TickConsumeLook(float DeltaSeconds)
 {
+	if (bReachTurn && (HasAuthority() || IsLocallyControlled()))
+	{
+		const bool bDone = GetWorld()->GetTimeSeconds() - ReachStart > 0.35 || GetVelocity().SizeSquared2D() > FMath::Square(60.f) || bUseControllerRotationYaw;
+		if (bDone) bReachTurn = false;
+		else SetActorRotation(FMath::RInterpConstantTo(GetActorRotation(), FRotator(0.f, ReachYaw, 0.f), DeltaSeconds, WRTune(TEXT("gather.pick.turnSpeed"), 620.f)));
+	}
 	if (GetNetMode() == NM_DedicatedServer)
 	{
 		return;
@@ -691,7 +712,9 @@ void AWRCharacter::RefreshStow()
 	// The weapon or the tool is out of sight while the hand works (crafting), eats, or holds something from the hotbar; at
 	// any other time it's in sight. (One rule read afresh each frame: each of these used to hide and show it itself, so a
 	// missed ending left the sword gone from the hand.)
-	const bool bHide = bWorkStowed || bOffHandStowed || HoldsReady();
+	const double Reached = GetWorld()->GetTimeSeconds() - ReachStart;
+	const bool bPicking = Reached >= 0.0 && Reached < ReachSeconds * 0.85f && GetWorld()->GetTimeSeconds() < BodyOneShotUntil + 0.2;   // the hand is at a bush
+	const bool bHide = bWorkStowed || bOffHandStowed || HoldsReady() || bPicking;
 	if (WeaponMesh && WeaponMesh->bHiddenInGame != bHide) WeaponMesh->SetHiddenInGame(bHide);
 	if (ToolMesh && ToolMesh->bHiddenInGame != bHide) ToolMesh->SetHiddenInGame(bHide);
 }

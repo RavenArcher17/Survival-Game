@@ -80,6 +80,7 @@
 #include "Net/UnrealNetwork.h"
 #include "TimerManager.h"
 #include "UObject/ConstructorHelpers.h"
+#include "WRLandCaves.h"
 
 // ---------------------------------------------------------------- registry
 
@@ -415,6 +416,25 @@ void AWRCreature::OnRep_PortalMark()
 	GlowLight->SetAttenuationRadius(FMath::Max(600.f, GetSimpleCollisionRadius() * 6.f));
 }
 
+void AWRCreature::OnRep_Great()
+{
+	if (!IsTamed()) SetActorScale3D(FVector(FMath::Clamp(Great, 0.5f, 3.f)));
+}
+
+void AWRCreature::MakeGuardian(float Health)
+{
+	if (!HasAuthority() || IsTamed()) return;
+	PortalHealth = FMath::Max(1.f, Health);
+	PortalDamage = 1.5f;
+	Great = WRTune(TEXT("caves.guardianSize"), 1.35f);
+	// (bigger about its middle: up by what it grew, or it stands in the floor)
+	const float Up = GetSimpleCollisionHalfHeight() * (Great - 1.f);
+	SetActorLocation(GetActorLocation() + FVector(0.f, 0.f, Up + 2.f), false, nullptr, ETeleportType::TeleportPhysics);
+	OnRep_Great();
+	RecomputeStats();
+	SetHealthFraction(1.f);
+}
+
 AWRCreature* AWRCreature::SpawnCreature(UWorld* World, FName CreatureId, const FVector& Location, const FRotator& Rotation)
 {
 	const FWRCreatureDef* Def = FWRCreatureRegistry::Get().Find(CreatureId);
@@ -441,6 +461,7 @@ void AWRCreature::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifet
 	DOREPLIFETIME(AWRCreature, PartsBroken);
 	DOREPLIFETIME(AWRCreature, CreatureId);
 	DOREPLIFETIME(AWRCreature, PortalMark);
+	DOREPLIFETIME(AWRCreature, Great);
 	DOREPLIFETIME(AWRCreature, TamedBy);
 	DOREPLIFETIME(AWRCreature, TameOrder);
 	DOREPLIFETIME(AWRCreature, bTameAggressive);
@@ -1487,7 +1508,9 @@ FString AWRCreature::GetDisplayLabel() const
 	// Its level (cooks/build-taming.md 2.1): wild level, plus its bond once tamed; a baby says so.
 	const int32 Level = TameRep.WildLevel + (IsTamed() ? TameRep.Bond : 0);
 	// A named tame: "Ember · Cinderfang · Lv 24" (its owner's name in front for everyone else's eyes; cooks/cookpass-taming.md 3.4).
-	const FString Species = Def ? Def->Name : GetName();
+	FString Species = Def ? Def->Name : GetName();
+	// A lair's guardian: "Great Rimeclaw" ("The Great Hush", not "Great The Hush").
+	if (Great > 1.f && !IsTamed()) Species = Species.StartsWith(TEXT("The ")) ? TEXT("The Great ") + Species.Mid(4) : TEXT("Great ") + Species;
 	const FString Called = IsTamed() && !TameRep.Name.IsEmpty() ? TameRep.Name + TEXT(" · ") + Species : Species;
 	const FString Name = Called + (IsTamed() && IsBaby() ? TEXT(" (baby)") : TEXT("")) + (Level > 0 ? FString::Printf(TEXT(" · Lv %d"), Level) : FString())
 		+ (IsTamed() && TameRep.bSoulDown ? TEXT(" (down)") : TEXT(""));
@@ -1660,7 +1683,7 @@ void AWRCreature::SetAsleep(bool bSleep)
 void AWRCreature::AddTorpor(float Amount)
 {
 	const FWRCreatureDef* Def = GetDef();
-	if (!HasAuthority() || IsTamed() || !Def || !Def->CanTameBy(TEXT("knockout_feed")) || Amount <= 0.f)
+	if (!HasAuthority() || IsTamed() || !Def || Great > 1.f || !Def->CanTameBy(TEXT("knockout_feed")) || Amount <= 0.f)
 	{
 		return;
 	}
@@ -1686,7 +1709,7 @@ bool AWRCreature::TryPathMagic(const FWRHit& Hit)
 	const APlayerState* PS = Attacker ? Attacker->GetPlayerState() : nullptr;
 	// (The Mossmaul's path magic is the Nature path's hold-Interact calm, not an element hit: WRForestCreatures; the
 	// Prismback's the Arcane path's held ward, WRCrystalCreatures.)
-	if (!HasAuthority() || IsTamed() || !Def || !PS || !Def->CanTameBy(TEXT("path_magic")) || Hit.PathId.IsNone() || Hit.PathId != Def->Element || FWRForestAI::OwnsPathMagic(this) || CreatureId == TEXT("prismback"))
+	if (!HasAuthority() || IsTamed() || !Def || !PS || Great > 1.f || !Def->CanTameBy(TEXT("path_magic")) || Hit.PathId.IsNone() || Hit.PathId != Def->Element || FWRForestAI::OwnsPathMagic(this) || CreatureId == TEXT("prismback"))
 	{
 		return false;
 	}
@@ -4116,6 +4139,13 @@ void AWRCreatureSpawner::SpawnOne()
 			if (Gap > Def->Radius * 2.8f) break;
 		}
 	}
+	// In a cave whose rock isn't there yet (it comes as a player nears, and cooks on a worker): wait for it, or have it now.
+	// (12-28: a den's beasts came out on nothing and fell through the world, "rescued" onto the hill over their cave)
+	if (const FVector At0 = GetActorLocation() + FVector(Offset, 0.f); !AWRLandCaves::RockReady(GetWorld(), At0))
+	{
+		if (GroundWaits < 10) { ++SpawnsWaiting; return; }
+		AWRLandCaves::StandUnder(GetWorld(), At0);
+	}
 	bool bGround = false;
 	const FVector Ground = GroundAt(GetActorLocation() + FVector(Offset, 0.f), bGround);
 	if (!bGround && bRoams && GroundWaits < 10)
@@ -4127,6 +4157,7 @@ void AWRCreatureSpawner::SpawnOne()
 	{
 		Creature->Spawner = this;
 		Alive.Add(Creature);
+		if (Guardian > 1.f) Creature->MakeGuardian(Guardian);
 		if (bRoams)
 		{
 			Creature->FollowPack(FVector2D(GetActorLocation()), FVector2D::ZeroVector);
@@ -4234,15 +4265,15 @@ void AWRCreatureSpawner::Tick(float DeltaSeconds)
 			return;
 		}
 	}
+	if (SpawnsWaiting > 0)
+	{
+		++GroundWaits;
+		const int32 Waiting = SpawnsWaiting;
+		SpawnsWaiting = 0;
+		for (int32 i = 0; i < Waiting; ++i) SpawnOne();
+	}
 	if (bRoams)
 	{
-		if (SpawnsWaiting > 0)
-		{
-			++GroundWaits;
-			const int32 Waiting = SpawnsWaiting;
-			SpawnsWaiting = 0;
-			for (int32 i = 0; i < Waiting; ++i) SpawnOne();
-		}
 		// In view it walks at its own pace, and waits for any caught up in something.
 		if (IsBusy())
 		{

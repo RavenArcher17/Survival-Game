@@ -1039,3 +1039,17 @@ void WRNecro::ApplyLook(const AActor* Hero, const TArray<TObjectPtr<UMaterialIns
 	}
 	(void)EyeDefaultColors; (void)MainS; (void)SubS;
 }
+
+#if !UE_BUILD_SHIPPING
+/** WRSouls <have> <capacity>: a test's Souls (the counter under the health bar at 30 and 40). */
+static FAutoConsoleCommandWithWorldAndArgs GWRSoulsCmd(TEXT("WRSouls"), TEXT("Testing: set your Souls and how many you can hold (WRSouls 36 40)"),
+	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+	{
+		const APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr;
+		AWRCharacterBase* Me = PC ? Cast<AWRCharacterBase>(PC->GetPawn()) : nullptr;
+		UAbilitySystemComponent* ASC = Me && Me->HasAuthority() ? Me->GetAbilitySystemComponent() : nullptr;
+		if (!ASC || Args.Num() < 2) return;
+		ASC->SetNumericAttributeBase(UWRAttributeSet::GetMaxSoulsAttribute(), FCString::Atof(*Args[1]));
+		ASC->SetNumericAttributeBase(UWRAttributeSet::GetSoulsAttribute(), FCString::Atof(*Args[0]));
+	}));
+#endif

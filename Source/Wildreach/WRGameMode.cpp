@@ -5,6 +5,7 @@
 #include "WRSporePath.h"
 #include "WRNecroPath.h"
 #include "WRLand.h"
+#include "WRLandCaves.h"
 #include "WRStore.h"
 #include "WRIdentity.h"
 #include "WRAccess.h"
@@ -347,6 +348,23 @@ void AWRGameMode::RescueUnderground()
 		const FVector L = C->GetActorLocation();
 		// Inside a land's hole (the Great Rift) the black is the floor: no rescue, the land's own rule ends the fall.
 		if (WRLand::InHole(L)) continue;
+		// One of the round island's caves: a body that comes to be in the rock under it fell through, and goes back to where it
+		// last stood (not up on the hill over the cave, nor on falling for ever as something "rightly underground").
+		if (WRLand::InLandCave(L)) { if (C->GetCharacterMovement()->IsMovingOnGround()) CaveFoot.Add(C, L); }
+		else if (const FVector* Foot = CaveFoot.Find(C))
+		{
+			float Over = 0.f;
+			if (C->GetCharacterMovement()->IsFalling() && WRLand::GroundUnder(L, Over) && Over > L.Z + Margin && WRLand::CaveAir(L) > 2.f && FVector::Dist(*Foot, L) < 60000.f)
+			{
+				const FVector Back = *Foot + FVector(0.f, 0.f, 40.f);
+				AWRLandCaves::StandUnder(GetWorld(), Back);
+				C->TeleportTo(Back, C->GetActorRotation(), false, true);
+				C->GetCharacterMovement()->Velocity = FVector::ZeroVector;
+				UE_LOG(LogWildreach, Warning, TEXT("RESCUE %s fell through a cave's rock at %s: put back where it stood"), *C->GetName(), *L.ToString());
+				continue;
+			}
+			if (C->GetCharacterMovement()->IsMovingOnGround()) CaveFoot.Remove(C);
+		}
 		const float Need = UWRWaterSubsystem::IsInWater(C) ? SwimMargin : Margin;
 		TArray<FHitResult> Hits;
 		const FCollisionQueryParams Query(SCENE_QUERY_STAT(WRUnderground), false, C);

@@ -320,7 +320,9 @@ void WRSkyParts::Falls(FCtx& C)
 	if (!C.D.Falls.IsValidIndex(C.A->Index)) return;
 	const FWRSkyIsleData::FFall& F = C.D.Falls[C.A->Index];
 	AWRSkyScenery* A = C.A;
-	const float Wd = F.Width, Drop = F.Drop;
+	// (12-28: most are 3-6 m of water; from the land under them, half a kilometre off, they were white threads. Out from the
+	// lip each opens to a curtain you can see from there, and runs on down until it is mist, not to a cut end.)
+	const float Lp = F.Width, Wd = FMath::Max(F.Width * 1.4f, WRTune(TEXT("skyWorld.fallLeastWidth"), 1300.f)), Drop = F.Drop;
 	// Where the lip really is: out along the island's own bearing to its outline, the water going straight out from it.
 	// (12-06: the islands grew when the sky's landmasses were made larger, and every fall hung where the data put its lip,
 	// inside the rock: no water showed off any island. The rock's reach by depth (AWRSkyScenery::RockOut) keeps the sheet
@@ -354,6 +356,9 @@ void WRSkyParts::Falls(FCtx& C)
 	{
 		const FVector2D SideL(-FMath::Sin(St->Ang), FMath::Cos(St->Ang));
 		const auto Here = [&](const FVector2D& Local) { const FVector2D W = WRSkyTop::HomeWorld(*I, Local); return C.L(FVector(W.X, W.Y, 0.f)); };
+		// (past the island's outline the ground is the land's, a kilometre under it: a row that fell there drew the strip as a
+		// grey thread from the lip to the ground. Raven, 12-27: "strings coming down from the floating islands")
+		const auto Turf = [&](const FVector& Q) { const float Z = C.G(Q.X, Q.Y); return Z > Lip.Z - 1500.f ? Z : float(Lip.Z); };
 		const int32 Rows = FMath::Max(4, int32(St->Run / 150.f));
 		TArray<FVector> SV, SN;
 		TArray<int32> ST;
@@ -368,7 +373,7 @@ void WRSkyParts::Falls(FCtx& C)
 			for (int32 c = 0; c < 2; ++c)
 			{
 				const FVector Q = Here(Mid + SideL * Half * (c ? 1.f : -1.f) + (r == Rows ? FVector2D(FMath::Cos(St->Ang), FMath::Sin(St->Ang)) * 30.f : FVector2D::ZeroVector));
-				SV.Add(FVector(Q.X, Q.Y, r == Rows ? Lip.Z + 4.f : C.G(Q.X, Q.Y) + 6.f));
+				SV.Add(FVector(Q.X, Q.Y, r == Rows ? Lip.Z + 4.f : Turf(Q) + 6.f));
 				SN.Add(FVector::UpVector);
 				SU.Add(FVector2D(St->Run * T / 600.f, float(c)));
 				SC.Add(FColor::White);
@@ -385,7 +390,7 @@ void WRSkyParts::Falls(FCtx& C)
 				{
 					const float Sz = 50.f + 70.f * C.Rand(r * 7 + e + 900);
 					const FVector Q = Here(Mid + SideL * (Half + 40.f + Sz * 0.3f) * e);
-					C.B.Rock(r * 2 + (e > 0 ? 1 : 0) + 40, FVector(Sz, Sz * 0.8f, Sz * 0.5f), FVector(Q.X, Q.Y, C.G(Q.X, Q.Y) - Sz * 0.12f),
+					C.B.Rock(r * 2 + (e > 0 ? 1 : 0) + 40, FVector(Sz, Sz * 0.8f, Sz * 0.5f), FVector(Q.X, Q.Y, Turf(Q) - Sz * 0.12f),
 						FRotator(0.f, 360.f * C.Rand(r * 7 + e + 980), 0.f), SkRimColour('2', 0.3f) * 0.55f, false, 10.f);
 				}
 			}
@@ -402,7 +407,7 @@ void WRSkyParts::Falls(FCtx& C)
 				const FVector2D Off = (Back * FMath::Cos(Aa) + SideL * FMath::Sin(Aa)) * (Half + 30.f);
 				const float Sz = 70.f + 90.f * C.Rand(k + 1300);
 				const FVector Q = Here(Mid + Off);
-				C.B.Rock(k + 120, FVector(Sz, Sz * 0.85f, Sz * 0.6f), FVector(Q.X, Q.Y, C.G(Q.X, Q.Y) - Sz * 0.15f), FRotator(0.f, 360.f * C.Rand(k + 1340), 8.f * C.Rand(k + 1380)),
+				C.B.Rock(k + 120, FVector(Sz, Sz * 0.85f, Sz * 0.6f), FVector(Q.X, Q.Y, Turf(Q) - Sz * 0.15f), FRotator(0.f, 360.f * C.Rand(k + 1340), 8.f * C.Rand(k + 1380)),
 					SkRimColour('2', 0.3f) * 0.5f, false, 10.f);
 			}
 		}
@@ -422,8 +427,9 @@ void WRSkyParts::Falls(FCtx& C)
 	}
 	for (int32 e = -1; e <= 1; e += 2)
 	{
-		const FVector R = Lip - Flow * 200.f + Side * (Wd * 0.5f + 80.f) * e;
-		C.B.Rock(e + 3, FVector(220.f, 160.f, 120.f), FVector(R.X, R.Y, C.G(R.X, R.Y) - 60.f), FRotator(0.f, Flow.Rotation().Yaw + 30.f * e, 0.f), SkRimColour('2', 0.3f) * 0.6f, true, 30.f);
+		const FVector R = Lip - Flow * 200.f + Side * (Lp * 0.5f + 80.f) * e;
+		const float Rz = C.G(R.X, R.Y);
+		C.B.Rock(e + 3, FVector(220.f, 160.f, 120.f), FVector(R.X, R.Y, (Rz > Lip.Z - 1500.f ? Rz : float(Lip.Z)) - 60.f), FRotator(0.f, Flow.Rotation().Yaw + 30.f * e, 0.f), SkRimColour('2', 0.3f) * 0.6f, true, 30.f);
 	}
 	if (A->GetNetMode() == NM_DedicatedServer) return;
 	// The sheet in tiers: the jet's arc out from the lip (never back in) while it is clear of the rock; where a ledge or a
@@ -431,7 +437,7 @@ void WRSkyParts::Falls(FCtx& C)
 	// next tier starting 1.8 m out from it. (Kept 1.8 m out step by step, it slid out sideways in a long white shelf.)
 	TArray<TArray<FVector>> Tiers;
 	TArray<TArray<float>> TierT;
-	const float Sheet = FMath::Min(Drop * 0.4f, 9000.f);
+	const float Sheet = FMath::Min(Drop * 0.85f, 19000.f);
 	const int32 Steps = 30;
 	float Reach = Edge + 60.f;
 	int32 Slid = 0;
@@ -493,8 +499,8 @@ void WRSkyParts::Falls(FCtx& C)
 					const float T = TierT[tr][i];
 					// Spreads as it falls (the jet loosens), its edges ragged and swaying in and out a little down its length; thin
 					// where a lower tier starts pouring off a ledge, thinning away into strands at its foot (vertex alpha).
-					const float Wi = Wd * WidthK * FMath::Lerp(1.f, Spread, T);
-					const float Alpha = (1.f - FMath::SmoothStep(0.72f, 1.f, T)) * (tr > 0 && i == 0 ? 0.35f : 1.f);
+					const float Wi = FMath::Lerp(Lp, Wd, FMath::SmoothStep(0.f, 0.3f, T)) * WidthK * FMath::Lerp(1.f, Spread, T);
+					const float Alpha = (1.f - FMath::SmoothStep(0.3f, 1.f, T)) * (tr > 0 && i == 0 ? 0.35f : 1.f);
 					for (int32 c = 0; c < Cols9; ++c)
 					{
 						const float S = float(c) / (Cols9 - 1) * 2.f - 1.f;

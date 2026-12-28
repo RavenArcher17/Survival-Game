@@ -316,6 +316,7 @@ public:
 	UPROPERTY(Replicated) FName Kind;
 	UPROPERTY(Replicated) FName Biome;
 	UPROPERTY(Replicated) FString Title;
+	UPROPERTY(Replicated) uint8 Grade = 0;   // a cavern's: 1 a timber chest, 2 its great chest, treasure spilled round it (0: a stone coffer)
 	UPROPERTY(ReplicatedUsing=OnRep_Taken) bool bTaken = false;
 	TMap<FName, int32> Items;
 	FString Lore;

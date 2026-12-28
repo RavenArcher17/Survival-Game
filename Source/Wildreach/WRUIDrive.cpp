@@ -133,16 +133,17 @@ namespace WRUIDrive
 		OutButton = Target.IsValid() ? FString::Printf(TEXT("button hovered=%d pressed=%d captured=%d enabled=%d"), bHovered, bPressed, bHeld, Target->IsEnabled()) : TEXT("no button");
 	}
 
-	void Press(const FKey& Key)
+	void Press(const FKey& Key, bool bShift = false)
 	{
+		const FModifierKeysState Mods(bShift, false, false, false, false, false, false, false, false);
 		FSlateApplication& App = FSlateApplication::Get();
 		const uint32* KeyCodePtr = nullptr;
 		const uint32* CharCodePtr = nullptr;
 		FInputKeyManager::Get().GetCodesFromKey(Key, KeyCodePtr, CharCodePtr);
 		const uint32 KeyCode = KeyCodePtr ? *KeyCodePtr : 0, CharCode = CharCodePtr ? *CharCodePtr : 0;
 		const uint32 User = FSlateApplication::CursorUserIndex;
-		App.ProcessKeyDownEvent(FKeyEvent(Key, FModifierKeysState(), User, false, CharCode, KeyCode));
-		if (CharCode >= 32) App.ProcessKeyCharEvent(FCharacterEvent(TCHAR(CharCode), FModifierKeysState(), User, false));
+		App.ProcessKeyDownEvent(FKeyEvent(Key, Mods, User, false, CharCode, KeyCode));
+		if (CharCode >= 32 && !bShift) App.ProcessKeyCharEvent(FCharacterEvent(TCHAR(CharCode), FModifierKeysState(), User, false));
 		App.ProcessKeyUpEvent(FKeyEvent(Key, FModifierKeysState(), User, false, CharCode, KeyCode));
 	}
 
@@ -348,7 +349,7 @@ namespace WRUIDrive
 				UE_LOG(LogWildreach, Log, TEXT("KEY %s held %.2f s"), *Key.ToString(), Seconds);
 				return;
 			}
-			Press(Key);
+			Press(Key, Args.Num() >= 2 && Args[1] == TEXT("shift"));   // WRKey Slash shift: "?"
 			UE_LOG(LogWildreach, Log, TEXT("KEY %s"), *Key.ToString());
 		}));
 

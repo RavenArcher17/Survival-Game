@@ -485,6 +485,34 @@ if want("caverock"):
     lum = expr(unreal.MaterialExpressionDotProduct)
     link(grain, lum, "A")
     link(const3((0.3, 0.59, 0.11)), lum, "B")
+    lum = mul(lum, k=1.6)
+    # The floor is what fell and washed in, not the wall's rock laid flat (12-28: the rock's long strata over a hall's
+    # floor read as wood grain): grit and earth, drifts of broken stone, the bedrock through it here and there. Each one's
+    # brightness is taken over its own average (its smallest mip), so the mesh's colour keeps its level.
+    fxy = mask(wp, "r", "g")
+    fvar = "Extra/TEX_MWAM_Variation_msk"
+    f1, f2 = mask(sample(fvar, mul(fxy, k=1.0 / 1900.0)), "r"), mask(sample(fvar, mul(fxy, k=1.0 / 530.0)), "g")
+
+    def even(path, uv):
+        fine, mean = sample(path, uv), sample(path, uv)
+        mean.set_editor_property("mip_value_mode", unreal.TextureMipValueMode.TMVM_MIP_LEVEL)
+        mean.set_editor_property("const_mip_value", 12)
+        out = []
+        for s in (fine, mean):
+            d = expr(unreal.MaterialExpressionDotProduct)
+            link(mask(s, "r", "g", "b"), d, "A")
+            link(const3((0.3, 0.59, 0.11)), d, "B")
+            out.append(d)
+        return op(unreal.MaterialExpressionDivide, out[0], add(out[1], expr(unreal.MaterialExpressionConstant, r=0.002)))
+
+    uv_grit, uv_scree = mul(fxy, k=1.0 / 210.0), mul(fxy, k=1.0 / 260.0)
+    scree = sat(mul(op(unreal.MaterialExpressionSubtract, add(mul(f1, k=0.6), mul(f2, k=0.4)), const_b=0.47), k=9.0))
+    bare = sat(mul(op(unreal.MaterialExpressionSubtract, None, add(mul(f1, k=0.5), mul(f2, k=0.5)), const_a=0.4), k=9.0))
+    floor_l = lerp(mul(even("Ground/TEX_MWAM_Dirt_col", uv_grit), k=0.62), mul(even("Ground/TEX_MWAM_Stones_col", uv_scree), k=0.7), scree)
+    floor_l = lerp(floor_l, lum, mul(bare, k=0.65))
+    floor_n = lerp(sample("Ground/TEX_MWAM_Dirt_nrm", uv_grit), sample("Ground/TEX_MWAM_Stones_nrm", uv_scree), scree)
+    on_floor = sat(mul(op(unreal.MaterialExpressionSubtract, mask(n, "b"), const_b=0.62), k=5.0))
+    lum = lerp(lum, floor_l, on_floor)
     vc = expr(unreal.MaterialExpressionVertexColor)
     uv1 = expr(unreal.MaterialExpressionTextureCoordinate, coordinate_index=1)
     warp = mask(sample("Extra/TEX_MWAM_Variation_msk", mul(append(add(mask(wp, "r"), mask(wp, "g")), mask(wp, "b")), k=1.0 / 1400.0)), "r")
@@ -499,10 +527,12 @@ if want("caverock"):
     h = mask(uv1, "r")
     lines = mul(mul(lines, sat(mul(op(unreal.MaterialExpressionSubtract, None, nz, const_a=0.5), k=4.0))),
                 mul(sat(mul(op(unreal.MaterialExpressionSubtract, h, const_b=0.3), k=3.0)), sat(mul(op(unreal.MaterialExpressionSubtract, None, h, const_a=3.0), k=2.0))))
-    base = mul(mul(mask(vc, "r", "g", "b"), mul(lum, k=1.6)), add(mul(lines, k=0.3), expr(unreal.MaterialExpressionConstant, r=1.0)))
+    base = mul(mul(mask(vc, "r", "g", "b"), lum), add(mul(lines, k=0.3), expr(unreal.MaterialExpressionConstant, r=1.0)))
     # Glazed rock is satin, not a mirror: the near lights silvered whole walls at the mesh's own roughness.
     rough = lerp(expr(unreal.MaterialExpressionConstant, r=0.55), expr(unreal.MaterialExpressionConstant, r=1.0), vc_alpha(vc))
-    normal = normalized(add(add(n, tri_bump("Ground/TEX_MWAM_Rock_nrm", big, w, 1.0)), tri_bump("Ground/TEX_MWAM_Rock_nrm", small, w, 0.55)))
+    wall_b = add(tri_bump("Ground/TEX_MWAM_Rock_nrm", big, w, 1.0), tri_bump("Ground/TEX_MWAM_Rock_nrm", small, w, 0.55))
+    floor_b = append(mul(mask(floor_n, "r", "g"), k=1.0), expr(unreal.MaterialExpressionConstant, r=0.0))
+    normal = normalized(add(n, lerp(wall_b, floor_b, on_floor)))
     # Standing water (UV1.y = how far under a puddle's waterline + 0.3 m; the mesh changes it linearly across each
     # triangle, so here the level water's edge falls exactly where it meets the rock): a wet band just over the line, and
     # under it the rock dark through the water beneath a level, mirror-smooth top (its normal straight up whatever the
@@ -573,7 +603,12 @@ return sqrt(D2) - sqrt(D1);
         unreal.log_error(f"[Wildreach] caverock: EyeAdaptationInverse inputs not connected ({ok_l} {ok_a})")
     # (the crust darker in the cracks' lines: they're gaps)
     base = mul(base, op(sub, None, mul(sat(mul(add(core, mul(nline, sat(mul(op(sub, heat, const_b=0.35), k=2.5)))), k=1.0)), k=0.8), const_a=1.0))
-    finish(base, normal, rough, emissive=mul(ember, steady),
+    # A breath of light in the rock itself ("Ambient", a colour: none unless the mesh asks), more on what faces up: in a
+    # hall 40 m across the lamps leave the roof and the far walls black, and a shape you can't see isn't a big cave.
+    amb = expr(unreal.MaterialExpressionVectorParameter, parameter_name="Ambient", default_value=unreal.LinearColor(0.0, 0.0, 0.0, 0.0))
+    amb = mul(mul(base, mask(amb, "r", "g", "b")), add(add(mul(mask(normal, "b"), k=0.25), expr(unreal.MaterialExpressionConstant, r=0.55)),
+                                                    mul(op(sub, None, nz, const_a=1.0), k=0.75)))   # (most on what stands: the lamps are under the roof's stone teeth and over the floor)
+    finish(base, normal, rough, emissive=add(mul(ember, steady), amb),
            specular=lerp(expr(unreal.MaterialExpressionConstant, r=0.35), expr(unreal.MaterialExpressionConstant, r=0.3), water))
 
 if want("caveice"):
@@ -593,12 +628,15 @@ if want("caveice"):
     side = append(add(mask(wp, "r"), mask(wp, "g")), mask(wp, "b"))
     warp = mask(sample("Extra/TEX_MWAM_Variation_msk", mul(side, k=1.0 / 1500.0)), "r")
     knots = mask(sample("Extra/TEX_MWAM_Variation_msk", mul(side, k=1.0 / 420.0)), "g")
+    fade = mask(sample("Extra/TEX_MWAM_Variation_msk", mul(side, k=1.0 / 3300.0)), "b")
     f = expr(unreal.MaterialExpressionFrac)
-    link(add(mul(mask(wp, "b"), k=1.0 / 115.0), mul(warp, k=1.4)), f)
+    link(add(mul(mask(wp, "b"), k=1.0 / 170.0), mul(warp, k=2.2)), f)
     tri_wave = expr(unreal.MaterialExpressionAbs)
     link(op(unreal.MaterialExpressionSubtract, mul(f, k=2.0), const_b=1.0), tri_wave)
     strata = sat(mul(op(unreal.MaterialExpressionSubtract, tri_wave, const_b=0.25), k=2.0))
-    ice_c = lerp(lin((70, 128, 196)), lin((176, 214, 240)), strata)
+    # (the bands soft, and gone over half the walls: 12-28, with the haze out of the halls they stood out as zebra stripes)
+    strata = lerp(expr(unreal.MaterialExpressionConstant, r=0.55), strata, sat(mul(op(unreal.MaterialExpressionSubtract, fade, const_b=0.35), k=2.2)))
+    ice_c = lerp(lin((92, 146, 202)), lin((158, 200, 232)), strata)
     ice_c = lerp(ice_c, lin((40, 92, 170)), mul(sat(mul(op(unreal.MaterialExpressionSubtract, knots, const_b=0.55), k=3.0)), k=0.45))
     fd = expr(unreal.MaterialExpressionFrac)
     link(add(mul(mask(wp, "b"), k=1.0 / 380.0), mul(warp, k=0.7)), fd)

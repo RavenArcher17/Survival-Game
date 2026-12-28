@@ -525,3 +525,32 @@ void WRBeds::LoadDefault(AWRPlayerState* PS, const TSharedPtr<FJsonObject>& Json
 	}
 	UE_LOG(LogWildreach, Log, TEXT("BEDS %s's bed at %s is gone"), *PS->GetPlayerName(), *At.ToCompactString());
 }
+
+#if !UE_BUILD_SHIPPING
+/** WRShrines [n]: every boss's shrine-stone and whether you'd wake clear of it; with n, rest at that one (then WRKillMe). */
+static FAutoConsoleCommandWithWorldAndArgs GWRShrinesCmd(TEXT("WRShrines"), TEXT("Testing: check where each shrine-stone wakes you; WRShrines 3 rests at the third"),
+	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+	{
+		const APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr;
+		ACharacter* Me = PC ? Cast<ACharacter>(PC->GetPawn()) : nullptr;
+		if (!Me) return;
+		const float Half = Me->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+		int32 n = 0;
+		for (TActorIterator<AWRRunbackStone> It(World); It; ++It)
+		{
+			++n;
+			if (Args.Num() > 0 && FCString::Atoi(*Args[0]) != n) continue;
+			AActor* Spot = SpotByStone(*It, Half, 5.f);
+			const FVector At = Spot ? Spot->GetActorLocation() : FVector::ZeroVector;
+			FCollisionQueryParams Q(SCENE_QUERY_STAT(WRShrines), false);
+			const bool bBlocked = World->OverlapBlockingTestByChannel(At, FQuat::Identity, ECC_Pawn, FCollisionShape::MakeCapsule(34.f, Half - 2.f), Q);
+			UE_LOG(LogWildreach, Log, TEXT("SHRINE %d %s stone %s wakes %.0f cm off, %.0f cm up, %s"), n, *StoneBossName(*It), *It->GetActorLocation().ToCompactString(),
+				FVector::Dist2D(At, It->GetActorLocation()), At.Z - Half - It->GetActorLocation().Z, bBlocked ? TEXT("BLOCKED") : TEXT("clear"));
+			if (Args.Num() > 0)
+			{
+				if (AWRPlayerState* PS = Me->GetPlayerState<AWRPlayerState>()) { PS->BoundStones.AddUnique(*It); PS->RespawnPoint = *It; }
+				Me->SetActorLocation(At + FVector(0.f, 0.f, 10.f), false, nullptr, ETeleportType::TeleportPhysics);
+			}
+		}
+	}));
+#endif

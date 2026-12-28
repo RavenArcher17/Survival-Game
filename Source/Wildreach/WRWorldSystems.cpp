@@ -1346,7 +1346,44 @@ void UWRWorldSystems::PlaceCaveCaches()
 		if (!D.bHeightfield || D.Caves.Num() == 0 || !WRLand::IsLive(D)) continue;
 		for (const FWRLandCave& C : D.Caves)
 		{
-			if (C.bRoom || !C.bHasCache) continue;
+			if (C.bRoom) continue;
+			// A cavern's chests: one or two along its ways and the great chest behind the lair's guardian.
+			for (int32 k = 0; k < C.Chests.Num(); ++k)
+			{
+				const FWRLandCave::FChest& Q = C.Chests[k];
+				const FTransform CT(FRotator(0.f, Q.Yaw, 0.f), D.ToWorld(FVector2D(Q.At), Q.At.Z) + FVector(0.f, 0.f, 5.f), FVector(Q.Tier > 1 ? 1.35f : 1.f));
+				AWRWorldCache* Box = World->SpawnActorDeferred<AWRWorldCache>(AWRWorldCache::StaticClass(), CT, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+				if (!Box) continue;
+				Box->Kind = TEXT("chest");
+				Box->Biome = C.Biome;
+				Box->Grade = Q.Tier > 1 ? 2 : 1;
+				FString Of = C.Name.IsEmpty() ? C.Id.ToString() : C.Name;
+				if (Of.StartsWith(TEXT("the "))) Of = TEXT("The ") + Of.Mid(4);
+				Box->Title = Q.Tier > 1 ? FString::Printf(TEXT("%s: the great chest"), *Of) : FString::Printf(TEXT("%s: chest %d"), *Of, k + 1);
+				struct FLoot { const TCHAR* Essence; const TCHAR* Gem; const TCHAR* Own; int32 OwnN; const TCHAR* Lore; };
+				static const TMap<FName, FLoot> Loot = {
+					{ TEXT("volcanic"), { TEXT("ember_essence"), TEXT("gem_ruby"), TEXT("obsidian"), 6, TEXT("The lid is scorched on the inside: whatever was kept here was kept hot.") } },
+					{ TEXT("tundra"), { TEXT("frost_essence"), TEXT("gem_topaz"), TEXT("thick_hide"), 4, TEXT("Rimed shut. The hands that packed it wore fur, and counted twice.") } },
+					{ TEXT("forest"), { TEXT("verdant_essence"), TEXT("gem_topaz"), TEXT("honey"), 3, TEXT("Roots have grown round the feet of it and been cut back, more than once.") } },
+					{ TEXT("swamp"), { TEXT("blood_essence"), TEXT("gem_onyx"), TEXT("bog_iron"), 6, TEXT("Peat-black oak, sound as the day it was sunk. Someone meant to be a long time.") } },
+					{ TEXT("storm_peaks"), { TEXT("storm_essence"), TEXT("gem_amethyst"), TEXT("copper_ingot"), 5, TEXT("Copper bands, every one of them green, every one of them earthed to the rock.") } },
+					{ TEXT("desert"), { TEXT("radiant_essence"), TEXT("gem_ruby"), TEXT("gold_flakes"), 6, TEXT("Sealed with wax and a sun's face. The wax is unbroken; the sand got in anyway.") } },
+					{ TEXT("wasteland"), { TEXT("void_essence"), TEXT("gem_onyx"), TEXT("voidglass"), 4, TEXT("It weighs the same full as empty. You check twice.") } },
+				};
+				const FLoot* Lt = Loot.Find(C.Biome);
+				if (!Lt) Lt = Loot.Find(TEXT("forest"));
+				TMap<FName, int32> In;
+				if (Q.Tier > 1) In = { { TEXT("steel_ingot"), 6 }, { TEXT("silver_ingot"), 4 }, { Lt->Gem, 2 }, { Lt->Essence, 4 }, { Lt->Own, Lt->OwnN * 2 }, { TEXT("upgrade_shard"), 3 }, { TEXT("gold_coin"), 40 }, { TEXT("greater_healing_potion"), 2 } };
+				else In = { { TEXT("iron_ingot"), 4 }, { Lt->Gem, 1 }, { Lt->Essence, 1 }, { Lt->Own, Lt->OwnN }, { TEXT("gold_coin"), 12 }, { k % 2 ? TEXT("recipe_scrap") : TEXT("healing_potion"), 1 } };
+				for (const TPair<FName, int32>& I : In) if (FWRItemRegistry::Get().Find(I.Key)) Box->Items.Add(I.Key, I.Value);
+				Box->Lore = Q.Tier > 1 ? Lt->Lore : TEXT("Left where a tired hand put it down, on the way up or the way back.");
+				Box->RefillHours = Q.Tier > 1 ? 168.f : 96.f;
+				const float Again = WNumOf(SavedCaches, Box->Title, -1.f);
+				if (Again >= 0.f && WGameHours(World) < Again) { Box->bTaken = true; Box->RefillAtHours = Again; }
+				Box->FinishSpawning(CT);
+				++N;
+			}
+			if (!C.bHasCache) continue;
 			const bool bIce = C.Biome == TEXT("tundra");
 			const FVector Where = D.ToWorld(FVector2D(C.CacheSpot), C.CacheSpot.Z) + FVector(0.f, 0.f, 5.f);
 			const FTransform T(FRotator(0.f, C.CacheYaw, 0.f), Where);

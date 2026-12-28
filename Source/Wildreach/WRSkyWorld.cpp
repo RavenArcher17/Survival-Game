@@ -931,25 +931,36 @@ void AWRSkyLine::BuildLook()
 	TArray<FVector> Pts;
 	const int32 N = FMath::Clamp(int32(FVector::Dist(A, B) / 300.f), 8, 120);
 	for (int32 i = 0; i <= N; ++i) Pts.Add(PointAt(float(i) / N) - GetActorLocation());
-	M.Tube(Pts, 3.f, 6, SkChainC(), 0.7f);
+	M.Tube(Pts, 5.f, 6, SkChainC(), 0.7f);
 	TArray<FVector> Spiral;
 	for (int32 i = 0; i <= N * 4; ++i)
 	{
 		const float T = float(i) / (N * 4);
 		const FVector P = PointAt(T) - GetActorLocation();
-		Spiral.Add(P + FVector(FMath::Cos(i * 1.3f) * 4.f, FMath::Sin(i * 1.3f) * 4.f, 0.f));
+		Spiral.Add(P + FVector(FMath::Cos(i * 1.3f) * 6.5f, FMath::Sin(i * 1.3f) * 6.5f, 0.f));
 	}
-	M.Tube(Spiral, 1.2f, 4, SkSRGB(0xE8, 0xEE, 0xF2) * 0.6f, 0.9f);
+	M.Tube(Spiral, 2.f, 4, SkSRGB(0xE8, 0xEE, 0xF2) * 0.6f, 0.9f);
 	UProceduralMeshComponent* P = NewObject<UProceduralMeshComponent>(this);
 	P->SetupAttachment(GetRootComponent());
 	P->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	P->RegisterComponent();
 	M.ApplyTo(P);
+	LineLook = P;
 }
 
 void AWRSkyLine::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	if (LineLook)
+	{
+		if (const APlayerController* PC = GetWorld()->GetFirstPlayerController())
+		{
+			FVector View; FRotator Look;
+			PC->GetPlayerViewPoint(View, Look);
+			const bool bNear = FMath::PointDistToSegment(View, A, B) < WRTune(TEXT("skyWorld.line.drawRange"), 14000.f);
+			if (LineLook->IsVisible() != bNear) LineLook->SetVisibility(bNear);
+		}
+	}
 	if (!HasAuthority()) return;
 	// Holds every climber on the line: 3 m/s up or down by their move input, no stamina; Jump lets go; a hit knocks
 	// them off. The pawn is placed by the server (its movement replicates as any does).
@@ -1921,8 +1932,40 @@ AWRSkyShard* UWRSkyWorld::ShardNear(const FVector& At, float Reach) const
 	return nullptr;
 }
 
+void UWRSkyWorld::StepShadows()
+{
+	// (12-28, Raven by the Sun Colossus: "a giant circle of shadow, and if I look up it disappears". An island half a
+	// kilometre up threw its whole shadow on the desert, hard-edged and black under the moon, nothing in sight to throw it;
+	// so far up the real one would be a faint blur. Up among them they shade each other and what stands on them.)
+	UWorld* W = GetWorld();
+	APlayerController* PC = W ? W->GetFirstPlayerController() : nullptr;
+	if (!PC || !PC->IsLocalController() || W->GetNetMode() == NM_DedicatedServer) return;
+	FVector At; FRotator Look;
+	PC->GetPlayerViewPoint(At, Look);
+	bShadowsUp = At.Z > (bShadowsUp ? 43000.f : 46000.f);
+	int32 Left = 2;      // (a few a frame: each part's drawing is set up again)
+	for (TActorIterator<AWRSkyScenery> It(W); It && Left > 0; ++It)
+	{
+		// (one new since it was last looked at has every part casting; one still building is looked at again when it's done)
+		// (what stands on the land under them, the chain cliffs and the lifts' feet, keeps its own)
+		if (!It->bLookDone || It->GetActorLocation().Z < 45000.f) continue;
+		bool& bHas = ShadowsOf.FindOrAdd(*It, true);
+		if (bHas == bShadowsUp) continue;
+		bHas = bShadowsUp;
+		--Left;
+		static const FName Casts(TEXT("WRSkyCasts"));
+		TInlineComponentArray<UPrimitiveComponent*> Parts(*It);
+		for (UPrimitiveComponent* P : Parts)
+		{
+			if (!bShadowsUp && P->CastShadow) { P->ComponentTags.AddUnique(Casts); P->SetCastShadow(false); }
+			else if (bShadowsUp && P->ComponentHasTag(Casts)) P->SetCastShadow(true);
+		}
+	}
+}
+
 void UWRSkyWorld::Tick(float DeltaTime)
 {
+	StepShadows();
 	Super::Tick(DeltaTime);
 	StepBuild();
 	// (the grass grows on whatever islands are up: the waking isles before the rest)

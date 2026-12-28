@@ -493,7 +493,7 @@ namespace WRReportDetail
 		// Alone, the world waits while you write (a client can't stop the others' game, nor a host with someone in it).
 		UWorld* World = PC->GetWorld();
 		const bool bAlone = World && (World->GetNetMode() == NM_Standalone || (World->GetNetMode() == NM_ListenServer && World->GetGameState() && World->GetGameState()->PlayerArray.Num() <= 1));
-		if (bAlone && !SWRMainMenu::IsOpen() && !UGameplayStatics::IsGamePaused(World))
+		if (bAlone && !SWRMainMenu::IsOpen() && !UGameplayStatics::IsGamePaused(World) && !FParse::Param(FCommandLine::Get(), TEXT("wrbot")))   // (a bot's clock would stop with it)
 		{
 			Draft->bPaused = UGameplayStatics::SetGamePaused(World, true);
 		}

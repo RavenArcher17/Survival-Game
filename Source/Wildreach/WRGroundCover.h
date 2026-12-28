@@ -30,9 +30,37 @@ public:
 	/** Every cell is grown again (the table reloaded, a base built or pulled down in it). */
 	void Regrow() { bAgain = true; }
 	bool IsReady() const { return bReady; }
+	/** This world's cover, ready to grow; null where there is none (the old map, a machine that doesn't draw). */
+	static AWRGroundCover* Find(const UWorld* World);
 
 	/** What a patch is. */
 	enum EKind : uint8 { Lawn, Tussock, Mat, Flower, Pebbles, Leaves, Kinds };
+
+	// ---- the same patches on ground that isn't the island's own (the sky islands' tops, WRSkyCover) ----
+
+	/** Patches put together before they're drawn: each one's place and its seven numbers (M_GroundGrass). */
+	struct FPatchSet
+	{
+		TArray<FTransform> Xf[Kinds * 3];
+		TArray<float> Data[Kinds * 3];
+		void Add(EKind Kind, int32 Variant, const FTransform& At, const FLinearColor& Col, const FLinearColor& Second, float Amount);
+	};
+	/** The ground at a spot (cm in its actor's frame): its colour, its layers (HfLayers' six), how thick grass grows (0..1),
+	 *  its wildflowers (0..1) and their colour. */
+	struct FSpot
+	{
+		FLinearColor Col = FLinearColor::White;
+		float Layers[6] = { 0.f, 0.f, 0.f, 1.f, 0.f, 0.f };
+		float Grass = 1.f, Flowers = 0.f;
+		FLinearColor Petal = FLinearColor::White;
+		bool bNo = false;
+	};
+	/** Grow a square of it by a row of Data/ground_cover.json. */
+	void GrowOn(FPatchSet& Set, FName Row, const FVector2D& Origin, float Size, int32 Seed, TFunctionRef<FSpot(const FVector2D&)> At, TFunctionRef<float(const FVector2D&)> ZAt) const;
+	/** Draw them on an actor (in its frame). Lod -1: each by its size on screen, seen as far as Cull (a lip's fringe). */
+	void Put(const FPatchSet& Set, AActor* On, int32 Lod, float Cull, TArray<TWeakObjectPtr<UInstancedStaticMeshComponent>>& Out);
+	/** Which detail a patch this far off (m) is drawn in, given what it has now. */
+	static int32 LodFor(float Away, int32 Have);
 
 protected:
 	virtual void BeginPlay() override;
@@ -66,6 +94,7 @@ private:
 	UPROPERTY() TArray<TObjectPtr<UStaticMesh>> Meshes;                 // Kinds x Variants
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> SoftMat;              // grass, leaves, flowers: swayed
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> HardMat;              // pebbles: still, no light through
+	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> FarMat;               // the soft one, not faded with distance (a lip's fringe)
 	TMap<FIntPoint, FCell> Cells;
 	TMap<FIntPoint, TArray<FClear>> Clears;
 	TMap<FIntPoint, int32> PieceCount;

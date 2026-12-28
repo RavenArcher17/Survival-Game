@@ -39,6 +39,7 @@
 #include "Engine/SkyLight.h"
 #include "Engine/PostProcessVolume.h"
 #include "EngineUtils.h"
+#include "WRLandCaves.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
 #include "Engine/GameViewportClient.h"
@@ -200,6 +201,8 @@ namespace WRSkyDetail
 			FVector HitAt, HitN;
 			float T = 0.f;
 			if (!FMath::LineExtentBoxIntersection(P->Bounds.GetBox(), O, E, FVector::ZeroVector, HitAt, HitN, T)) continue;
+			// (the pooled effects' and the debug lines' boxes hold everything: never what was asked)
+			if (P->GetClass()->GetName().Contains(TEXT("FxSprite")) || P->GetClass()->GetName().Contains(TEXT("LineBatch")) || P->GetClass()->GetName().Contains(TEXT("GameplayDebugger"))) continue;
 			if (UProceduralMeshComponent* PM = Cast<UProceduralMeshComponent>(P))
 			{
 				const FTransform Tr = PM->GetComponentTransform();
@@ -245,6 +248,7 @@ namespace WRSkyDetail
 			Found.Add({ float(FVector::Dist(O, HitAt)), FString::Printf(TEXT("%s %s / %s mat %s (bounds)"), *P->GetClass()->GetName(), *GetNameSafe(P->GetOwner()), *P->GetName(), *MatName(P)) });
 		}
 		Found.Sort([](const FFound& A, const FFound& B) { return A.D < B.D; });
+		for (TActorIterator<AWRLandCaves> Lc(World); Lc; ++Lc) Lines.Append(Lc->RayLines(O, (E - O).GetSafeNormal()));
 		for (int32 i = 0; i < FMath::Min(14, Found.Num()); ++i) Lines.Add(FString::Printf(TEXT("%.0f cm %s"), Found[i].D, *Found[i].What));
 		return Lines;
 	}
@@ -940,7 +944,7 @@ void AWRSky::ApplyAtmosphere(float DeltaSeconds, float Daylight)
 			const float BeltThick = bRoundIsland ? BeltAir * T.Num(TEXT("sky.weatherSkyTint"), 0.9f) : 0.f;
 			const float Thick = FMath::Max(WeatherThick, BeltThick);
 			// (and none of the sky's light in the catacombs' air: it lit their haze as the open sky's by day)
-			const float AmbientOff = FMath::Max(Thick, GraveUnder);
+			const float AmbientOff = FMath::Max3(Thick, GraveUnder, LandUnder);   // (nor in the round island's caves)
 			if (FMath::Abs(AmbientOff - WeatherSkySet) > 0.004f)
 			{
 				WeatherSkySet = AmbientOff;
@@ -1051,6 +1055,30 @@ void AWRSky::ApplyAtmosphere(float DeltaSeconds, float Daylight)
 			F->SetFogDensity(FMath::Lerp(F->FogDensity, FMath::Min(F->FogDensity, Want), LayerUnder));
 			F->SetFogInscatteringColor(FMath::Lerp(F->FogInscatteringLuminance, SRGB(TEXT("sky.caveFogColor"), FColor(16, 16, 20)), LayerUnder));
 			F->SetDirectionalInscatteringColor(F->DirectionalInscatteringLuminance * (1.f - LayerUnder));
+		}
+		// The round island's own caves the same (12-28: the day's haze of the land overhead stood in them, so every hall's
+		// far side was one flat grey and nothing in it had a shadow): the dark between the lights, with a breath of the
+		// colour of the light that lives there. Eased, as a cave is walked in and out of.
+		{
+			const FWRLandCave* Which = nullptr;
+			const bool bIn = bRoundIsland && WRLand::InLandCave(View, 150.f, &Which) && Which;
+			LandUnder = FMath::FInterpTo(LandUnder, bIn ? 1.f : 0.f, DeltaSeconds, T.Num(TEXT("crystalWorld.sky.caveFadeSpeed"), 1.5f));
+			if (bIn)
+			{
+				const FName Bm = Which->Biome;
+				const FColor C = Bm == TEXT("volcanic") ? FColor(38, 23, 16) : Bm == TEXT("tundra") ? FColor(26, 40, 62) : Bm == TEXT("forest") ? FColor(16, 32, 25) : Bm == TEXT("swamp") ? FColor(15, 33, 33)
+					: Bm == TEXT("storm_peaks") ? FColor(26, 25, 42) : Bm == TEXT("desert") ? FColor(42, 32, 20) : Bm == TEXT("wasteland") ? FColor(28, 18, 42) : FColor(20, 26, 32);
+				const FLinearColor Lc = FLinearColor::FromSRGBColor(C) * T.Num(TEXT("sky.landCaveFogBright"), 1.f);
+				LandUnderColor = LandUnder < 0.05f ? Lc : FMath::Lerp(LandUnderColor, Lc, FMath::Clamp(DeltaSeconds * 1.5f, 0.f, 1.f));
+			}
+			if (LandUnder > 0.001f)
+			{
+				const float AtView = FMath::Pow(2.f, -F->FogHeightFalloff * 0.001f * float(View.Z - F->GetComponentLocation().Z));
+				const float Want = T.Num(TEXT("sky.landCaveFogDensity"), 0.016f) / FMath::Max(AtView, 0.01f);
+				F->SetFogDensity(FMath::Lerp(F->FogDensity, Want, LandUnder));
+				F->SetFogInscatteringColor(FMath::Lerp(F->FogInscatteringLuminance, LandUnderColor, LandUnder));
+				F->SetDirectionalInscatteringColor(F->DirectionalInscatteringLuminance * (1.f - LandUnder));
+			}
 		}
 		if (GraveMist > 0.001f && !WRSwamp::IsLive())
 		{

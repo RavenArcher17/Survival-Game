@@ -48,6 +48,9 @@ public:
 	float Radius = 250.f;
 	float DamagePerSecond = 8.f;
 	FName Kind = TEXT("lava");   // lava, flood, ice
+	/** An oval: its half-width across its own Y, a part of Radius (1: round); how far over or under it feet are still in it. */
+	float Across = 1.f;
+	float UpReach = 600.f;
 	/** A player's fire (a fire pot, Fire wall, Lava pool): burns the wood of buildings it touches once a second, as
 	 *  FWRRaiding's fire source for Raider (PathId: the spell's path, for its raid multiplier). */
 	bool bBurnsPieces = false;

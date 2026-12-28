@@ -7,6 +7,7 @@
 #include "WRToolMesh.h"
 #include "WRBuildLookKit.h"
 #include "Components/CapsuleComponent.h"
+#include "PhysicsEngine/BodySetup.h"
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -20,6 +21,8 @@
 #include "GameFramework/PlayerController.h"
 #include "Camera/PlayerCameraManager.h"
 #include "WRGraveLook.h"
+#include "WRBoss.h"
+#include "WRForestHazards.h"
 
 namespace WRLandCavesImpl
 {
@@ -58,8 +61,9 @@ namespace WRLandCavesImpl
 	}
 	/** Radius(t) along Length from Base toward Dir (t 0..1); Lump = how far from round (0.1 smooth .. 0.3 knobbly). */
 	void LcLathe(FLcGrown& M, const FVector& Base, const FVector& Dir, float Length, TFunctionRef<float(float)> Radius, int32 Rings, int32 Sides,
-		uint32 Seed, float Bend, float Lump, const FColor& Col, const FVector2D& U1, const FVector2D& U2)
+		uint32 Seed, float Bend, float Lump, const FColor& Col, const FVector2D& U1, const FVector2D& U2, float TipDense = 1.f)
 	{
+		// (TipDense over 1: the rings closer together toward its end, where a round top needs them)
 		const FVector Ax = Dir.GetSafeNormal();
 		const FVector Ref = FMath::Abs(Ax.Z) > 0.9f ? FVector::ForwardVector : FVector::UpVector;
 		const FVector AY = FVector::CrossProduct(Ax, Ref).GetSafeNormal(), AZ = FVector::CrossProduct(Ax, AY);
@@ -68,9 +72,9 @@ namespace WRLandCavesImpl
 		const int32 First = M.V.Num();
 		for (int32 r = 0; r <= Rings; ++r)
 		{
-			const float T = float(r) / Rings;
+			const float T = TipDense > 1.f ? 1.f - FMath::Pow(1.f - float(r) / Rings, TipDense) : float(r) / Rings;
 			const float Rad = FMath::Max(0.f, Radius(T));
-			const float dT = 0.5f / Rings;
+			const float dT = TipDense > 1.f ? FMath::Max(0.004f, 0.5f / Rings * FMath::Pow(1.f - float(r) / Rings, TipDense - 1.f)) : 0.5f / Rings;
 			const float Slope = (Radius(FMath::Min(1.f, T + dT)) - Radius(FMath::Max(0.f, T - dT))) / (2.f * dT * Length);
 			const FVector Centre = Base + Ax * (T * Length) + BendDir * (Bend * T * T);
 			const float P1 = LcHash(Seed, r, 1) * 6.28f, P2 = LcHash(Seed, r / 2, 2) * 6.28f;
@@ -128,9 +132,16 @@ namespace WRLandCavesImpl
 		}
 		return FIntPoint(I, J);
 	}
+	/** The caves near a cube and, of a cavern's many shapes, those near it (empty: all of them). */
+	struct FLcNear : TArray<int32>
+	{
+		FLcNear() {}
+		FLcNear(std::initializer_list<int32> In) : TArray<int32>(In) {}
+		TMap<int32, TArray<int32>> Shapes;
+	};
 	/** The brows' rock at a world point (cm, negative inside; huge where there's none): a rough ellipsoid each, the rock
 	 *  noise on it. */
-	float LcBrow(const FWRLandDef* L, const TArray<int32>& Caves, const FVector& P)
+	float LcBrow(const FWRLandDef* L, const FLcNear& Caves, const FVector& P)
 	{
 		float Best = 1.0e6f;
 		const FVector2D M = L->ToMap(P);
@@ -352,29 +363,44 @@ namespace WRLandCavesImpl
 		return true;
 	}
 	/** The caves' air at a world point (cm, negative inside), the rock's noise on the walls (less on the floor). */
-	float LcAir(const FWRLandDef* L, const TArray<int32>& Caves, const FVector& P, int32* OutCave = nullptr, float* OutFloorCm = nullptr)
+	float LcAir(const FWRLandDef* L, const FLcNear& Caves, const FVector& P, int32* OutCave = nullptr, float* OutFloorCm = nullptr)
 	{
 		const FVector2D M = L->ToMap(P);
 		const FVector Pm(M.X, M.Y, (P.Z - L->Origin.Z) / 100.f);
-		float Best = TNumericLimits<float>::Max(), Floor = 0.f, Width = 1.f;
+		float Best = TNumericLimits<float>::Max(), Floor = 0.f, Width = 1.f, Calm = 0.f;
 		int32 Which = INDEX_NONE;
 		for (int32 c : Caves)
 		{
-			float F = 0.f, W = 1.f;
-			const float A = L->Caves[c].Air(Pm, &F, &W);
-			if (A < Best) { Best = A; Floor = F; Width = W; Which = c; }
+			float F = 0.f, W = 1.f, Cm = 0.f;
+			const TArray<int32>* Only = Caves.Shapes.Num() ? Caves.Shapes.Find(c) : nullptr;
+			const float A = L->Caves[c].Air(Pm, &F, &W, &Cm, Only);
+			if (A < Best) { Best = A; Floor = F; Width = W; Calm = Cm; Which = c; }
 		}
 		if (Which == INDEX_NONE) return 1.0e6f;
 		// The rock's noise: up to 0.7 m on a big chamber's walls, less in a narrow passage (a squeeze stays passable), a
 		// little on the floors.
 		const float Wall = FMath::Clamp(0.22f * Width, 0.18f, 0.7f);
-		const float Amp = FMath::Lerp(0.12f, Wall, LcSm(0.4f, 1.6f, float(Pm.Z) - Floor));
+		const float Up = float(Pm.Z) - Floor;
+		const float Amp = FMath::Lerp(0.12f, Wall, LcSm(0.4f, 1.6f, Up) * (1.f - Calm));
+		if (L->Caves[Which].bCavern && Width > 3.f)
+		{
+			// A cavern's own (cave_check.mjs gameAir: change one, change the other): its floor swells and dips, its walls and
+			// roof stand in great lumps and bays.
+			const float K = LcSm(3.f, 9.f, Width) * (1.f - Calm);
+			Best += K * (0.42f * (1.f - LcSm(1.5f, 3.f, Up)) * LcN3(FVector(P.X / 700.f, P.Y / 700.f, 0.5f)) + 1.7f * LcSm(1.5f, 5.f, Up) * LcN3(FVector(P.X / 800.f + 3.f, P.Y / 800.f + 7.f, P.Z / 600.f + 1.f)));
+		}
 		Best += Amp * (LcN3(P / 220.f) + 0.35f * LcN3(P / 70.f + FVector(5.f, 1.f, 3.f)));
 		if (OutCave) *OutCave = Which;
 		if (OutFloorCm) *OutFloorCm = L->Origin.Z + Floor * 100.f;
 		return Best * 100.f;
 	}
 }
+
+struct AWRLandCaves::FInsideWork
+{
+	TArray<FVector> At;
+	WRLandCavesImpl::FLcGrown Rock, Glow, Soft;
+};
 
 AWRLandCaves::AWRLandCaves()
 {
@@ -454,13 +480,29 @@ void AWRLandCaves::BeginPlay()
 					for (int32 x = FMath::FloorToInt(A.X / S); x <= FMath::FloorToInt(B.X / S); ++x) Keys.Add(FIntVector(x, y, z));
 		}
 	}
+	// (12-27) A cube wholly under the ground's surface (no mouth, no skylight, nothing the land doesn't draw) waits until
+	// someone is near it, and goes again when they leave (Refresh): the caverns are too big to stand everywhere at once.
+	if (WRTune(TEXT("landCaves.stream"), 1.f) > 0.f)
+	{
+		const float Q = Land->HfStep * 100.f;
+		for (auto It = Keys.CreateIterator(); It; ++It)
+		{
+			const FVector O(It->X * S, It->Y * S, It->Z * S);
+			float Low = TNumericLimits<float>::Max();
+			for (float Y = -Q; Y <= S + Q; Y += Q) for (float X = -Q; X <= S + Q; X += Q) Low = FMath::Min(Low, WRLandCavesImpl::LcGroundZ(Land, O.X + X, O.Y + Y));
+			if (O.Z + S > Low - 300.f || WallKeys.Contains(*It)) continue;
+			Deep.Add(*It);
+			It.RemoveCurrent();
+		}
+	}
 	Queue = Keys.Array();
 	int32 WallCubes = 0;
 	for (const FIntVector& K : WallKeys) if (!Keys.Contains(K)) { Queue.Add(K); ++WallCubes; }
 	UE_LOG(LogWildreach, Log, TEXT("LAND CAVES walls: %d more rock cubes round the Tundra's steep ice, after the %d the caves and crevasses need"), WallCubes, Keys.Num());
+	ShallowKeys.Append(Queue);
 	bQueued = true;
-	BuildFormations();
-	UE_LOG(LogWildreach, Log, TEXT("LAND CAVES %s: %d caves, %d rock cubes of %.0f m to build"), *Land->Id.ToString(), Land->Caves.Num(), Queue.Num(), S / 100.f);
+	Insides.SetNum(Land->Caves.Num());
+	UE_LOG(LogWildreach, Log, TEXT("LAND CAVES %s: %d caves, %d rock cubes of %.0f m to build, %d deeper ones as players come near"), *Land->Id.ToString(), Land->Caves.Num(), Queue.Num(), S / 100.f, Deep.Num());
 }
 
 void AWRLandCaves::EndPlay(const EEndPlayReason::Type Reason)
@@ -469,6 +511,8 @@ void AWRLandCaves::EndPlay(const EEndPlayReason::Type Reason)
 	// The workers touch only their own result and the land's static data: wait for them so none outlives the world.
 	for (FJob& J : InFlight) J.Task.Wait();
 	InFlight.Reset();
+	for (FInside& I : Insides) if (I.Work.IsValid()) I.Task.Wait();
+	Insides.Reset();
 	Super::EndPlay(Reason);
 }
 
@@ -489,11 +533,29 @@ void AWRLandCaves::Tick(float DeltaSeconds)
 		const AWRGameState* GS = GetWorld()->GetGameState<AWRGameState>();
 		const float Day = GS ? GS->GetDaylight() : 1.f;
 		if (IceLook) IceLook->SetScalarParameterValue(TEXT("Glow"), Day * WRTune(TEXT("landCaves.iceGlow"), 0.35f));
-		for (int32 i = 0; i < DayLights.Num(); ++i) if (DayLights[i]) DayLights[i]->SetIntensity(DayLightFull[i] * Day * WRTune(TEXT("landCaves.skyBounce"), 1.f));
+		for (int32 i = DayLights.Num() - 1; i >= 0; --i)
+		{
+			if (IsValid(DayLights[i])) { DayLights[i]->SetIntensity(DayLightFull[i] * Day * WRTune(TEXT("landCaves.skyBounce"), 1.f)); continue; }
+			DayLights.RemoveAtSwap(i);
+			DayLightFull.RemoveAtSwap(i);
+		}
 	}
-	if (bBuiltLogged) return;
+	HoldPlayers();
+	StreamClock -= DeltaSeconds;
+	if (StreamClock <= 0.f)
+	{
+		StreamClock = FMath::Max(0.05f, WRTune(TEXT("landCaves.streamEvery"), 0.25f));
+		Refresh();
+	}
+	const bool bDeepWork = WantDeep.Num() > 0 || InFlight.Num() > 0 || bInsideWork;
+	if (bBuiltLogged)
+	{
+		SetActorTickInterval(bDeepWork ? 0.f : 0.05f);
+		if (!bDeepWork) return;
+	}
 	// (12-27) 4 ms of every frame only while there's rock missing near you; the rest of the island's (minutes of it after
 	// every start) a millisecond at a time.
+	bNextNear |= WantDeep.Num() > 0 || bInsideWork;
 	const double Budget = WRTune(bNextNear ? TEXT("landCaves.msPerFrame") : TEXT("landCaves.msPerFrameFar"), bNextNear ? 4.f : 1.f) / 1000.0;
 	const double Start = FPlatformTime::Seconds();
 	for (int32 i = 0; i < InFlight.Num() && FPlatformTime::Seconds() - Start < Budget;)
@@ -501,10 +563,35 @@ void AWRLandCaves::Tick(float DeltaSeconds)
 		if (!InFlight[i].Task.IsCompleted()) { ++i; continue; }
 		const FCubePtr C = InFlight[i].Cube;
 		InFlight.RemoveAtSwap(i);
-		if (C.IsValid()) FinishCube(*C);
+		if (!C.IsValid()) continue;
+		if (FDeep* Dp = Deep.Find(C->Mesh.Key)) StandDeep(*Dp, FinishCube(*C, false));
+		else Shallow.Add(C->Mesh.Key, FinishCube(*C, false));
 	}
+	if (bInsideWork) StepInsides(Start, Budget);
 	const int32 MaxInFlight = FMath::Max(1, int32(WRTune(TEXT("landCaves.inFlight"), 4.f)));
 	const float GroundSkin = WRTune(TEXT("landCaves.groundSkin"), 120.f);
+	// (the deep rock round a player first: they may be standing in it)
+	const auto Launch = [this, GroundSkin](const FIntVector& Key)
+	{
+		FCubePtr C = MakeShared<FCube, ESPMode::ThreadSafe>();
+		C->Mesh.Key = Key;
+		const float Ce = Cell;
+		const int32 N = Cells;
+		const FVector Loc = GetActorLocation();
+		const FWRLandDef* L = Land;
+		FJob& J = InFlight.AddDefaulted_GetRef();
+		J.Cube = C;
+		J.Task = UE::Tasks::Launch(UE_SOURCE_LOCATION, [C, L, Ce, N, Loc, GroundSkin]() { ComputeCube(L, C->Mesh.Key, Ce, N, Loc, GroundSkin, *C); });
+	};
+	while (WantDeep.Num() > 0 && InFlight.Num() < MaxInFlight + 2)
+	{
+		const FIntVector K = WantDeep.Pop(EAllowShrinking::No);
+		FDeep* Dp = Deep.Find(K);
+		if (!Dp || Dp->State != 0) continue;
+		Dp->State = 1;
+		Launch(K);
+	}
+	if (bBuiltLogged) return;
 	// (nearest the view first: the queue was in no order, and a player who came straight to a cave far from the start
 	// saw the ground cut round its mouth with no rock under it, white, for the best part of a minute)
 	FVector ViewAt = FVector::ZeroVector;
@@ -526,20 +613,12 @@ void AWRLandCaves::Tick(float DeltaSeconds)
 			Queue.Swap(Next, Best);
 			bNextNear = BestD < FMath::Square(double(WRTune(TEXT("landCaves.nearRange"), 30000.f)));
 		}
-		FCubePtr C = MakeShared<FCube, ESPMode::ThreadSafe>();
-		C->Mesh.Key = Queue[Next++];
-		const float Ce = Cell;
-		const int32 N = Cells;
-		const FVector Loc = GetActorLocation();
-		const FWRLandDef* L = Land;
-		FJob& J = InFlight.AddDefaulted_GetRef();
-		J.Cube = C;
-		J.Task = UE::Tasks::Launch(UE_SOURCE_LOCATION, [C, L, Ce, N, Loc, GroundSkin]() { ComputeCube(L, C->Mesh.Key, Ce, N, Loc, GroundSkin, *C); });
+		const FIntVector K = Queue[Next++];
+		if (!Shallow.Contains(K)) Launch(K);   // (HoldPlayers may have had it built already)
 	}
 	if (IsBuilt())
 	{
 		bBuiltLogged = true;
-		SetActorTickInterval(1.f);
 		UE_LOG(LogWildreach, Log, TEXT("LAND CAVES built: %d rock meshes (%lld vertices not doubled across their two sections)"), Meshes, SplitSaved);
 	}
 }
@@ -549,13 +628,23 @@ void AWRLandCaves::ComputeCube(const FWRLandDef* L, const FIntVector& Key, float
 	using namespace WRLandCavesImpl;
 	const float S = Cell * Cells;
 	const FVector O(Key.X * S, Key.Y * S, Key.Z * S);
-	// The caves whose air comes near this cube.
-	TArray<int32> Caves;
+	// The caves whose air comes near this cube, and of a cavern's forty shapes the ones near it (12 m: past the joins, the
+	// noise and a long chamber's stretched distance, so the next cube's rock meets this one's).
+	FLcNear Caves;
+	const FBox CubeW(O - FVector(Cell * 2.f), O + FVector(S + Cell * 2.f));
+	const auto NearCube = [L, &CubeW](const FBox& Bm)
+	{
+		const FVector A = L->ToWorld(FVector2D(Bm.Min), Bm.Min.Z), B = L->ToWorld(FVector2D(Bm.Max), Bm.Max.Z + 3.f);
+		return FBox(A.ComponentMin(B), A.ComponentMax(B)).Intersect(CubeW);
+	};
 	for (int32 c = 0; c < L->Caves.Num(); ++c)
 	{
-		const FBox Bm = L->Caves[c].Bounds(9.f);
-		const FVector A = L->ToWorld(FVector2D(Bm.Min), Bm.Min.Z), B = L->ToWorld(FVector2D(Bm.Max), Bm.Max.Z + 3.f);
-		if (FBox(A.ComponentMin(B), A.ComponentMax(B)).Intersect(FBox(O - FVector(Cell * 2.f), O + FVector(S + Cell * 2.f)))) Caves.Add(c);
+		const FWRLandCave& Cv = L->Caves[c];
+		if (!NearCube(Cv.Bounds(9.f))) continue;
+		Caves.Add(c);
+		if (!Cv.bCavern) continue;
+		TArray<int32>& Of = Caves.Shapes.Add(c);
+		for (int32 q = 0; q < Cv.Shapes.Num(); ++q) if (NearCube(Cv.Shapes[q].Box.ExpandBy(12.f))) Of.Add(q);
 	}
 	// The Tundra's ice walls round it (round 14), when the cube reaches the ground there.
 	FLcWalls Wl;
@@ -629,6 +718,18 @@ void AWRLandCaves::ComputeCube(const FWRLandDef* L, const FIntVector& Key, float
 	TArray<FVector> Verts, Normals;
 	TArray<FColor> Colours;
 	TArray<FVector2D> UVs;
+	// The puddles, seams and sulfur near this cube, by cave (every vertex asks them).
+	TMap<int32, TArray<const FWRLandCaveFeat*>> WetFeats;
+	for (const int32 c : Caves)
+	{
+		TArray<const FWRLandCaveFeat*>& Of = WetFeats.Add(c);
+		for (const FWRLandCaveFeat& Q : L->Caves[c].Feats)
+		{
+			if (Q.Kind != TEXT("puddle") && Q.Kind != TEXT("crack") && Q.Kind != TEXT("sulfur")) continue;
+			const float Rq = 2.f + 2.f * FMath::Max(Q.A, Q.B);
+			if (NearCube(FBox(Q.At - FVector(Rq), Q.At + FVector(Rq)))) Of.Add(&Q);
+		}
+	}
 	TArray<bool> UnderLand;   // the land draws all round this vertex: a quad with all four such is dropped
 	TArray<float> Depth;   // each vertex's depth under the ground's surface (cm)
 	static const int32 Corner[8][3] = { {0,0,0},{1,0,0},{0,1,0},{1,1,0},{0,0,1},{1,0,1},{0,1,1},{1,1,1} };
@@ -875,13 +976,16 @@ void AWRLandCaves::ComputeCube(const FWRLandDef* L, const FIntVector& Key, float
 				{
 					const FVector2D Mv = L->ToMap(P);
 					const float Vz = (float(P.Z) - L->Origin.Z) / 100.f;
-					for (const FWRLandCaveFeat& Pf : L->Caves[InCave].Feats)
+					for (const FWRLandCaveFeat* PfP : WetFeats.FindChecked(InCave))
 					{
+						const FWRLandCaveFeat& Pf = *PfP;
 						const float Dx = float(Mv.X - Pf.At.X), Dy = float(Mv.Y - Pf.At.Y);
 						if (Pf.Kind == TEXT("puddle"))
 						{
 							// (look round 3: an Ocean cave's puddle under the sea drew a mirror on the flooded floor)
 							if (bSea && L->Origin.Z + Pf.At.Z * 100.f < SeaLine) continue;
+							// (12-28: a puddle by a terrace's lip took the whole floor of the hall under it for its bed, a mirror 20 m across)
+							if (Vz < float(Pf.At.Z) - 0.75f) continue;
 							const float Ya = FMath::DegreesToRadians(Pf.Yaw);
 							const float E = FMath::Sqrt(FMath::Square((Dx * FMath::Cos(Ya) + Dy * FMath::Sin(Ya)) / FMath::Max(0.2f, Pf.A))
 								+ FMath::Square((-Dx * FMath::Sin(Ya) + Dy * FMath::Cos(Ya)) / FMath::Max(0.2f, Pf.B))) + 0.25f * LcN3(P / 70.f);
@@ -1107,180 +1211,136 @@ void AWRLandCaves::ComputeCube(const FWRLandDef* L, const FIntVector& Key, float
 	Out.Mesh.Colours = MoveTemp(Colours);
 }
 
-void AWRLandCaves::BuildFormations()
+namespace WRLandCavesImpl
 {
-	using namespace WRLookKit;
+	/** A land's cavern: the light its crystals or caps give, which of the two, and what fills its sunken lake (as
+	 *  cave_cavern.mjs LOOK: change one, change the other). */
+	struct FLcTheme { FLinearColor Glow; FName Lake; };
+	FLcTheme LcTheme(FName Biome)
+	{
+		if (Biome == TEXT("volcanic")) return { FLinearColor(1.f, 0.45f, 0.14f), TEXT("lava") };
+		if (Biome == TEXT("tundra")) return { FLinearColor(0.45f, 0.72f, 1.f), TEXT("ice") };
+		if (Biome == TEXT("forest")) return { FLinearColor(0.36f, 1.f, 0.62f), TEXT("water") };
+		if (Biome == TEXT("swamp")) return { FLinearColor(0.3f, 0.86f, 0.78f), TEXT("water") };
+		if (Biome == TEXT("storm_peaks")) return { FLinearColor(0.66f, 0.6f, 1.f), TEXT("water") };
+		if (Biome == TEXT("desert")) return { FLinearColor(1.f, 0.7f, 0.34f), TEXT("water") };
+		return { FLinearColor(0.68f, 0.34f, 1.f), TEXT("dark") };
+	}
+	/** In the Ocean's caves and the Saltkin Mine crusts stand for the drips, the stalagmites and the columns (PlaceInside);
+	 *  over the water a sea cave has no drips at all. 0: a drip as anywhere, 1: a crust, 2: nothing. */
+	int32 LcCrust(const FWRLandCave& Cave, FName Kd, float WorldZ)
+	{
+		if (Cave.Biome != TEXT("ocean") || (Kd != TEXT("drip") && Kd != TEXT("mite") && Kd != TEXT("column"))) return 0;
+		const bool bUnder = WorldZ < WRTide::MeanZ() - 50.f;
+		// (look round 3: a sea cave's roof over the water hung with 121 stalactites, seen from under as dark
+		// blotches: a wave-cut sea cave has none; its stalagmites and columns kept, as rock)
+		if (!bUnder && Cave.Site != TEXT("saltkin_mine") && Kd == TEXT("drip")) return 2;
+		return bUnder || Cave.Site == TEXT("saltkin_mine") ? 1 : 0;
+	}
+	/** A flat face of a crystal, drawn from its outer side (Out), its three corners' colours (alpha: how much of it glows). */
+	void LcFace(FLcGrown& M, const FVector& A, const FVector& B, const FVector& C, const FColor& Ca, const FColor& Cb, const FColor& Cc, const FVector& Out)
+	{
+		FVector N = FVector::CrossProduct(B - A, C - A).GetSafeNormal();
+		const int32 F = M.V.Num();
+		// Unreal draws the side where the stored order's cross points away from the viewer: store it pointing in.
+		const bool bTurn = FVector::DotProduct(N, Out) > 0.f;
+		if (bTurn) { M.V.Append({ A, C, B }); M.C.Append({ Ca, Cc, Cb }); }
+		else { M.V.Append({ A, B, C }); M.C.Append({ Ca, Cb, Cc }); N = -N; }
+		for (int32 k = 0; k < 3; ++k) { M.N.Add(N); M.UV0.Add(FVector2D::ZeroVector); M.UV1.Add(FVector2D::ZeroVector); M.UV2.Add(FVector2D::ZeroVector); }
+		M.T.Append({ F, F + 1, F + 2 });
+	}
+	/** One crystal: a six-sided prism from Root along Dir (its sides uneven, as they grow), its slanted six-faced point. */
+	void LcCrystal(FLcGrown& M, const FVector& Root, const FVector& Dir, float Len, float Rad, const FColor& C0, const FColor& C1, const FColor& C2, uint32 Seed)
+	{
+		FVector AY, AZ;
+		Dir.FindBestAxisVectors(AY, AZ);
+		const float Turn = LcHash(Seed, 1, 70) * 6.28f, Neck = 0.68f + 0.16f * LcHash(Seed, 2, 70);
+		const FVector Tp = Root + Dir * Len + (AY * (LcHash(Seed, 3, 70) - 0.5f) + AZ * (LcHash(Seed, 4, 70) - 0.5f)) * Rad * 0.8f, Mid = Root + Dir * (Len * Neck);
+		FVector R0[6], R1[6];
+		for (int32 k = 0; k < 6; ++k)
+		{
+			const float A = Turn + 1.0472f * k + 0.25f * (LcHash(Seed, k, 71) - 0.5f), Rk = Rad * (0.82f + 0.36f * LcHash(Seed, k, 72));
+			const FVector O = AY * FMath::Cos(A) + AZ * FMath::Sin(A);
+			R0[k] = Root + O * Rk * 0.86f;
+			R1[k] = Mid + O * Rk + Dir * (Len * 0.07f * (LcHash(Seed, k, 73) - 0.5f));
+		}
+		for (int32 k = 0; k < 6; ++k)
+		{
+			const int32 q = (k + 1) % 6;
+			const FVector Out = ((R1[k] + R1[q]) * 0.5f - Mid).GetSafeNormal();
+			LcFace(M, R0[k], R0[q], R1[q], C0, C0, C1, Out);
+			LcFace(M, R0[k], R1[q], R1[k], C0, C1, C1, Out);
+			LcFace(M, R1[k], R1[q], Tp, C1, C1, C2, (Out + Dir * 0.6f).GetSafeNormal());
+		}
+	}
+	/** A lathe's rings coloured by how far along it they are. */
+	void LcTint(FLcGrown& M, int32 First, int32 Rings, int32 Sides, TFunctionRef<FColor(float)> Of)
+	{
+		for (int32 r = 0; r <= Rings; ++r) { const FColor C = Of(float(r) / Rings); for (int32 k = 0; k < Sides; ++k) M.C[First + r * Sides + k] = C; }
+	}
+}
+
+void AWRLandCaves::GrowInside(const FWRLandDef* L, int32 CaveIndex, const FVector& Here, bool bDraw, FInsideWork& Out)
+{
 	using namespace WRLandCavesImpl;
-	const bool bDraw = GetNetMode() != NM_DedicatedServer;
-	TArray<FWRLookBlock> Blocks;
-	FKit K(GetActorTransform(), Blocks);
-	int32 Count = 0, Solid = 0;
-	// A pillar you can't walk through (stalagmites, columns, frozen falls): a capsule, every machine.
-	const auto Block = [this, &Solid](const FVector& Base, float RadiusCm, float HeightCm)
+	const FWRLandCave& Cave = L->Caves[CaveIndex];
+	// The cave's floor under a point (actor-local cm): from a little over it down to the rock, the walls' noise and
+	// all (set on the bare number, pebbles hung over the hollows). Points not in the cave's air (on the ground over it)
+	// stay where they are.
+	const FLcNear ThisCave = { CaveIndex };
+	const auto FloorAt = [&](const FVector& Local)
 	{
-		if (RadiusCm < 20.f || HeightCm < 60.f) return;
-		UCapsuleComponent* Cap = NewObject<UCapsuleComponent>(this);
-		Cap->SetupAttachment(RootComponent);
-		Cap->InitCapsuleSize(RadiusCm, FMath::Max(RadiusCm, HeightCm * 0.5f));
-		Cap->SetRelativeLocation(Base + FVector(0.f, 0.f, HeightCm * 0.5f));
-		Cap->SetCollisionProfileName(TEXT("BlockAll"));
-		Cap->SetCanEverAffectNavigation(false);
-		Cap->RegisterComponent();
-		++Solid;
-	};
-	// A rock of the set, its bottom at Base (sunk a fifth), Size (cm) along its own axes, with collision.
-	static const TCHAR* RockNames[] = { TEXT("01A"), TEXT("02A"), TEXT("05A"), TEXT("08A"), TEXT("09A"), TEXT("12A") };
-	const auto SetRock = [this](int32 Which, const FVector& Size, const FVector& Base, float Yaw, UMaterialInterface* Mat)
-	{
-		const TCHAR* N = RockNames[((Which % 6) + 6) % 6];
-		UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/SimpleRocks/3D_Assets/Meshes/Rocks/SM_SimpleRock_%s.SM_SimpleRock_%s"), N, N));
-		if (!Mesh) return;
-		UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this);
-		C->SetStaticMesh(Mesh);
-		C->SetupAttachment(RootComponent);
-		const FBox B = Mesh->GetBoundingBox();
-		const FVector S = B.GetSize(), Scale(Size.X / FMath::Max(1.f, float(S.X)), Size.Y / FMath::Max(1.f, float(S.Y)), Size.Z / FMath::Max(1.f, float(S.Z)));
-		const FRotator Rot(0.f, Yaw, 0.f);
-		C->SetRelativeScale3D(Scale);
-		C->SetRelativeRotation(Rot);
-		C->SetRelativeLocation(Base + Rot.RotateVector(FVector(-B.GetCenter().X * Scale.X, -B.GetCenter().Y * Scale.Y, -B.Min.Z * Scale.Z - Size.Z * 0.2f)));
-		if (Mat) C->SetMaterial(0, Mat);
-		C->SetCollisionProfileName(TEXT("BlockAll"));
-		C->SetCanEverAffectNavigation(false);
-		C->RegisterComponent();
-	};
-	FLcGrown Grown[2];   // [0] the basalt's (M_CaveRock), [1] the ice's (M_CaveIce)
-	// Gravel: one instanced mesh per rock of the set and biome, no collision (small enough to walk over).
-	TMap<int32, TObjectPtr<UInstancedStaticMeshComponent>> PebbleSets;
-	const auto Pebble = [this, &PebbleSets](int32 Which, int32 BiomeKey, const FVector& Size, const FVector& Base, float Yaw, UMaterialInterface* Mat)
-	{
-		const int32 V = ((Which % 6) + 6) % 6;
-		TObjectPtr<UInstancedStaticMeshComponent>& I = PebbleSets.FindOrAdd(BiomeKey * 8 + V);
-		if (!I)
+		const FVector Wp = Local + Here;
+		if (LcAir(L, ThisCave, Wp + FVector(0.f, 0.f, 30.f)) >= 0.f) return Local;
+		for (float Z = Wp.Z + 30.f; Z > Wp.Z - 120.f; Z -= 6.f)
 		{
-			const TCHAR* N = RockNames[V];
-			UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/SimpleRocks/3D_Assets/Meshes/Rocks/SM_SimpleRock_%s.SM_SimpleRock_%s"), N, N));
-			if (!Mesh) return;
-			I = NewObject<UInstancedStaticMeshComponent>(this);
-			I->SetStaticMesh(Mesh);
-			I->SetupAttachment(RootComponent);
-			I->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-			I->SetCanEverAffectNavigation(false);
-			if (Mat) I->SetMaterial(0, Mat);
-			I->SetCullDistances(0, 6000);
-			I->RegisterComponent();
+			if (LcAir(L, ThisCave, FVector(Wp.X, Wp.Y, Z)) < 0.f) continue;
+			return FVector(Local.X, Local.Y, (LcAir(L, ThisCave, FVector(Wp.X, Wp.Y, Z + 3.f)) >= 0.f ? Z + 3.f : Z) - Here.Z + 2.f);
 		}
-		const FBox B = I->GetStaticMesh()->GetBoundingBox();
-		const FVector S = B.GetSize(), Scale(Size.X / FMath::Max(1.f, float(S.X)), Size.Y / FMath::Max(1.f, float(S.Y)), Size.Z / FMath::Max(1.f, float(S.Z)));
-		const FRotator Rot(0.f, Yaw, 0.f);
-		I->AddInstance(FTransform(Rot, Base + Rot.RotateVector(FVector(-B.GetCenter().X * Scale.X, -B.GetCenter().Y * Scale.Y, -B.Min.Z * Scale.Z - Size.Z * 0.3f)), Scale));
+		return Local;
 	};
-	int32 CaveIndex = -1;
-	for (const FWRLandCave& Cave : Land->Caves)
+	const bool bIce = Cave.Biome == TEXT("tundra");
+	// Their surface: the basalt's glazed dark (no flow lines: UV1.x 0); the ice clear (UV1.x 1, not thin, not dark).
+	const bool bEarth = Cave.Biome == TEXT("forest"), bKarst = Cave.Biome == TEXT("swamp");
+	const FColor Col = bIce ? FWRToolMesh::Pack(FLinearColor(0.75f, 0.82f, 0.9f), 0.2f) : bEarth ? FWRToolMesh::Pack(LcLin(78, 64, 48), 0.85f)
+		: bKarst ? FWRToolMesh::Pack(LcLin(132, 128, 114), 0.4f) : Cave.Biome == TEXT("storm_peaks") ? FWRToolMesh::Pack(LcLin(96, 98, 102), 0.8f)
+		: Cave.Biome == TEXT("desert") ? FWRToolMesh::Pack(LcLin(160, 102, 68), 0.9f) : Cave.Biome == TEXT("wasteland") ? FWRToolMesh::Pack(LcLin(118, 114, 108), 0.85f)
+		: Cave.Biome == TEXT("ocean") ? FWRToolMesh::Pack(Cave.Site == TEXT("lazarus_deep") ? LcLin(52, 60, 72) : LcLin(168, 160, 142), 0.7f)
+		: FWRToolMesh::Pack(Cave.bCavern ? LcLin(62, 54, 50) : LcLin(38, 36, 38), 0.45f);
+	const FColor RootCol = FWRToolMesh::Pack(LcLin(56, 40, 27), 0.9f);
+	const FVector2D U1 = bIce ? FVector2D(1.f, 0.f) : FVector2D(0.f, 0.f), U2 = bIce ? FVector2D(0.f, 1.f) : FVector2D(0.f, 0.f);
+	FLcGrown& G = Out.Rock;
+	const FLcTheme Theme = LcTheme(Cave.Biome);
+	Out.At.SetNumUninitialized(Cave.Feats.Num());
+	// (a long search each: many at once)
+	ParallelFor(Cave.Feats.Num(), [&](int32 i)
 	{
-		++CaveIndex;
-		// The cave's floor under a point (actor-local cm): from a little over it down to the rock, the walls' noise and
-		// all (set on the bare number, pebbles hung over the hollows). Points not in the cave's air (on the ground over it)
-		// stay where they are.
-		const TArray<int32> ThisCave = { CaveIndex };
-		const FVector Here = GetActorLocation();
-		const auto FloorAt = [&](const FVector& Local)
-		{
-			const FVector Wp = Local + Here;
-			if (LcAir(Land, ThisCave, Wp + FVector(0.f, 0.f, 30.f)) >= 0.f) return Local;
-			for (float Z = Wp.Z + 30.f; Z > Wp.Z - 120.f; Z -= 3.f)
-			{
-				if (LcAir(Land, ThisCave, FVector(Wp.X, Wp.Y, Z)) >= 0.f) return FVector(Local.X, Local.Y, Z - Here.Z + 2.f);
-			}
-			return Local;
-		};
-		const bool bIce = Cave.Biome == TEXT("tundra");
-		UMaterialInterface* RockMat = FormationMaterial(Cave.Biome);
-		FLcGrown& G = Grown[bIce ? 1 : 0];
-		// Their surface: the basalt's glazed dark (no flow lines: UV1.x 0); the ice clear (UV1.x 1, not thin, not dark).
-		const bool bEarth = Cave.Biome == TEXT("forest"), bKarst = Cave.Biome == TEXT("swamp");
-		const FColor Col = bIce ? FWRToolMesh::Pack(FLinearColor(0.75f, 0.82f, 0.9f), 0.2f) : bEarth ? FWRToolMesh::Pack(LcLin(78, 64, 48), 0.85f)
-			: bKarst ? FWRToolMesh::Pack(LcLin(132, 128, 114), 0.4f) : Cave.Biome == TEXT("storm_peaks") ? FWRToolMesh::Pack(LcLin(96, 98, 102), 0.8f)
-			: Cave.Biome == TEXT("desert") ? FWRToolMesh::Pack(LcLin(160, 102, 68), 0.9f) : Cave.Biome == TEXT("wasteland") ? FWRToolMesh::Pack(LcLin(118, 114, 108), 0.85f)
-			: Cave.Biome == TEXT("ocean") ? FWRToolMesh::Pack(Cave.Site == TEXT("lazarus_deep") ? LcLin(52, 60, 72) : LcLin(168, 160, 142), 0.7f)
-			: FWRToolMesh::Pack(LcLin(38, 36, 38), 0.45f);
-		const FColor RootCol = FWRToolMesh::Pack(LcLin(56, 40, 27), 0.9f);
-		const FSurf Foxfire = FSurf::Lit(FLinearColor(0.32f, 0.95f, 0.42f) * 0.35f, 1.4f), Cap = FSurf::Stone(FLinearColor(0.42f, 0.36f, 0.26f), 0.8f);
-		const FVector2D U1 = bIce ? FVector2D(1.f, 0.f) : FVector2D(0.f, 0.f), U2 = bIce ? FVector2D(0.f, 1.f) : FVector2D(0.f, 0.f);
-		const FSurf DeepIce = FSurf::Glass(FLinearColor(0.42f, 0.65f, 0.9f), 0.1f);
-		const FSurf Sulfur = FSurf::Stone(FLinearColor(0.5f, 0.44f, 0.16f), 0.6f);
-		const FSurf Bone = FSurf::Stone(FLinearColor(0.72f, 0.66f, 0.55f), 0.6f), Pool = FSurf::Glass(FLinearColor(0.5f, 0.72f, 0.88f), 0.04f);
-		if (bDraw && Cave.Biome == TEXT("ocean") && Cave.Site == TEXT("saltkin_mine"))
-		{
-			// (slice 10) The Saltkin Mine's drift: timber sets (two posts and a cap) every 2.2 m in from its mouth, the cart
-			// rails on their sleepers down the middle of the floor.
-			const FVector M0 = Land->ToWorld(FVector2D(Cave.Mouth), Cave.Mouth.Z) - GetActorLocation();
-			const FVector Dir(Cave.Dir.X, Cave.Dir.Y, 0.f), Side(-Cave.Dir.Y, Cave.Dir.X, 0.f);
-			const FRotator Rd = Dir.Rotation();
-			const FSurf Timber = FSurf::Wood(LcLin(92, 70, 48) * 0.55f), Rail = FSurf::Steel(LcLin(92, 54, 34) * 0.5f, 0.85f);
-			FVector Prev = FloorAt(M0 + Dir * 150.f);
-			for (int32 k = 0; k < 14; ++k)
-			{
-				const FVector F0 = FloorAt(M0 + Dir * (150.f + k * 220.f));
-				if (LcAir(Land, ThisCave, F0 + GetActorLocation() + FVector(0.f, 0.f, 150.f)) >= 0.f) break;   // (out of the drift)
-				for (int32 sd = -1; sd <= 1; sd += 2) K.Add(Timber, FVector(22.f, 22.f, 290.f), F0 + Side * (sd * 190.f) + FVector(0.f, 0.f, 140.f), Rd + FRotator(0.f, 0.f, sd * 4.f));
-				K.Add(Timber, FVector(28.f, 430.f, 28.f), F0 + FVector(0.f, 0.f, 290.f), Rd);
-				K.Add(Timber, FVector(26.f, 150.f, 12.f), F0 + FVector(0.f, 0.f, 5.f), Rd);
-				if (k > 0) for (int32 sd = -1; sd <= 1; sd += 2) K.Rod(Rail, Prev + Side * (sd * 48.f) + FVector(0.f, 0.f, 14.f), F0 + Side * (sd * 48.f) + FVector(0.f, 0.f, 14.f), 5.f, true);
-				Prev = F0;
-			}
-		}
-		int32 Seed = 0;
-		for (const FWRLandCaveFeat& F : Cave.Feats)
-		{
-			++Seed;
-			const FName Kd = F.Kind;
-			const bool bOnFloor = Kd == TEXT("rock") || Kd == TEXT("pebble") || Kd == TEXT("puddle") || Kd == TEXT("mite") || Kd == TEXT("icemite")
-				|| Kd == TEXT("column") || Kd == TEXT("icecolumn") || Kd == TEXT("crack") || Kd == TEXT("sulfur") || Kd == TEXT("bench") || Kd == TEXT("fern") || Kd == TEXT("foxfire");
-			const FVector At0 = Land->ToWorld(FVector2D(F.At), F.At.Z) - GetActorLocation();
-			const FVector At = bOnFloor ? FloorAt(At0) : At0;
-			const float A = F.A * 100.f, B = F.B * 100.f;
-			const uint32 S0 = uint32(Seed * 7919 + Cave.Id.GetComparisonIndex().ToUnstableInt());
-			if (Cave.Biome == TEXT("ocean") && bDraw && (Kd == TEXT("drip") || Kd == TEXT("mite") || Kd == TEXT("column")))
-			{
-				const bool bUnder = float((At + GetActorLocation()).Z) < WRTide::MeanZ() - 50.f;
-				// (look round 3: a sea cave's roof over the water hung with 121 stalactites, seen from under as dark
-				// blotches: a wave-cut sea cave has none; its stalagmites and columns kept, as rock)
-				if (!bUnder && Cave.Site != TEXT("saltkin_mine") && Kd == TEXT("drip")) continue;
-				if (bUnder || Cave.Site == TEXT("saltkin_mine"))
-				{
-					// (slice 10) Under the sea the reef's crusts grow where the dry caves hang their drips: encrusting coral and
-					// sponge in lumps, orange, rose and ochre; in the Saltkin Mine (dry) halite, white cubes grown in clusters.
-					const bool bSalt = !bUnder;
-					// (look round 4: white glazed boxes, brighter than the lamplit rock even in shadow, read as sugar cubes: the
-					// halite pale grey with a hint of pink, its albedo under the rock's lit value, rough, sunk half into the rock;
-					// on the floor a low rubble of grey salt)
-					if (bSalt && LcHash(S0, 1, 39) > 0.45f) continue;   // (fewer)
-					const bool bRoof = Kd == TEXT("drip");
-					const int32 Many = bSalt ? 2 + int32(LcHash(S0, 2, 40) * 3.f) : 3 + int32(LcHash(S0, 2, 40) * 5.f);
-					const float Dn = bRoof ? -1.f : 1.f;
-					for (int32 n = 0; n < Many; ++n)
-					{
-						const float Sz = bSalt ? (bRoof ? 8.f + 12.f * LcHash(S0, n, 41) : 14.f + 16.f * LcHash(S0, n, 41)) : 30.f + 60.f * LcHash(S0, n, 41);
-						const FVector Pn = At + FRotator(0.f, 360.f * LcHash(S0, n, 42), 0.f).Vector() * (n == 0 ? 0.f : (bSalt ? 15.f + 40.f : 30.f + 90.f) * LcHash(S0, n, 43))
-							+ FVector(0.f, 0.f, bSalt ? -Dn * Sz * 0.25f : Dn * Sz * 0.15f);
-						const FLinearColor Hal = LcLin(122, 116, 116) * (0.85f + 0.3f * LcHash(S0, n, 47)) + LcLin(10, 2, 2);
-						if (bSalt && bRoof) K.Add(FSurf::Stone(Hal, 0.88f), FVector(Sz), Pn, FRotator(30.f * LcHash(S0, n, 44), 90.f * LcHash(S0, n, 45), 20.f * LcHash(S0, n, 46)));
-						else if (bSalt) K.Add(FSurf::Rock(LcLin(104, 100, 96) * (0.85f + 0.3f * LcHash(S0, n, 48)), 0.92f), FVector(Sz * 1.4f, Sz * 1.1f, Sz * 0.45f), Pn - FVector(0.f, 0.f, Sz * 0.12f), FRotator(0.f, 360.f * LcHash(S0, n, 45), 6.f * LcHash(S0, n, 46)), EWRLookMesh::Sphere);
-						else
-						{
-							static const FLinearColor Crust[4] = { FLinearColor(0.42f, 0.16f, 0.07f), FLinearColor(0.5f, 0.28f, 0.3f), FLinearColor(0.42f, 0.34f, 0.14f), FLinearColor(0.2f, 0.26f, 0.2f) };
-							K.Add(FSurf::Rock(Crust[(S0 + n) % 4], 0.85f), FVector(Sz, Sz * (0.7f + 0.3f * LcHash(S0, n, 47)), Sz * 0.32f), Pn, FRotator(0.f, 360.f * LcHash(S0, n, 48), 0.f), EWRLookMesh::Sphere);
-						}
-					}
-					continue;
-				}
-			}
+		const FWRLandCaveFeat& F = Cave.Feats[i];
+		const FName Kd = F.Kind;
+		const bool bOnFloor = Kd == TEXT("rock") || Kd == TEXT("pebble") || Kd == TEXT("puddle") || Kd == TEXT("mite") || Kd == TEXT("icemite") || Kd == TEXT("crystal") || Kd == TEXT("cap") || Kd == TEXT("bones")
+			|| Kd == TEXT("column") || Kd == TEXT("icecolumn") || Kd == TEXT("crack") || Kd == TEXT("sulfur") || Kd == TEXT("bench") || Kd == TEXT("fern") || Kd == TEXT("foxfire");
+		const FVector At0 = L->ToWorld(FVector2D(F.At), F.At.Z) - Here;
+		Out.At[i] = bOnFloor ? FloorAt(At0) : At0;
+	});
+	if (!bDraw) return;
+	// (a great one's rings and sides by its size: at seven sides a spire a metre and a half thick showed its flats)
+	const auto Sides = [](float Rad, int32 Least) { return FMath::Clamp(Least + int32((Rad - 25.f) / 7.f), Least, 22); };
+	const auto Rings = [](float Len, int32 Least) { return FMath::Clamp(Least + int32((Len - 250.f) / 45.f), Least, 30); };
+	const auto Glowing = [&Theme](float Bright, float White, float Glow) { return FWRToolMesh::Pack(FMath::Lerp(Theme.Glow, FLinearColor::White, White) * Bright, Glow); };
+	int32 Seed = 0;
+	for (int32 i = 0; i < Cave.Feats.Num(); ++i)
+	{
+		const FWRLandCaveFeat& F = Cave.Feats[i];
+		++Seed;
+		const FName Kd = F.Kind;
+		const FVector At = Out.At[i];
+		const float A = F.A * 100.f, B = F.B * 100.f;
+		const uint32 S0 = uint32(Seed * 7919 + Cave.Id.GetComparisonIndex().ToUnstableInt());
+		if (LcCrust(Cave, Kd, float((At + Here).Z))) continue;
 			if (Kd == TEXT("drip") || Kd == TEXT("icicle"))
 			{
 				// A cluster hanging from the ceiling (roots sunk into the rock): one long, a few shorter round it. The lava
 				// tubes' are lavacicles: short, knobbly, dark and glazed; the ice's long, smooth, ringed where they dripped.
-				if (bDraw)
 				{
 					const int32 Many = 2 + int32(LcHash(S0, 1, 1) * 4.f);
 					for (int32 n = 0; n < Many; ++n)
@@ -1306,7 +1366,6 @@ void AWRLandCaves::BuildFormations()
 			{
 				// The forest's: roots down through the roof from the trees over it, a few strands from one place, thin,
 				// wandering as they hang (the lathe's sway), their ends frayed fine.
-				if (bDraw)
 				{
 					const int32 Many = 2 + int32(LcHash(S0, 1, 5) * 3.f);
 					for (int32 n = 0; n < Many; ++n)
@@ -1324,7 +1383,296 @@ void AWRLandCaves::BuildFormations()
 					}
 				}
 			}
-			else if (Kd == TEXT("foxfire") && bDraw)
+			else if (Kd == TEXT("mite") || Kd == TEXT("icemite"))
+			{
+				// A stalagmite (in the lava tubes a dribble spire): a broad foot, terraces where the drip stood longest, a round
+				// top the drops wear, one in four squat and domed, one in six leaning; younger ones about its foot. (12-28: at
+				// twelve even rings the tops came to a point, a row of chessmen across a big chamber.)
+				const auto One = [&](const FVector& Foot0, float H, float R0, uint32 Sd, int32 NR, int32 NS)
+				{
+					const bool bSquat = LcHash(Sd, 1, 21) < 0.25f;
+					const float Taper = bSquat ? 0.34f : 0.62f + 0.16f * LcHash(Sd, 2, 21), Pw = bSquat ? 1.8f : 0.8f, Dome = bSquat ? 0.3f : FMath::Clamp(R0 * (1.f - Taper) * 1.1f / FMath::Max(1.f, H), 0.05f, 0.3f);
+					const float Ph = 6.28f * LcHash(Sd, 3, 21), Fr = 9.f + 9.f * LcHash(Sd, 4, 21), Rr = R0 * (bSquat ? 1.3f : 1.f);
+					LcLathe(G, Foot0 - FVector(0.f, 0.f, 25.f), FVector::UpVector, H + 25.f, [=](float T)
+					{
+						const float Foot = 1.f + 1.15f * FMath::Pow(1.f - FMath::Min(T * 2.6f, 1.f), 2.4f);
+						const float D = (T - (1.f - Dome)) / Dome, Top = D > 0.f ? FMath::Sqrt(FMath::Max(0.f, 1.f - D * D)) : 1.f;
+						// (terraces: each swells out and is cut back under, not a sine's beads)
+						const float Saw = FMath::Frac(T * Fr / 6.28f + Ph), Step = Saw < 0.75f ? Saw / 0.75f : (1.f - Saw) / 0.25f;
+						return Rr * (1.f - Taper * FMath::Pow(T, Pw)) * Foot * Top * (0.94f + (bIce ? 0.07f : 0.12f) * Step);
+					}, NR, NS, Sd, H * (LcHash(Sd, 5, 21) < 0.17f ? 0.14f : 0.04f), bIce ? 0.07f : 0.17f, Col, U1, U2, 1.7f);
+				};
+				One(At, A, B * 1.15f, S0, Rings(A, 18), Sides(B * 1.15f, 11));
+				const int32 Young = int32(LcHash(S0, 9, 21) * 3.4f);
+				for (int32 n = 0; n < Young; ++n)
+				{
+					const float Sc = 0.16f + 0.3f * LcHash(S0, n, 22);
+					const FVector P = At + FRotator(0.f, 360.f * LcHash(S0, n, 23), 0.f).Vector() * (B * (1.9f + 1.5f * LcHash(S0, n, 24)));
+					One(P - FVector(0.f, 0.f, 8.f), A * Sc, B * (0.35f + 0.6f * Sc), S0 + 977u * uint32(n + 1), 10, 8);
+				}
+			}
+			else if (Kd == TEXT("column") || Kd == TEXT("icecolumn"))
+			{
+				// A column: a stalagmite and a stalactite grown together, flared at both ends, waisted where they met.
+				{
+					const float H = A, R0 = B;
+					LcLathe(G, At - FVector(0.f, 0.f, 30.f), FVector::UpVector, H + 60.f, [R0](float T)
+					{
+						const float Flare = 1.f + 1.3f * FMath::Pow(1.f - T, 5.f) + 0.9f * FMath::Pow(T, 4.f);
+						const float Waist = 1.f - 0.3f * FMath::Exp(-FMath::Square((T - 0.55f) / 0.12f));
+						return R0 * Flare * Waist * (1.f + 0.08f * FMath::Sin(T * 23.f));
+					}, 16, 12, S0, 0.f, bIce ? 0.07f : 0.16f, Col, U1, U2);
+				}
+			}
+			else if (Kd == TEXT("icefall"))
+			{
+				// A frozen fall: ice poured down the wall and set, a few fused ropes of it, swelling where it pooled at the
+				// foot and in bulges on the way down, the ropes' ends hanging free.
+				{
+					const float H = A;
+					for (int32 n = 0; n < 3; ++n)
+					{
+						const FVector P = At + FRotator(0.f, 360.f * LcHash(S0, n, 9), 0.f).Vector() * (B * 0.6f * n);
+						const float R0 = B * (0.55f + 0.35f * LcHash(S0, n, 10)), Ph = LcHash(S0, n, 11) * 6.28f;
+						LcLathe(G, P - FVector(0.f, 0.f, 20.f), FVector::UpVector, H + 20.f, [R0, Ph](float T)
+						{
+							const float Foot = 1.f + 0.9f * FMath::Pow(1.f - FMath::Min(T * 4.f, 1.f), 2.f);
+							return R0 * Foot * (0.75f + 0.25f * FMath::Sin(T * 9.f + Ph)) * (1.f + 0.12f * FMath::Sin(T * 31.f + Ph));
+						}, 18, 10, S0 + n * 13, H * 0.04f, 0.1f, Col, U1, U2);
+					}
+				}
+			}
+			else if (Kd == TEXT("trapped") && Cave.bCavern)
+			{
+				// Old ice with something in it (PlaceInside: its bones): a slumped mass against the wall, two shoulders to it.
+				const FVector F0 = FloorAt(At), Fw = FRotator(0.f, F.Yaw, 0.f).Vector(), Sd = FRotator(0.f, F.Yaw + 90.f, 0.f).Vector();
+				const auto Mass = [&](const FVector& P, float H, float R0, uint32 Sn) { LcLathe(G, P - FVector(0.f, 0.f, 40.f), FVector::UpVector, H + 40.f, [R0](float T) { return R0 * (1.18f - 0.3f * T) * FMath::Sqrt(FMath::Max(0.f, 1.f - FMath::Pow(T, 5.f))) * (1.f + 0.05f * FMath::Sin(T * 19.f)); }, 18, 20, Sn, 30.f, 0.16f, Col, U1, U2, 1.6f); };
+				Mass(F0 - Fw * 60.f, 330.f, 170.f, S0);
+				Mass(F0 - Fw * 40.f + Sd * 165.f, 235.f, 130.f, S0 + 11u);
+				Mass(F0 - Fw * 70.f - Sd * 175.f, 190.f, 120.f, S0 + 23u);
+			}
+			else if (Kd == TEXT("crystal"))
+			{
+				// A cluster of crystal: one great point leaning out of the rock (B: 0 up .. 1 level, toward Yaw), smaller ones
+				// crowding round its foot, leaning away from it; dark at the root, brighter toward the tips, lit from inside.
+				const FVector Lean = FRotator(0.f, F.Yaw, 0.f).Vector();
+				const FVector Dir = (FVector::UpVector * (1.f - F.B) + Lean * F.B).GetSafeNormal();
+				const float Rad = A * (0.11f + 0.05f * LcHash(S0, 1, 60));
+				const FColor C0 = Glowing(0.10f, 0.1f, 0.06f), C1 = Glowing(0.42f, 0.15f, 0.3f), C2 = Glowing(0.8f, 0.45f, 0.8f);
+				LcCrystal(Out.Glow, At - Dir * (A * 0.12f), Dir, A * 1.12f, Rad, C0, C1, C2, S0);
+				const int32 Many = A > 60.f ? 4 + int32(LcHash(S0, 2, 60) * 4.f) : 2;
+				for (int32 n = 0; n < Many; ++n)
+				{
+					const FVector Side = FRotator(0.f, 360.f * (n + LcHash(S0, n, 61)) / Many, 0.f).Vector();
+					const float Ln = A * (0.22f + 0.4f * FMath::Square(LcHash(S0, n, 62)));
+					const FVector Dn = (Dir * 0.75f + Side * (0.35f + 0.5f * LcHash(S0, n, 63))).GetSafeNormal();
+					LcCrystal(Out.Glow, At + Side * Rad * (0.7f + 0.7f * LcHash(S0, n, 64)) - Dn * (Ln * 0.2f + Rad * 0.4f), Dn, Ln * 1.2f + Rad * 0.4f, Ln * (0.12f + 0.06f * LcHash(S0, n, 65)), C0, C1, C2, S0 + 97u * uint32(n + 1));
+				}
+			}
+			else if (Kd == TEXT("cap"))
+			{
+				// A glowing mushroom: a pale stem, its cap's skin dark and veined with the light, its gills burning under it.
+				const float StemR = B * (0.13f + 0.05f * LcHash(S0, 1, 66));
+				const float Tilt = 0.10f * (LcHash(S0, 2, 66) - 0.5f), Tilt2 = 0.10f * (LcHash(S0, 3, 66) - 0.5f);
+				const FVector Up = FVector(Tilt, Tilt2, 1.f).GetSafeNormal();
+				const int32 Sc = FMath::Clamp(8 + int32(B / 7.f), 9, 24), Ss = FMath::Clamp(6 + int32(StemR / 2.f), 6, 14);
+				int32 First = Out.Soft.V.Num();
+				LcLathe(Out.Soft, At - Up * 12.f, Up, A * 0.94f + 12.f, [StemR](float T) { return StemR * (T < 0.16f ? 1.75f - 4.f * T : T > 0.85f ? 1.f + (T - 0.85f) * 2.2f : 1.11f - 0.13f * T); }, 9, Ss, S0, A * 0.03f, 0.05f, FColor::White, FVector2D::ZeroVector, FVector2D::ZeroVector);
+				LcTint(Out.Soft, First, 9, Ss, [&](float T) { return FWRToolMesh::Pack(FMath::Lerp(LcLin(92, 84, 70), LcLin(158, 166, 150), T), 0.02f + 0.16f * T * T); });
+				const FVector Cap = At + Up * (A * 0.86f);
+				const float CapH = B * (0.62f + 0.35f * LcHash(S0, 4, 66));
+				First = Out.Soft.V.Num();
+				LcLathe(Out.Soft, Cap, Up, CapH, [B](float T) { return T > 0.995f ? 0.f : B * FMath::Pow(1.f - T * T, 0.62f) * (T < 0.08f ? 0.96f + 0.5f * T : 1.f); }, 10, Sc, S0 + 5u, 0.f, 0.045f, FColor::White, FVector2D::ZeroVector, FVector2D::ZeroVector);
+				LcTint(Out.Soft, First, 10, Sc, [&](float T) { return FWRToolMesh::Pack(FMath::Lerp(Theme.Glow * 0.5f, FMath::Lerp(LcLin(96, 60, 52), Theme.Glow * 0.4f, 0.45f), LcSm(0.f, 0.35f, T)), FMath::Lerp(0.6f, 0.1f, LcSm(0.f, 0.3f, T))); });
+				First = Out.Soft.V.Num();
+				LcLathe(Out.Soft, Cap + Up * (CapH * 0.02f), -Up, FMath::Max(3.f, B * 0.2f), [B, StemR](float T) { return FMath::Lerp(B * 0.955f, StemR * 1.02f, FMath::Pow(T, 0.8f)); }, 3, Sc, S0 + 6u, 0.f, 0.04f, FColor::White, FVector2D::ZeroVector, FVector2D::ZeroVector);
+				LcTint(Out.Soft, First, 3, Sc, [&](float T) { return FWRToolMesh::Pack(FMath::Lerp(Theme.Glow, FLinearColor::White, 0.2f) * 0.8f, FMath::Lerp(0.95f, 0.55f, T)); });
+			}
+			else if (Kd == TEXT("worms"))
+			{
+				// Glow-worms: hundreds of silk threads hung from the roof, a bead of light at each one's end and along it.
+				const int32 Many = FMath::Clamp(int32(A * A / 2600.f), 14, 70);
+				for (int32 n = 0; n < Many; ++n)
+				{
+					const float Ang = 360.f * LcHash(S0, n, 67), Off = A * FMath::Sqrt(LcHash(S0, n, 68)), Ln = B * (0.35f + 0.65f * LcHash(S0, n, 69));
+					FVector Top = At + FRotator(0.f, Ang, 0.f).Vector() * Off;
+					// (up to the roof there)
+					for (float Up = 0.f; Up < 260.f; Up += 20.f) if (LcAir(L, ThisCave, Top + Here + FVector(0.f, 0.f, Up)) >= 0.f) { Top.Z += Up; break; }
+					if (LcAir(L, ThisCave, Top + Here - FVector(0.f, 0.f, 40.f)) >= 0.f) continue;
+					LcLathe(Out.Soft, Top, -FVector::UpVector, Ln, [](float T) { return 0.55f - 0.25f * T; }, 2, 3, S0 + n, 3.f, 0.f, Glowing(0.5f, 0.3f, 0.35f), FVector2D::ZeroVector, FVector2D::ZeroVector);
+					for (int32 b = 0; b < 3; ++b)
+					{
+						const FVector Bead = Top - FVector(0.f, 0.f, Ln * (b == 0 ? 1.f : LcHash(S0 + n, b, 74)));
+						LcLathe(Out.Soft, Bead - FVector(0.f, 0.f, b == 0 ? 2.6f : 1.6f), FVector::UpVector, b == 0 ? 5.2f : 3.2f, [b](float T) { return (b == 0 ? 2.f : 1.2f) * FMath::Sin(PI * FMath::Clamp(T, 0.02f, 0.98f)); }, 3, 5, S0 + n, 0.f, 0.f, Glowing(0.9f, 0.35f, 1.f), FVector2D::ZeroVector, FVector2D::ZeroVector);
+					}
+				}
+			}
+	}
+}
+
+bool AWRLandCaves::PlaceInside(int32 CaveIndex, FInside& In)
+{
+	using namespace WRLookKit;
+	using namespace WRLandCavesImpl;
+	const FWRLandCave& Cave = Land->Caves[CaveIndex];
+	FInsideWork& Work = *In.Work;
+	const bool bDraw = GetNetMode() != NM_DedicatedServer;
+	const FVector Here = GetActorLocation();
+	USceneComponent* Holder = In.Holder.Get();
+	if (!Holder)
+	{
+		Holder = NewObject<USceneComponent>(this);
+		Holder->SetupAttachment(RootComponent);
+		Holder->RegisterComponent();
+		In.Holder = Holder;
+	}
+	const FLcTheme Theme = LcTheme(Cave.Biome);
+	// (a cave a frame: its rocks; what it's built of; the grown rock; what glows; its lights and its water)
+	const int32 Step = In.Step++;
+	if (Step == 0 || Step == 1)
+	{
+		// The rocks (their collision on every machine) and the gravel (none: small enough to walk over): an instanced mesh a
+		// rock of the set. A rock's bottom at its place, sunk a fifth, sized along its own axes.
+		static const TCHAR* RockNames[] = { TEXT("01A"), TEXT("02A"), TEXT("05A"), TEXT("08A"), TEXT("09A"), TEXT("12A") };
+		if (Step == 1 && !bDraw) return false;
+		UMaterialInterface* Mat = FormationMaterial(Cave.Biome);
+		TArray<FTransform> Sets[6];
+		UStaticMesh* Mesh[6];
+		for (int32 v = 0; v < 6; ++v) Mesh[v] = LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/SimpleRocks/3D_Assets/Meshes/Rocks/SM_SimpleRock_%s.SM_SimpleRock_%s"), RockNames[v], RockNames[v]));
+		for (int32 i = 0; i < Cave.Feats.Num(); ++i)
+		{
+			const FWRLandCaveFeat& F = Cave.Feats[i];
+			const bool bBench = F.Kind == TEXT("bench"), bRock = bBench || F.Kind == TEXT("rock") || F.Kind == TEXT("rimrock");
+			if (Step == 0 ? !bRock : F.Kind != TEXT("pebble")) continue;
+			const int32 v = (i + 1 + (bBench ? 3 : 0)) % 6;
+			if (!Mesh[v]) continue;
+			// (a lava bench: the old flow's shelf along the wall, long and flat-topped)
+			const FVector Size(F.A * 100.f, bBench ? 130.f : F.A * 85.f, F.B * 100.f);
+			const FBox Bm = Mesh[v]->GetBoundingBox();
+			const FVector S = Bm.GetSize(), Scale(Size.X / FMath::Max(1.f, float(S.X)), Size.Y / FMath::Max(1.f, float(S.Y)), Size.Z / FMath::Max(1.f, float(S.Z)));
+			const FRotator Rot(0.f, F.Yaw, 0.f);
+			Sets[v].Add(FTransform(Rot, Work.At[i] + Rot.RotateVector(FVector(-Bm.GetCenter().X * Scale.X, -Bm.GetCenter().Y * Scale.Y, -Bm.Min.Z * Scale.Z - Size.Z * (bRock ? 0.2f : 0.3f))), Scale));
+		}
+		for (int32 v = 0; v < 6; ++v)
+		{
+			if (Sets[v].Num() == 0) continue;
+			UInstancedStaticMeshComponent* I = NewObject<UInstancedStaticMeshComponent>(this);
+			I->SetStaticMesh(Mesh[v]);
+			I->SetupAttachment(Holder);
+			if (Step == 0) { I->SetCollisionProfileName(TEXT("BlockAll")); I->SetCullDistances(0, 24000); }
+			else { I->SetCollisionEnabled(ECollisionEnabled::NoCollision); I->SetCullDistances(0, 6000); }
+			I->SetCanEverAffectNavigation(false);
+			if (Mat) I->SetMaterial(0, Mat);
+			I->RegisterComponent();
+			I->AddInstances(Sets[v], false);
+		}
+		return false;
+	}
+	if (Step == 2)
+	{
+		TArray<FWRLookBlock> Blocks;
+		FKit K(GetActorTransform(), Blocks);
+		// A pillar you can't walk through (stalagmites, columns, frozen falls): a capsule, every machine.
+		const auto Block = [this, Holder](const FVector& Base, float RadiusCm, float HeightCm)
+		{
+			if (RadiusCm < 20.f || HeightCm < 60.f) return;
+			UCapsuleComponent* Cap = NewObject<UCapsuleComponent>(this);
+			Cap->SetupAttachment(Holder);
+			Cap->InitCapsuleSize(RadiusCm, FMath::Max(RadiusCm, HeightCm * 0.5f));
+			Cap->SetRelativeLocation(Base + FVector(0.f, 0.f, HeightCm * 0.5f));
+			Cap->SetCollisionProfileName(TEXT("BlockAll"));
+			Cap->SetCanEverAffectNavigation(false);
+			Cap->RegisterComponent();
+		};
+		const FLcNear ThisCave = { CaveIndex };
+		const auto FloorAt = [&](const FVector& Local)
+		{
+			const FVector Wp = Local + Here;
+			if (LcAir(Land, ThisCave, Wp + FVector(0.f, 0.f, 30.f)) >= 0.f) return Local;
+			for (float Z = Wp.Z + 30.f; Z > Wp.Z - 120.f; Z -= 3.f) if (LcAir(Land, ThisCave, FVector(Wp.X, Wp.Y, Z)) >= 0.f) return FVector(Local.X, Local.Y, Z - Here.Z + 2.f);
+			return Local;
+		};
+		const bool bIce = Cave.Biome == TEXT("tundra");
+		const FSurf Foxfire = FSurf::Lit(FLinearColor(0.32f, 0.95f, 0.42f) * 0.35f, 1.4f), Cap = FSurf::Stone(FLinearColor(0.42f, 0.36f, 0.26f), 0.8f);
+		const FSurf DeepIce = FSurf::Glass(FLinearColor(0.42f, 0.65f, 0.9f), 0.1f);
+		const FSurf Sulfur = FSurf::Stone(FLinearColor(0.5f, 0.44f, 0.16f), 0.6f);
+		const FSurf Bone = FSurf::Stone(FLinearColor(0.72f, 0.66f, 0.55f), 0.6f), Pool = FSurf::Glass(FLinearColor(0.5f, 0.72f, 0.88f), 0.04f);
+		if (bDraw && Cave.Biome == TEXT("ocean") && Cave.Site == TEXT("saltkin_mine"))
+		{
+			// (slice 10) The Saltkin Mine's drift: timber sets (two posts and a cap) every 2.2 m in from its mouth, the cart
+			// rails on their sleepers down the middle of the floor.
+			const FVector M0 = Land->ToWorld(FVector2D(Cave.Mouth), Cave.Mouth.Z) - GetActorLocation();
+			const FVector Dir(Cave.Dir.X, Cave.Dir.Y, 0.f), Side(-Cave.Dir.Y, Cave.Dir.X, 0.f);
+			const FRotator Rd = Dir.Rotation();
+			const FSurf Timber = FSurf::Wood(LcLin(92, 70, 48) * 0.55f), Rail = FSurf::Steel(LcLin(92, 54, 34) * 0.5f, 0.85f);
+			FVector Prev = FloorAt(M0 + Dir * 150.f);
+			for (int32 k = 0; k < 14; ++k)
+			{
+				const FVector F0 = FloorAt(M0 + Dir * (150.f + k * 220.f));
+				if (LcAir(Land, ThisCave, F0 + GetActorLocation() + FVector(0.f, 0.f, 150.f)) >= 0.f) break;   // (out of the drift)
+				for (int32 sd = -1; sd <= 1; sd += 2) K.Add(Timber, FVector(22.f, 22.f, 290.f), F0 + Side * (sd * 190.f) + FVector(0.f, 0.f, 140.f), Rd + FRotator(0.f, 0.f, sd * 4.f));
+				K.Add(Timber, FVector(28.f, 430.f, 28.f), F0 + FVector(0.f, 0.f, 290.f), Rd);
+				K.Add(Timber, FVector(26.f, 150.f, 12.f), F0 + FVector(0.f, 0.f, 5.f), Rd);
+				if (k > 0) for (int32 sd = -1; sd <= 1; sd += 2) K.Rod(Rail, Prev + Side * (sd * 48.f) + FVector(0.f, 0.f, 14.f), F0 + Side * (sd * 48.f) + FVector(0.f, 0.f, 14.f), 5.f, true);
+				Prev = F0;
+			}
+		}
+		// A bone of the giants' (the Graveyard's and the Wasteland's: grey-white, no collision but the capsules).
+		const auto GiantBone = [this, Holder](const TCHAR* Name, const FVector& P, const FQuat& Q, const FVector& Scale)
+		{
+			UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Art/Gen/%s.%s"), Name, Name));
+			if (!Mesh) return;
+			UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this);
+			C->SetStaticMesh(Mesh);
+			C->SetupAttachment(Holder);
+			C->SetRelativeTransform(FTransform(Q, P, Scale));
+			C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			C->SetCanEverAffectNavigation(false);
+			C->SetCullDistance(16000.f);
+			C->RegisterComponent();
+		};
+		int32 Seed = 0;
+		for (int32 i = 0; i < Cave.Feats.Num(); ++i)
+		{
+			const FWRLandCaveFeat& F = Cave.Feats[i];
+			++Seed;
+			const FName Kd = F.Kind;
+			const FVector At = Work.At[i];
+			const float A = F.A * 100.f, B = F.B * 100.f;
+			const uint32 S0 = uint32(Seed * 7919 + Cave.Id.GetComparisonIndex().ToUnstableInt());
+			if (const int32 Crusted = bDraw ? LcCrust(Cave, Kd, float((At + Here).Z)) : 0)
+			{
+				if (Crusted == 1)
+				{
+					const bool bUnder = float((At + Here).Z) < WRTide::MeanZ() - 50.f;
+					// (slice 10) Under the sea the reef's crusts grow where the dry caves hang their drips: encrusting coral and
+					// sponge in lumps, orange, rose and ochre; in the Saltkin Mine (dry) halite, white cubes grown in clusters.
+					const bool bSalt = !bUnder;
+					// (look round 4: white glazed boxes, brighter than the lamplit rock even in shadow, read as sugar cubes: the
+					// halite pale grey with a hint of pink, its albedo under the rock's lit value, rough, sunk half into the rock;
+					// on the floor a low rubble of grey salt)
+					if (bSalt && LcHash(S0, 1, 39) > 0.45f) continue;   // (fewer)
+					const bool bRoof = Kd == TEXT("drip");
+					const int32 Many = bSalt ? 2 + int32(LcHash(S0, 2, 40) * 3.f) : 3 + int32(LcHash(S0, 2, 40) * 5.f);
+					const float Dn = bRoof ? -1.f : 1.f;
+					for (int32 n = 0; n < Many; ++n)
+					{
+						const float Sz = bSalt ? (bRoof ? 8.f + 12.f * LcHash(S0, n, 41) : 14.f + 16.f * LcHash(S0, n, 41)) : 30.f + 60.f * LcHash(S0, n, 41);
+						const FVector Pn = At + FRotator(0.f, 360.f * LcHash(S0, n, 42), 0.f).Vector() * (n == 0 ? 0.f : (bSalt ? 15.f + 40.f : 30.f + 90.f) * LcHash(S0, n, 43))
+							+ FVector(0.f, 0.f, bSalt ? -Dn * Sz * 0.25f : Dn * Sz * 0.15f);
+						const FLinearColor Hal = LcLin(122, 116, 116) * (0.85f + 0.3f * LcHash(S0, n, 47)) + LcLin(10, 2, 2);
+						if (bSalt && bRoof) K.Add(FSurf::Stone(Hal, 0.88f), FVector(Sz), Pn, FRotator(30.f * LcHash(S0, n, 44), 90.f * LcHash(S0, n, 45), 20.f * LcHash(S0, n, 46)));
+						else if (bSalt) K.Add(FSurf::Rock(LcLin(104, 100, 96) * (0.85f + 0.3f * LcHash(S0, n, 48)), 0.92f), FVector(Sz * 1.4f, Sz * 1.1f, Sz * 0.45f), Pn - FVector(0.f, 0.f, Sz * 0.12f), FRotator(0.f, 360.f * LcHash(S0, n, 45), 6.f * LcHash(S0, n, 46)), EWRLookMesh::Sphere);
+						else
+						{
+							static const FLinearColor Crust[4] = { FLinearColor(0.42f, 0.16f, 0.07f), FLinearColor(0.5f, 0.28f, 0.3f), FLinearColor(0.42f, 0.34f, 0.14f), FLinearColor(0.2f, 0.26f, 0.2f) };
+							K.Add(FSurf::Rock(Crust[(S0 + n) % 4], 0.85f), FVector(Sz, Sz * (0.7f + 0.3f * LcHash(S0, n, 47)), Sz * 0.32f), Pn, FRotator(0.f, 360.f * LcHash(S0, n, 48), 0.f), EWRLookMesh::Sphere);
+						}
+					}
+				}
+				continue;
+			}
+			if (Kd == TEXT("foxfire") && bDraw)
 			{
 				// Foxfire: honey fungus glowing on a rotten root lying on the floor: the log, and a scatter of small caps
 				// along it lit their faint green.
@@ -1336,52 +1684,15 @@ void AWRLandCaves::BuildFormations()
 					K.Add(Foxfire, FVector(Sz, Sz, Sz * 0.45f), At + R.RotateVector(FVector(Al, Ac, 14.f + 6.f * LcHash(S0, k, 33))), R, EWRLookMesh::Cylinder);
 				}
 			}
-			else if (Kd == TEXT("mite") || Kd == TEXT("icemite"))
+			else if (Kd == TEXT("mite") || Kd == TEXT("icemite")) Block(At, B * 0.8f, A);
+			else if (Kd == TEXT("column") || Kd == TEXT("icecolumn")) Block(At, B, A);
+			else if (Kd == TEXT("icefall")) Block(At, B * 0.9f, A);
+			else if (Kd == TEXT("crystal") && A > 120.f)
 			{
-				// A stalagmite (in the lava tubes a dribble spire): a broad foot, lumpy rings up it, a rounded top.
-				if (bDraw)
-				{
-					const float H = A, R0 = B * 1.15f;
-					LcLathe(G, At - FVector(0.f, 0.f, 25.f), FVector::UpVector, H + 25.f, [R0](float T)
-					{
-						const float Foot = 1.f + 1.1f * FMath::Pow(1.f - FMath::Min(T * 3.f, 1.f), 2.f);
-						const float Top = T > 0.82f ? FMath::Sqrt(FMath::Max(0.f, 1.f - FMath::Square((T - 0.82f) / 0.18f))) : 1.f;
-						return R0 * (1.f - 0.55f * T) * Foot * Top * (1.f + 0.1f * FMath::Sin(T * 17.f));
-					}, 12, 10, S0, H * 0.05f, bIce ? 0.08f : 0.22f, Col, U1, U2);
-				}
-				Block(At, B * 0.8f, A);
+				const FVector Lean = FRotator(0.f, F.Yaw, 0.f).Vector();
+				Block(At + Lean * (A * F.B * 0.25f), A * 0.16f, A * (1.f - F.B) * 0.8f);
 			}
-			else if (Kd == TEXT("column") || Kd == TEXT("icecolumn"))
-			{
-				// A column: a stalagmite and a stalactite grown together, flared at both ends, waisted where they met.
-				if (bDraw)
-				{
-					const float H = A, R0 = B;
-					LcLathe(G, At - FVector(0.f, 0.f, 30.f), FVector::UpVector, H + 60.f, [R0](float T)
-					{
-						const float Flare = 1.f + 1.3f * FMath::Pow(1.f - T, 5.f) + 0.9f * FMath::Pow(T, 4.f);
-						const float Waist = 1.f - 0.3f * FMath::Exp(-FMath::Square((T - 0.55f) / 0.12f));
-						return R0 * Flare * Waist * (1.f + 0.08f * FMath::Sin(T * 23.f));
-					}, 16, 12, S0, 0.f, bIce ? 0.07f : 0.16f, Col, U1, U2);
-				}
-				Block(At, B, A);
-			}
-			else if (Kd == TEXT("rock") || Kd == TEXT("rimrock"))
-			{
-				SetRock(Seed, FVector(A, A * 0.85f, B), At, F.Yaw, RockMat);
-			}
-			else if (Kd == TEXT("pebble"))
-			{
-				if (bDraw) Pebble(Seed, bIce ? 1 : 0, FVector(A, A * 0.85f, B), At, F.Yaw, RockMat);
-			}
-			// (A puddle is the floor itself, wet: the cave's rock, ComputeCube. Discs laid on it read as metal plates.)
-			else if (Kd == TEXT("bench"))
-			{
-				// A lava bench: the old flow's shelf along the wall, long and flat-topped.
-				SetRock(Seed + 3, FVector(A, 130.f, B), At, F.Yaw, RockMat);
-			}
-			// (A seam still glowing is the floor itself, hot: ComputeCube's heat, M_CaveRock's cracks. A lit strip laid on
-			// the floor read as a neon tube.)
+			else if (Kd == TEXT("cap") && A > 130.f) Block(At, FMath::Max(20.f, B * 0.17f), A);
 			else if (Kd == TEXT("sulfur") && bDraw)
 			{
 				// A sulfur crust (the floor's, ComputeCube) and on it a scatter of small pale-yellow needles round the vent.
@@ -1412,62 +1723,62 @@ void AWRLandCaves::BuildFormations()
 					C->RegisterComponent();
 				}
 			}
-			else if (Kd == TEXT("icefall"))
-			{
-				// A frozen fall: ice poured down the wall and set, a few fused ropes of it, swelling where it pooled at the
-				// foot and in bulges on the way down, the ropes' ends hanging free.
-				if (bDraw)
-				{
-					const float H = A;
-					for (int32 n = 0; n < 3; ++n)
-					{
-						const FVector P = At + FRotator(0.f, 360.f * LcHash(S0, n, 9), 0.f).Vector() * (B * 0.6f * n);
-						const float R0 = B * (0.55f + 0.35f * LcHash(S0, n, 10)), Ph = LcHash(S0, n, 11) * 6.28f;
-						LcLathe(G, P - FVector(0.f, 0.f, 20.f), FVector::UpVector, H + 20.f, [R0, Ph](float T)
-						{
-							const float Foot = 1.f + 0.9f * FMath::Pow(1.f - FMath::Min(T * 4.f, 1.f), 2.f);
-							return R0 * Foot * (0.75f + 0.25f * FMath::Sin(T * 9.f + Ph)) * (1.f + 0.12f * FMath::Sin(T * 31.f + Ph));
-						}, 18, 10, S0 + n * 13, H * 0.04f, 0.1f, Col, U1, U2);
-					}
-				}
-				Block(At, B * 0.9f, A);
-			}
 			else if (Kd == TEXT("pool") && bDraw)
 			{
 				K.Add(Pool, FVector(A * 2.f, A * 1.7f, 5.f), At, FRotator(0.f, float(Seed * 29 % 360), 0.f), EWRLookMesh::Cylinder);
 			}
+			else if (Kd == TEXT("bones") && bDraw)
+			{
+				// A great beast's bones where it lay down (A its length): the skull, the ribs still standing in two rows along the
+				// spine, a few long bones pulled about.
+				const FRotator R(0.f, F.Yaw, 0.f);
+				const FVector Fwd = R.Vector(), Side = FRotator(0.f, F.Yaw + 90.f, 0.f).Vector();
+				const float Sk = A / 600.f;
+				const auto On = [&](float X, float Y) { return FloorAt(At + Fwd * (X * A) + Side * (Y * A)); };
+				GiantBone(TEXT("SM_GiantSkull_A"), On(0.5f, 0.05f) + FVector(0.f, 0.f, 6.f), FRotator(0.f, F.Yaw + 14.f, 9.f).Quaternion(), FVector(0.5f * Sk));
+				static const TCHAR* RibName[3] = { TEXT("SM_GiantRib_A"), TEXT("SM_GiantRib_B"), TEXT("SM_GiantRib_C") };
+				for (int32 k = 0; k < 6; ++k) for (int32 sd = -1; sd <= 1; sd += 2)
+				{
+					if (LcHash(S0, k * 2 + (sd > 0), 80) < 0.18f) continue;   // (some fallen and gone)
+					const float X = 0.24f - 0.12f * k, Big = (1.f - 0.09f * FMath::Abs(k - 2)) * Sk;
+					GiantBone(RibName[(k + (sd > 0)) % 3], On(X, 0.13f * sd) - FVector(0.f, 0.f, 18.f * Sk), (FRotator(0.f, F.Yaw + (sd > 0 ? 180.f : 0.f), 0.f).Quaternion() * FRotator(8.f * (LcHash(S0, k, 81) - 0.5f), 10.f * (LcHash(S0, k, 82) - 0.5f), 10.f * (LcHash(S0, k, 83) - 0.5f)).Quaternion()), FVector(0.24f * Big));
+				}
+				for (int32 k = 0; k < 4; ++k)
+				{
+					const FVector P0 = On(-0.45f + 0.28f * k + 0.1f * LcHash(S0, k, 84), (k & 1 ? 0.3f : -0.28f) + 0.1f * LcHash(S0, k, 85));
+					GiantBone(TEXT("SM_GiantLongBone_A"), P0 + FVector(0.f, 0.f, 9.f), FRotator(3.f, 360.f * LcHash(S0, k, 86), 360.f * LcHash(S0, k, 87)).Quaternion(), FVector(A * (0.2f + 0.12f * LcHash(S0, k, 88)) / 1500.f, 0.22f * Sk, 0.22f * Sk));
+				}
+			}
+			else if (Kd == TEXT("trapped") && Cave.bCavern && !bDraw) Block(FloorAt(At) - FRotator(0.f, F.Yaw, 0.f).Vector() * 60.f, 160.f, 330.f);
 			else if (Kd == TEXT("trapped") && bDraw)
 			{
 				// A wall of clear ice with something old in it: a great tusk and ribs half out of the ice.
 				const FRotator R(0.f, F.Yaw, 0.f);
 				const FVector Fwd = R.Vector(), Side = FVector::CrossProduct(FVector::UpVector, Fwd);
+				if (Cave.bCavern)
+				{
+					// (a cavern's: its ice a grown mass, GrowInside; a real beast's ribs and tusks breaking out of its face)
+					const FVector F0 = FloorAt(At);
+					Block(F0 - Fwd * 60.f, 160.f, 330.f);
+					GiantBone(TEXT("SM_GiantSkull_A"), F0 + Fwd * 118.f + Side * -46.f + FVector(0.f, 0.f, 96.f), FRotator(-14.f, F.Yaw - 18.f, 24.f).Quaternion(), FVector(0.42f));
+					static const TCHAR* Ribs[3] = { TEXT("SM_GiantRib_A"), TEXT("SM_GiantRib_B"), TEXT("SM_GiantRib_C") };
+					for (int32 r = 0; r < 4; ++r) GiantBone(Ribs[r % 3], F0 + Fwd * (96.f - 8.f * r) + Side * (42.f + 34.f * r) + FVector(0.f, 0.f, 6.f), FRotator(0.f, F.Yaw + 78.f + 9.f * r, 7.f * (r - 1.5f)).Quaternion(), FVector(0.5f - 0.04f * r));
+					continue;
+				}
 				K.Add(DeepIce, FVector(90.f, 420.f, 300.f), At + FVector(0.f, 0.f, 150.f), R);
 				K.Rod(Bone, At + Fwd * 20.f + Side * -120.f + FVector(0.f, 0.f, 60.f), At + Fwd * 110.f + Side * 40.f + FVector(0.f, 0.f, 150.f), 22.f);
 				K.Rod(Bone, At + Fwd * 110.f + Side * 40.f + FVector(0.f, 0.f, 150.f), At + Fwd * 150.f + Side * 120.f + FVector(0.f, 0.f, 120.f), 16.f);
 				for (int32 r = 0; r < 4; ++r) K.Rod(Bone, At + Fwd * 10.f + Side * (60.f + 30.f * r) + FVector(0.f, 0.f, 40.f), At + Fwd * 70.f + Side * (60.f + 30.f * r) + FVector(0.f, 0.f, 120.f + 15.f * r), 8.f);
 			}
-			++Count;
 		}
 		if (bDraw)
 		{
 			for (const FWRLandCaveLight& Lt : Cave.Lights)
 			{
-				UPointLightComponent* P = NewObject<UPointLightComponent>(this);
-				P->SetupAttachment(RootComponent);
-				P->SetRelativeLocation(Land->ToWorld(FVector2D(Lt.At), Lt.At.Z) - GetActorLocation());
-				P->SetLightColor(Lt.Color);
-				P->SetIntensity(Lt.Intensity);
-				P->SetAttenuationRadius(Lt.Radius * 100.f);
-				P->SetCastShadows(false);
-				// (No glow in a skylit chamber's dust: lit by these, the dust stood round each as a bright ball of fog. The
-				// embers' a faint haze.)
-				P->SetVolumetricScatteringIntensity(Lt.bDay ? 0.f : WRTune(TEXT("landCaves.lightHaze"), 0.12f));
-				P->RegisterComponent();
-				if (Lt.bDay) { DayLights.Add(P); DayLightFull.Add(Lt.Intensity); }
+				if (Cave.Biome != TEXT("ocean") || Cave.Site != TEXT("saltkin_mine") || Lt.bDay) continue;
 				// (look round 3) The Saltkin Mine's lights are its miners' lamps: a whale-oil lantern for each, hung on a short
 				// chain from the roof where the roof is near, else from an arm on a post stood on the floor; a warm glow in
 				// its horn panes.
-				if (Cave.Biome == TEXT("ocean") && Cave.Site == TEXT("saltkin_mine") && !Lt.bDay)
 				{
 					const FVector Lw = Land->ToWorld(FVector2D(Lt.At), Lt.At.Z), L0 = Lw - GetActorLocation() - FVector(0.f, 0.f, 25.f);
 					const FSurf Iron = FSurf::Steel(LcLin(46, 42, 38) * 0.55f, 0.7f), Pane = FSurf::Lit(LcLin(255, 196, 120), 3.f), Wood = FSurf::Wood(LcLin(92, 70, 48) * 0.55f);
@@ -1486,8 +1797,8 @@ void AWRLandCaves::BuildFormations()
 						for (float SOut = 60.f; SOut <= 700.f; SOut += 30.f) if (LcAir(Land, ThisCave, Lw + SDir * SOut + FVector(0.f, 0.f, Zo)) >= 0.f)
 						{
 							// (the rock's face between the last step in the air and this one, found closer: the crusts on it, not standing off)
-							float In = SOut - 30.f, Rk = SOut;
-							for (int32 It = 0; It < 4; ++It) { const float Mid = (In + Rk) * 0.5f; if (LcAir(Land, ThisCave, Lw + SDir * Mid + FVector(0.f, 0.f, Zo)) >= 0.f) Rk = Mid; else In = Mid; }
+							float InR = SOut - 30.f, Rk = SOut;
+							for (int32 It = 0; It < 4; ++It) { const float Mid = (InR + Rk) * 0.5f; if (LcAir(Land, ThisCave, Lw + SDir * Mid + FVector(0.f, 0.f, Zo)) >= 0.f) Rk = Mid; else InR = Mid; }
 							SWall = Lw + SDir * (Rk + 4.f) + FVector(0.f, 0.f, Zo);
 							break;
 						}
@@ -1519,109 +1830,600 @@ void AWRLandCaves::BuildFormations()
 					}
 				}
 			}
-			// (look round 2) The sea standing in an Ocean cave: still water at the sea's line over every hall, passage and
-			// shaft whose floor lies under it and whose roof over it, the round island's calm lake water (the Graveyard's
-			// ponds' look); it rides the tide (Tick).
-			UMaterialInterface* Still = Cave.Biome == TEXT("ocean") ? WRGraveLook::MapStillWater(this) : nullptr;
-			if (UMaterialInstanceDynamic* Calm = Cast<UMaterialInstanceDynamic>(Still))
-				{
-					// (look round 3: the lake's ripples drew chrome waves in a still pool: the ripples and their normals down)
-					static const TPair<const TCHAR*, float> Still3[] = { { TEXT("Wave Speed"), 0.05f }, { TEXT("Wave Height"), 0.f }, { TEXT("Wave Normal Speed"), 0.3f }, { TEXT("Roughness"), 0.5f }, { TEXT("Specular"), 0.03f }, { TEXT("Emissive"), 0.f }, { TEXT("FakeSpec_Intensity"), 0.f }, { TEXT("CubeMap_Intensity"), 0.f } };   // (its own glow and painted highlights shone white round the walls in the dark)
-					// (its shallows' light colour glowed white where the water met the walls: the deep colour throughout)
-					Calm->SetVectorParameterValue(TEXT("Water_Colour_Light"), FLinearColor(0.02f, 0.09f, 0.1f, 1.f));
-					Calm->SetVectorParameterValue(TEXT("Water_Colour_Dark"), FLinearColor(0.0f, 0.06f, 0.07f, 1.f));
-					for (const TPair<const TCHAR*, float>& Sp : Still3) Calm->SetScalarParameterValue(Sp.Key, Sp.Value);
-					Calm->SetVectorParameterValue(TEXT("Normal_Intensity"), FLinearColor(0.f, 0.f, 1.f, 1.f));   // (its "Ripples" are their tiling: turned down they made the waves longer, the chrome worse; the normals flat)
-				}
-			if (Still)
+
+			FWRBuildLook::Spawn(this, Holder, Blocks, FLinearColor(0.3f, 0.25f, 0.2f), false);
+		}
+		return false;
+	}
+	if (Step == 3 || Step == 4)
+	{
+		if (!bDraw) return false;
+		const auto Make = [this, Holder](const FLcGrown& M, UMaterialInterface* Mat, bool bRock, float Cull)
+		{
+			const bool bShadow = bRock;
+			if (M.T.Num() == 0) return;
+			UProceduralMeshComponent* P = NewObject<UProceduralMeshComponent>(this);
+			P->SetupAttachment(Holder);
+			P->SetCollisionEnabled(ECollisionEnabled::NoCollision);   // (the pillars' capsules stop you)
+			P->SetCanEverAffectNavigation(false);
+			P->SetCastShadow(bShadow);
+			P->SetCullDistance(Cull);
+			// (what glows is lit by itself alone, M_CaveGlow: a lamp stands in every cluster and burnt it white)
+			if (!bRock) P->SetLightingChannels(false, false, true);
+			P->CreateMeshSection(0, M.V, M.T, M.N, M.UV0, M.UV1, M.UV2, M.UV0, M.C, TArray<FProcMeshTangent>(), false);
+			if (Mat) P->SetMaterial(0, Mat);
+			P->RegisterComponent();
+		};
+		if (Step == 3) { Make(Work.Rock, WallMaterial(Cave.Biome), true, WRTune(TEXT("landCaves.cullDistance"), 60000.f)); return false; }
+		Make(Work.Glow, GlowMaterial(Cave.Biome, true), false, 30000.f);
+		Make(Work.Soft, GlowMaterial(Cave.Biome, false), false, 30000.f);
+		return false;
+	}
+	// ---- the lights and the water
+	if (bDraw)
+	{
+		const float Far = WRTune(TEXT("landCaves.lightReach"), 14000.f);
+		for (const FWRLandCaveLight& Lt : Cave.Lights)
+		{
+			UPointLightComponent* P = NewObject<UPointLightComponent>(this);
+			P->SetupAttachment(Holder);
+			P->SetRelativeLocation(Land->ToWorld(FVector2D(Lt.At), Lt.At.Z) - Here);
+			P->SetLightColor(Lt.Color);
+			P->SetIntensity(Lt.Intensity);
+			P->SetAttenuationRadius(Lt.Radius * 100.f);
+			P->SetCastShadows(false);
+			if (!Lt.bDay) { P->MaxDrawDistance = Far; P->MaxDistanceFadeRange = Far * 0.2f; }
+			// (No glow in a skylit chamber's dust: lit by these, the dust stood round each as a bright ball of fog. The
+			// embers' a faint haze.)
+			if (Cave.bCavern && !Lt.bDay)
 			{
-				const float SeaM = (WRTide::MeanZ() - float(Land->Origin.Z)) / 100.f;
-				const FVector Base = GetActorLocation();
-				TArray<FVector> V;
-				TArray<int32> Tr;
-				TArray<FVector> Nm;
-				TArray<FVector2D> Uv;
-				const auto Pt = [&](const FVector2D& Map) { const FVector W = Land->ToWorld(Map, SeaM) - Base; V.Add(W); Nm.Add(FVector::UpVector); Uv.Add(FVector2D(W.X, W.Y) / 400.f); return V.Num() - 1; };
-				// (a triangle drawn from above whatever way the land's turn and mirror leave it: Unreal draws the side its
-				// (B - A) x (C - A) points away from)
-				const auto Tri = [&](int32 A, int32 Bi, int32 Ci) { if (FVector::CrossProduct(V[Bi] - V[A], V[Ci] - V[A]).Z > 0.f) Swap(Bi, Ci); Tr.Append({ A, Bi, Ci }); };
-				const auto Ellipse = [&](const FVector& Cm, float Ra, float Rb, float YawDeg)
+				// (a cavern's lamps fall off evenly over their reach, as bright at a fifth of it as an inverse-square one and
+				// no brighter nearer: that burnt the rock beside each to white and left the hall between them black)
+				const float R0 = FMath::Max(100.f, Lt.Radius * 100.f);
+				P->SetUseInverseSquaredFalloff(false);
+				P->SetLightFalloffExponent(3.f);
+				P->SetIntensity(Lt.Intensity * 16.f / FMath::Square(R0 * 0.2f) / 0.885f * WRTune(TEXT("landCaves.cavernLight"), 0.8f) * (Lt.Radius > 24.f ? WRTune(TEXT("landCaves.fillLight"), 2.2f) : 1.f));
+				P->SetSpecularScale(0.35f);
+			}
+			P->SetVolumetricScatteringIntensity(Lt.bDay ? 0.f : WRTune(TEXT("landCaves.lightHaze"), 0.12f));
+			P->RegisterComponent();
+			if (Lt.bDay) { DayLights.Add(P); DayLightFull.Add(Lt.Intensity); }
+		}
+		// Round each of a cavern's halls four soft lamps with no source to be seen: the light its rock throws back, which
+		// nothing here works out (a runtime mesh is no part of Lumen's scene). Without them every spire and boulder was
+		// black on the side away from the crystals, a cut-out against the lit floor.
+		if (Cave.bCavern) for (const FWRLandCaveShape& S : Cave.Shapes)
+		{
+			if (S.Kind != 1) continue;
+			const float Ya = FMath::DegreesToRadians(S.Yaw), Reach = float(FMath::Max(S.R.X, S.R.Y));
+			for (int32 k = 0; k < 4; ++k)
+			{
+				const float T = PI * (0.25f + 0.5f * k), U = FMath::Cos(T) * S.R.X * 0.7f, V = FMath::Sin(T) * S.R.Y * 0.7f;
+				const FVector M(S.C.X + U * FMath::Cos(Ya) - V * FMath::Sin(Ya), S.C.Y + U * FMath::Sin(Ya) + V * FMath::Cos(Ya), S.C.Z + S.H * 0.58f);
+				UPointLightComponent* P = NewObject<UPointLightComponent>(this);
+				P->SetupAttachment(Holder);
+				P->SetRelativeLocation(Land->ToWorld(FVector2D(M), M.Z) - Here);
+				P->SetLightColor(FMath::Lerp(Theme.Glow, FLinearColor::White, 0.45f));
+				P->SetUseInverseSquaredFalloff(false);
+				P->SetLightFalloffExponent(2.f);
+				P->SetIntensity(WRTune(TEXT("landCaves.bounceLight"), 0.14f));
+				P->SetAttenuationRadius(Reach * 135.f);
+				P->SetCastShadows(false);
+				P->SetSpecularScale(0.f);
+				P->SetVolumetricScatteringIntensity(0.f);
+				P->MaxDrawDistance = Far;
+				P->MaxDistanceFadeRange = Far * 0.2f;
+				P->RegisterComponent();
+			}
+		}
+		// (look round 2) The sea standing in an Ocean cave: still water at the sea's line over every hall, passage and
+		// shaft whose floor lies under it and whose roof over it, the round island's calm lake water (the Graveyard's
+		// ponds' look); it rides the tide (Tick).
+		UMaterialInterface* Still = Cave.Biome == TEXT("ocean") ? WRGraveLook::MapStillWater(this) : nullptr;
+		if (UMaterialInstanceDynamic* Calm = Cast<UMaterialInstanceDynamic>(Still))
+			{
+				// (look round 3: the lake's ripples drew chrome waves in a still pool: the ripples and their normals down)
+				static const TPair<const TCHAR*, float> Still3[] = { { TEXT("Wave Speed"), 0.05f }, { TEXT("Wave Height"), 0.f }, { TEXT("Wave Normal Speed"), 0.3f }, { TEXT("Roughness"), 0.5f }, { TEXT("Specular"), 0.03f }, { TEXT("Emissive"), 0.f }, { TEXT("FakeSpec_Intensity"), 0.f }, { TEXT("CubeMap_Intensity"), 0.f } };   // (its own glow and painted highlights shone white round the walls in the dark)
+				// (its shallows' light colour glowed white where the water met the walls: the deep colour throughout)
+				Calm->SetVectorParameterValue(TEXT("Water_Colour_Light"), FLinearColor(0.02f, 0.09f, 0.1f, 1.f));
+				Calm->SetVectorParameterValue(TEXT("Water_Colour_Dark"), FLinearColor(0.0f, 0.06f, 0.07f, 1.f));
+				for (const TPair<const TCHAR*, float>& Sp : Still3) Calm->SetScalarParameterValue(Sp.Key, Sp.Value);
+				Calm->SetVectorParameterValue(TEXT("Normal_Intensity"), FLinearColor(0.f, 0.f, 1.f, 1.f));   // (its "Ripples" are their tiling: turned down they made the waves longer, the chrome worse; the normals flat)
+			}
+		if (Still)
+		{
+			const float SeaM = (WRTide::MeanZ() - float(Land->Origin.Z)) / 100.f;
+			const FVector Base = GetActorLocation();
+			TArray<FVector> V;
+			TArray<int32> Tr;
+			TArray<FVector> Nm;
+			TArray<FVector2D> Uv;
+			const auto Pt = [&](const FVector2D& Map) { const FVector W = Land->ToWorld(Map, SeaM) - Base; V.Add(W); Nm.Add(FVector::UpVector); Uv.Add(FVector2D(W.X, W.Y) / 400.f); return V.Num() - 1; };
+			// (a triangle drawn from above whatever way the land's turn and mirror leave it: Unreal draws the side its
+			// (B - A) x (C - A) points away from)
+			const auto Tri = [&](int32 A, int32 Bi, int32 Ci) { if (FVector::CrossProduct(V[Bi] - V[A], V[Ci] - V[A]).Z > 0.f) Swap(Bi, Ci); Tr.Append({ A, Bi, Ci }); };
+			const auto Ellipse = [&](const FVector& Cm, float Ra, float Rb, float YawDeg)
+			{
+				const int32 Mid = Pt(FVector2D(Cm));
+				const int32 N = 40, First = V.Num();
+				const float Ya = FMath::DegreesToRadians(YawDeg);
+				for (int32 s = 0; s < N; ++s)
 				{
-					const int32 Mid = Pt(FVector2D(Cm));
-					const int32 N = 40, First = V.Num();
-					const float Ya = FMath::DegreesToRadians(YawDeg);
-					for (int32 s = 0; s < N; ++s)
-					{
-						const float A = 2.f * PI * s / N, X = FMath::Cos(A) * Ra, Y = FMath::Sin(A) * Rb;
-						Pt(FVector2D(Cm.X + X * FMath::Cos(Ya) - Y * FMath::Sin(Ya), Cm.Y + X * FMath::Sin(Ya) + Y * FMath::Cos(Ya)));
-					}
-					for (int32 s = 0; s < N; ++s) Tri(Mid, First + s, First + (s + 1) % N);
-				};
-				FVector At = FVector::ZeroVector;
-				for (const FWRLandCaveShape& Sh : Cave.Shapes)
+					const float A = 2.f * PI * s / N, X = FMath::Cos(A) * Ra, Y = FMath::Sin(A) * Rb;
+					Pt(FVector2D(Cm.X + X * FMath::Cos(Ya) - Y * FMath::Sin(Ya), Cm.Y + X * FMath::Sin(Ya) + Y * FMath::Cos(Ya)));
+				}
+				for (int32 s = 0; s < N; ++s) Tri(Mid, First + s, First + (s + 1) % N);
+			};
+			FVector At = FVector::ZeroVector;
+			for (const FWRLandCaveShape& Sh : Cave.Shapes)
+			{
+				if (Sh.Kind == 1 && Sh.C.Z < SeaM - 0.2f && Sh.C.Z + Sh.H > SeaM + 0.1f)
 				{
-					if (Sh.Kind == 1 && Sh.C.Z < SeaM - 0.2f && Sh.C.Z + Sh.H > SeaM + 0.1f)
+					// (the hall an ellipsoid from its floor: its round at the sea's height, a little into the walls)
+					const float T = (SeaM - float(Sh.C.Z)) / FMath::Max(0.1f, Sh.H), Sc = FMath::Sqrt(FMath::Max(0.05f, 1.f - T * T)) * 1.04f;
+					Ellipse(Sh.C, Sh.R.X * Sc, Sh.R.Y * Sc, Sh.Yaw);
+					At = Land->ToWorld(FVector2D(Sh.C), SeaM);
+				}
+				else if (Sh.Kind == 2 && Sh.Z0 < SeaM - 0.2f && Sh.Z1 > SeaM + 0.1f) Ellipse(Sh.C, Sh.R.X * 1.03f, Sh.R.X * 1.03f, 0.f);
+				else if (Sh.Kind == 0)
+				{
+					for (int32 i = 1; i < Sh.P.Num(); ++i)
 					{
-						// (the hall an ellipsoid from its floor: its round at the sea's height, a little into the walls)
-						const float T = (SeaM - float(Sh.C.Z)) / FMath::Max(0.1f, Sh.H), Sc = FMath::Sqrt(FMath::Max(0.05f, 1.f - T * T)) * 1.04f;
-						Ellipse(Sh.C, Sh.R.X * Sc, Sh.R.Y * Sc, Sh.Yaw);
-						At = Land->ToWorld(FVector2D(Sh.C), SeaM);
-					}
-					else if (Sh.Kind == 2 && Sh.Z0 < SeaM - 0.2f && Sh.Z1 > SeaM + 0.1f) Ellipse(Sh.C, Sh.R.X * 1.03f, Sh.R.X * 1.03f, 0.f);
-					else if (Sh.Kind == 0)
-					{
-						for (int32 i = 1; i < Sh.P.Num(); ++i)
-						{
-							const FVector4f& P0 = Sh.P[i - 1];
-							const FVector4f& P1 = Sh.P[i];
-							const float H0 = Sh.PH.IsValidIndex(i - 1) ? Sh.PH[i - 1] : 4.f, H1 = Sh.PH.IsValidIndex(i) ? Sh.PH[i] : 4.f;
-							if (!(P0.Z < SeaM - 0.2f && P1.Z < SeaM - 0.2f && P0.Z + H0 > SeaM + 0.1f && P1.Z + H1 > SeaM + 0.1f)) continue;
-							// (look round 4: the way in's first leg runs out past the mouth, and its still water lay out over the
-							// open sea as a dark flat plate: only under the land's cover, a metre over the sea's line)
-							const auto Covered = [&](const FVector4f& Q) { const FVector Wq = Land->ToWorld(FVector2D(Q.X, Q.Y), Q.Z); return LcGroundZ(Land, Wq.X, Wq.Y) > WRTide::MeanZ() + 100.f; };
-							if (!Covered(P0) || !Covered(P1)) continue;
-							const FVector2D D = FVector2D(P1.X - P0.X, P1.Y - P0.Y).GetSafeNormal(), S(-D.Y, D.X);
-							const FVector2D A0(P0.X, P0.Y), A1(P1.X, P1.Y);
-							const int32 Q0 = Pt(A0 - S * P0.W * 1.05f - D * P0.W), Q1 = Pt(A0 + S * P0.W * 1.05f - D * P0.W), Q2 = Pt(A1 + S * P1.W * 1.05f + D * P1.W), Q3 = Pt(A1 - S * P1.W * 1.05f + D * P1.W);
-							Tri(Q0, Q1, Q2);
-							Tri(Q0, Q2, Q3);
-						}
+						const FVector4f& P0 = Sh.P[i - 1];
+						const FVector4f& P1 = Sh.P[i];
+						const float H0 = Sh.PH.IsValidIndex(i - 1) ? Sh.PH[i - 1] : 4.f, H1 = Sh.PH.IsValidIndex(i) ? Sh.PH[i] : 4.f;
+						if (!(P0.Z < SeaM - 0.2f && P1.Z < SeaM - 0.2f && P0.Z + H0 > SeaM + 0.1f && P1.Z + H1 > SeaM + 0.1f)) continue;
+						// (look round 4: the way in's first leg runs out past the mouth, and its still water lay out over the
+						// open sea as a dark flat plate: only under the land's cover, a metre over the sea's line)
+						const auto Covered = [&](const FVector4f& Q) { const FVector Wq = Land->ToWorld(FVector2D(Q.X, Q.Y), Q.Z); return LcGroundZ(Land, Wq.X, Wq.Y) > WRTide::MeanZ() + 100.f; };
+						if (!Covered(P0) || !Covered(P1)) continue;
+						const FVector2D D = FVector2D(P1.X - P0.X, P1.Y - P0.Y).GetSafeNormal(), S(-D.Y, D.X);
+						const FVector2D A0(P0.X, P0.Y), A1(P1.X, P1.Y);
+						const int32 Q0 = Pt(A0 - S * P0.W * 1.05f - D * P0.W), Q1 = Pt(A0 + S * P0.W * 1.05f - D * P0.W), Q2 = Pt(A1 + S * P1.W * 1.05f + D * P1.W), Q3 = Pt(A1 - S * P1.W * 1.05f + D * P1.W);
+						Tri(Q0, Q1, Q2);
+						Tri(Q0, Q2, Q3);
 					}
 				}
-				if (Tr.Num())
-				{
-					UProceduralMeshComponent* Wm = NewObject<UProceduralMeshComponent>(this);
-					Wm->SetupAttachment(RootComponent);
-					Wm->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-					Wm->SetCanEverAffectNavigation(false);
-					Wm->SetCastShadow(false);
-					Wm->RegisterComponent();
-					Wm->CreateMeshSection(0, V, Tr, Nm, Uv, TArray<FColor>(), TArray<FProcMeshTangent>(), false);
-					Wm->SetMaterial(0, Still);
-					WRLandCavesImpl::LcSeaWaters().FindOrAdd(this).Add({ Wm, At.IsZero() ? Land->ToWorld(FVector2D(Cave.Mouth), SeaM) : At });
-				}
+			}
+			if (Tr.Num())
+			{
+				UProceduralMeshComponent* Wm = NewObject<UProceduralMeshComponent>(this);
+				Wm->SetupAttachment(Holder);
+				Wm->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+				Wm->SetCanEverAffectNavigation(false);
+				Wm->SetCastShadow(false);
+				Wm->RegisterComponent();
+				Wm->CreateMeshSection(0, V, Tr, Nm, Uv, TArray<FColor>(), TArray<FProcMeshTangent>(), false);
+				Wm->SetMaterial(0, Still);
+				WRLandCavesImpl::LcSeaWaters().FindOrAdd(this).Add({ Wm, At.IsZero() ? Land->ToWorld(FVector2D(Cave.Mouth), SeaM) : At });
 			}
 		}
 	}
-	if (bDraw)
+	for (const FWRLandCaveFeat& F : Cave.Feats) if (F.Kind == TEXT("lake")) PlaceLake(Cave, F, Holder, In);
+	return true;
+}
+
+void AWRLandCaves::PlaceLake(const FWRLandCave& Cave, const FWRLandCaveFeat& F, USceneComponent* Holder, FInside& In)
+{
+	using namespace WRLandCavesImpl;
+	const FName What = LcTheme(Cave.Biome).Lake;
+	const FVector Here = GetActorLocation(), Mid = Land->ToWorld(FVector2D(F.At), F.At.Z);
+	const float Ra = F.A * 100.f, Rb = F.B * 100.f;
+	const FVector AX = (Land->ToWorld(FVector2D(F.At) + FVector2D(FMath::Cos(FMath::DegreesToRadians(F.Yaw)), FMath::Sin(FMath::DegreesToRadians(F.Yaw))), F.At.Z) - Mid).GetSafeNormal();
+	const FVector AY = FVector::CrossProduct(FVector::UpVector, AX);
+	const float YawW = float(AX.Rotation().Yaw);
+	const bool bLava = What == TEXT("lava"), bIce = What == TEXT("ice");
+	if (GetNetMode() != NM_DedicatedServer || bIce)
 	{
-		FWRBuildLook::Spawn(this, RootComponent, Blocks, FLinearColor(0.3f, 0.25f, 0.2f), false);
-		UProceduralMeshComponent* Mesh = NewObject<UProceduralMeshComponent>(this);
-		Mesh->SetupAttachment(RootComponent);
-		Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);   // (the pillars' capsules stop you)
-		Mesh->SetCastShadow(true);
-		int32 Section = 0;
-		for (int32 g = 0; g < 2; ++g)
+		// Its surface: rings out to a hand past its shore (the rock comes up through it there, as ragged as the floor).
+		TArray<FVector> V, N;
+		TArray<int32> T;
+		TArray<FVector2D> UV, U1, U2;
+		TArray<FLinearColor> C;
+		TArray<FProcMeshTangent> Tan;
+		const int32 Rings = 14, Sides = 56;
+		for (int32 r = 0; r <= Rings; ++r) for (int32 k = 0; k < Sides; ++k)
 		{
-			if (Grown[g].T.Num() == 0) continue;
-			Mesh->CreateMeshSection(Section, Grown[g].V, Grown[g].T, Grown[g].N, Grown[g].UV0, Grown[g].UV1, Grown[g].UV2, Grown[g].UV0, Grown[g].C, TArray<FProcMeshTangent>(), false);
-			Mesh->SetMaterial(Section++, WallMaterial(g ? FName(TEXT("tundra")) : FName(TEXT("volcanic"))));
+			const float Q = float(r) / Rings, An = 2.f * PI * k / Sides, Rr = Q * 1.1f;
+			const FVector P = Mid - Here + AX * (FMath::Cos(An) * Ra * Rr) + AY * (FMath::Sin(An) * Rb * Rr);
+			V.Add(P);
+			N.Add(FVector::UpVector);
+			UV.Add(bLava ? FVector2D(P.X / 600.f, P.Y / 600.f) : FVector2D(P.X, P.Y) / 400.f);
+			U1.Add(bIce ? FVector2D(1.f, 0.f) : FVector2D::ZeroVector);
+			U2.Add(bIce ? FVector2D(0.55f, 1.f) : FVector2D::ZeroVector);
+			// (lava: molten in the middle and in wandering leads, a crust thickening to its shore)
+			const float Raft = LcSm(-0.2f, 0.35f, LcN3(FVector(P.X / 260.f, P.Y / 260.f, 3.f)));
+			C.Add(bLava ? FLinearColor((1.f - 0.55f * LcSm(0.45f, 1.f, Q)) * FMath::Lerp(0.5f, 1.f, Raft), r == Rings ? 0.4f : 1.f, 0.f, 1.f) : FLinearColor(FWRToolMesh::Pack(FLinearColor(0.42f, 0.56f, 0.68f), 0.08f)));
+			Tan.Add(FProcMeshTangent(FVector::ForwardVector, false));
 		}
-		Mesh->SetCullDistance(WRTune(TEXT("landCaves.cullDistance"), 60000.f));
-		Mesh->RegisterComponent();
-		UE_LOG(LogWildreach, Log, TEXT("LAND CAVES grown formations: %d + %d triangles"), Grown[0].T.Num() / 3, Grown[1].T.Num() / 3);
+		const auto Tri = [&](int32 A, int32 B, int32 D) { const double Z = FVector::CrossProduct(V[B] - V[A], V[D] - V[A]).Z; if (FMath::Abs(Z) < 0.01) return; if (Z > 0.0) Swap(B, D); T.Append({ A, B, D }); };
+		for (int32 r = 0; r < Rings; ++r) for (int32 k = 0; k < Sides; ++k)
+		{
+			const int32 A = r * Sides + k, B = r * Sides + (k + 1) % Sides;
+			Tri(A, A + Sides, B + Sides);
+			Tri(A, B + Sides, B);
+		}
+		UProceduralMeshComponent* P = NewObject<UProceduralMeshComponent>(this);
+		P->SetupAttachment(Holder);
+		P->SetCanEverAffectNavigation(false);
+		P->SetCastShadow(false);
+		P->SetCullDistance(30000.f);
+		if (bIce) { P->SetCollisionProfileName(TEXT("BlockAll")); P->SetCollisionObjectType(ECC_WorldStatic); }
+		else P->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		P->RegisterComponent();
+		if (bIce)
+		{
+			TArray<FColor> Cc;
+			for (int32 i = 0; i < V.Num(); ++i) Cc.Add(FWRToolMesh::Pack(FLinearColor(0.42f, 0.56f, 0.68f), 0.08f));
+			P->CreateMeshSection(0, V, T, N, UV, U1, U2, UV, Cc, Tan, true);
+			P->SetMaterial(0, WallMaterial(TEXT("tundra")));
+		}
+		else
+		{
+			P->CreateMeshSection_LinearColor(0, V, T, N, UV, C, Tan, false);
+			UMaterialInterface* Mat = nullptr;
+			if (bLava)
+			{
+				if (UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Terrain/M_Lava.M_Lava")))
+				{
+					UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(Base, this);
+					M->SetScalarParameterValue(TEXT("Glow"), WRTune(TEXT("landCaves.lakeLavaGlow"), 3.f));
+					Mat = M;
+				}
+			}
+			else
+			{
+				Mat = WRGraveLook::MapStillWater(this);
+				if (UMaterialInstanceDynamic* M = Cast<UMaterialInstanceDynamic>(Mat))
+				{
+					// (still and deep, as the Ocean's caves': no glow of its own, no painted highlights, its ripples flat)
+					static const TPair<const TCHAR*, float> Still[] = { { TEXT("Wave Speed"), 0.05f }, { TEXT("Wave Height"), 0.f }, { TEXT("Wave Normal Speed"), 0.3f }, { TEXT("Roughness"), 0.12f }, { TEXT("Specular"), 0.3f }, { TEXT("Emissive"), 0.f }, { TEXT("FakeSpec_Intensity"), 0.f }, { TEXT("CubeMap_Intensity"), 0.f } };
+					for (const TPair<const TCHAR*, float>& Sp : Still) M->SetScalarParameterValue(Sp.Key, Sp.Value);
+					const bool bDark = What == TEXT("dark");
+					M->SetVectorParameterValue(TEXT("Water_Colour_Light"), bDark ? FLinearColor(0.03f, 0.015f, 0.05f, 1.f) : FLinearColor(0.02f, 0.10f, 0.10f, 1.f));
+					M->SetVectorParameterValue(TEXT("Water_Colour_Dark"), bDark ? FLinearColor(0.008f, 0.004f, 0.016f, 1.f) : FLinearColor(0.f, 0.045f, 0.05f, 1.f));
+					M->SetVectorParameterValue(TEXT("Normal_Intensity"), FLinearColor(0.f, 0.f, 1.f, 1.f));
+				}
+			}
+			P->SetMaterial(0, Mat ? Mat : FWRToolMesh::Material());
+		}
 	}
-	UE_LOG(LogWildreach, Log, TEXT("LAND CAVES formations: %d (%d look blocks, %d pillars)"), Count, Blocks.Num(), Solid);
+	FActorSpawnParameters Sp;
+	Sp.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	if (bLava)
+	{
+		// It burns whoever stands in it (server). Its bed is sunk well under its surface: only feet near it, not the bridge's.
+		if (!HasAuthority()) return;
+		if (AWRHazard* H = AWRHazard::Spawn(GetWorld(), nullptr, Mid, Ra, 0.f, WRTune(TEXT("landCaves.lakeLavaDps"), 30.f), TEXT("lava"), false))
+		{
+			H->Across = FMath::Clamp(Rb / FMath::Max(1.f, Ra), 0.05f, 1.f);
+			H->SetActorRotation(FRotator(0.f, YawW, 0.f));
+			H->UpReach = 40.f;
+			In.Actors.Add(H);
+		}
+	}
+	else if (!bIce)
+	{
+		// Water to swim in: seven strips across its length (every machine: each moves its own swimmer).
+		AWRForestWaterVolume* Vol = GetWorld()->SpawnActor<AWRForestWaterVolume>(AWRForestWaterVolume::StaticClass(), FTransform(Mid), Sp);
+		if (!Vol) return;
+		TArray<AWRForestWaterVolume::FBox2> Boxes;
+		const float Down = 420.f;
+		for (int32 k = 0; k < 7; ++k)
+		{
+			const float U = (k + 0.5f) / 3.5f - 1.f;
+			AWRForestWaterVolume::FBox2 Bx;
+			Bx.Centre = AX * (U * Ra) - FVector(0.f, 0.f, Down * 0.5f);
+			Bx.Half = FVector(Ra / 7.f + 1.f, Rb * FMath::Sqrt(FMath::Max(0.f, 1.f - U * U)), Down * 0.5f);
+			Bx.Yaw = YawW;
+			Boxes.Add(Bx);
+		}
+		Vol->Build(Boxes);
+		In.Actors.Add(Vol);
+	}
+}
+
+UMaterialInterface* AWRLandCaves::GlowMaterial(FName Biome, bool bCrystal)
+{
+	const FName Key(*FString::Printf(TEXT("%s_%s"), bCrystal ? TEXT("crystal") : TEXT("cap"), *Biome.ToString()));
+	if (const TObjectPtr<UMaterialInterface>* Found = FormationMats.Find(Key)) return *Found;
+	UMaterialInterface* Out = FWRToolMesh::Material();
+	if (UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Terrain/M_CaveGlow.M_CaveGlow")))
+	{
+		UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(Base, this);
+		// (deeper than the light it throws: a glow bright enough to see by goes to white, so its colour starts out strong)
+		const FLinearColor Gc = WRLandCavesImpl::LcTheme(Biome).Glow;
+		M->SetVectorParameterValue(TEXT("GlowColor"), FLinearColor(FMath::Pow(Gc.R, 2.f), FMath::Pow(Gc.G, 2.f), FMath::Pow(Gc.B, 2.f)));
+		M->SetScalarParameterValue(TEXT("GlowScale"), bCrystal ? WRTune(TEXT("landCaves.crystalGlow"), 1.f) : WRTune(TEXT("landCaves.capGlow"), 1.f));
+		M->SetScalarParameterValue(TEXT("Self"), WRTune(TEXT("landCaves.capSelf"), 0.5f));
+		M->SetScalarParameterValue(TEXT("Veil"), bCrystal ? 1.f : 0.f);
+		Out = M;
+	}
+	FormationMats.Add(Key, Out);
+	return Out;
+}
+
+// ---------------------------------------------------------------- near players only: the deep rock and the caves' insides
+
+TArray<FString> AWRLandCaves::RayLines(const FVector& From, const FVector& Dir) const
+{
+	using namespace WRLandCavesImpl;
+	TArray<FString> Out;
+	if (!Land) return Out;
+	const float S = Cell * Cells;
+	FIntVector Last(MAX_int32, 0, 0);
+	bool bWasAir = true;
+	for (float D = 0.f; D < 12000.f && Out.Num() < 12; D += 50.f)
+	{
+		const FVector P = From + Dir * D;
+		const FIntVector K(FMath::FloorToInt(P.X / S), FMath::FloorToInt(P.Y / S), FMath::FloorToInt(P.Z / S));
+		if (K != Last)
+		{
+			Last = K;
+			const FDeep* Dp = Deep.Find(K);
+			const int32 Q = Dp ? INDEX_NONE : Queue.Find(K);
+			FBox Bk(FVector(K) * S, FVector(K + FIntVector(1, 1, 1)) * S);
+			int32 Meshes2 = 0;
+			for (const UProceduralMeshComponent* M : Rock) if (M && M->Bounds.GetBox().Intersect(Bk) && Bk.ExpandBy(Cell * 2.f).IsInside(M->Bounds.GetBox())) ++Meshes2;
+			Out.Add(FString::Printf(TEXT("%.0f cm cave cube %d %d %d: %s, %d meshes"), D, K.X, K.Y, K.Z, Dp ? *FString::Printf(TEXT("deep, state %d%s"), Dp->State, Dp->Mesh.IsValid() ? TEXT(" with rock") : TEXT("")) : Q == INDEX_NONE ? TEXT("NOT LISTED") : Q < Next ? TEXT("near the surface, built") : TEXT("near the surface, waiting"), Meshes2));
+		}
+		FLcNear Cs;
+		for (int32 c = 0; c < Land->Caves.Num(); ++c) if (Land->Caves[c].AirBox.ExpandBy(9.f).IsInside(FVector(Land->ToMap(P), (P.Z - Land->Origin.Z) / 100.f))) Cs.Add(c);
+		const bool bAir = Cs.Num() > 0 && LcAir(Land, Cs, P) < 0.f;
+		if (bWasAir && !bAir) { Out.Add(FString::Printf(TEXT("%.0f cm the cave's air ends"), D)); if (D > 100.f) break; }
+		bWasAir = bAir;
+	}
+	return Out;
+}
+
+void AWRLandCaves::StandDeep(FDeep& D, UProceduralMeshComponent* Mesh)
+{
+	D.State = Mesh ? 2 : 3;
+	D.Mesh = Mesh;
+	D.FarSince = -1.0;
+}
+
+void AWRLandCaves::KeysUnder(const FVector& P, float Down, FKeys& Out) const
+{
+	// The cubes a body at P is in and may touch: round its feet, and as far under them as it falls before the next look.
+	const float S = Cell * Cells;
+	for (const float Dz : { 60.f, -Down * 0.5f, -Down }) for (const float Dx : { -50.f, 50.f }) for (const float Dy : { -50.f, 50.f })
+		Out.AddUnique(FIntVector(FMath::FloorToInt((P.X + Dx) / S), FMath::FloorToInt((P.Y + Dy) / S), FMath::FloorToInt((P.Z + Dz) / S)));
+}
+
+namespace WRLandCavesImpl
+{
+	/** A cube's mesh can be stood on: its triangles cooked, not only there to see (they cook on a worker). */
+	bool LcSolid(const UProceduralMeshComponent* M)
+	{
+		const UBodySetup* B = M ? M->ProcMeshBodySetup.Get() : nullptr;
+		return B && B->TriMeshGeometries.Num() > 0 && M->IsPhysicsStateCreated();
+	}
+}
+
+bool AWRLandCaves::CubeReady(const FIntVector& K) const
+{
+	if (const FDeep* D = Deep.Find(K)) return D->State == 3 || (D->State == 2 && WRLandCavesImpl::LcSolid(D->Mesh.Get()));
+	if (!ShallowKeys.Contains(K)) return true;
+	const TWeakObjectPtr<UProceduralMeshComponent>* M = Shallow.Find(K);
+	return M && (!M->IsValid() || WRLandCavesImpl::LcSolid(M->Get()));
+}
+
+void AWRLandCaves::CubeNow(const FIntVector& K)
+{
+	if (CubeReady(K)) return;
+	FDeep* D = Deep.Find(K);
+	UProceduralMeshComponent* Seen = D ? (D->State == 2 ? D->Mesh.Get() : nullptr) : Shallow.FindRef(K).Get();
+	if (Seen)
+	{
+		// It stands, its collision still at a worker: cooked here instead (what the worker brings later is dropped).
+		Seen->bUseAsyncCooking = false;
+		Seen->ClearCollisionConvexMeshes();
+		return;
+	}
+	FCubePtr C;
+	for (int32 j = 0; j < InFlight.Num(); ++j)
+	{
+		if (!InFlight[j].Cube.IsValid() || InFlight[j].Cube->Mesh.Key != K) continue;
+		InFlight[j].Task.Wait();
+		C = InFlight[j].Cube;
+		InFlight.RemoveAtSwap(j);
+		break;
+	}
+	if (!C.IsValid())
+	{
+		C = MakeShared<FCube, ESPMode::ThreadSafe>();
+		C->Mesh.Key = K;
+		ComputeCube(Land, K, Cell, Cells, GetActorLocation(), WRTune(TEXT("landCaves.groundSkin"), 120.f), *C);
+	}
+	UProceduralMeshComponent* M = FinishCube(*C, true);
+	if (D) StandDeep(*D, M);
+	else Shallow.Add(K, M);
+}
+
+void AWRLandCaves::HoldPlayers()
+{
+	const UWorld* World = GetWorld();
+	if (!Land || !World) return;
+	const bool bServer = GetNetMode() != NM_Client;
+	for (FConstPlayerControllerIterator It = World->GetPlayerControllerIterator(); It; ++It)
+	{
+		const APlayerController* PC = It->Get();
+		const APawn* P = PC && (bServer || PC->IsLocalController()) ? PC->GetPawn() : nullptr;
+		if (!P) continue;
+		FKeys Ks;
+		KeysUnder(P->GetActorLocation(), 300.f + FMath::Max(0.f, float(-P->GetVelocity().Z)) * 0.2f, Ks);
+		for (const FIntVector& K : Ks) CubeNow(K);
+	}
+}
+
+bool AWRLandCaves::RockReady(const UWorld* World, const FVector& P)
+{
+	for (TActorIterator<AWRLandCaves> It(World); It; ++It)
+	{
+		if (!It->bQueued) return !It->Land || !WRLand::InLandCave(P);
+		FKeys Ks;
+		It->KeysUnder(P, 300.f, Ks);
+		for (const FIntVector& K : Ks) if (!It->CubeReady(K)) return false;
+	}
+	return true;
+}
+
+void AWRLandCaves::StandUnder(UWorld* World, const FVector& P)
+{
+	for (TActorIterator<AWRLandCaves> It(World); It; ++It)
+	{
+		if (!It->bQueued) continue;
+		FKeys Ks;
+		It->KeysUnder(P, 300.f, Ks);
+		for (const FIntVector& K : Ks) It->CubeNow(K);
+	}
+}
+
+void AWRLandCaves::Refresh()
+{
+	UWorld* World = GetWorld();
+	if (!Land || !World) return;
+	const double Now = World->GetTimeSeconds();
+	const bool bServer = GetNetMode() != NM_Client;
+	// Where anyone is or looks from (a free camera, a spectator).
+	TArray<FVector> Eyes;
+	for (FConstPlayerControllerIterator It = World->GetPlayerControllerIterator(); It; ++It)
+	{
+		const APlayerController* PC = It->Get();
+		if (!PC) continue;
+		const APawn* P = PC->GetPawn();
+		if (PC->IsLocalController()) { FVector V; FRotator R; PC->GetPlayerViewPoint(V, R); Eyes.Add(V); }
+		if (P && (bServer || PC->IsLocalController())) Eyes.Add(P->GetActorLocation());
+	}
+	const float S = Cell * Cells;
+	const auto KeyOf = [S](const FVector& P) { return FIntVector(FMath::FloorToInt(P.X / S), FMath::FloorToInt(P.Y / S), FMath::FloorToInt(P.Z / S)); };
+	// The server's other bodies in the caves (a tamed beast left in one, a boss): the rock round each is kept, so nothing
+	// nobody watches falls through a floor that was let go.
+	if (bServer && Now >= BodiesAt)
+	{
+		BodiesAt = Now + 1.0;
+		Bodies.Reset();
+		for (TActorIterator<APawn> It(World); It; ++It)
+		{
+			if (It->IsPlayerControlled()) continue;
+			const FVector P = It->GetActorLocation();
+			const FIntVector K = KeyOf(P);
+			if (Deep.Contains(K) || Deep.Contains(K - FIntVector(0, 0, 1))) Bodies.Add(P);
+		}
+	}
+	if (Deep.Num() > 0)
+	{
+		// Nobody may stand on nothing: the cube a body is in and the one under its feet now, if they aren't there yet (a
+		// respawn at a bed in a cave, a teleport), a few at a time.
+		// (the players' own every tick: HoldPlayers)
+		int32 NowLeft = FMath::Max(0, int32(WRTune(TEXT("landCaves.standNow"), 3.f)));
+		for (const FVector& P : Bodies)
+		{
+			FKeys Ks;
+			KeysUnder(P, 300.f, Ks);
+			for (const FIntVector& K : Ks) if (NowLeft > 0 && !CubeReady(K)) { --NowLeft; CubeNow(K); }
+		}
+		const double In2 = FMath::Square(double(WRTune(TEXT("landCaves.streamIn"), 20000.f))), Out2 = FMath::Square(double(WRTune(TEXT("landCaves.streamOut"), 29000.f)));
+		const double Linger = WRTune(TEXT("landCaves.streamLinger"), 20.f), Hold2 = FMath::Square(double(Cell) * 4.0);
+		TArray<TPair<double, FIntVector>> Near;
+		int32 Standing = 0;
+		for (TPair<FIntVector, FDeep>& Q : Deep)
+		{
+			const FVector Lo(Q.Key.X * S, Q.Key.Y * S, Q.Key.Z * S);
+			const FBox B(Lo, Lo + FVector(S));
+			double Best = TNumericLimits<double>::Max();
+			for (const FVector& P : Eyes) Best = FMath::Min(Best, double(B.ComputeSquaredDistanceToPoint(P)));
+			if (Best > In2) for (const FVector& P : Bodies) if (B.ComputeSquaredDistanceToPoint(P) <= Hold2) { Best = 0.0; break; }
+			FDeep& D = Q.Value;
+			if (D.State == 0 && Best <= In2) Near.Add({ Best, Q.Key });
+			if (D.State != 2) continue;
+			if (Best <= Out2) D.FarSince = -1.0;
+			else if (D.FarSince < 0.0) D.FarSince = Now;
+			else if (Now - D.FarSince >= Linger)
+			{
+				if (UProceduralMeshComponent* M = D.Mesh.Get()) { Rock.RemoveSingleSwap(M); M->DestroyComponent(); }
+				D = FDeep();
+				continue;
+			}
+			++Standing;
+		}
+		// (the nearest last: taken from the end)
+		Near.Sort([](const TPair<double, FIntVector>& A, const TPair<double, FIntVector>& B) { return A.Key > B.Key; });
+		WantDeep.Reset(Near.Num());
+		for (const TPair<double, FIntVector>& N : Near) WantDeep.Add(N.Value);
+		if (Now >= StreamLogAt && Standing != StreamLogged)
+		{
+			StreamLogAt = Now + 20.0;
+			StreamLogged = Standing;
+			int32 Dressed = 0;
+			for (const FInside& I : Insides) Dressed += I.State == 2;
+			UE_LOG(LogWildreach, Log, TEXT("LAND CAVES near players: %d of %d deep cubes standing, %d to build; %d caves dressed; %d other bodies"), Standing, Deep.Num(), WantDeep.Num(), Dressed, Bodies.Num());
+		}
+	}
+	// The caves' insides, by the cave's own box.
+	bInsideWork = false;
+	const double DressIn2 = FMath::Square(double(WRTune(TEXT("landCaves.dressIn"), 22000.f))), DressOut2 = FMath::Square(double(WRTune(TEXT("landCaves.dressOut"), 32000.f)));
+	for (int32 c = 0; c < Insides.Num(); ++c)
+	{
+		FInside& I = Insides[c];
+		const FBox& Bm = Land->Caves[c].AirBox;
+		const FVector A = Land->ToWorld(FVector2D(Bm.Min), Bm.Min.Z), B = Land->ToWorld(FVector2D(Bm.Max), Bm.Max.Z);
+		const FBox Bw(A.ComponentMin(B), A.ComponentMax(B));
+		double Best = TNumericLimits<double>::Max();
+		for (const FVector& P : Eyes) Best = FMath::Min(Best, double(Bw.ComputeSquaredDistanceToPoint(P)));
+		if (I.State == 0 && Best <= DressIn2)
+		{
+			I.State = 1;
+			I.Step = 0;
+			I.Work = MakeShared<FInsideWork, ESPMode::ThreadSafe>();
+			const FWRLandDef* L = Land;
+			const FVector Loc = GetActorLocation();
+			const bool bDraw = GetNetMode() != NM_DedicatedServer;
+			I.Task = UE::Tasks::Launch(UE_SOURCE_LOCATION, [L, c, Loc, bDraw, W = I.Work]() { GrowInside(L, c, Loc, bDraw, *W); });
+		}
+		if (I.State == 1) { bInsideWork = true; continue; }
+		if (I.State != 2) continue;
+		if (Best <= DressOut2) I.FarSince = -1.0;
+		else if (I.FarSince < 0.0) I.FarSince = Now;
+		else if (Now - I.FarSince >= 20.0) DropInside(I);
+	}
+}
+
+void AWRLandCaves::StepInsides(double Start, double Budget)
+{
+	for (int32 c = 0; c < Insides.Num(); ++c)
+	{
+		FInside& I = Insides[c];
+		if (I.State != 1 || !I.Work.IsValid() || !I.Task.IsCompleted()) continue;
+		if (FPlatformTime::Seconds() - Start >= Budget) return;
+		const double T0 = FPlatformTime::Seconds();
+		const int32 Step = I.Step;
+		const bool bDone = PlaceInside(c, I);
+		const double Ms = (FPlatformTime::Seconds() - T0) * 1000.0;
+		if (Ms > 8.0) UE_LOG(LogWildreach, Verbose, TEXT("LAND CAVES %s: step %d took %.1f ms"), *Land->Caves[c].Id.ToString(), Step, Ms);
+		if (bDone)
+		{
+			UE_LOG(LogWildreach, Log, TEXT("LAND CAVES %s dressed: %d things, %d lights, %d + %d + %d triangles"), *Land->Caves[c].Id.ToString(), Land->Caves[c].Feats.Num(), Land->Caves[c].Lights.Num(), I.Work->Rock.T.Num() / 3, I.Work->Glow.T.Num() / 3, I.Work->Soft.T.Num() / 3);
+			I.State = 2;
+			I.FarSince = -1.0;
+			I.Work.Reset();
+		}
+	}
+}
+
+void AWRLandCaves::DropInside(FInside& I)
+{
+	if (USceneComponent* H = I.Holder.Get())
+	{
+		TArray<USceneComponent*> Kids;
+		H->GetChildrenComponents(true, Kids);
+		for (USceneComponent* K : Kids) if (IsValid(K)) K->DestroyComponent();
+		H->DestroyComponent();
+	}
+	for (const TWeakObjectPtr<AActor>& A : I.Actors) if (AActor* Act = A.Get()) Act->Destroy();
+	if (TArray<WRLandCavesImpl::FLcSeaWater>* Sw = WRLandCavesImpl::LcSeaWaters().Find(this)) Sw->RemoveAll([](const WRLandCavesImpl::FLcSeaWater& W) { return !W.Mesh.IsValid(); });
+	I = FInside();
 }
 
 UMaterialInterface* AWRLandCaves::WallMaterial(FName Biome)
@@ -1633,6 +2435,7 @@ UMaterialInterface* AWRLandCaves::WallMaterial(FName Biome)
 	{
 		UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(Base, this);
 		if (bIce) IceLook = M;
+		else M->SetVectorParameterValue(TEXT("Ambient"), FMath::Lerp(FLinearColor::White, WRLandCavesImpl::LcTheme(Biome).Glow, 0.6f) * WRTune(TEXT("landCaves.wallAmbient"), 0.05f));
 		Out = M;
 	}
 	else
@@ -1650,31 +2453,36 @@ UMaterialInterface* AWRLandCaves::FormationMaterial(FName Biome)
 	UMaterialInterface* Out = FWRToolMesh::Material();
 	if (Biome == TEXT("tundra"))
 	{
-		// Ice: the seracs' and the Blue Below's blue-white.
-		if (UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial")))
+		// Frosted stone in the ice, blue-grey. (12-28: the engine's plain shape material isn't made for instances: its rocks
+		// drew near black.)
+		if (UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Terrain/M_Rock.M_Rock")))
 		{
 			UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(Base, this);
-			M->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.5f, 0.68f, 0.84f));
+			M->SetVectorParameterValue(TEXT("Tint"), FLinearColor(1.5f, 1.8f, 2.2f));
 			Out = M;
 		}
 	}
 	else if (UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Terrain/M_Rock.M_Rock")))
 	{
-		// The world-aligned rock, dark basalt (the Volcanic's site rock).
+		// The world-aligned rock, in the colour of the cave's own walls. (All of them were the Volcanic's basalt, 0.3: by a
+		// cave's light the boulders of every land were black lumps.)
 		UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(Base, this);
-		M->SetVectorParameterValue(TEXT("Tint"), FLinearColor(0.3f, 0.27f, 0.25f));
+		const FString Bi = Biome.ToString();
+		const FLinearColor Tint = Bi.Contains(TEXT("desert")) ? FLinearColor(2.3f, 1.65f, 1.1f) : Bi.Contains(TEXT("storm")) ? FLinearColor(1.3f, 1.3f, 1.5f)
+			: Bi.Contains(TEXT("waste")) ? FLinearColor(1.35f, 1.2f, 1.5f) : Bi.Contains(TEXT("volcanic")) ? FLinearColor(0.95f, 0.84f, 0.78f) : FLinearColor(1.25f, 1.35f, 1.2f);
+		M->SetVectorParameterValue(TEXT("Tint"), Tint);
 		Out = M;
 	}
 	FormationMats.Add(Biome, Out);
 	return Out;
 }
 
-void AWRLandCaves::FinishCube(const FCube& C)
+UProceduralMeshComponent* AWRLandCaves::FinishCube(const FCube& C, bool bNow)
 {
-	if (C.Mesh.bSkipped || (C.Mesh.Tris.Num() == 0 && C.Lip.Num() == 0)) return;
+	if (C.Mesh.bSkipped || (C.Mesh.Tris.Num() == 0 && C.Lip.Num() == 0)) return nullptr;
 	UProceduralMeshComponent* Mesh = NewObject<UProceduralMeshComponent>(this);
 	Mesh->SetupAttachment(RootComponent);
-	Mesh->bUseAsyncCooking = true;
+	Mesh->bUseAsyncCooking = !bNow;
 	Mesh->SetCollisionProfileName(TEXT("BlockAll"));
 	Mesh->SetCollisionObjectType(ECC_WorldStatic);
 	Mesh->SetCanEverAffectNavigation(false);
@@ -1727,4 +2535,5 @@ void AWRLandCaves::FinishCube(const FCube& C)
 	SplitSaved += bSplit && C.Mesh.Tris.Num() > 0 && C.Lip.Num() > 0 ? N : 0;
 	Rock.Add(Mesh);
 	++Meshes;
+	return Mesh;
 }

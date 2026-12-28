@@ -6,6 +6,7 @@
 // water and the player; built on every machine (no network cost), a dedicated server keeps the collision.
 
 #include "WRGraveWorld.h"
+#include "WRRiver.h"
 #include "Misc/CommandLine.h"
 #include "WRGraveLook.h"
 #include "WRGraveTypes.h"
@@ -1375,7 +1376,15 @@ namespace WRGraveLandmarks
 			Pts[i].Z = Lo + 14.f;
 			if (i > 0) Pts[i].Z = FMath::Min(Pts[i].Z, Pts[i - 1].Z + 2.f);
 		}
-		WaterRibbon(A, Pts, W);
+		bool bRun = false;
+		if (bOwnBed)
+		{
+			// (12-28) the island's running water, WRRiver's, from its own points and widths.
+			TArray<FVector> Wp; TArray<float> Ww;
+			for (int32 i = 0; i < Pts.Num(); ++i) { Wp.Add(A->GetActorTransform().TransformPosition(Pts[i])); Ww.Add(W[i] - 360.f); }
+			bRun = WRRiver::Build(A, Wp, Ww, TEXT("graveyard")) != nullptr;
+		}
+		if (!bRun) WaterRibbon(A, Pts, W);
 		// The bed: pale flint gravel along both banks (the generated pebbles in the chalk's white), flints in the shallows,
 		// cress in the water's edge here and there.
 		static const TCHAR* Peb[3] = { TEXT("SM_Pebbles_A"), TEXT("SM_Pebbles_B"), TEXT("SM_Pebbles_C") };

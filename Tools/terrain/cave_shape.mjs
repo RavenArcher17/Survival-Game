@@ -55,17 +55,62 @@ export function talusCut(c, x, y, z, v) {
 	return v;
 }
 
+// The caverns' own shapes (12-27, Raven: "like ARK caves, not long tunnels and little bubbles"; cave_cavern.mjs):
+//   dish   { k: "dish", c: [x, y, floor], r: [rx, ry], yaw, d }  a hollow in a hall's floor, d m deep in its middle (a lake's bed)
+//   fill   { k: "fill", p: [[x, y, top, halfWidth, thick], ...] }  rock put back into the air, flat-topped along a line: a ramp,
+//          a ledge, a balcony (thick 0: down to the floor, its foot spreading) or a bridge (thick m through)
+//   pillar { k: "pillar", c: [x, y], r, z: [bottom, top] }  a pillar of rock from floor to roof, waisted
+/** The hollow's air: under the hall's floor. */
+export function dishAir(s, x, y, z) {
+	const [cx, cy, f] = s.c, a = s.yaw * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a);
+	const t = Math.hypot(((x - cx) * ca + (y - cy) * sa) / s.r[0], (-(x - cx) * sa + (y - cy) * ca) / s.r[1]), q = Math.max(0, 1 - t * t);
+	return Math.max((t - 1) * Math.min(s.r[0], s.r[1]), f - s.d * q * q - z, z - f - 0.6);
+}
+/** Rock put back (negative inside it); calm (optional) gets how much the point lies on its walked top (0..1). */
+export function solidRock(s, x, y, z, calm) {
+	if (s.k === "pillar") {
+		const mid = (s.z[0] + s.z[1]) / 2, half = Math.max(0.5, (s.z[1] - s.z[0]) / 2), u = Math.min(1.1, Math.abs(z - mid) / half), u2 = u * u;
+		const d = Math.hypot(x - s.c[0], y - s.c[1]) - s.r * (1 + 0.3 * u2 + 0.6 * u2 * u2 * u2);
+		// (the walls' great lumps kept off it: they ate a waist through, a pillar hung from the roof by a thread)
+		if (calm) calm.w = Math.max(calm.w, 0.72 * (1 - sm(0.6, 2.2, d)));
+		return d;
+	}
+	let near = Infinity, top = 0, w = 1, th = 0;
+	for (let i = 1; i < s.p.length; i++) {
+		const [ax, ay, at, aw, ak] = s.p[i - 1], [bx, by, bt, bw, bk] = s.p[i], dx = bx - ax, dy = by - ay, L2 = Math.max(1e-6, dx * dx + dy * dy);
+		const u = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / L2)), lat = Math.hypot(x - ax - dx * u, y - ay - dy * u);
+		if (lat < near) { near = lat; top = at + (bt - at) * u; w = aw + (bw - aw) * u; th = ak + (bk - ak) * u; }
+	}
+	const under = th > 0 ? top - th - z : -99, foot = th > 0 ? 0 : Math.min(2.5, 0.28 * Math.max(0, top - z));
+	if (calm) calm.w = Math.max(calm.w, (1 - sm(0.3, 0.9, near - w)) * sm(-1.0, -0.4, z - top) * (1 - sm(0.4, 1.6, z - top)));
+	return Math.max(near - w - foot, z - top, under);
+}
+const SOLID_JOIN = 0.8;
+/** The dishes and the solids of a cave, on the union of its open shapes. */
+export function solidCut(c, x, y, z, v, calm) {
+	for (const s of c.shapes) if (s.k === "dish") v = Math.min(v, dishAir(s, x, y, z));
+	for (const s of c.shapes) {
+		if (s.k !== "fill" && s.k !== "pillar") continue;
+		const d = solidRock(s, x, y, z, calm), h = Math.max(SOLID_JOIN - Math.abs(v + d), 0) / SOLID_JOIN;
+		v = Math.max(v, -d) + h * h * SOLID_JOIN / 4;
+	}
+	return v;
+}
+const OPEN = new Set(["tube", "hall", "shaft"]);
+
 export const shapeAir = (s, x, y, z, bench) => s.k === "tube" ? tubeAir(s, x, y, z, bench) : s.k === "hall" ? hallAir(s, x, y, z, bench) : shaftAir(s, x, y, z);
 
 /** The cave's air at a point; out (optional) gets the floor and the size of the nearest shape. */
 export function caveAir(c, x, y, z, out) {
 	let v = Infinity, best = Infinity;
 	for (const s of c.shapes) {
+		if (!OPEN.has(s.k)) continue;
 		const [d, f, w] = shapeAir(s, x, y, z, c.bench);
 		if (d < best) { best = d; if (out) { out.floor = f; out.width = w; } }
 		v = v === Infinity ? d : smin(v, d, CAVE.join);
 	}
-	return talusCut(c, x, y, z, v);
+	if (out) out.w = 0;
+	return talusCut(c, x, y, z, solidCut(c, x, y, z, v, out));
 }
 
 /** The top of the air over a map point (the ceiling), from a floor height up; -Infinity if no air there. */

@@ -375,6 +375,9 @@ private:
 	void StepLogs(float Dt, bool bSpate);
 	UPROPERTY(Transient) TObjectPtr<UProceduralMeshComponent> Surface;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> Mat;
+	/** Its water is WRRiver's (the round island). */
+	bool bRiver = false;
+	float SpateShown = -1.f;
 	UPROPERTY(Transient) TObjectPtr<AWRForestWaterVolume> Volume;
 	UPROPERTY(Transient) TObjectPtr<UAudioComponent> Roar;
 	UPROPERTY(Transient) TArray<TObjectPtr<UProceduralMeshComponent>> Logs;
