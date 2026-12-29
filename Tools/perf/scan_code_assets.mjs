@@ -20,8 +20,9 @@ function walk(dir) {
 			const text = fs.readFileSync(p, 'utf8');
 			for (const m of text.matchAll(literal)) {
 				const s = m[1];
-				// A whole object path or package path only (not a folder prefix such as "/Game/Props/").
-				if (s.startsWith('/Game/Maps/') || s.endsWith('/')) continue;
+				// A whole object path or package path only (not a folder prefix such as "/Game/Props/", nor a name the code
+				// finishes itself, "SM_EuropeanHornbeam_").
+				if (s.startsWith('/Game/Maps/') || s.endsWith('/') || s.endsWith('_')) continue;
 				found.add(s);
 			}
 		}

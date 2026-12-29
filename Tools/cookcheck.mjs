@@ -74,9 +74,10 @@ walk(path.join(root, 'Data'), /\.json$/, (file, text) => {
 });
 
 // A name the code finishes itself (WRTreeKit's ".../T_EuropeanHornbeam_Tileable" + "_Albedo") counts when any package
-// in the build starts with it and "_"; never a full object path ("/X/ABP_Face.ABP_Face_C" is not ABP_Face_PostProcess).
+// in the build starts with it and "_" (WRSkyDecor's "SM_EuropeanHornbeam_" brings its own); never a full object path
+// ("/X/ABP_Face.ABP_Face_C" is not ABP_Face_PostProcess).
 const haveList = [...have];
-const inBuild = (pkg, w) => have.has(pkg) || (!w.whole && haveList.some((h) => h.startsWith(pkg + '_')));
+const inBuild = (pkg, w) => have.has(pkg) || (!w.whole && haveList.some((h) => h.startsWith(pkg.endsWith('_') ? pkg : pkg + '_')));
 const missing = [...wanted].filter(([pkg, w]) => !inBuild(pkg, w)).sort((a, b) => a[0].localeCompare(b[0]));
 console.log(`${have.size} packages in the build; ${wanted.size} named by code/data, ${wanted.size - missing.length} in it, ${missing.length} missing`);
 for (const [pkg, w] of missing) console.log(`  MISSING ${pkg}   (named in ${w.where})`);

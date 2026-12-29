@@ -114,16 +114,20 @@ $updateLine
    - On the same Wi-Fi: the host's local IP (run ipconfig, "IPv4 Address").
    - Over the internet: the host forwards UDP port 7777 on their router to their PC
      and shares their public IP (search "what is my ip").
-3. Every key can be changed in Esc > Controls, and H shows them in game. To start with:
-   LMB / R attack, RMB block, C dodge, E interact (hold E on your tame for its orders),
-   1-8 your items, hold Q for your abilities, I J P K M the journal (inventory, crafting,
-   paths, skills, map), B build, G a bow or other ranged weapon (RMB aims), Esc the menu,
-   F10 back to the main menu.
+3. Every key can be changed in Esc > Controls, and F1 shows them in game. To start with:
+   1-8 or the wheel put an item in your hand; the left button (LMB) uses it: swing it, or hold it to
+   eat, drink or draw a bow (let go to shoot). R heavy attack, RMB block or aim, C dodge, E gather
+   or interact (hold E on your tame for its orders), hold Q for your abilities, G your ranged weapon,
+   V first or third person, I J P K M the journal (inventory, crafting, paths, skills, map), B build,
+   T chat, Esc the menu, F10 back to the main menu.
    In build mode a piece faces the way you look. R turns it (hold to spin), the wheel turns it
    finely, and F changes the snap: Grid, Fine (smaller steps on a foundation), Off (anywhere).
    X (or the Demolish button on the bar) takes down pieces you built: aim at one, it turns red
    and shows what you get back (half its cost), click. X or Esc stops.
    Tab locks on to what's nearest the crosshair: your spells lead it and curve toward it.
+4. In a world you host, press ~ or / and type a command: /fly, /ghost, /speed 4, /tp swamp, /places,
+   /god, /help. Type the same one again to turn it off.
+5. ? takes a picture of what you're looking at and saves the note you write with it.
 
 $testers
 
