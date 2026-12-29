@@ -28,7 +28,7 @@ $X = -132000; $Y = -56400; $Zf = 4734
 $T = $Zf + 100; $S1 = $T + 300; $R = $T + 600   # ground floor, first floor, roof level
 function P([string]$piece, [double]$x, [double]$y, [double]$z, [double]$yaw) { "WRPlace $piece $x $y $z $yaw" }
 # Through the ghost: stand somewhere, look (yaw, pitch; first person), pick the piece, let it snap, place it.
-function Ghost([string]$piece, [string]$at, [string]$look) { "WRTeleport $at|wait 2|WRLook $look|WRGhost $piece|wait 1|WRGhostPlace|wait 0.5" }
+function Ghost([string]$piece, [string]$at, [string]$look) { "WRTeleport $at|waitat $at|wait 2|WRLook $look|WRGhost $piece|wait 1|WRGhostPlace|wait 0.5" }
 function Shot([string]$at, [string]$look) { if ($Shots) { "WRTeleport $at|wait 3|WRLook $look|wait 2|HighResShot 1600x900|wait 1" } else { $null } }
 
 # The wait until it's ready (12-28; 20 s before): since 0.8.0's lands a joining client builds every land's ground at a few frames a second, and the
@@ -37,7 +37,7 @@ function Shot([string]$at, [string]$look) { if ($Shots) { "WRTeleport $at|wait 3
 $cmds = @(
 	'WRBotPause 1', 'wait 3', 'waitready 120', 'wait 3', 'WRGive wood 1200', 'WRView fp',
 	# Foundations: A at a known height; B, C and D through the ghost, aimed at the ground in their cell from outside.
-	"WRTeleport $($X - 500) $Y", 'wait 5', 'waitready 60', 'wait 3', (P wood_foundation $X $Y $Zf 0),   # (with another suite beside it two seconds left the client at the camp still)
+	"WRTeleport $($X - 500) $Y", "waitat $($X - 500) $Y", 'wait 5', 'waitready 60', 'wait 3', (P wood_foundation $X $Y $Zf 0),   # (with another suite beside it two seconds left the client at the camp still)
 	(Ghost wood_foundation "$($X - 500) $($Y + 400)" '0 -20'),          # C, from the west
 	(Ghost wood_foundation "$($X + 900) $Y" '180 -20'),                # B, from the east
 	(Ghost wood_foundation "$($X + 900) $($Y + 400)" '180 -20'),       # D
@@ -45,7 +45,7 @@ $cmds = @(
 	(Ghost wood_floor "$($X - 100) $Y" '0 -38'),
 	# Ground floor, from the middle of the house: outer walls, the front door (B east), a window (A west), the inner
 	# wall between C and D and a doorway between A and B. C's west wall goes through the ghost from outside.
-	"WRTeleport $($X + 100) $($Y + 200)", 'wait 2',
+	"WRTeleport $($X + 100) $($Y + 200)", "waitat $($X + 100) $($Y + 200)", 'wait 2',
 	(P wood_wall $X ($Y - 200) $T 0), (P wood_wall ($X + 400) ($Y - 200) $T 0),
 	(P wood_wall $X ($Y + 600) $T 0), (P wood_wall ($X + 400) ($Y + 600) $T 0),
 	(P wood_window ($X - 200) $Y $T 90),

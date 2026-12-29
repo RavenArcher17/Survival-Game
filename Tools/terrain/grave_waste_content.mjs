@@ -182,6 +182,14 @@ function campSites(id, sites) {
 		if (S && NS) { NS.x = sx; NS.y = sy; NS.z = sz; NS.yaw = Math.round(GW.yawToRound(id, [L1.x, L1.y], S.yaw)); if (typeof S.bottom === "number") NS.bottom = r2(sz - (S.z - S.bottom)); }
 	}
 	out.catacombs = { ...D.catacombs, rooms, links: D.catacombs.links.map((l) => ({ ...l, pts: l.pts.map((p) => M.mvPt(p)) })) };
+	// K3's two galleries leave it by its side walls. (On this map the crypt M3's stair comes down to K3 from the south, the side
+	// both galleries left by: they ran through its passage and its stair's foot, each walling the others shut. K3-C1 goes round
+	// by the east; K3-K4 by the west, and crosses 8 m under the stair.)
+	for (const [id, upTo, way] of [["K3-C1", 5, [[-564.5, 4123.4], [-560.8, 4121.5], [-559, 4117.5], [-558.6, 4111]]],
+		["K3-K4", 5, [[-582, 4120], [-585.2, 4117.6], [-586, 4113.5], [-584, 4107], [-579.5, 4100], [-573.5, 4093.5], [-567.3, 4088.2]]]]) {
+		const L = out.catacombs.links.find((l) => `${l.a}-${l.b}` === id), P = L.pts, z0 = roomNew.K3.z, z1 = P[upTo][2];
+		L.pts = [P[0], ...way.map(([x, y], i) => [x, y, r2(z0 + (z1 - z0) * (i + 1) / (way.length + 1))]), ...P.slice(upTo)];
+	}
 	const kitTurn = new Map();   // kit rooms swung square to their galleries below: the turn (degrees) their rows turn with
 	// (look round 4, the catacombs: the passages kept their depth point by point and the rooms theirs at their middles, so
 	// a gallery met its room's wall up to 5 m off the floor (the Chandelier Hall's three came in 2-5 m under it, their

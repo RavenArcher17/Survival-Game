@@ -1002,8 +1002,15 @@ namespace WRGraveSites
 			const FVector M = P0 + U * (Far - 100.f) * 0.5f;
 			B.K.Add(Limestone(0.75f), FVector(L, W, 30.f), M + FVector(0, 0, -16.f), R);
 			B.Box(M + FVector(0, 0, -15.f), FVector(L * 0.5f, W * 0.5f, 15.f), R);
-			B.K.Add(Limestone(0.7f), FVector(L, W + 80.f, 40.f), M + FVector(0, 0, Hh + 20.f), R);
-			B.Box(M + FVector(0, 0, Hh + 20.f), FVector(L * 0.5f, W * 0.5f + 40.f, 20.f), R);
+			// The roof begins 60 cm past the foot; a level piece square to the stair closes the wedge between it and the stair's
+			// vault. (It began a metre back over the stair, its corner further where the passage turns: on a 41 degree flight,
+			// M4's, a survivor's head met it 1.5 m short of the foot and the crypt was shut.)
+			const float Lr = FMath::Max(50.f, Far - 60.f);
+			const FVector Mr = P0 + U * (60.f + Lr * 0.5f) + FVector(0, 0, Hh + 20.f), Mf(C->Run + 55.f, 0.f, Z + Hh + 20.5f);
+			B.K.Add(Limestone(0.7f), FVector(Lr, W + 80.f, 40.f), Mr, R);
+			B.Box(Mr, FVector(Lr * 0.5f, W * 0.5f + 40.f, 20.f), R);
+			B.K.Add(Limestone(0.69f), FVector(190.f, W + 80.f, 40.f), Mf);
+			B.Box(Mf, FVector(95.f, W * 0.5f + 40.f, 20.f));
 			for (const float S : { -1.f, 1.f })
 			{
 				const float Ls = SideLen[S > 0.f ? 1 : 0];

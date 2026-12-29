@@ -33,6 +33,12 @@ for (const c of G.crypts) {
 	const run = Math.max(c.drop * 1.15, Math.min(c.run, near - 2));
 	const foot = [c.x + Math.cos(a) * run, c.y + Math.sin(a) * run];
 	walks.push({ name: `down the crypt ${c.id} into its room ${r.id}`, start: cm([c.x - Math.cos(a) * 6, c.y - Math.sin(a) * 6]), pts: [to([c.x, c.y], 200), to(foot, 250), to([r.x, r.y], 250)], floorCm: Math.round(r.z * 100) });
+	// (and out of the room by each of its galleries, some 20 m on, and back: M3's stair and K3's galleries once walled each other shut)
+	for (const L of G.catacombs.links.filter((l) => l.a === r.id || l.b === r.id)) {
+		const P = L.a === r.id ? L.pts : [...L.pts].reverse(), out = P.slice(1, 5);
+		if (out.length < 4) continue;
+		walks.push({ name: `out of ${r.id} by its gallery ${L.a}-${L.b} and back (crypt ${c.id})`, start: `${cm([r.x, r.y])} ${Math.round(r.z * 100 + 120)}`, pts: [...out, ...out.slice(0, -1).reverse()].map((p) => to(p, 160)).concat(to([r.x, r.y], 250)), floorCm: Math.round(r.z * 100) });
+	}
 }
 // Into the Wasteland's Listening Wells, down to its hall.
 {

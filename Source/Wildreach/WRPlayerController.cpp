@@ -2451,6 +2451,23 @@ void AWRPlayerController::TickBot(float DeltaTime)
 			BotCmdResume = BotClock + 0.5f;
 			break;
 		}
+		if (Cmd.StartsWith(TEXT("waitat ")))
+		{
+			// waitat X Y: until this client's survivor stands within 2 m of there (a teleport is the server's: one still loading
+			// took over 2 s to answer, and the step after a fixed wait was done from the old spot), at most 20 s.
+			if (WaitWalkUntil < 0.f) WaitWalkUntil = BotClock + 20.f;
+			TArray<FString> Xy;
+			Cmd.RightChop(7).ParseIntoArrayWS(Xy);
+			const FVector2D Goal(Xy.Num() > 0 ? FCString::Atod(*Xy[0]) : 0.0, Xy.Num() > 1 ? FCString::Atod(*Xy[1]) : 0.0);
+			if ((!Survivor || FVector2D::Distance(FVector2D(Survivor->GetActorLocation()), Goal) > 200.0) && BotClock < WaitWalkUntil)
+			{
+				BotCmdQueue.Insert(Cmd, 0);
+				BotCmdResume = BotClock + 0.1f;
+				break;
+			}
+			WaitWalkUntil = -1.f;
+			continue;
+		}
 		if (Cmd.StartsWith(TEXT("waitchat ")))
 		{
 			// Two bots in step: wait until a chat line with this in it has come (anyone's, since this bot began).

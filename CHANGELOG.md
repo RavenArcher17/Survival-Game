@@ -7,7 +7,8 @@ own body, the look and polish rounds, and the fixes since. Released on Raven's O
 
 ### Raven's play test (12-27)
 
-The goal from here: a game people would pay money for (ARK, Valheim). No release until Raven is happy with a play test.
+The goal from here: a game people would pay money for (ARK, Valheim). (It was to wait for another play test; on 12-28 Raven
+said to publish it once this list was done.)
 
 - **The square in Hearthmoot runs smoothly**: ~47 ms a frame to ~20 on Raven's PC, no more 100 ms bursts when you turn.
   Causes, largest first: the bounced light photographing tens of thousands of small blocks at once (small blocks are out
@@ -139,6 +140,13 @@ The goal from here: a game people would pay money for (ARK, Valheim). No release
   (`sky.sunlit*`, `sky.indoorLeak`, `groundCover.light`).
 - **Fires glow softly**: the glow round every flame, spark and spell ended in a hard-edged ball. Chimney smoke leaves the
   chimney; it began in mid-air above it.
+- **Every crypt in the Graveyard can be walked down**, and its catacombs walked on from there. Levelling the plots had lifted
+  M1's mouth 18 m and run its stair through its room's roof (a room too deep for its stair now comes up to meet it); at the
+  foot of M4's steep stair your head met the passage's roof; M3's passage and two galleries walled each other shut. The walk
+  test only ever went down M1: it goes down all six now, and out by every gallery.
+- Tests wait for the world, not the clock (`waitready`, `waitat X Y`): with another suite running beside them, `house`,
+  `base` and `coop` acted before their world was drawn or their teleport had landed. A dedicated server no longer preloads the
+  survivors' clothes, which it never draws (it stood still 4 s in the middle of `aim`).
 - The lands' caches are timber chests standing on the ground; every one had hung a foot or more over it.
 - The Swamp's shoreline, the Storm's glass scar, the Wasteland's grass, the skull shrine's stair and the town's plaster (black
   joints between its panels) are put right; the white disc over the Ring is gone.

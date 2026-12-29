@@ -24,7 +24,9 @@ $plan = node (Join-Path $PSScriptRoot 'terrain\gwtest_points.mjs') | ConvertFrom
 $cmds = @('WRBotPause 1', 'WRFlow quiet on', 'WRFlow hints off', 'waitready 120', 'wait 5', 'WRCmd unhurt', 'WRHour 12', 'WRCmd weather graveyard clear', 'WRCmd weather wasteland clear', 'stat unit', 'wait 2')
 $i = 0
 foreach ($w in $plan.walks) {
-	$cmds += @("WRSay gw-walk-$i", "WRTeleport $($w.start)", 'wait 15', 'WRCmd heal')
+	# (a start with a height is under the ground: WRTeleport would put the walker on top of it)
+	$tp = if (@($w.start -split ' ').Count -gt 2) { "WRCmd tp $($w.start)" } else { "WRTeleport $($w.start)" }
+	$cmds += @("WRSay gw-walk-$i", $tp, 'wait 15', 'WRCmd heal')
 	foreach ($p in $w.pts) { $cmds += @("WRWalkTo $p", 'waitwalk 45') }
 	$i++
 }
@@ -37,7 +39,7 @@ $cmds += @('WRSay gw-done', 'wait 3')
 $s = Start-Process $ue -ArgumentList "`"$project`" /Game/Maps/L_Wildreach -server -wrtests -nullrhi -unattended -nosound -port=$Port -wrworld=gwtest -wrstore=json -wrdefaultpreset=playtest -abslog=`"$logs\server.log`"" -PassThru
 Start-Sleep -Seconds 30
 $w = Start-Process $ue -ArgumentList "`"$project`" 127.0.0.1:${Port}?Path=fire?WRName=Walker -game -windowed -ResX=1600 -ResY=900 -unattended -nosound -wrbot `"-ExecCmds=t.MaxFPS 0`" `"-wrbotcmds=$($cmds -join '|')`" -abslog=`"$logs\walker.log`"" -PassThru
-$deadline = (Get-Date).AddSeconds(2700)
+$deadline = (Get-Date).AddSeconds(3600)
 while ((Get-Date) -lt $deadline -and -not $w.HasExited) {
 	Start-Sleep -Seconds 5
 	if (Select-String -Path "$logs\walker.log" -Pattern 'chat Walker: gw-done' -Quiet -ErrorAction SilentlyContinue) { Start-Sleep -Seconds 4; break }

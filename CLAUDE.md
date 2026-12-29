@@ -40,9 +40,8 @@ finished, with no known rough edges.
 - `Docs/plan/M1_combat.md` ... `M7_server.md`: per-milestone tasks, gates, tests
 - `Docs/plan/DATA_SCHEMAS.md`: JSON formats for design content
 
-## Status (2026-12-28: v0.9.0 in the making, v0.8.2 is out)
-Every system and all 12 lands are built. 0.9.0 is the round island, with every creature and boss in its own body; it goes
-out when Raven is happy with a play test, not before. `CHANGELOG.md` has what changed and why (newest first),
+## Status (2026-12-28: v0.9.0 is out)
+Every system and all 12 lands are built. 0.9.0 is the round island, with every creature and boss in its own body. `CHANGELOG.md` has what changed and why (newest first),
 `Docs/HANDOFF.md` where the game stands and the traps. The notes below are how the main systems are put together; the
 older ones were written for the Old Island.
 
