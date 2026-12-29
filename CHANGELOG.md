@@ -143,7 +143,8 @@ said to publish it once this list was done.)
 - **Every crypt in the Graveyard can be walked down**, and its catacombs walked on from there. Levelling the plots had lifted
   M1's mouth 18 m and run its stair through its room's roof (a room too deep for its stair now comes up to meet it); at the
   foot of M4's steep stair your head met the passage's roof; M3's passage and two galleries walled each other shut. The walk
-  test only ever went down M1: it goes down all six now, and out by every gallery.
+  test only ever went down M1: it goes down all six now, and out by every gallery. The stairs' vaults, whose stones stood
+  on edge with the sky between them, are closed, and candles burn all the way down.
 - Tests wait for the world, not the clock (`waitready`, `waitat X Y`): with another suite running beside them, `house`,
   `base` and `coop` acted before their world was drawn or their teleport had landed. A dedicated server no longer preloads the
   survivors' clothes, which it never draws (it stood still 4 s in the middle of `aim`).

@@ -958,10 +958,32 @@ namespace WRGraveSites
 			const float Z = -C->Drop * (s + 1) / N;
 			B.K.Add(Limestone(0.8f), FVector(X1 - X0 + 2.f, W, 40.f), FVector((X0 + X1) * 0.5f, 0.f, Z - 20.f));
 			for (const float S : { -1.f, 1.f }) B.K.Add(Limestone(0.75f), FVector(X1 - X0 + 2.f, 40.f, Hh + 40.f), FVector((X0 + X1) * 0.5f, S * (W * 0.5f + 20.f), Z + Hh * 0.5f));
+			// (Each stone lies along the arch, from one fifth of it to the next, as thick as a step and a half so the rings, a step
+			// lower each, close on one another. They stood on edge across it, and the sky showed between them.)
 			if (Z < -280.f) for (int32 v = 0; v < 5; ++v)
 			{
-				const float Av = PI * (v + 0.5f) / 5.f;
-				B.K.Add(Limestone(0.7f), FVector(X1 - X0 + 2.f, 30.f, 60.f), FVector((X0 + X1) * 0.5f, -FMath::Cos(Av) * W * 0.5f, Z + Hh - 30.f + FMath::Sin(Av) * 60.f), FRotator(0.f, 0.f, FMath::RadiansToDegrees(Av) - 90.f));
+				const float A0 = PI * v / 5.f, A1 = PI * (v + 1) / 5.f, R = W * 0.5f + 6.f;
+				const FVector2D Pa(-FMath::Cos(A0) * R, FMath::Sin(A0) * 60.f), Pb(-FMath::Cos(A1) * R, FMath::Sin(A1) * 60.f), Pd = Pb - Pa;
+				B.K.Add(Limestone(0.7f - 0.02f * (v % 2)), FVector(X1 - X0 + 2.f, float(Pd.Size()) + 16.f, 46.f), FVector((X0 + X1) * 0.5f, (Pa.X + Pb.X) * 0.5f, Z + Hh - 8.f + (Pa.Y + Pb.Y) * 0.5f), FRotator(0.f, 0.f, -FMath::RadiansToDegrees(FMath::Atan2(Pd.Y, Pd.X))));
+			}
+		}
+		// Candles in wall niches down the flight (the Mourners lit the way), 7 m apart, by turns on either wall, burning all day:
+		// it's dark from the hood to the room.
+		const auto StairCandle = [&B](const FVector& Where, float Yaw)
+		{
+			const FRotator Fc(0.f, Yaw, 0.f);
+			B.K.Add(Black(0.4f), FVector(18.f, 26.f, 30.f), Where, Fc);
+			B.K.Add(Wax(1.f), FVector(5.f, 5.f, 12.f), Where + FVector(0, 0, -6.f), Fc, EWRLookMesh::Cylinder);
+			B.K.Add(Candle(6.f), FVector(2.5f, 2.5f, 5.f), Where + FVector(0, 0, 3.f), Fc, EWRLookMesh::Cone);
+			B.K.Add(Wax(0.9f), FVector(14.f, 10.f, 3.f), Where + FVector(0, 0, -14.f), Fc);
+			B.FireLight(Where + Fc.Vector() * 30.f, CandleC(), 900.f, 950.f);
+		};
+		{
+			int32 Cn = 0;
+			for (float X = 500.f; X < C->Run - 150.f; X += 700.f, ++Cn)
+			{
+				const float Sd = Cn % 2 ? 1.f : -1.f;
+				StairCandle(FVector(X, Sd * (W * 0.5f - 4.f), -C->Drop * X / C->Run + 165.f), -90.f * Sd);
 			}
 		}
 		const float Pitch = FMath::RadiansToDegrees(FMath::Atan2(C->Drop, C->Run));
@@ -1027,7 +1049,7 @@ namespace WRGraveSites
 					B.Box(Mid, FVector(float(FVector::Dist2D(E, Ps)) * 0.5f + 20.f, 20.f, Hh * 0.5f), Rc);
 				}
 			}
-			B.N.Add(Candle(4.f), FVector(4.f, 4.f, 8.f), P0 + U * 40.f + Sv * (W * 0.5f - 10.f) + FVector(0, 0, 150.f));
+			StairCandle(P0 + U * 70.f + Sv * (W * 0.5f - 4.f) + FVector(0, 0, 165.f), R.Yaw - 90.f);
 		}
 		else if (const FWRGraveData::FRoom* Room = D.FindRoom(C->Room))
 		{
