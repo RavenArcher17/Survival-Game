@@ -4,6 +4,8 @@
 #include "WRStormWorld.h"
 #include "WRFarm.h"
 #include "WRLand.h"
+#include "WRGroundTrail.h"
+#include "ProceduralMeshComponent.h"
 #include "WRBoss.h"
 #include "WRAltar.h"
 #include "WRArtifacts.h"
@@ -460,6 +462,11 @@ void AWRStormProp::Build()
 			FVector P(FMath::Cos(A) * 300.f, FMath::Sin(A) * 300.f, 0.f);
 			// (bright polished metal, the seams read as coloured lines drawn on the slot: ore in the rock, dull)
 			const FSurf Ore = v % 3 ? FSurf::Rock(Hex(TEXT("#4E9A84")) * 0.32f, 0.8f) : FSurf::Rock(Hex(TEXT("#B87333")) * 0.32f, 0.7f);
+			// (12-28: rods as thick from end to end read as strings let down the slope: on a land of its own each vein is a
+			// stain in the rock, ragged and wandering; the rods are only what lights)
+			TArray<FVector2D> Way;
+			const bool bStain = WRLand::OwnLandMap();
+			if (bStain) Way.Add(FVector2D(Mid + P));
 			for (int32 s = 0; s < 10; ++s)
 			{
 				A += Rand.FRandRange(-0.35f, 0.35f);
@@ -475,13 +482,24 @@ void AWRStormProp::Build()
 					const FVector G1 = SbGround(GetWorld(), Mid + FMath::Lerp(P, N, float(k) / Sub), bOk1, 8000.f, 12000.f) - Mid;
 					if (bOk0 && bOk1)
 					{
-						Kit.Rod(Ore, G0 - FVector(0.f, 0.f, D * 0.3f), G1 - FVector(0.f, 0.f, D * 0.3f), D);
+						if (!bStain) Kit.Rod(Ore, G0 - FVector(0.f, 0.f, D * 0.3f), G1 - FVector(0.f, 0.f, D * 0.3f), D);
 						GlowKit.Rod(FSurf::Lit(Hex(TEXT("#7FE0FF")), 0.f), G0 + FVector(0.f, 0.f, 2.f), G1 + FVector(0.f, 0.f, 2.f), 8.f);
 					}
 					G0 = G1;
 					bOk0 = bOk1;
 				}
 				P = N;
+				if (bStain) Way.Add(FVector2D(Mid + P));
+			}
+			if (bStain && GetNetMode() != NM_DedicatedServer)
+			{
+				FWRTrailLook Seam;
+				Seam.Colour = v % 3 ? FLinearColor(FColor(62, 122, 104)) : FLinearColor(FColor(142, 88, 48));
+				const float Mix[6] = { 0.f, 0.f, 0.f, 0.f, 0.9f, 0.1f };
+				for (int32 k = 0; k < 6; ++k) Seam.Layers[k] = Mix[k];
+				Seam.Rough = 0.55f;
+				Seam.Strength = 0.7f;
+				if (USceneComponent* C = WRGroundTrail::Path(this, RootComponent, Way, 55.f + 45.f * Rand.FRand(), Seam, 300 + v)) LookComps.Add(C);
 			}
 		}
 	}

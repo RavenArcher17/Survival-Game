@@ -4,6 +4,7 @@
 // weapon's reload, and launches a real projectile (WRProjectile) with drop.
 #include "WRCharacter.h"
 #include "WRHeldBow.h"
+#include "WRSiege.h"
 #include "WRHeroAnimInstance.h"
 #include "WRKeyBindings.h"
 #include "WRAbilitiesTide.h"
@@ -27,6 +28,8 @@
 #include "WRCombatLibrary.h"
 #include "WRGameplayTags.h"
 #include "WRInventory.h"
+#include "WRRangedMesh.h"
+#include "WRWeaponMesh.h"
 #include "WRProjectile.h"
 #include "WRDesertHazards.h"
 #include "WRResourceNode.h"
@@ -166,9 +169,17 @@ void AWRCharacter::UpdateWeaponLook()
 	}
 	const bool bRanged = IsRangedOut();
 	const FWRItemDef* Def = bRanged ? ItemDef(RangedItem) : nullptr;
-	UStaticMesh* Model = Def && !Def->HeldMesh.IsEmpty() ? LoadObject<UStaticMesh>(nullptr, *Def->HeldMesh) : nullptr;
-	// The weapon hand shows what it holds: the sword, a tool built from shapes (WRHeldTool.cpp), or nothing.
-	const bool bTool = !bRanged && Body->IsVisible() && (FWRGathering::FindTool(MeleeItem) != nullptr || IsClassWeapon(MeleeItem));
+	UStaticMesh* Model = Def ? WRRangedMesh::Find(Def->HeldMesh) : nullptr;
+	// The weapon hand shows what it holds: a weapon (WRWeaponMesh), a tool (WRHeldTool.cpp), or nothing.
+	const bool bTool = !bRanged && Body->IsVisible() && FWRGathering::FindTool(MeleeItem) != nullptr;
+	if (bArtWeapon && !bTool)
+	{
+		if (UStaticMesh* Held = WRWeaponMesh::Find(MeleeItem); Held && WeaponMesh->GetStaticMesh() != Held)
+		{
+			WeaponMesh->SetStaticMesh(Held);
+			WeaponMesh->EmptyOverrideMaterials();
+		}
+	}
 	// A fire pot in the throwing hand is modelled in code too (WRRaidLook), drawn where a tool would be.
 	const bool bPot = bRanged && Def && Def->RangedKind == TEXT("firepot") && Body->IsVisible();
 	WeaponMesh->SetVisibility(!bRanged && !bTool && !MeleeItem.IsNone());
@@ -206,6 +217,21 @@ void AWRCharacter::AttachHeld(UStaticMeshComponent* Comp, UStaticMesh* Model, co
 	const USkeletalMesh* BodyAsset = Body->GetSkeletalMeshAsset();
 	if (!BodyAsset)
 	{
+		return;
+	}
+	if (WRRangedMesh::IsMade(Def.HeldMesh) && Def.RangedKind != TEXT("bow"))
+	{
+		// (12-28) Our own models have the fist at their origin: a spear or a blowgun lies through it, a crossbow's grip
+		// stands up in it, the stock running on over the knuckles. The hands are what's posed (FillGunHands).
+		const FTransform Fist = FistFrame();
+		const FVector X = Fist.GetUnitAxis(EAxis::X), Y = Fist.GetUnitAxis(EAxis::Y);
+		Comp->SetStaticMesh(Model);
+		Comp->EmptyOverrideMaterials();
+		Comp->AttachToComponent(Body, FAttachmentTransformRules::SnapToTargetNotIncludingScale, WeaponSocket);
+		Comp->SetRelativeRotation((Def.RangedKind == TEXT("crossbow") ? FRotationMatrix::MakeFromXZ(Y, X) : FRotationMatrix::MakeFromXY(X, Y)).Rotator());
+		Comp->SetRelativeLocation(Fist.GetLocation());
+		Comp->SetRelativeScale3D(FVector::OneVector);
+		if (Comp == RangedMesh) RangedAimYaw = 0.f;
 		return;
 	}
 	// Held in a hand socket (weapon_r, bow_l: the palm's frame, its origin in the palm). The item's directions ("along",
@@ -476,7 +502,7 @@ bool AWRCharacter::IsBowRaised() const
 bool AWRCharacter::DrawStopped() const
 {
 	return !IsAlive() || !IsBowOut() || HasTag(WRTags::Status_Staggered) || HasTag(WRTags::Status_Frozen) || HasTag(WRTags::Status_Unconscious)
-		|| HasTag(WRTags::State_Dodging) || WRUnderwater::IsUnder(this);
+		|| HasTag(WRTags::State_Dodging) || HasTag(WRTags::State_Mounted) || FWRSiege::CrewingOf(this) || WRUnderwater::IsUnder(this);
 }
 
 void AWRCharacter::StartDraw(bool bLoose)
@@ -533,12 +559,12 @@ void AWRCharacter::ServerSetDraw_Implementation(bool bOn)
 	const UWRInventoryComponent* Inv = UWRInventoryComponent::FindFor(this);
 	if (!Bow || DrawStopped() || (Inv && Inv->FindAmmo(Bow->AmmoKind, SelectedAmmo).IsNone()))
 	{
-		if (!IsLocallyControlled()) ClientDrawOver();
+		if (!IsLocallyControlled()) ClientDrawOver(true);
 		return;
 	}
 	SetDrawing(BowDrawSeconds());
 	// (pressed a touch early by this clock: the pull counts from when the last shot's hands were free)
-	DrawBeganAt = FMath::Max(DrawBeganAt, NextShotAt);
+	DrawBeganAt = FMath::Max(DrawBeganAt, BowNockAt);
 }
 
 void AWRCharacter::SetDrawing(float Seconds, bool bShot)
@@ -564,11 +590,10 @@ void AWRCharacter::OnRep_DrawFor()
 	}
 }
 
-void AWRCharacter::ClientDrawOver_Implementation()
+void AWRCharacter::ClientDrawOver_Implementation(bool bForget)
 {
 	DrawFor = 0.f;
-	bDrawWanted = false;
-	bLooseWhenFull = false;
+	if (bForget) bDrawWanted = bLooseWhenFull = false;
 	ApplyAimRotation();
 }
 
@@ -579,7 +604,7 @@ void AWRCharacter::CancelDraw(bool bForget)
 	if (HasAuthority())
 	{
 		SetDrawing(0.f);
-		if (!IsLocallyControlled() && GetNetConnection()) ClientDrawOver();
+		if (!IsLocallyControlled() && GetNetConnection()) ClientDrawOver(bForget);
 		return;
 	}
 	DrawFor = 0.f;
@@ -618,7 +643,7 @@ void AWRCharacter::TickBow(float DeltaSeconds)
 	if (IsDrawing() && (HasAuthority() || bOwner) && DrawStopped())
 	{
 		// Knocked out of it. With the attack still held it starts again once you're steady.
-		CancelDraw(!bOwner || !IsBowOut() || !IsAlive());
+		CancelDraw(!IsBowOut() || !IsAlive());
 	}
 	if (bOwner)
 	{
@@ -770,6 +795,7 @@ void AWRCharacter::ServerFireRanged_Implementation(FVector_NetQuantize AimPoint,
 	const float Delay = bThrow ? WRTune(TEXT("ranged.throwDelay"), 0.45f) * Draw : 0.f;
 	// (a bow: the time to get the next arrow on the string; the pull itself is the archer's)
 	NextShotAt = Now + Gun->Reload * Draw * (bBow ? WRTune(TEXT("ranged.bow.nockOfReload"), 0.35f) : 1.f) + Delay;
+	if (bBow) BowNockAt = NextShotAt;
 	const FName Group = RangedAnimGroup();
 	MulticastRangedShot(Group == TEXT("throw") ? FName(TEXT("throw")) : FName(*(Group.ToString() + TEXT("_fire"))),
 		Group == TEXT("throw") || bBow ? NAME_None : FName(*(Group.ToString() + TEXT("_reload"))), Gun->Reload);
@@ -957,6 +983,10 @@ void AWRCharacter::MulticastRangedShot_Implementation(FName FireKey, FName Reloa
 	const float Length = PlayBodyAnim(FireKey, false);
 	const double Now = GetWorld()->GetTimeSeconds();
 	BodyOneShotUntil = Now + Length;
+	GunShotAt = Now;
+	GunReload = FMath::Max(0.3f, Reload);
+	if (FireKey == TEXT("throw")) StartViewSwing(TEXT("throw"), WRTune(TEXT("ranged.throwDelay"), 0.45f) / 0.42f);
+	if (IsBowOut()) BowLoosedAt = Now;   // (someone else's: the string goes home at once and the arm follows through)
 	// Then nock / reload for the rest of the weapon's reload.
 	QueuedOneShot = ReloadKey;
 	QueuedOneShotSeconds = FMath::Max(0.3f, Reload - Length);

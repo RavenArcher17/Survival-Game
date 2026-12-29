@@ -323,12 +323,15 @@ public:
 	/** A hidden room's: it fills again after this many game hours (0: once, then it goes). */
 	float RefillHours = 0.f;
 	double RefillAtHours = -1.0;
+	/** How far down it may settle onto what is under it when it is set out (cm; the server's). */
+	float SettleWithin = 220.f;
 	FString Take(AWRPlayerController* PC);
 	void Refill();
 
 private:
 	UFUNCTION() void OnRep_Taken();
 	void BuildLook();
+	void Settle();
 	UPROPERTY(Transient) TObjectPtr<UPointLightComponent> Light;
 	UPROPERTY(Transient) TObjectPtr<USceneComponent> Smoke;
 	UPROPERTY(Transient) TArray<TObjectPtr<USceneComponent>> Glowing;

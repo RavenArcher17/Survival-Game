@@ -28,10 +28,10 @@ $cmds = @(
 	'WRGive wood 40', 'WRGive stone 12', 'WRGive fiber 40', 'WRGive hide 4', 'WRGive berries 6', 'WRGive raw_meat 2',
 	'WRGive copper_ore 14', 'WRGive tin_ore 3',
 	# (hand crafts take their recipe's seconds in the hands, one at a time: "already crafting" while one's on)
-	'WRCraft throwing_spear none', 'wait 3', 'WRCraft throwing_spear none', 'wait 3', 'WRCraft bola none', 'wait 3', 'WRCraft stone_arrow none', 'wait 2',
+	'WRCraft throwing_spear none', 'wait 3', 'WRCraft throwing_spear none', 'wait 3', 'WRCraft bola none', 'wait 3', 'WRCraft stone_arrow none', 'wait 3',
 	'WRGoTo workbench', 'wait 2', 'WRCraft hunting_bow none', 'WRCraft blowgun none', 'wait 1',
 	'WRGoTo alchemy_table', 'wait 2', 'WRCraft narcotic none', 'WRCraft narcotic none', 'WRCraft torpor_dart none', 'wait 1',
-	'WRCraft tranq_arrow none', 'wait 2', 'WRCraft tranq_arrow none', 'wait 2',
+	'WRCraft tranq_arrow none', 'wait 3', 'WRCraft tranq_arrow none', 'wait 3',
 	'WRGoTo forge', 'wait 2',
 	'WRCraft copper_ingot none', 'WRCraft copper_ingot none', 'WRCraft copper_ingot none', 'WRCraft copper_ingot none',
 	'WRCraft copper_ingot none', 'WRCraft copper_ingot none', 'WRCraft copper_ingot none', 'wait 1',
@@ -39,12 +39,13 @@ $cmds = @(
 	'WRCraft crossbow none', 'WRCraft crossbow_bolt none', 'wait 1', 'WRCraft tranq_bolt none', 'wait 2',  # tranq bolts are by hand
 	# The bow wears with each shot and is mended at the workbench, not the forge.
 	'WREquip hunting_bow', 'wait 1', 'WRRanged 1', 'wait 1.5', 'WRRepair ranged', 'wait 0.5',
-	'WRFire', 'wait 1.3', 'WRFire', 'wait 1.3', 'WRFire', 'wait 1.3', 'WRRepair ranged', 'wait 0.5',
+	'WRFire', 'wait 2.4', 'WRFire', 'wait 2.4', 'WRFire', 'wait 2.4',   # (a bow is drawn before it looses)
+	 'WRRepair ranged', 'wait 0.5',
 	'WRGoTo workbench', 'wait 2', 'WRRepair ranged', 'wait 1'
 ) -join '|'
 
 # (craft.timeScale 0: stations make things at once, as before crafting time; crafttimetest has the timed queue.)
-$s = Start-Process $ue -ArgumentList "`"$project`" /Game/Maps/L_CombatArena -server -nullrhi -unattended -nosound -port=$Port -wrworld=crafttest -wrstore=json -wrdefaultpreset=playtest -wrtune=craft.timeScale:0 -abslog=`"$out\server.log`"" -PassThru -WindowStyle Hidden
+$s = Start-Process $ue -ArgumentList "`"$project`" /Game/Maps/L_CombatArena -server -wrtests -nullrhi -unattended -nosound -port=$Port -wrworld=crafttest -wrstore=json -wrdefaultpreset=playtest -wrtune=craft.timeScale:0 -abslog=`"$out\server.log`"" -PassThru -WindowStyle Hidden
 Start-Sleep -Seconds 20
 $c = Start-Process $ue -ArgumentList "`"$project`" 127.0.0.1:${Port}?Path=fire?WRName=Crafter -game -nullrhi -unattended -nosound -wrbot `"-ExecCmds=t.MaxFPS 60`" `"-wrbotcmds=$cmds`" -abslog=`"$out\client.log`"" -PassThru -WindowStyle Hidden
 Start-Sleep -Seconds 95

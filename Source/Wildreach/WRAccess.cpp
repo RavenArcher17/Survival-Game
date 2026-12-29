@@ -61,6 +61,7 @@ namespace WRAccessDetail
 	TArray<FWaiter>& Queue() { static TArray<FWaiter> Q; return Q; }
 	/** Slots held for joiners who passed PreLogin and are loading in (key -> FPlatformTime it lapses). */
 	TMap<FString, double>& Held() { static TMap<FString, double> H; return H; }
+	TMap<FString, FString>& HeldFrom() { static TMap<FString, FString> H; return H; }   // which address holds it
 	/** -MaxPlayers= / ?MaxPlayers= for this run (0: none). */
 	int32& CapOverride() { static int32 C = 0; return C; }
 
@@ -312,6 +313,16 @@ FString WRAccess::Refuse(const FString& Name, const FString& Wire, const FString
 			return TEXT("PASSWORD|Wrong password.");
 		}
 	}
+	// One address holds a few at once (a house full of friends), not the whole world with made-up names.
+	TMap<FString, FString>& From = WRAccessDetail::HeldFrom();
+	for (auto It = From.CreateIterator(); It; ++It) if (!WRAccessDetail::Held().Contains(It->Key)) It.RemoveCurrent();
+	if (!bHeld && !Ip.IsEmpty())
+	{
+		int32 Same = 0;
+		for (const TPair<FString, FString>& F : From) Same += F.Value == Ip;
+		if (Same >= FMath::RoundToInt(WRTune(TEXT("net.queue.heldPerAddress"), 6.f))) return TEXT("WR|Too many are joining from your address at once: try again in a moment.");
+	}
+	From.Add(Key, Ip);
 	// In: their place in the line is done with, and a slot is theirs while they load (net.queue.holdSeconds).
 	if (Pos != INDEX_NONE) Line.RemoveAt(Pos);
 	WRAccessDetail::Held().Add(Key, Clock + FMath::Max(10.f, WRTune(TEXT("net.queue.holdSeconds"), 120.f)));

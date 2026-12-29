@@ -26,7 +26,7 @@ for ($i = 0; $i -lt $Ids.Count; $i++) {
 }
 $cmds = $cmds -join '|'
 
-$s = Start-Process $ue -ArgumentList "`"$project`" /Game/Maps/L_CombatArena -server -nullrhi -unattended -nosound -port=7791 -wrtune=creature.burrowHide:0 -abslog=`"$out\server.log`"" -PassThru -WindowStyle Hidden
+$s = Start-Process $ue -ArgumentList "`"$project`" /Game/Maps/L_CombatArena -server -wrtests -nullrhi -unattended -nosound -port=7791 -wrtune=creature.burrowHide:0 -abslog=`"$out\server.log`"" -PassThru -WindowStyle Hidden
 Start-Sleep -Seconds 20
 $c = Start-Process $ue -ArgumentList "`"$project`" 127.0.0.1:7791?WRName=ArtBot -game -windowed -ResX=1600 -ResY=900 -unattended -nosound -wrbot `"-ExecCmds=t.MaxFPS 60`" `"-wrbotcmds=$cmds`" -abslog=`"$out\client.log`"" -PassThru
 Start-Sleep -Seconds (30 + 9 * $Ids.Count)

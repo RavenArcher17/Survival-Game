@@ -690,7 +690,7 @@ bool WRStore::ReadAccount(const FString& Name, FAccount& Out)
 	}
 	FScopeLock Lock(&G.DbLock);
 	if (!G.Db.IsValid()) return false;
-	FSQLitePreparedStatement S = G.Db->PrepareStatement(TEXT("SELECT name, key_hash, platform, platform_id, first_seen, last_seen, last_address FROM accounts WHERE name = ?1"));
+	FSQLitePreparedStatement S = G.Db->PrepareStatement(TEXT("SELECT name, key_hash, platform, platform_id, first_seen, last_seen, last_address FROM accounts WHERE name = ?1 COLLATE NOCASE ORDER BY name = ?1 DESC LIMIT 1"));   // (names match whatever the case, as everywhere else)
 	if (!S.IsValid()) return false;
 	S.SetBindingValueByIndex(1, Name);
 	if (S.Step() != ESQLitePreparedStatementStepResult::Row) return false;

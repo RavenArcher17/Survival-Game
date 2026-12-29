@@ -33,6 +33,23 @@ namespace WRPerf
 	};
 	/** Graphics memory now (refreshed at most every quarter second). */
 	WILDREACH_API FMemory Memory();
+	/**
+	 * One frame's share of building the lands' scenery, for all of them together (each land's subsystem builds its places a
+	 * few at a time): for (FBuildSlice S(World); S.MayGoOn(); ) build one. Nobody in the world yet (a server starting, a
+	 * loading screen): perf.buildLoadMs a frame; else perf.buildShare of the last frame's time, at least perf.buildMinMs. A
+	 * frame always builds one place somewhere, so nothing starves.
+	 */
+	struct WILDREACH_API FBuildSlice
+	{
+		explicit FBuildSlice(const UWorld* World);
+		~FBuildSlice();
+		bool MayGoOn() const;
+	private:
+		double StartedAt = 0.0;
+		double Budget = 0.0;
+	};
+	/** Seconds since a land last had places of its own to build (large: they all stand). */
+	WILDREACH_API double SinceBuilding();
 	/** The card's own memory (GB; < 0: unknown, e.g. a headless run). */
 	WILDREACH_API double CardGB();
 
@@ -51,6 +68,10 @@ namespace WRPerf
 	 *  the loading cover stays on. */
 	WILDREACH_API bool Settled();
 	WILDREACH_API void NoteSettled(bool bSettled);
+	/** The world isn't drawn yet, its files still coming in (WRFirstDraw, Wildreach.cpp): the loading cover stays; and when it was first drawn (FPlatformTime::Seconds; 0: not yet). */
+	WILDREACH_API bool Held();
+	WILDREACH_API double DrawnAt();
+	WILDREACH_API void NoteHeld(bool bHeld);
 	/** What the loading cover waits for, given whether the island's cells are in. */
 	WILDREACH_API FText Stage(const UWorld* World, bool bIslandIn);
 	/** The loading cover is black (true) or play is showing (false): compile fast or in the background. */

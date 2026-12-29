@@ -10,6 +10,7 @@
 #include "WRSkyWorld.h"
 #include "WRSkyTop.h"
 #include "WRTreeKit.h"
+#include "WRForestArt.h"
 #include "WRTuning.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -172,10 +173,7 @@ void WRSkyParts::Decorate(FCtx& C)
 			if (!L) continue;
 			if (bNew)
 			{
-				const float Br = WRTune(TEXT("roundIsland.leafBright"), 1.45f);
-				L->SetVectorParameterValue(TEXT("Albedo Tint Leaves"), FLinearColor(Br, Br, Br * 0.92f));
-				L->SetScalarParameterValue(TEXT("LightInfluence Subsurface Strength"), WRTune(TEXT("roundIsland.leafSubsurface"), 0.55f));
-				L->SetScalarParameterValue(TEXT("Specular Leaves"), WRTune(TEXT("roundIsland.leafSpecular"), 0.8f));
+				WRForestArt::LeafLook(L);
 			}
 			Hm->SetMaterial(Slot, L);
 		}
@@ -529,16 +527,10 @@ void WRSkyParts::Decorate(FCtx& C)
 	}
 
 	// ---- reeds round a lagoon's and a pool's water ----
-	if (!bServer && (I.bLagoon || I.bPool) && SkyW && SkyW->SkyGrass().Num() == 4)
+	TArray<UStaticMesh*> Gm;
+	if (!bServer && (I.bLagoon || I.bPool)) for (const TCHAR* C : { TEXT("A"), TEXT("B"), TEXT("C") }) if (UStaticMesh* M = LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Art/Gen/SM_Reed_%s.SM_Reed_%s"), C, C))) Gm.Add(M);
+	if (Gm.Num() > 0)
 	{
-		const TArray<UStaticMesh*> Gm = SkyW->SkyGrass();
-		bool bNew = false;
-		UMaterialInstanceDynamic* Reed = SkyW->SkyDecorLook(TEXT("reed"), Gm[0]->GetMaterial(0), bNew);
-		if (Reed && bNew)
-		{
-			Reed->SetVectorParameterValue(TEXT("MW_BaseColorCorrection"), FLinearColor(0.15f, 0.14f, 0.055f));
-			Reed->SetScalarParameterValue(TEXT("MW_CameraFadeOffset"), 1.0e6f);
-		}
 		const float WZ = I.WaterZ() - float(A->GetActorLocation().Z);
 		const float Circ = 2.f * PI * (I.bLagoon ? 0.75f : 0.28f) * I.RMin();
 		const int32 Ns = FMath::Clamp(int32(Circ / 110.f), 12, 900);
@@ -550,15 +542,11 @@ void WRSkyParts::Decorate(FCtx& C)
 			// The waterline: in from the shore until the ground goes under.
 			float Rr = I.bLagoon ? 0.86f : 0.4f;
 			while (Rr > 0.05f && Ground(Dir * I.EdgeRadius(Ang) * Rr) > WZ + 4.f) Rr -= 0.004f;
-			for (int32 k = 0; k < 2; ++k)
-			{
-				const FVector2D P = Dir * I.EdgeRadius(Ang) * Rr + Gauss(45.f);
-				const int32 Mi = Rs.RandHelper(4);
-				const FBox Mb = Gm[Mi]->GetBoundingBox();
-				const float H = Rs.FRandRange(110.f, 190.f), Sc = H / FMath::Max(10.f, float(Mb.Max.Z - Mb.Min.Z));
-				UHierarchicalInstancedStaticMeshComponent* Hm = Parts.Get(Gm[Mi], false, WRTune(TEXT("skyWorld.decor.stoneCull"), 12000.f), false, Reed);
-				if (Hm) Hm->AddInstance(FTransform(FRotator(-Rs.FRandRange(0.f, 8.f), WindLocal + Rs.FRandRange(-40.f, 40.f), 0.f), FVector(P, FMath::Max(Ground(P), WZ - 60.f) - 5.f), FVector(Sc * 0.6f, Sc * 0.6f, Sc)));
-			}
+			if (s % 2) continue;   // (a stand is 1.8 m across)
+			const FVector2D P = Dir * I.EdgeRadius(Ang) * Rr + Gauss(60.f);
+			const int32 Mi = Rs.RandHelper(Gm.Num());
+			UHierarchicalInstancedStaticMeshComponent* Hm = Parts.Get(Gm[Mi], false, WRTune(TEXT("skyWorld.decor.stoneCull"), 12000.f), false);
+			if (Hm) Hm->AddInstance(FTransform(FRotator(0.f, Rs.FRandRange(0.f, 360.f), 0.f), FVector(P, FMath::Max(Ground(P), WZ - 60.f)), FVector(Rs.FRandRange(0.55f, 0.95f))));
 		}
 	}
 

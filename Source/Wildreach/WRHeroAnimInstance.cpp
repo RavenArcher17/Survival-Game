@@ -439,6 +439,166 @@ void FWRHeroAnimProxy::LowerHips(FCompactPose& Pose, float Down, float Back, con
 	}
 }
 
+void FWRHeroAnimProxy::HoldInView(FCompactPose& Pose, const FVector& Forward, const FVector& Side) const
+{
+	// (12-28) The body's own animation keeps the hands at the hips, below what a level eye can see, and swings through the
+	// eye itself: in first person there was no sword, no torch, no swing on the screen, or an arm across all of it. The hands
+	// go where AWRCharacter::FillViewHands puts them, fixed to the view, the weapon standing out of the fist; they sway with
+	// the steps and sink at a sprint. Everyone else sees the body's own animation.
+	const float WR = Hero.ViewRight, WL = Hero.ViewLeft;
+	if (WR < 0.01f && WL < 0.01f) return;
+	const FWRTuning& Tn = FWRTuning::Get();
+	const FBoneContainer& Bones = Pose.GetBoneContainer();
+	const auto InComponent = [&Pose, &Bones](FCompactPoseBoneIndex Bone)
+	{
+		FTransform Out = FTransform::Identity;
+		for (FCompactPoseBoneIndex B = Bone; B.GetInt() != INDEX_NONE; B = Bones.GetParentBoneIndex(B)) Out = Out * Pose[B];
+		return Out;
+	};
+	const FCompactPoseBoneIndex HeadBone = WRHeroAnim::Compact(Bones, TEXT("head")), Thigh = WRHeroAnim::Compact(Bones, TEXT("thigh_l")), Calf = WRHeroAnim::Compact(Bones, TEXT("calf_l"));
+	if (HeadBone.GetInt() == INDEX_NONE) return;
+	const FQuat Look(Side, FMath::DegreesToRadians(-FMath::Clamp(Hero.AimPitch, -80.f, 80.f) * Hero.AimPitchAlpha));
+	const FVector F = Look.RotateVector(Forward), U = Look.RotateVector(FVector::UpVector);
+	const FVector Eye = InComponent(HeadBone).GetLocation() + Forward * Tn.Num(TEXT("fp.eyeForward"), 9.f) + FVector::UpVector * Tn.Num(TEXT("fp.eyeUp"), 6.f);
+	// The step, read off the left thigh's swing (-1..1 over a stride).
+	float Step = 0.f;
+	if (Thigh.GetInt() != INDEX_NONE && Calf.GetInt() != INDEX_NONE)
+	{
+		Step = FMath::Clamp(float((InComponent(Calf).GetLocation() - InComponent(Thigh).GetLocation()).GetSafeNormal() | Forward) * 2.f, -1.f, 1.f) * FMath::Clamp(Hero.Speed / 200.f, 0.f, 1.f);
+	}
+	const float Sprint = FMath::Clamp((Hero.Speed - Tn.Num(TEXT("fp.hold.sprintFrom"), 520.f)) / 150.f, 0.f, 1.f);
+	const FVector Sway = Side * (Step * Tn.Num(TEXT("fp.hold.swaySide"), 2.4f))
+		+ U * (FMath::Sin(Hero.Breath * 2.f * PI) * 0.35f - FMath::Abs(Step) * Tn.Num(TEXT("fp.hold.swayDown"), 1.8f) - Sprint * Tn.Num(TEXT("fp.hold.sprintDrop"), 7.f));
+
+	const auto View = [&](const FVector& V) { return (F * V.X + Side * V.Y + U * V.Z).GetSafeNormal(); };
+	const auto Hold = [&](bool bRight, const FVector& At, float W, const FVector* Blade, const FVector& Haft, const FVector& AlongView, const FVector& GripIn)
+	{
+		const FCompactPoseBoneIndex Up = WRHeroAnim::Compact(Bones, bRight ? TEXT("upperarm_r") : TEXT("upperarm_l")), Low = WRHeroAnim::Compact(Bones, bRight ? TEXT("lowerarm_r") : TEXT("lowerarm_l")),
+			Hand = WRHeroAnim::Compact(Bones, bRight ? TEXT("hand_r") : TEXT("hand_l")), Knuckle = WRHeroAnim::Compact(Bones, bRight ? TEXT("middle_01_r") : TEXT("middle_01_l"));
+		if (W < 0.01f || Up.GetInt() == INDEX_NONE || Low.GetInt() == INDEX_NONE || Hand.GetInt() == INDEX_NONE) return;
+		const FTransform Above = InComponent(Bones.GetParentBoneIndex(Up));
+		FTransform A = Pose[Up] * Above, B = Pose[Low] * A, C = Pose[Hand] * B;
+		const FQuat HandWas = C.GetRotation();
+		FVector Want = Eye + F * At.X + Side * At.Y + U * At.Z + Sway;
+		const bool bSet = Blade && !AlongView.IsNearlyZero() && Knuckle.GetInt() != INDEX_NONE;
+		FQuat Set = FQuat::Identity;
+		if (bSet)
+		{
+			// (a hand whose whole turn is given: the wrist goes where that puts the grip)
+			Set = (FQuat(FRotationMatrix::MakeFromXY(*Blade, View(AlongView))) * FQuat(FRotationMatrix::MakeFromXY(Haft, Pose[Knuckle].GetTranslation().GetSafeNormal())).Inverse()).GetNormalized();
+			Want -= Set.RotateVector(GripIn);
+		}
+		const FVector Pole = A.GetLocation() + Forward * 8.f + Side * (bRight ? 16.f : -16.f) - FVector::UpVector * 40.f;
+		AnimationCore::SolveTwoBoneIK(A, B, C, Pole, Want, false, 1.0, 1.0);
+		C.SetRotation(HandWas);
+		if (!bRight && !Hero.ViewShield.IsNearlyZero())
+		{
+			// The forearm rolled so the shield strapped to it faces that way, the hand with it.
+			const FVector Along = (C.GetLocation() - B.GetLocation()).GetSafeNormal();
+			const FVector Is = FVector::VectorPlaneProject(B.GetRotation().RotateVector(Hero.ShieldFace), Along).GetSafeNormal(), To = FVector::VectorPlaneProject(View(Hero.ViewShield), Along).GetSafeNormal();
+			if (!Is.IsNearlyZero() && !To.IsNearlyZero())
+			{
+				const FQuat Roll(Along, FMath::Atan2((Is ^ To) | Along, Is | To));
+				B.SetRotation(Roll * B.GetRotation());
+				C.SetRotation((B.GetRotation() * Bones.GetRefPoseTransform(Hand).GetRotation()).GetNormalized());
+			}
+		}
+		if (bSet) C.SetRotation(Set);
+		else if (Blade && Knuckle.GetInt() != INDEX_NONE)
+		{
+			// The fist turned so what it grips points along Blade, the hand running on from the forearm.
+			const FVector Along = Pose[Knuckle].GetTranslation().GetSafeNormal(), Arm = (C.GetLocation() - B.GetLocation()).GetSafeNormal();
+			const FQuat In(FRotationMatrix::MakeFromXY(Haft, Along)), Out(FRotationMatrix::MakeFromXY(*Blade, Arm));
+			C.SetRotation((Out * In.Inverse()).GetNormalized());
+		}
+		const FTransform New[3] = { A.GetRelativeTransform(Above), B.GetRelativeTransform(A), C.GetRelativeTransform(B) };
+		const FCompactPoseBoneIndex Bone[3] = { Up, Low, Hand };
+		for (int32 i = 0; i < 3; ++i)
+		{
+			FTransform Was = Pose[Bone[i]];
+			Was.BlendWith(New[i], W);
+			Pose[Bone[i]] = Was;
+			Pose[Bone[i]].NormalizeRotation();
+		}
+	};
+
+	const FVector B = View(Hero.ViewBlade);
+	Hold(true, Hero.ViewAtRight, WR, Hero.bViewGrip ? &B : nullptr, Hero.ViewGrip.GetAxisX(), Hero.ViewAlongRight, Hero.GripInRight);
+	// The left hand turned to the torch it holds (drawn upright, tipped a little forward: AWRCharacter::TickSurvivalLook).
+	const FCompactPoseBoneIndex HandL = WRHeroAnim::Compact(Bones, TEXT("hand_l")), IndexL = WRHeroAnim::Compact(Bones, TEXT("index_01_l")), PinkyL = WRHeroAnim::Compact(Bones, TEXT("pinky_01_l"));
+	FVector Haft = FVector::ZeroVector;
+	if (Hero.GripLeft > 0.5f && HandL.GetInt() != INDEX_NONE && IndexL.GetInt() != INDEX_NONE && PinkyL.GetInt() != INDEX_NONE)
+	{
+		const FTransform Hand = InComponent(HandL);
+		Haft = Hand.InverseTransformVectorNoScale(InComponent(IndexL).GetLocation() - InComponent(PinkyL).GetLocation()).GetSafeNormal();
+	}
+	const FVector Torch = Hero.ViewBladeLeft.IsNearlyZero() ? (FVector::UpVector * 0.94f + Forward * Tn.Num(TEXT("lights.torchTilt"), 0.34f)).GetSafeNormal() : View(Hero.ViewBladeLeft);
+	Hold(false, Hero.ViewAtLeft, WL, Haft.IsNearlyZero() ? nullptr : &Torch, Haft, Hero.ViewAlongLeft, Hero.GripInLeft);
+}
+
+void FWRHeroAnimProxy::CloseHand(FCompactPose& Pose, bool bRight, float W) const
+{
+	// (12-28) The walking and standing clips are made with empty hands: the sword, the tool and the torch lay across open
+	// fingers. Each finger bends from the reference hand about the line of the knuckles, toward the palm (the way the
+	// reference hand's own fingers already lean), the thumb over them.
+	if (W < 0.01f) return;
+	const FBoneContainer& Bones = Pose.GetBoneContainer();
+	const TCHAR* S = bRight ? TEXT("_r") : TEXT("_l");
+	const FCompactPoseBoneIndex Hand = WRHeroAnim::Compact(Bones, bRight ? TEXT("hand_r") : TEXT("hand_l"));
+	if (Hand.GetInt() == INDEX_NONE) return;
+	const auto Bone = [&](const TCHAR* Finger, int32 i) { return WRHeroAnim::Compact(Bones, *FString::Printf(TEXT("%s_0%d%s"), Finger, i, S)); };
+	// A bone's reference transform in the hand's space.
+	const auto InHand = [&](FCompactPoseBoneIndex B)
+	{
+		FTransform Out = FTransform::Identity;
+		for (; B.GetInt() != INDEX_NONE && B != Hand; B = Bones.GetParentBoneIndex(B)) Out = Out * Bones.GetRefPoseTransform(B);
+		return Out;
+	};
+	const FCompactPoseBoneIndex I1 = Bone(TEXT("index"), 1), P1 = Bone(TEXT("pinky"), 1), M1 = Bone(TEXT("middle"), 1), M2 = Bone(TEXT("middle"), 2), M3 = Bone(TEXT("middle"), 3);
+	if (I1.GetInt() == INDEX_NONE || P1.GetInt() == INDEX_NONE || M1.GetInt() == INDEX_NONE || M2.GetInt() == INDEX_NONE || M3.GetInt() == INDEX_NONE) return;
+	const FVector A = (InHand(M2).GetLocation() - InHand(M1).GetLocation()).GetSafeNormal(), B = (InHand(M3).GetLocation() - InHand(M2).GetLocation()).GetSafeNormal();
+	const FVector Across = (InHand(I1).GetLocation() - InHand(P1).GetLocation()).GetSafeNormal();
+	const FVector Lean = B - A * (B | A);
+	const FVector Hinge = Across * (((A ^ Lean) | Across) < 0.f ? -1.f : 1.f);   // a turn about it carries a finger into the palm
+	const FVector Palm = (Hinge ^ A).GetSafeNormal();
+	const FWRTuning& Tn = FWRTuning::Get();
+	const auto Bend = [&](FCompactPoseBoneIndex At, const FVector& Axis, float Degrees)
+	{
+		if (At.GetInt() == INDEX_NONE) return;
+		const FTransform& Ref = Bones.GetRefPoseTransform(At);
+		const FQuat Turn(InHand(At).GetRotation().UnrotateVector(Axis).GetSafeNormal(), FMath::DegreesToRadians(Degrees));
+		Pose[At].SetRotation(FQuat::Slerp(Pose[At].GetRotation(), Ref.GetRotation() * Turn, W).GetNormalized());
+	};
+	static const TCHAR* Fingers[] = { TEXT("index"), TEXT("middle"), TEXT("ring"), TEXT("pinky") };
+	const float D1 = Tn.Num(TEXT("anim.grip.first"), 58.f), D2 = Tn.Num(TEXT("anim.grip.second"), 78.f), D3 = Tn.Num(TEXT("anim.grip.third"), 42.f);
+	for (int32 f = 0; f < 4; ++f)
+	{
+		Bend(Bone(Fingers[f], 1), Hinge, D1 + 3.f * f);
+		Bend(Bone(Fingers[f], 2), Hinge, D2);
+		Bend(Bone(Fingers[f], 3), Hinge, D3);
+	}
+	const FCompactPoseBoneIndex T2 = Bone(TEXT("thumb"), 2), T3 = Bone(TEXT("thumb"), 3);
+	if (T2.GetInt() == INDEX_NONE || T3.GetInt() == INDEX_NONE) return;
+	// The thumb goes round the haft from the wrist's side and lies over the fingers: each of its last two bones aimed at a
+	// place on the far side of the haft (in the hand's space; the haft's middle is GripIn's).
+	const FTransform H2 = InHand(T2), H3 = InHand(T3);
+	const FVector Haft = (InHand(I1).GetLocation() + InHand(P1).GetLocation()) * 0.5 + A * Tn.Num(TEXT("anim.grip.holdForward"), 0.7f) + Palm * Tn.Num(TEXT("anim.grip.holdPalm"), 2.7f);
+	const auto Spot = [&](const TCHAR* Key, const FVector& Def)
+	{
+		return Haft + A * Tn.Num(FString::Printf(TEXT("anim.grip.%sForward"), Key), Def.X) + Palm * Tn.Num(FString::Printf(TEXT("anim.grip.%sPalm"), Key), Def.Y) + Across * Tn.Num(FString::Printf(TEXT("anim.grip.%sUp"), Key), Def.Z);
+	};
+	const FVector Bone1 = (H3.GetLocation() - H2.GetLocation()).GetSafeNormal();
+	const FQuat Q2 = FQuat::FindBetweenNormals(Bone1, (Spot(TEXT("thumbMid"), FVector(-0.6, 2.7, 3.2)) - H2.GetLocation()).GetSafeNormal());
+	const FVector At3 = H2.GetLocation() + Q2.RotateVector(H3.GetLocation() - H2.GetLocation());
+	const FVector Tip = (Q2 * H3.GetRotation()).RotateVector(Bones.GetRefPoseTransform(T3).GetTranslation().GetSafeNormal());
+	const FQuat Q3 = FQuat::FindBetweenNormals(Tip, (Spot(TEXT("thumbTip"), FVector(2.4, 2.4, 1.6)) - At3).GetSafeNormal());
+	const FQuat Now2 = Q2 * H2.GetRotation(), Now3 = Q3 * Q2 * H3.GetRotation(), Under = H2.GetRotation() * Bones.GetRefPoseTransform(T2).GetRotation().Inverse();
+	Pose[T2].SetRotation(FQuat::Slerp(Pose[T2].GetRotation(), Under.Inverse() * Now2, W).GetNormalized());
+	Pose[T3].SetRotation(FQuat::Slerp(Pose[T3].GetRotation(), Now2.Inverse() * Now3, W).GetNormalized());
+	const FCompactPoseBoneIndex T1 = Bone(TEXT("thumb"), 1);
+	if (T1.GetInt() != INDEX_NONE) Pose[T1].SetRotation(FQuat::Slerp(Pose[T1].GetRotation(), Bones.GetRefPoseTransform(T1).GetRotation(), W).GetNormalized());
+}
+
 void FWRHeroAnimProxy::PostLayers(FPoseContext& Output)
 {
 	FCompactPose& Pose = Output.Pose;
@@ -568,6 +728,13 @@ void FWRHeroAnimProxy::PostLayers(FPoseContext& Output)
 		const FVector Elbow = Outward.RotateVector(Side);
 		WRHeroAnim::TurnBone(Pose, WRHeroAnim::Compact(Bones, TEXT("upperarm_r")), Outward * Lift);
 		WRHeroAnim::TurnBone(Pose, WRHeroAnim::Compact(Bones, TEXT("lowerarm_r")), FQuat(Elbow, FMath::DegreesToRadians(-Tn.Num(TEXT("food.carry.elbowBend"), 72.f) * W)));
+	}
+
+	// A weapon at rest: the arm hangs, and the wrist lets the point down before you. (12-28: the clips were made without a
+	// weapon, so a sword stood straight out of a hanging fist, level as a shelf.)
+	if (const float W = Hero.WeaponRest * (1.f - Hero.ViewRight) * (1.f - Hero.Consume) * (1.f - Hero.Reach) * Hero.ConsumeArms; W > 0.01f)
+	{
+		WRHeroAnim::TurnBone(Pose, WRHeroAnim::Compact(Bones, TEXT("hand_r")), FQuat(Side, FMath::DegreesToRadians(FWRTuning::Get().Num(TEXT("player.weaponRestDip"), 26.f) * W)));
 	}
 
 	// Drawing a bow (Raven 12-27). The aim clip holds it at full draw: the fingers at the jaw. Before that the hand is
@@ -794,6 +961,39 @@ void FWRHeroAnimProxy::PostLayers(FPoseContext& Output)
 		}
 	}
 
+	HoldInView(Pose, Forward, Side);
+	CloseHand(Pose, true, Hero.GripRight);
+	CloseHand(Pose, false, Hero.GripLeft);
+
+	// The build: each part of the body thicker or thinner across its bones, its length kept. A child stands on its own (the
+	// hands, the head and the feet stay the model's); the twist and muscle bones, not listed, go along with the limb.
+	if (!Hero.Build.bPlain)
+	{
+		struct FPart { const TCHAR* Bone; int32 Parent; int32 Part; };
+		static const FPart Parts[] = {
+			{ TEXT("pelvis"), -1, FWRHeroBuild::Hips }, { TEXT("spine_01"), 0, FWRHeroBuild::Waist }, { TEXT("spine_02"), 1, FWRHeroBuild::Waist },
+			{ TEXT("spine_03"), 2, FWRHeroBuild::Waist }, { TEXT("spine_04"), 3, FWRHeroBuild::Chest }, { TEXT("spine_05"), 4, FWRHeroBuild::Chest },
+			{ TEXT("neck_01"), 5, FWRHeroBuild::Neck }, { TEXT("neck_02"), 6, FWRHeroBuild::Neck }, { TEXT("head"), 7, -1 },
+			{ TEXT("clavicle_l"), 5, FWRHeroBuild::Shoulders }, { TEXT("upperarm_l"), 9, FWRHeroBuild::Arms }, { TEXT("lowerarm_l"), 10, FWRHeroBuild::Forearms }, { TEXT("hand_l"), 11, -1 },
+			{ TEXT("clavicle_r"), 5, FWRHeroBuild::Shoulders }, { TEXT("upperarm_r"), 13, FWRHeroBuild::Arms }, { TEXT("lowerarm_r"), 14, FWRHeroBuild::Forearms }, { TEXT("hand_r"), 15, -1 },
+			{ TEXT("thigh_l"), 0, FWRHeroBuild::Thighs }, { TEXT("calf_l"), 17, FWRHeroBuild::Calves }, { TEXT("foot_l"), 18, -1 },
+			{ TEXT("thigh_r"), 0, FWRHeroBuild::Thighs }, { TEXT("calf_r"), 20, FWRHeroBuild::Calves }, { TEXT("foot_r"), 21, -1 } };
+		float Now[UE_ARRAY_COUNT(Parts)];
+		for (int32 i = 0; i < UE_ARRAY_COUNT(Parts); ++i)
+		{
+			const float Above = Parts[i].Parent < 0 ? 1.f : Now[Parts[i].Parent];
+			const float Want = Parts[i].Part < 0 ? 1.f : Hero.Build.Width[Parts[i].Part];
+			const FCompactPoseBoneIndex Bone = WRHeroAnim::Compact(Bones, Parts[i].Bone);
+			Now[i] = Above;
+			if (Bone.GetInt() == INDEX_NONE)
+			{
+				continue;
+			}
+			Now[i] = Want;
+			Pose[Bone].SetScale3D(FVector(1.0, Want / Above, Want / Above));   // (every one of these bones lies along its X)
+		}
+	}
+
 	// Foot plants (footsteps): a foot coming down to the ground while moving.
 	static const FName Feet[2] = { TEXT("foot_l"), TEXT("foot_r") };
 	for (int32 Foot = 0; Foot < 2; ++Foot)
@@ -840,6 +1040,18 @@ void UWRHeroAnimInstance::SetLocomotion(const TArray<FWRHeroLocoRow>& Rows, cons
 		}
 	}
 	Past.Reset();
+}
+
+void UWRHeroAnimInstance::SetBuild(int32 Index)
+{
+	static const TCHAR* Names[] = { TEXT("lean"), TEXT("athletic"), TEXT("strong") };
+	static const TCHAR* Parts[FWRHeroBuild::NumParts] = { TEXT("hips"), TEXT("waist"), TEXT("chest"), TEXT("shoulders"), TEXT("neck"), TEXT("arms"), TEXT("forearms"), TEXT("thighs"), TEXT("calves") };
+	Build = FWRHeroBuild();
+	for (int32 i = 0; i < FWRHeroBuild::NumParts; ++i)
+	{
+		Build.Width[i] = FMath::Clamp(FWRTuning::Get().Num(*FString::Printf(TEXT("anim.build.%s.%s.%s"), bFemale ? TEXT("f") : TEXT("m"), Names[FMath::Clamp(Index, 0, 2)], Parts[i]), 1.f), 0.7f, 1.4f);
+		Build.bPlain = Build.bPlain && FMath::IsNearlyEqual(Build.Width[i], 1.f, 0.002f);
+	}
 }
 
 void UWRHeroAnimInstance::SetupProportions(const UAnimSequenceBase* AnyClip)
@@ -1030,6 +1242,7 @@ void UWRHeroAnimInstance::PostStep(float DeltaSeconds, FWRAnimFrame& Frame)
 		Hero.MeshVelocity = Mesh->GetComponentTransform().InverseTransformVectorNoScale(HeroInput.Velocity);
 	}
 	Hero.PelvisScale = PelvisScale;
+	Hero.Build = Build;
 	Hero.bRetargetBones = bRetargetBones;
 	Hero.AimPitch = HeroInput.AimPitch;
 	Hero.AimPitchAlpha = HeroInput.AimPitchAlpha;
@@ -1058,11 +1271,28 @@ void UWRHeroAnimInstance::PostStep(float DeltaSeconds, FWRAnimFrame& Frame)
 	Hero.ReachDeep = HeroInput.ReachDeep;
 	Hero.ReachPluck = HeroInput.ReachPluck;
 	Hero.Carry = HeroInput.Carry;
+	Hero.WeaponRest = HeroInput.WeaponRest;
 	Hero.BowHold = HeroInput.BowHold;
 	Hero.BowPull = HeroInput.BowPull;
 	Hero.BowFrame = HeroInput.BowFrame;
 	Hero.BowRest = HeroInput.BowRest;
 	Hero.BowBone = HeroInput.BowBone;
+	Hero.ViewRight = HeroInput.ViewRight;
+	Hero.ViewLeft = HeroInput.ViewLeft;
+	Hero.ViewAtRight = HeroInput.ViewAtRight;
+	Hero.ViewAtLeft = HeroInput.ViewAtLeft;
+	Hero.ViewBlade = HeroInput.ViewBlade;
+	Hero.bViewGrip = HeroInput.bViewGrip;
+	Hero.ViewGrip = HeroInput.ViewGrip;
+	Hero.GripRight = HeroInput.GripRight;
+	Hero.GripLeft = HeroInput.GripLeft;
+	Hero.ViewAlongRight = HeroInput.ViewAlongRight;
+	Hero.ViewAlongLeft = HeroInput.ViewAlongLeft;
+	Hero.ViewBladeLeft = HeroInput.ViewBladeLeft;
+	Hero.GripInRight = HeroInput.GripInRight;
+	Hero.GripInLeft = HeroInput.GripInLeft;
+	Hero.ViewShield = HeroInput.ViewShield;
+	Hero.ShieldFace = HeroInput.ShieldFace;
 	Hero.Consume = HeroInput.Consume;
 	Hero.ConsumeBite = HeroInput.ConsumeBite;
 	Hero.bConsumeDrink = HeroInput.bConsumeDrink;

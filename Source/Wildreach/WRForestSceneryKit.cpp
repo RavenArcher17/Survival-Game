@@ -148,18 +148,35 @@ namespace WRForestKitImpl
 		// Rest it: no sample of ground may rise into the trunk.
 		const int32 Samples = 9;
 		TArray<float> Gz;
-		float Lift = 0.f;
+		TArray<float> Need;
 		for (int32 i = 0; i <= Samples; ++i)
 		{
 			const FVector P = FMath::Lerp(P0, P1, float(i) / Samples);
 			const float G0 = B.G(float(P.X), float(P.Y), float(P.Z - R));
 			Gz.Add(G0);
-			Lift = FMath::Max(Lift, G0 + R * 0.75f - float(P.Z));
+			Need.Add(G0 + R * 0.75f - float(P.Z));
 		}
-		P0.Z += Lift;
-		P1.Z += Lift;
-		B.Log(bNurse ? FName(TEXT("nurse_log")) : FName(TEXT("fallen")), Var, P0, P1, R, true);
+		// The least it has to come up, each end by its own (12-28: both ends went up by the tallest hump between them, and a
+		// broken end hung a metre and more in the air).
+		float Best = BIG_NUMBER, UpA = 0.f, UpB = 0.f;
+		const float Most = FMath::Max(0.f, FMath::Max(Need));
+		for (int32 a = 0; a <= 24; ++a)
+		{
+			const float La = FMath::Lerp(FMath::Max(0.f, Need[0]), Most * 2.f, a / 24.f);
+			float Lb = FMath::Max(0.f, Need[Samples]);
+			for (int32 i = 1; i <= Samples; ++i) { const float T = float(i) / Samples; Lb = FMath::Max(Lb, (Need[i] - La * (1.f - T)) / T); }
+			const float Cost = La + Lb + 0.5f * FMath::Max(La, Lb);
+			if (Cost < Best) { Best = Cost; UpA = La; UpB = Lb; }
+		}
+		P0.Z += UpA;
+		P1.Z += UpB;
+		// (the kit's log lies on its own origin, its axis 0.82 of its girth over it at the root plate and 0.64 at the broken end:
+		// set on this line instead it hung a metre and a half over the ground, over its own collision)
+		B.SegBox(P0, P1, R * 0.8f, R * 0.8f);
+		B.Log(bNurse ? FName(TEXT("nurse_log")) : FName(TEXT("fallen")), Var, P0 - FVector(0, 0, R * 0.82f), P1 - FVector(0, 0, R * 0.82f), R, false);
 		const FLinearColor Bark = WRForestLook::BarkC();
+		const bool bScan = WRLand::OwnLandMap() && WRTreeKit::ScanBarkMaterial();   // (the limbs in the log's own bark)
+		if (bScan) Swap(B.M, B.MB);
 		for (int32 i = 1; i < Samples; ++i)
 		{
 			const FVector P = FMath::Lerp(P0, P1, float(i) / Samples);
@@ -199,27 +216,37 @@ namespace WRForestKitImpl
 			const FVector From = P0 + Out * R * 1.6f - Dir * 30.f;
 			B.Limb(From, From - Dir * (R * 0.6f) + Out * R * 0.5f - FVector(0, 0, R * 0.3f), R * 0.12f, R * 0.03f, WRForestLook::RootC(), 6);
 		}
-		// The broken end: splintered rim, the amber core bared (heartwood is amber-cored: the signature resource's look).
-		const FVector End = P1 + Dir * 4.f;
-		B.K.Disc(WRForestLook::Amber(0.22f), End, Dir, R * 1.1f, 8.f);
-		B.K.Disc(WRForestLook::Bark(0.6f), End - Dir * 2.f, Dir, R * 1.7f, 6.f);
-		for (int32 s = 0; s < 10; ++s)
+		if (bScan) Swap(B.M, B.MB);
+		// The broken end: torn into splinters, the amber core bared (heartwood is amber-cored: the signature resource's look).
+		// (12-28: carved; it was an orange disc in a brown one with a ring of cones)
+		const FVector End = P1 + Dir * 4.f - FVector(0, 0, R * 0.18f);
 		{
-			const float Ang = 36.f * s + 11.f * B.Rand(s + 80);
-			const FVector Rim = Side * FMath::Cos(FMath::DegreesToRadians(Ang)) + FVector(0, 0, FMath::Sin(FMath::DegreesToRadians(Ang)));
-			B.K.Spike(WRForestLook::Carved(0.7f), End + Rim * R * 0.78f, (Dir + Rim * 0.15f).GetSafeNormal(), R * 0.18f, R * (0.4f + 0.7f * B.Rand(s + 81)));
+			const FVector Along = (P1 - P0).GetSafeNormal();
+			const float Re = R * 0.83f;   // (the log has tapered to this by its end)
+			const FRotator Rot = FRotationMatrix::MakeFromXZ(Along, FVector::UpVector).Rotator();
+			const FVector Size(Re * 0.9f, Re * 2.08f, Re * 2.08f), Mid = P1 + Along * Re * 0.30f - FVector(0, 0, R * 0.18f);
+			B.K.Add(FSurf::Wood(WRForestLook::Rgb(186, 146, 98) * 0.42f), Size, Mid, Rot, EWRLookMesh::LogEnd);
+			FSurf Heart = FSurf::Wood(WRForestLook::Rgb(190, 104, 26) * 0.5f);
+			Heart.Rough = 0.38f;
+			B.K.Add(Heart, Size, Mid, Rot, EWRLookMesh::LogHeart);
 		}
+
 		for (int32 c = 0; c < 4; ++c)
 		{
 			// Amber cracks running back from the core (night: they hold the last light).
-			const FVector Crack = End - Dir * (60.f + 80.f * c) + FVector(0, 0, R * 0.95f) + Side * R * 0.2f * (c - 1.5f);
-			B.K.Add(WRForestLook::Amber(0.12f), FVector(140.f, 6.f, 5.f), Crack, FRotator(0.f, Dir.Rotation().Yaw + 12.f * (c - 1.5f), 0.f));
+			// (12-28: down on the bark, along the grain; they hung a hand over it as three orange bars)
+			const float Around = 14.f * (c - 1.5f), Back = R * (0.25f + 0.42f * c), Girth = R * (0.83f + 0.02f * c);
+			const FVector Out = FVector::UpVector * FMath::Cos(FMath::DegreesToRadians(Around)) + Side * FMath::Sin(FMath::DegreesToRadians(Around));
+			B.K.Add(WRForestLook::Amber(0.05f), FVector(R * 0.42f, 3.5f, 4.f), End - Dir * Back + Out * Girth, FRotationMatrix::MakeFromXZ((P1 - P0).GetSafeNormal(), Out).Rotator());
 		}
 		// A resin weep where it split, halfway along on its side: amber drips down the bark to a beaded pool.
 		const FVector Weep = FMath::Lerp(P0, P1, 0.55f) + Side * R * 0.98f;
-		for (int32 d = 0; d < 5; ++d)
+		for (int32 d = 0; d < 9; ++d)
 		{
-			B.K.Add(WRForestLook::Amber(0.08f), FVector(10.f, 4.f, 30.f + 25.f * B.Rand(d + 90)), Weep + Dir * (d - 2) * 14.f - FVector(0, 0, 10.f * d), FRotator(0.f, Dir.Rotation().Yaw, 0.f));
+			// (beads running down the curve of its side; five square pegs of amber hung in the air beside it)
+			const float A = 18.f - 9.f * d + 5.f * B.Rand(d + 95);
+			const FVector Out = Side * FMath::Cos(FMath::DegreesToRadians(A)) + FVector::UpVector * FMath::Sin(FMath::DegreesToRadians(A));
+			B.K.Add(WRForestLook::Amber(0.05f), FVector(9.f, 11.f, 24.f + 14.f * B.Rand(d + 90)), FMath::Lerp(P0, P1, 0.55f) + Out * R * 0.93f + Dir * (7.f * FMath::Sin(d * 1.9f)), FRotationMatrix::MakeFromXZ(Out, FVector::UpVector).Rotator(), EWRLookMesh::Sphere);
 		}
 		B.K.Add(WRForestLook::Amber(0.06f), FVector(40.f, 26.f, 3.f), FVector(Weep.X + Side.X * 20.f, Weep.Y + Side.Y * 20.f, B.G(float(Weep.X), float(Weep.Y), float(Weep.Z - R)) + 2.f), FRotator(0.f, Dir.Rotation().Yaw, 0.f));
 		if (bNurse)
@@ -668,6 +695,46 @@ void WRForestLook::FBuild::Ford()
 	}
 }
 
+void WRForestLook::FBuild::RottenLog(const FVector& P0, const FVector& P1, float R, int32 Salt)
+{
+	// (12-28: the tree kit's foxfire log was a pencil, pointed at both ends, with bright green tiles on it)
+	const FVector D = (P1 - P0).GetSafeNormal();
+	const FVector Side = FVector::CrossProduct(FVector::UpVector, D).GetSafeNormal(), Up = FVector::CrossProduct(D, Side).GetSafeNormal();
+	const float Len = float(FVector::Dist(P0, P1));
+	const FSurf Rot = FSurf::Wood(Rgb(150, 130, 98) * 0.42f);
+	K.Rod(Bark(0.62f), P0, P1, 2.f * R);
+	SegBox(P0, P1, R * 0.85f, R * 0.85f);
+	for (const float E : { -1.f, 1.f })
+	{
+		K.Add(Rot, FVector(R * 0.95f, R * 2.08f, R * 2.08f), (E > 0.f ? P1 : P0) + D * E * R * 0.30f, FRotationMatrix::MakeFromXZ(D * E, Up).Rotator(), EWRLookMesh::LogEnd);
+	}
+	const auto On = [&](float T, float Deg, float Out) { const float A = FMath::DegreesToRadians(Deg); return FMath::Lerp(P0, P1, T) + (Side * FMath::Sin(A) + Up * FMath::Cos(A)) * R * Out; };
+	const int32 Pads = FMath::Clamp(int32(Len / 170.f), 1, 7);
+	for (int32 m = 0; m < Pads; ++m) K.Add(Moss(0.75f + 0.3f * Rand(Salt + m)), FVector(110.f + 60.f * Rand(Salt + m + 9), R * 1.15f, 7.f), On((m + 0.5f) / Pads, 24.f * (Rand(Salt + m + 5) - 0.5f), 0.98f), FRotationMatrix::MakeFromXZ(D, Up).Rotator());
+	// The rot's cracks along the grain, thin and broken, lit from inside.
+	const int32 Cracks = FMath::Clamp(int32(Len / 45.f), 5, 22);
+	for (int32 c = 0; c < Cracks; ++c)
+	{
+		const float Tt = 0.05f + 0.88f * Rand(Salt + c + 20), A = 170.f * (Rand(Salt + c + 50) - 0.5f), L = (24.f + 50.f * Rand(Salt + c + 80)) / FMath::Max(1.f, Len);
+		N.Rod(Foxfire(0.8f), On(Tt, A, 0.985f), On(FMath::Min(0.98f, Tt + L), A + 7.f * (Rand(Salt + c + 81) - 0.5f), 0.985f), 1.6f + 2.2f * Rand(Salt + c + 82));
+	}
+	// Honey fungus in tufts, pale by day, its caps lit at night.
+	const int32 Tufts = FMath::Clamp(int32(Len / 85.f), 3, 11);
+	for (int32 t = 0; t < Tufts; ++t)
+	{
+		const float Tt = (t + 0.2f + 0.6f * Rand(Salt + t + 110)) / Tufts, A = (t % 2 ? 1.f : -1.f) * (22.f + 62.f * Rand(Salt + t + 111));
+		for (int32 f = 0; f < 6; ++f)
+		{
+			const float S = 6.f + 9.f * Rand(Salt + t * 7 + f + 130);
+			const FVector F = On(Tt + (Rand(Salt + t * 7 + f + 131) - 0.5f) * 34.f / Len, A + 22.f * (Rand(Salt + t * 7 + f + 132) - 0.5f), 0.97f);
+			const FVector Q = F + ((F - FMath::Lerp(P0, P1, Tt)).GetSafeNormal() + FVector::UpVector * 1.1f).GetSafeNormal() * (5.f + S * 0.9f);
+			K.Rod(FSurf::Cloth(Rgb(206, 190, 150) * 0.5f), F, Q, S * 0.22f);
+			K.Add(FSurf::Cloth(Rgb(196, 160, 96) * 0.5f), FVector(S, S, S * 0.5f), Q, FRotator(12.f * (Rand(Salt + f) - 0.5f), 0.f, 12.f * (Rand(Salt + f + 3) - 0.5f)), EWRLookMesh::Sphere);
+			N.Add(Foxfire(1.f), FVector(S * 0.94f, S * 0.94f, S * 0.24f), Q - FVector(0, 0, S * 0.13f), FRotator::ZeroRotator, EWRLookMesh::Sphere);
+		}
+	}
+}
+
 void WRForestLook::FBuild::FoxfireBank()
 {
 	// A foxfire bank (DC 2.4 kit, F4/F5): a rotting log whose wood glows cold green with honey-fungus mycelium. By day a
@@ -677,20 +744,7 @@ void WRForestLook::FBuild::FoxfireBank()
 	const float Len = 900.f + 300.f * Rand(1);
 	const float R = 60.f + 15.f * Var;
 	const FVector P0 = At(-Len * 0.5f, -20.f, R * 0.7f), P1 = At(Len * 0.5f, 20.f, R * 0.6f);
-	UStaticMeshComponent* LogMesh = Log(TEXT("foxfire_log"), Var, P0, P1, R, true);
-	if (LogMesh) LogMesh->SetMaterialByName(TEXT("Glow"), WRTreeKit::GlowMaterial(Act, Rgb(127, 224, 122), WRTune(TEXT("forestWorld.foxfireGlow"), 1.5f)));
-	// Bracket fungi on its side and the soft-rot cracks: by night they light (N blocks), by day they're pale.
-	const FVector Dir = (P1 - P0).GetSafeNormal();
-	for (int32 f = 0; f < 9; ++f)
-	{
-		const FVector At0 = FMath::Lerp(P0, P1, 0.1f + 0.1f * f) + FVector(0, f % 2 ? R * 0.95f : -R * 0.95f, R * (0.1f + 0.3f * Rand(f)));
-		K.Add(FSurf::Stone(Rgb(200, 196, 170) * 0.5f, 0.8f), FVector(28.f, 18.f, 6.f), At0, FRotator(0.f, Dir.Rotation().Yaw, 0.f), EWRLookMesh::Cylinder);
-		N.Add(Foxfire(1.4f), FVector(24.f, 14.f, 3.f), At0 - FVector(0, 0, 4.f), FRotator(0.f, Dir.Rotation().Yaw, 0.f), EWRLookMesh::Cylinder);
-	}
-	for (int32 c = 0; c < 6; ++c)
-	{
-		N.Add(Foxfire(1.f), FVector(120.f, 5.f, 4.f), FMath::Lerp(P0, P1, 0.15f + 0.13f * c) + FVector(0, 0, R * 0.95f), FRotator(0.f, Dir.Rotation().Yaw + 10.f * (c % 3 - 1), 0.f));
-	}
+	RottenLog(P0, P1, R, 40);
 	// The mycelium runs out into the leaf litter: glowing threads on the ground round the log.
 	for (int32 t = 0; t < 10; ++t)
 	{
@@ -850,7 +904,7 @@ void WRForestLook::FBuild::CanopyPlatform()
 			K.Rod(Timber(0.85f), P(X, 100.f, 0.f), P(X, -60.f, 170.f), 8.f);
 		}
 		K.Rod(Timber(0.85f), P(-Hx + 40.f, -60.f, 170.f), P(-Hx + 220.f, -60.f, 170.f), 8.f);
-		for (const float S : { -1.f, 1.f }) K.Add(Hide(0.9f + 0.1f * S), FVector(200.f, 190.f, 4.f), P(-Hx + 130.f, -60.f + S * 70.f - 20.f, 90.f), FRotator(0.f, Yaw, S * 55.f));
+		for (const float S : { -1.f, 1.f }) K.Hang(Hide(0.9f + 0.1f * S), FVector(200.f, 190.f, 4.f), P(-Hx + 130.f, -60.f + S * 70.f - 20.f, 90.f), FRotator(0.f, Yaw, S * 55.f), 9.f, true);
 		K.Add(Thatch(), FVector(160.f, 140.f, 10.f), P(-Hx + 130.f, -40.f, 6.f), R);
 	}
 	// A Grovekin foxfire jar on a peg: the deck reads at night from the floor below.
@@ -1060,23 +1114,30 @@ void WRForestLook::FBuild::ShrineNurse()
 	const FVector Side = FVector::CrossProduct(Into, FVector::UpVector);
 	const float Gz = G(0.f, 0.f);
 	// The shell: bark staves in a half ring on the log's side, from ground to over head height.
+	// (12-28: one hollow stump, make_meshes.py's, bark outside and burned black within; it was twelve flat boards)
+	{
+		const FRotator Open(0.f, float(Into.Rotation().Yaw), 0.f);
+		const FVector Size(R * 2.4f, R * 2.4f, 440.f), At(0.f, 0.f, Gz + 220.f - 25.f);
+		K.Add(Bark(0.9f), Size, At, Open, EWRLookMesh::Stump);
+		K.Add(Black(0.7f), Size, At, Open, EWRLookMesh::StumpIn);
+	}
 	for (int32 s = 0; s < 12; ++s)
 	{
 		const float Ang = -100.f + 200.f * s / 11.f;
 		const FVector Dir = (Into * FMath::Cos(FMath::DegreesToRadians(Ang)) + Side * FMath::Sin(FMath::DegreesToRadians(Ang))).GetSafeNormal();
 		const float H = 320.f + 60.f * Rand(s);
 		const FVector Mid = FVector(0, 0, Gz) + Dir * R + FVector(0, 0, H * 0.5f);
-		K.Add(Bark(0.85f), FVector(40.f, 2.f * PI * R / 11.f * 0.6f, H), Mid, Dir.Rotation());
-		K.Add(Black(0.6f), FVector(6.f, 2.f * PI * R / 11.f * 0.6f, H * 0.9f), Mid - Dir * 22.f, Dir.Rotation());   // soot inside
-		if (s % 3 == 0) K.Add(Amber(0.1f), FVector(14.f, 24.f, 30.f), FVector(0, 0, Gz) + Dir * (R - 10.f) + FVector(0, 0, H - 10.f), Dir.Rotation());   // resin on the lip
-		if (s % 2 == 0) K.Add(Moss(0.9f), FVector(8.f, 40.f, 120.f), FVector(0, 0, Gz) + Dir * (R - 26.f) + FVector(0, 0, H - 60.f), Dir.Rotation());   // hanging moss
+		if (s % 3 == 0) for (int32 q = 0; q < 3; ++q) K.Add(Amber(0.1f), FVector(12.f, 13.f - 3.f * q, 34.f - 8.f * q), FVector(0, 0, Gz) + Dir * (R * 0.82f) + FVector(0, 0, H - 90.f - 32.f * q), Dir.Rotation(), EWRLookMesh::Sphere);   // resin run down inside
+		if (s % 2 == 0) K.Add(Moss(0.9f), FVector(100.f, 46.f + 20.f * Rand(s + 21), 8.f), FVector(0, 0, Gz) + Dir * (R * 1.06f) + FVector(0, 0, 60.f + 130.f * Rand(s + 22)), FRotator(-84.f, float(Dir.Rotation().Yaw), 0.f));   // moss up its bark
 		Box(Mid, FVector(20.f, PI * R / 11.f * 0.6f, H * 0.5f), Dir.Rotation());
 	}
 	// Steps cut into the rim at one side (people climbed up to tend the saplings on its back).
 	for (int32 st = 0; st < 4; ++st)
 	{
 		const FVector Step = FVector(0, 0, Gz) + Side * (R + 40.f) + Into * (40.f * st) + FVector(0, 0, 40.f + 70.f * st);
-		K.Add(Carved(0.8f), FVector(60.f, 70.f, 12.f), Step, Side.Rotation());
+		K.Add(Carved(0.7f), FVector(60.f, 70.f, 7.f), Step + FVector(0, 0, 2.f), FRotator(0.f, float(Side.Rotation().Yaw) + 5.f * (st % 2 ? 1.f : -1.f), 0.f));
+		// (each on two pegs driven into the stump)
+		for (const float E : { -20.f, 20.f }) K.Rod(Bark(0.9f), Step + Into * E - Side * 80.f - FVector(0, 0, 14.f), Step + Into * E + Side * 24.f - FVector(0, 0, 6.f), 9.f);
 		Box(Step, FVector(30.f, 35.f, 6.f), Side.Rotation());
 	}
 	// Heartwood offcuts stacked as offerings (fallen wood only: the pact), ash in a ring round the brazier's foot.

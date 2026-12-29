@@ -621,6 +621,16 @@ bool WRGod::IsPublicWorld(const UWorld* World)
 	return !Private.Contains(FWRTuning::Get().GetPreset());
 }
 
+bool WRGod::TestRun()
+{
+#if WITH_EDITOR
+	static const bool bTests = !IsRunningDedicatedServer() || FParse::Param(FCommandLine::Get(), TEXT("wrtests"));
+	return bTests;
+#else
+	return false;
+#endif
+}
+
 bool WRGod::IsDevCommand(const TArray<FString>& Args)
 {
 	if (Args.Num() == 0) return false;
@@ -633,7 +643,7 @@ bool WRGod::IsDevCommand(const TArray<FString>& Args)
 		TEXT("creaturefree"), TEXT("creaturehp"), TEXT("equip"), TEXT("give"), TEXT("hazard"), TEXT("hearthlevel"), TEXT("hitpiece"),
 		TEXT("hitplayer"), TEXT("hold"), TEXT("hour"), TEXT("hurtpack"), TEXT("packs"), TEXT("raid"), TEXT("saveworld"), TEXT("skill"),
 		TEXT("skillstat"), TEXT("skillxp"), TEXT("spawnat"), TEXT("starve"), TEXT("tamedev"), TEXT("tamestat"), TEXT("torpor"), TEXT("tp"),
-		TEXT("water"), TEXT("wear"), TEXT("weather"), TEXT("wildlife"), TEXT("unhurt"), TEXT("learnbp"), TEXT("souls") };
+		TEXT("water"), TEXT("wear"), TEXT("weather"), TEXT("wildlife"), TEXT("unhurt"), TEXT("learnbp"), TEXT("souls"), TEXT("floorscan"), TEXT("setdown") };
 	return Dev.Contains(Args[0]);
 }
 
@@ -1173,7 +1183,7 @@ void WRGod::Run(AWRPlayerController* PC, const TArray<FString>& Args)
 	}
 	else if (Verb == TEXT("flyspeed"))
 	{
-		G->FlySpeed = FMath::Clamp(FCString::Atof(*Arg(2)), Tune(TEXT("flySpeedMin"), 0.5f), Tune(TEXT("flySpeedMax"), 10.f));
+		G->FlySpeed = FMath::Clamp(WRNumber(Arg(2)), Tune(TEXT("flySpeedMin"), 0.5f), Tune(TEXT("flySpeedMax"), 10.f));
 		G->ApplyMovement();
 		bMark = false;
 	}
@@ -1251,7 +1261,7 @@ void WRGod::Run(AWRPlayerController* PC, const TArray<FString>& Args)
 		}
 		else
 		{
-			Where = FVector(FCString::Atof(*Arg(2)), FCString::Atof(*Arg(3)), 0.f);
+			Where = FVector(WRNumber(Arg(2)), WRNumber(Arg(3)), 0.f);
 			bOk = FMath::Abs(Where.X) < 3.0e6 && FMath::Abs(Where.Y) < 3.0e6;
 			Result = TEXT("At your waypoint");
 		}
@@ -1364,7 +1374,7 @@ void WRGod::Run(AWRPlayerController* PC, const TArray<FString>& Args)
 	{
 		if (AWRGameState* State = World->GetGameState<AWRGameState>())
 		{
-			State->SetHour(FMath::Fmod(FMath::Max(0.f, FCString::Atof(*Arg(2))), 24.f));
+			State->SetHour(FMath::Fmod(FMath::Max(0.f, WRNumber(Arg(2))), 24.f));
 			Result = FString::Printf(TEXT("Day %d, %05.2f"), State->GetDay(), State->GetHour());
 		}
 		bWorld = true;
@@ -1373,7 +1383,7 @@ void WRGod::Run(AWRPlayerController* PC, const TArray<FString>& Args)
 	{
 		if (UWRWeatherSubsystem* Weather = World->GetSubsystem<UWRWeatherSubsystem>())
 		{
-			Weather->Force(FName(*Arg(2)), FName(*Arg(3)), FMath::Max(1.f, FCString::Atof(*Arg(4))));
+			Weather->Force(FName(*Arg(2)), FName(*Arg(3)), FMath::Max(1.f, WRNumber(Arg(4))));
 			Result = Arg(3) == TEXT("clear") ? TEXT("Weather cleared") : TEXT("Weather on");
 		}
 		bWorld = true;

@@ -1,4 +1,5 @@
 #include "WRCharacter.h"
+#include "WRLand.h"
 #include "WROutfitMesh.h"
 #include "WRSiege.h"
 #include "WRGod.h"
@@ -14,6 +15,9 @@
 #include "WRFishing.h"
 #include "WRAnimInstance.h"
 #include "WRHeroAnimInstance.h"
+#include "WRWeapons.h"
+#include "WRRangedMesh.h"
+#include "WRWeaponMesh.h"
 #include "WRCameraBoom.h"
 #include "WRSocial.h"
 #include "WRWorldDressing.h"
@@ -174,7 +178,12 @@ void AWRCharacter::BeginPlay()
 {
 	Super::BeginPlay();
 	Body->PrimaryComponentTick.AddPrerequisite(this, PrimaryActorTick);  // animate from this frame's movement
+	if (GetNetMode() != NM_DedicatedServer) Body->RegisterOnBoneTransformsFinalizedDelegate(FOnBoneTransformsFinalizedMultiCast::FDelegate::CreateUObject(this, &AWRCharacter::EyeAfterPose));
 	LoadBodyArt();
+	// (12-28) A host's own survivor is possessed, dressed and all, before play begins in the world it opens: the body was
+	// built then in the wraps, what its saved armour asked for after that waited for this moment and nobody asked again (a
+	// host came back to their world drawn in the starting wraps until they changed a piece).
+	if (bBodyLoaded && !(LoadedLook == HeroLook)) OnRep_HeroLook();
 	ApplyViewMode();
 	Cast<UWRCharacterMovementComponent>(GetCharacterMovement())->SprintSpeed = WRTune(TEXT("player.sprintSpeed"), 750.f);
 	GetCharacterMovement()->MaxWalkSpeed = WRTune(TEXT("player.walkSpeed"), 450.f);
@@ -220,7 +229,10 @@ void AWRCharacter::Tick(float DeltaSeconds)
 			FWRRaiding::TickThrowArc(this, DeltaSeconds);   // a fire pot's arc while you aim it
 			FWRSiege::TickLocalCrew(this, DeltaSeconds);    // a siege post's stick and aim to the engine
 			TickCombatCamera(DeltaSeconds);
-			TickFirstPersonCamera(DeltaSeconds);
+			// (12-28: the eye was put on the last frame's head: a step or a blow moved the hands against the view by however
+			// far the head had gone since, a jitter at speed and an arm across the screen on a slow frame. The pose places it
+			// now; this is for a body with no pose this frame.)
+			if (GFrameCounter > EyeFrame + 2) TickFirstPersonCamera(DeltaSeconds);
 		}
 		BodyAimTurn = FMath::FInterpTo(BodyAimTurn, IsAimingRanged() ? RangedAimYaw : 0.f, DeltaSeconds, 10.f);
 		{ QUICK_SCOPE_CYCLE_COUNTER(STAT_WRHero_Anim); TickBodyAnim(); }
@@ -464,6 +476,248 @@ void AWRCharacter::ApplyViewMode()
 	GetCharacterMovement()->bOrientRotationToMovement = !bFirstPerson;
 }
 
+void AWRCharacter::StartViewSwing(FName Kind, float Duration)
+{
+	if (!bFirstPerson || !IsLocallyControlled()) return;
+	const bool bRow = SwingWindupShown > 0.f && (Kind == TEXT("light") || Kind == TEXT("heavy"));
+	ViewSwing = Kind;
+	ViewSwingAt = GetWorld()->GetTimeSeconds();
+	ViewSwingVariant = bRow ? SwingVariantShown : ViewSwingVariant + 1;
+	ViewSwingTimes[0] = bRow ? SwingWindupShown : Duration * 0.42f;
+	ViewSwingTimes[1] = FMath::Max(0.07f, bRow ? SwingActiveShown : Duration * 0.16f);
+	ViewSwingTimes[2] = FMath::Clamp(bRow ? SwingRecoveryShown : Duration * 0.42f, 0.18f, 0.55f);
+}
+
+void AWRCharacter::FillViewHands(FWRHeroAnimInput& H)
+{
+	const double Now = GetWorld()->GetTimeSeconds();
+	const float Dt = GetWorld()->GetDeltaSeconds();
+	const bool bView = bFirstPerson && IsLocallyControlled() && IsAlive() && !bSleepPose && H.Seat < 0.01f && H.Climb < 0.01f && H.Crew < 0.01f && H.Work < 0.01f && H.Reach < 0.01f
+		&& H.Consume < 0.01f && H.BowHold < 0.01f && (!IsRangedOut() || RangedAnimGroup() == TEXT("throw")) && !GetCharacterMovement()->IsSwimming() && !HasTag(WRTags::State_Dodging);
+	const bool bWeapon = (WeaponMesh && WeaponMesh->IsVisible() && !WeaponMesh->bHiddenInGame && WeaponMesh->GetStaticMesh()) || (ToolMesh && ToolMesh->IsVisible() && !ToolMesh->bHiddenInGame);
+	const bool bThrown = IsRangedOut() && RangedAnimGroup() == TEXT("throw"), bThrownSpear = bThrown && RangedMesh->IsVisible() && FWRItemRegistry::Get().Find(RangedItem) && WRRangedMesh::Find(FWRItemRegistry::Get().Find(RangedItem)->HeldMesh);
+	const bool bItem = H.Carry > 0.01f || (bThrown && !bThrownSpear);
+	// A thrown spear is gone from the hand until the next one is up.
+	const float Thrown = float(Now - GunShotAt) - WRTune(TEXT("ranged.throwDelay"), 0.45f);
+	const bool bGone = bThrown && Thrown > 0.f && Thrown < 0.55f;
+	if (RangedMesh->bHiddenInGame != bGone) RangedMesh->SetHiddenInGame(bGone);
+	// The fingers close round what the hand holds, on everyone's screen (the clips' own hands are open).
+	GripRightBlend = FMath::FInterpConstantTo(GripRightBlend, ((bWeapon && !IsRangedOut()) || bThrownSpear) && H.Consume < 0.01f && IsAlive() ? 1.f : 0.f, Dt, 1.f / 0.15f);
+	GripLeftBlend = FMath::FInterpConstantTo(GripLeftBlend, H.TorchCarry > 0.01f ? 1.f : 0.f, Dt, 1.f / 0.15f);
+	H.GripRight = GripRightBlend;
+	H.GripLeft = GripLeftBlend;
+	const auto Smooth = [](float A) { return A * A * (3.f - 2.f * A); };
+	const auto V = [](const TCHAR* Key, const FVector& Def)
+	{
+		TArray<FString> P;
+		FWRTuning::Get().Str(*FString::Printf(TEXT("fp.hold.%s"), Key), TEXT("")).ParseIntoArray(P, TEXT(","));
+		return P.Num() == 3 ? FVector(FCString::Atod(*P[0]), FCString::Atod(*P[1]), FCString::Atod(*P[2])) : Def;
+	};
+
+	// Where the weapon rests: low on the right, standing up out of the fist; a spear lies forward; across you in a guard;
+	// laid over at a sprint.
+	const FName HeldClass = bWeapon ? FWRWeapons::Get().ClassFor(this).Id : NAME_None;
+	const bool bLong = HeldClass == TEXT("spear");
+	// (a head on a haft leans out before you, where you can see it; a scythe's further still)
+	const bool bHafted = bWeapon && !bLong && ((ToolMesh && ToolMesh->IsVisible()) || HeldClass == TEXT("axe") || HeldClass == TEXT("pick_hammer") || HeldClass == TEXT("great_hammer")), bScythe = HeldClass == TEXT("scythe");
+	ViewGuardBlend = FMath::FInterpConstantTo(ViewGuardBlend, bView && H.Stance == EWRHeroStance::Block ? 1.f : 0.f, Dt, 1.f / 0.12f);
+	ViewSprintBlend = FMath::FInterpTo(ViewSprintBlend, H.Gait == EWRHeroGait::Sprint && H.Velocity.Size2D() > 400.f ? 1.f : 0.f, Dt, 8.f);
+	const float Guard = Smooth(ViewGuardBlend);
+	const bool bShield = ShieldMesh && ShieldMesh->IsVisible() && !ShieldMesh->bHiddenInGame && ShieldMesh->GetStaticMesh();
+	const float G = bShield ? 0.f : Guard;   // (behind a shield the weapon stays ready at its side)
+	const FVector RestAt = bThrownSpear ? V(TEXT("throwAt"), FVector(30., 22., -13.)) : bItem ? V(TEXT("item"), FVector(38., 17., -19.)) : V(TEXT("at"), FVector(37., 19., -20.));
+	const FVector RestBlade = bThrownSpear ? V(TEXT("throwBlade"), FVector(0.97, -0.14, 0.12)) : bLong ? V(TEXT("spear"), FVector(0.9, -0.16, 0.34)) : FMath::Lerp(bScythe ? V(TEXT("scythe"), FVector(0.74, -0.16, 0.65)) : bHafted ? V(TEXT("haft"), FVector(0.6, -0.14, 0.79)) : V(TEXT("blade"), FVector(0.3, -0.22, 0.92)), V(TEXT("sprintBlade"), FVector(0.25, -0.75, 0.6)), double(ViewSprintBlend));
+	FVector At = FMath::Lerp(RestAt, V(TEXT("guardAt"), FVector(36., 15., -15.)), double(G));
+	FVector Blade = FMath::Lerp(RestBlade, V(TEXT("guardBlade"), FVector(0.2, -0.85, 0.45)), double(G)).GetSafeNormal();
+	FVector Left = V(TEXT("torchAt"), FVector(36., -20., -18.));
+
+	// A swing: from there to the wind-up, through the strike, and back.
+	const float Since = float(Now - ViewSwingAt), Wind = ViewSwingTimes[0], Hit = ViewSwingTimes[1], Back = ViewSwingTimes[2];
+	const bool bSwing = bView && !ViewSwing.IsNone() && Since < Wind + Hit + Back;
+	if (bSwing && ViewSwing == TEXT("cast"))
+	{
+		// The free hand goes out toward what it is cast at.
+		const float Up = FMath::Clamp(Since / FMath::Max(Wind, 0.05f), 0.f, 1.f), Out = FMath::Clamp((Since - Wind) / 0.1f, 0.f, 1.f), Down = FMath::Clamp((Since - Wind - Hit) / Back, 0.f, 1.f);
+		Left = FMath::Lerp(FMath::Lerp(FMath::Lerp(FVector(20., -24., -44.), FVector(27., -13., -16.), double(Smooth(Up))), FVector(48., -7., -10.), double(Smooth(Out))), FVector(20., -24., -44.), double(Smooth(Down)));
+	}
+	else if (bSwing)
+	{
+		struct FKey { FVector At, Blade; };
+		FKey Coil, Mid, End;
+		const bool bOver = ViewSwing == TEXT("heavy") || ViewSwing == TEXT("chop") || (ViewSwing == TEXT("light") && ViewSwingVariant % 3 == 2);
+		if (ViewSwing == TEXT("throw")) { Coil = { FVector(12., 25., -4.), FVector(0.96, -0.1, 0.24) }; Mid = { FVector(46., 14., -5.), FVector(0.98, -0.12, 0.05) }; End = { FVector(46., 4., -26.), FVector(0.75, -0.35, -0.5) }; }
+		else if (!bWeapon) { Coil = { FVector(18., 17., -20.), FVector(0., -1., 0.2) }; Mid = { FVector(44., 7., -11.), FVector(0., -1., 0.1) }; End = { FVector(54., 2., -9.), FVector(0., -1., 0.) }; }
+		else if (bLong) { Coil = { FVector(17., 20., -15.), FVector(0.97, -0.16, 0.12) }; Mid = { FVector(42., 13., -14.), FVector(0.98, -0.14, 0.06) }; End = { FVector(56., 8., -13.), FVector(0.98, -0.1, 0.02) }; }
+		else if (bOver) { Coil = { FVector(24., 17., 9.), FVector(-0.45, 0.1, 0.9) }; Mid = { FVector(46., 9., 0.), FVector(0.62, -0.05, 0.78) }; End = { FVector(43., 1., -27.), FVector(0.86, -0.2, -0.45) }; }
+		else if (ViewSwingVariant % 3 == 1) { Coil = { FVector(30., -13., -9.), FVector(0.1, -0.9, 0.42) }; Mid = { FVector(48., 5., -12.), FVector(0.97, -0.05, 0.22) }; End = { FVector(33., 29., -21.), FVector(0.3, 0.93, -0.1) }; }
+		else { Coil = { FVector(27., 27., -6.), FVector(0.05, 0.75, 0.66) }; Mid = { FVector(48., 7., -11.), FVector(0.97, 0.05, 0.24) }; End = { FVector(35., -16., -23.), FVector(0.35, -0.92, -0.14) }; }
+		const auto Between = [&](const FKey& A, const FKey& B, float K) { At = FMath::Lerp(A.At, B.At, double(K)); Blade = FMath::Lerp(A.Blade, B.Blade, double(K)).GetSafeNormal(); };
+		const FKey Rest = { At, Blade };
+		const float Half = Hit * 0.5f;
+		if (Since < Wind) Between(Rest, Coil, Smooth(FMath::Clamp(Since / FMath::Max(Wind * 0.8f, 0.03f), 0.f, 1.f)));
+		else if (Since < Wind + Half) Between(Coil, Mid, FMath::Square((Since - Wind) / Half));
+		else if (Since < Wind + Hit) Between(Mid, End, 1.f - FMath::Square(1.f - (Since - Wind - Half) / Half));
+		else Between(End, Rest, Smooth((Since - Wind - Hit) / Back));
+	}
+
+	const float Ease = 1.f / FMath::Max(0.02f, WRTune(TEXT("fp.hold.easeSeconds"), 0.18f));
+	const bool bPunch = bSwing && !bWeapon && ViewSwing != TEXT("cast") && !bThrownSpear;
+	ViewRightBlend = bView ? FMath::FInterpConstantTo(ViewRightBlend, bWeapon || bItem || bPunch || bThrownSpear ? 1.f : 0.f, Dt, bPunch ? 1.f / 0.08f : Ease) : 0.f;
+	// (the left arm is kept down out of the way while a swing's clip would carry it across the eye)
+	const bool bTorch = H.TorchCarry > 0.01f, bCast = bSwing && ViewSwing == TEXT("cast");
+	const bool bShot = bView && Now < BodyOneShotUntil + 0.2;
+	H.ViewShield = FVector::ZeroVector;
+	if (bShield && !bTorch)
+	{
+		// The shield low at your left, its rim in sight; up in front of you in a guard, low enough to see over.
+		if (!bCast) Left = FMath::Lerp(V(TEXT("shieldAt"), FVector(25., -34., -46.)), V(TEXT("shieldUpAt"), FVector(36., 2., -40.)), double(Guard));
+		H.ViewShield = FMath::Lerp(V(TEXT("shieldFace"), FVector(0.55, -0.8, 0.1)), V(TEXT("shieldUpFace"), FVector(1., -0.1, 0.1)), double(Guard));
+		const USkeletalMeshSocket* On = Body->GetSkeletalMeshAsset() ? Body->GetSkeletalMeshAsset()->FindSocket(ShieldSocket) : nullptr;
+		H.ShieldFace = On ? On->GetSocketLocalTransform().GetUnitAxis(EAxis::Z) : FVector::ZeroVector;
+		if (H.ShieldFace.IsNearlyZero()) H.ViewShield = FVector::ZeroVector;
+	}
+	else if (!bTorch && !bCast) Left = FVector(20., -24., -44.);
+	bool bShieldAside = false;
+	if (bShield && !bTorch && bSwing && !bCast)
+	{
+		// (a swing carries the weapon across where the shield is: it drops back at your side and comes up again after)
+		const float Out = Smooth(FMath::Clamp(Since / FMath::Max(0.05f, Wind * 0.7f), 0.f, 1.f)) * (1.f - Smooth(FMath::Clamp((Since - Wind - Hit) / Back, 0.f, 1.f)));
+		Left = FMath::Lerp(Left, V(TEXT("shieldAsideAt"), FVector(20., -30., -62.)), double(Out));
+		bShieldAside = true;
+		ShieldBackAt = Now + 0.25;
+	}
+	// (and stays out of sight a moment more: the arm comes round from the swing's end with it right across the eye)
+	else if (bShield && Guard < 0.6f && Now < ShieldBackAt + 1.5)
+	{
+		// (until it is back at your left: the body is still turned from the blow a while after the hands are done with it)
+		const APlayerController* Eye = Cast<APlayerController>(GetController());
+		const FVector Off = Eye && Eye->PlayerCameraManager ? Eye->PlayerCameraManager->GetCameraRotation().UnrotateVector(ShieldMesh->Bounds.Origin - Eye->PlayerCameraManager->GetCameraLocation()) : FVector(0., -100., 0.);
+		if (Now < ShieldBackAt || Off.Y > -0.5 * ShieldMesh->Bounds.SphereRadius) { bShieldAside = true; }
+		else ShieldBackAt = 0.;
+	}
+	ViewLeftBlend = bView ? FMath::FInterpConstantTo(ViewLeftBlend, bTorch || bCast || bShot || bShield ? 1.f : 0.f, Dt, bShot ? 1.f / 0.06f : Ease) : 0.f;
+	if (bShield) ShieldMesh->SetOwnerNoSee(bFirstPerson && (ViewLeftBlend < 0.5f || bShieldAside));   // (lying across the eye otherwise)
+	H.ViewRight = Smooth(ViewRightBlend);
+	H.ViewLeft = Smooth(ViewLeftBlend);
+	H.ViewAtRight = At;
+	H.ViewAtLeft = Left;
+	H.ViewBlade = Blade;
+	H.bViewGrip = (bWeapon && !bItem) || bPunch || bThrownSpear;
+	H.ViewAlongRight = H.ViewAlongLeft = H.ViewBladeLeft = FVector::ZeroVector;
+	FillGunHands(H);
+	// To your own eye the weapon lies turned in the fist, so you see the flat of the blade or the side of the head, not its
+	// edge; it turns true as it cuts.
+	{
+		const bool bCut = bSwing && ViewSwing != TEXT("cast") && Since < Wind + Hit;
+		ViewRoll = FMath::FInterpTo(ViewRoll, bView && bWeapon && !bItem && !bLong ? (bCut ? WRTune(TEXT("fp.hold.rollCut"), 14.f) : WRTune(TEXT("fp.hold.roll"), 48.f)) : 0.f, Dt, bCut ? 16.f : 8.f);
+		if (!FMath::IsNearlyEqual(ViewRoll, ViewRollShown, 0.05f))
+		{
+			ViewRollShown = ViewRoll;
+			const FTransform Turned = FTransform(FQuat(FVector::XAxisVector, FMath::DegreesToRadians(ViewRoll))) * FistFrame();
+			if (WeaponMesh && bArtWeapon) WeaponMesh->SetRelativeTransform(Turned);
+			if (ToolMesh) ToolMesh->SetRelativeTransform(Turned);
+		}
+	}
+	if (H.bViewGrip && Body->GetSkeletalMeshAsset())
+	{
+		const USkeletalMeshSocket* Socket = Body->GetSkeletalMeshAsset()->FindSocket(WeaponSocket);
+		H.ViewGrip = (FistFrame() * (Socket ? Socket->GetSocketLocalTransform() : FTransform::Identity)).GetRotation();
+	}
+}
+
+void AWRCharacter::FillGunHands(FWRHeroAnimInput& H)
+{
+	// (12-28) A crossbow or a blowgun, both hands on it where they belong, on everyone's screen: carried low across the
+	// body, raised to the eye to aim, a kick when it goes; then the crossbow is dipped, the left hand draws the string back
+	// to the nut, lays a bolt in the groove and takes the stock again. (The clips were made round other weapons: they left
+	// it floating between open hands, or a palm over the eye.)
+	const double Now = GetWorld()->GetTimeSeconds();
+	const float Dt = GetWorld()->GetDeltaSeconds();
+	const FWRItemDef* Gun = IsRangedOut() ? FWRItemRegistry::Get().Find(RangedItem) : nullptr;
+	const bool bCrossbow = Gun && Gun->RangedKind == TEXT("crossbow");
+	const bool bOut = Gun && (bCrossbow || Gun->RangedKind == TEXT("blowgun")) && RangedMesh->IsVisible() && IsAlive() && !bSleepPose && H.Seat < 0.01f && H.Climb < 0.01f && H.Crew < 0.01f && H.Work < 0.01f
+		&& H.Reach < 0.01f && H.Consume < 0.01f && !GetCharacterMovement()->IsSwimming() && !HasTag(WRTags::State_Dodging);
+	GunBlend = FMath::FInterpConstantTo(GunBlend, bOut ? 1.f : 0.f, Dt, 1.f / 0.2f);
+	if (!bOut)
+	{
+		GunAimBlend = 0.f;
+		return;
+	}
+	const auto Smooth = [](float A) { A = FMath::Clamp(A, 0.f, 1.f); return A * A * (3.f - 2.f * A); };
+	const float Since = float(Now - GunShotAt), S = Since / FMath::Max(0.3f, GunReload);   // 0..1 through the reload
+	const auto Part = [&](float A, float B) { return Smooth((S - A) / FMath::Max(0.001f, B - A)); };
+	GunAimBlend = FMath::FInterpTo(GunAimBlend, bAiming || Since < 0.3f ? 1.f : 0.f, Dt, 11.f);
+	const float Aim = GunAimBlend;
+	const bool bEye = bFirstPerson && IsLocallyControlled();
+	struct FHold { FVector At, Dir; };
+	const auto Mix = [](const FHold& A, const FHold& B, float K) { return FHold{ FMath::Lerp(A.At, B.At, double(K)), FMath::Lerp(A.Dir, B.Dir, double(K)).GetSafeNormal() }; };
+	FHold Carry, Up, Load;
+	if (bCrossbow)
+	{
+		Carry = bEye ? FHold{ FVector(31., 15., -25.), FVector(0.97, -0.2, 0.1) } : FHold{ FVector(14., 15., -46.), FVector(0.72, -0.56, -0.28) };
+		Up = bEye ? FHold{ FVector(28., -0.8, -15.2), FVector(1., 0., 0.) } : FHold{ FVector(20., 10., -25.), FVector(1., -0.03, 0.02) };
+		Load = bEye ? FHold{ FVector(33., 11., -25.), FVector(0.86, -0.46, 0.12) } : FHold{ FVector(17., 10., -40.), FVector(0.8, -0.42, -0.4) };
+	}
+	else
+	{
+		Carry = bEye ? FHold{ FVector(32., 14., -23.), FVector(0.94, -0.28, 0.16) } : FHold{ FVector(14., 14., -44.), FVector(0.74, -0.52, 0.32) };
+		Up = bEye ? FHold{ FVector(19., 1., -10.), FVector(1., 0., 0.) } : FHold{ FVector(20., 0., -10.), FVector(1., 0., 0.) };
+		Load = Carry;
+	}
+	FHold Now_ = Mix(Carry, Up, Smooth(Aim));
+	const float Dip = Part(0.1f, 0.26f) * (1.f - Part(0.84f, 1.f));
+	if (S < 1.f) Now_ = Mix(Now_, Load, Dip);
+	const float Kick = FMath::Exp(-Since * 13.f) * (bCrossbow ? 1.f : 0.3f);
+	Now_.At.X -= 4.f * Kick;
+	Now_.Dir = (Now_.Dir + FVector(0., 0., 0.07 * Kick)).GetSafeNormal();
+	const FVector Dir = Now_.Dir, UpDir = FVector::VectorPlaneProject(FVector(0., -0.35 * Dip * (bCrossbow ? 1. : 0.), 1.), Dir).GetSafeNormal(), Right = (UpDir ^ Dir).GetSafeNormal();
+
+	const float K = Smooth(GunBlend);
+	H.bViewGrip = true;
+	H.ViewRight = K;
+	H.ViewAtRight = Now_.At;
+	H.ViewBlade = bCrossbow ? UpDir : Dir;
+	H.ViewAlongRight = bCrossbow ? Dir : -Right * 0.72 + UpDir * 0.7;
+	H.GripRight = K;
+	// The left hand: under the stock out in front; through a crossbow's reload up to the string, back with it to the nut,
+	// down to the belt and up with a bolt.
+	FVector At = bCrossbow ? Dir * 27. + UpDir * 7.6 : Dir * 29. - UpDir * 0.2;
+	FVector Haft = Dir, Along = Right * 0.74 + UpDir * 0.68;
+	float Grip = bCrossbow ? 0.62f : 1.f;
+	if (bCrossbow && S < 1.f)
+	{
+		const FVector StringAt = Dir * FMath::Lerp(33.f, 7.f, Part(0.42f, 0.64f)) + UpDir * 13.4 - Right * 1.;
+		const float ToString = Part(0.28f, 0.4f) * (1.f - Part(0.66f, 0.74f)), ToBelt = Part(0.64f, 0.73f) * (1.f - Part(0.74f, 0.84f)), ToGroove = Part(0.75f, 0.83f) * (1.f - Part(0.88f, 0.98f));
+		At = FMath::Lerp(At, StringAt, double(ToString));
+		At = FMath::Lerp(At, Dir * 2. - UpDir * 26. - Right * 14., double(ToBelt));
+		At = FMath::Lerp(At, Dir * 20. + UpDir * 14.2 - Right * 1.5, double(ToGroove));
+		const float Over = FMath::Max(ToString, ToGroove);
+		Haft = FMath::Lerp(Haft, Right, double(Over)).GetSafeNormal();
+		Along = FMath::Lerp(Along, Dir * 0.75 - UpDir * 0.66, double(Over)).GetSafeNormal();
+		Grip = FMath::Lerp(Grip, 0.9f, Over);
+	}
+	H.ViewLeft = K;
+	H.ViewAtLeft = Now_.At + At;
+	H.ViewBladeLeft = Haft;
+	H.ViewAlongLeft = Along;
+	H.GripLeft = FMath::Max(0.51f, Grip) * K;
+	H.GripInRight = FWRBladePaths::GripIn(Body->GetSkeletalMeshAsset(), TEXT("hand_r"));
+	H.GripInLeft = FWRBladePaths::GripIn(Body->GetSkeletalMeshAsset(), TEXT("hand_l"));
+	// The string is forward from the shot until the hand has it back on the nut.
+	if (bCrossbow && WRRangedMesh::IsMade(Gun->HeldMesh))
+	{
+		UStaticMesh* Want = WRRangedMesh::Find(S < 0.65f ? Gun->HeldMesh + TEXT("_loosed") : Gun->HeldMesh);
+		if (Want && RangedMesh->GetStaticMesh() != Want) RangedMesh->SetStaticMesh(Want);
+	}
+}
+
+void AWRCharacter::EyeAfterPose()
+{
+	if (!bFirstPerson || EyeFrame == GFrameCounter || !IsLocallyControlled() || !GetWorld()) return;
+	EyeFrame = GFrameCounter;
+	TickFirstPersonCamera(GetWorld()->GetDeltaSeconds());
+}
+
 void AWRCharacter::TickFirstPersonCamera(float DeltaSeconds)
 {
 	if (!bFirstPerson || !Body->IsVisible() || DeltaSeconds <= 0.f)
@@ -681,6 +935,13 @@ void AWRCharacter::LoadBodyArt()
 	// same head 11 cm lower (every woman's hairstyle, some brows and lashes): those are raised by hero.groomLowShift
 	// ("y,z" cm) first, a groom being the lower head's when its top is under its slot's split (it sat 11 cm low: bald
 	// on top, the hair at the nape). hero.groomFit 0: bound as before.
+	// (12-28) They come made round four heads, not two, and a crown and a width don't carry one head's shape to another's:
+	// braids and slicked hair lay under the scalp (bald on top still, for a third of the styles). Data/groom_fit.json has each
+	// groom's own fit on each face, measured skin to skin (Tools/art/groom_fit.py); the crown fit is for those without one.
+	const TSharedPtr<FJsonObject> FitFile = FWRTuning::LoadDataFile(TEXT("groom_fit.json"));
+	const TSharedPtr<FJsonObject>* FitRow = nullptr;
+	FString FaceId;
+	if (FitFile && FaceRow->TryGetStringField(TEXT("id"), FaceId)) FitFile->TryGetObjectField(FaceId, FitRow);
 	const bool bFit = FaceAsset && WRTune(TEXT("hero.groomFit"), 1.f) > 0.f;
 	FTransform GroomFit = FTransform::Identity, LashFit = FTransform::Identity, HeadInv = FTransform::Identity, LowShift = FTransform::Identity;
 	bool bLashFit = false;
@@ -745,7 +1006,14 @@ void AWRCharacter::LoadBodyArt()
 			const float Split = SlotName == TEXT("Hair") ? 167.f : SlotName == TEXT("Mustache") ? 151.f : 156.5f;
 			const bool bLow = GroomAsset && Groom->CalcBounds(FTransform::Identity).GetBox().Max.Z < Split;
 			Groom->AttachToComponent(Body, FAttachmentTransformRules::KeepRelativeTransform, TEXT("head"));
-			Groom->SetRelativeTransform((bLow ? LowShift : FTransform::Identity) * (bLashes && bLashFit ? LashFit : GroomFit) * HeadInv);
+			FTransform Fit = (bLow ? LowShift : FTransform::Identity) * (bLashes && bLashFit ? LashFit : GroomFit);
+			const TArray<TSharedPtr<FJsonValue>>* F = nullptr;
+			if (FitRow && GroomAsset && (*FitRow)->TryGetArrayField(GroomAsset->GetName(), F) && F->Num() == 6)
+			{
+				const auto N = [F](int32 i) { return (*F)[i]->AsNumber(); };
+				Fit = FTransform(FQuat(FVector::XAxisVector, FMath::DegreesToRadians(N(3))), FVector(0., N(4), N(5)), FVector(N(0), N(1), N(2)));
+			}
+			Groom->SetRelativeTransform(Fit * HeadInv);
 		}
 		else if (Groom->GetAttachParent() != Face)
 		{
@@ -771,57 +1039,27 @@ void AWRCharacter::LoadBodyArt()
 	ApplyOutfit(Art);
 	ApplyPathMarks(true);
 
-	// The sword in the right hand's socket (the palm's frame: X out of the fist past the index finger, Z out of the
-	// palm), the blade out of the fist and the crossguard across the knuckles.
-	FString WeaponPath, ShieldPath;
-	Art->TryGetStringField(TEXT("weaponMesh"), WeaponPath);
-	Art->TryGetStringField(TEXT("shieldMesh"), ShieldPath);
+	// The weapon in the right hand's socket (the palm's frame: X out of the fist past the index finger, Z out of the
+	// palm), its blade out of the fist: the model for what is held (WRWeaponMesh; UpdateWeaponLook picks it) has the fist at
+	// its origin.
 	WeaponMesh->AttachToComponent(Body, FAttachmentTransformRules::SnapToTargetNotIncludingScale, WeaponSocket);
-	UStaticMesh* Sword = WeaponPath.IsEmpty() ? nullptr : LoadObject<UStaticMesh>(nullptr, *WeaponPath);
-	const FTransform Fist = FistFrame();
-	if (Sword)
-	{
-		// A modelled sword (Tools/art/normalize_gear.py: grip at the origin, blade along the longest axis, crossguard
-		// along the next).
-		const FBox SwordBox = Sword->GetBoundingBox();
-		const FVector Size = SwordBox.GetSize();
-		const int32 Long = Size.X >= Size.Y && Size.X >= Size.Z ? 0 : (Size.Y >= Size.Z ? 1 : 2);
-		const int32 Guard = Size[(Long + 1) % 3] >= Size[(Long + 2) % 3] ? (Long + 1) % 3 : (Long + 2) % 3;
-		FVector LocalBlade = FVector::ZeroVector, LocalGuard = FVector::ZeroVector;
-		LocalBlade[Long] = SwordBox.Max[Long] >= -SwordBox.Min[Long] ? 1.f : -1.f;  // the blade is the long side of the grip
-		LocalGuard[Guard] = 1.f;
-		const FQuat Rot = Fist.GetRotation() * FQuat(FRotationMatrix::MakeFromXY(LocalBlade, LocalGuard)).Inverse();
-		WeaponMesh->SetStaticMesh(Sword);
-		WeaponMesh->EmptyOverrideMaterials();
-		WeaponMesh->SetRelativeRotation(Rot.Rotator());
-		WeaponMesh->SetRelativeLocation(Fist.GetLocation());
-		WeaponMesh->SetRelativeScale3D(FVector::OneVector);
-	}
-	else
-	{
-		WeaponMesh->SetRelativeRotation(FRotationMatrix::MakeFromY(Fist.GetUnitAxis(EAxis::X)).Rotator());  // the cube's long axis is its Y
-		WeaponMesh->SetRelativeLocation(Fist.GetLocation() + Fist.GetUnitAxis(EAxis::X) * 40.f);
-		WeaponMesh->SetRelativeScale3D(FVector(0.05f, 0.95f, 0.1f));
-	}
+	WeaponMesh->SetRelativeTransform(FTransform(FQuat(FVector::XAxisVector, FMath::DegreesToRadians(ViewRollShown))) * FistFrame());
+	if (UStaticMesh* Held = WRWeaponMesh::Find(MeleeItem.IsNone() ? FName(TEXT("iron_sword")) : MeleeItem)) WeaponMesh->SetStaticMesh(Held);
+	WeaponMesh->EmptyOverrideMaterials();
 	bArtWeapon = true;
 
 	// The shield on the left forearm's socket (X along the forearm toward the wrist, Z out of the back of the arm, its
 	// origin already off the arm): its face out, its top toward the hand, its back resting on the socket.
-	UStaticMesh* Shield = ShieldPath.IsEmpty() ? nullptr : LoadObject<UStaticMesh>(nullptr, *ShieldPath);
+	UStaticMesh* Shield = WRWeaponMesh::Shield();
 	bShieldShown = Shield && BodyAsset->FindSocket(ShieldSocket);
 	ShieldMesh->SetVisibility(bShieldShown);
 	if (bShieldShown)
 	{
-		const FVector Size = Shield->GetBoundingBox().GetSize();
-		const int32 Thin = Size.X <= Size.Y && Size.X <= Size.Z ? 0 : (Size.Y <= Size.Z ? 1 : 2);
-		FVector LocalFace = FVector::ZeroVector;
-		LocalFace[Thin] = 1.f;  // normalize_gear.py faces the front along +Z (Unreal's glTF import keeps it)
-		const FVector LocalUp = Thin == 2 ? FVector::YAxisVector : FVector::ZAxisVector;
-		const FQuat Rot = FQuat(FRotationMatrix::MakeFromXY(FVector::ZAxisVector, FVector::XAxisVector)) * FQuat(FRotationMatrix::MakeFromXY(LocalFace, LocalUp)).Inverse();
+		const FQuat Rot = FQuat(FRotationMatrix::MakeFromXY(FVector::ZAxisVector, FVector::XAxisVector)) * FQuat(FRotationMatrix::MakeFromXY(FVector::ZAxisVector, FVector::YAxisVector)).Inverse();
 		ShieldMesh->SetStaticMesh(Shield);
 		ShieldMesh->AttachToComponent(Body, FAttachmentTransformRules::SnapToTargetNotIncludingScale, ShieldSocket);
 		ShieldMesh->SetRelativeRotation(Rot.Rotator());
-		ShieldMesh->SetRelativeLocation(FVector(0.f, 0.f, Size[Thin] * 0.5f + WRTune(TEXT("player.shieldOffArm"), 0.f)));
+		ShieldMesh->SetRelativeLocation(FVector(0.f, 0.f, WRTune(TEXT("player.shieldOffArm"), 0.f) + 2.f));   // (its wood clear of the arm, the strap round it)
 	}
 
 	// The clips (retargeted onto the hero once, Content/Wildreach/Characters/Hero/Anims).
@@ -854,6 +1092,18 @@ void AWRCharacter::LoadBodyArt()
 	SetupBodyAnim(Art, Hero);
 	ApplyViewMode();
 	UpdateWeaponLook();  // a ranged weapon may already be out
+}
+
+bool AWRCharacter::TeleportTo(const FVector& Dest, const FRotator& Rot, bool bIsATest, bool bNoCheck)
+{
+	// The round island's ground is solid only near bodies, made a few times a second: someone put down where nobody was
+	// had half a second to fall through it (12-28: on to the Copperfall's slope, and under it for good). The next pieces
+	// over too, near an edge.
+	if (!bIsATest)
+	{
+		for (const FVector& O : { FVector::ZeroVector, FVector(400.f, 0.f, 0.f), FVector(-400.f, 0.f, 0.f), FVector(0.f, 400.f, 0.f), FVector(0.f, -400.f, 0.f) }) WRLand::SolidAt(GetWorld(), Dest + O);
+	}
+	return Super::TeleportTo(Dest, Rot, bIsATest, bNoCheck);
 }
 
 FTransform AWRCharacter::FistFrame() const
@@ -971,6 +1221,7 @@ void AWRCharacter::SetupBodyAnim(const TSharedPtr<FJsonObject>& Art, const TShar
 	};
 	Anim->SetLocomotion(Rows(TEXT("locomotion")), Rows(TEXT("fallback")));
 	Anim->SetFemale(BodyStyle == TEXT("f"));
+	Anim->SetBuild(HeroLook.Build);
 	Anim->SetupProportions(Idle);
 }
 
@@ -1152,6 +1403,7 @@ void AWRCharacter::TickBodyAnim()
 		}
 	}
 	FillConsumeInput(H);
+	FillViewHands(H);
 	FillWorkInput(H);
 	if (bSeated)
 	{
@@ -1340,6 +1592,7 @@ void AWRCharacter::OnSwingVisual(EWRSwingKind Kind, float Duration)
 		}
 		Key = Kind == EWRSwingKind::Heavy ? FName(TEXT("heavy")) : FName(TEXT("light"));
 	}
+	StartViewSwing(Key, Duration);
 	BodyAnim = NAME_None;  // restart even if the same set just played
 	// A swing with a move row is warped to it (COMBAT-AND-LESSONS L2, cooks/build-combat-core.md 3.2): the chain's clip
 	// (variant), its coil fitted to the wind-up (never faster than clipWarp.maxCoilRate: a longer lead-in starts later),
@@ -1787,13 +2040,14 @@ void AWRCharacter::BotInput(EWRAbilityInput Input, bool bDown)
 
 void AWRCharacter::ReleaseAbilityInput(EWRAbilityInput Input)
 {
-	if (FWRSiege::CrewInput(this, int32(Input), false))
-	{
-		return;
-	}
+	// (first: let go of at a siege post, the bread would go on being eaten)
 	if (Input == EWRAbilityInput::Light && bHeldLocal)
 	{
 		UseHeld(false);
+		return;
+	}
+	if (FWRSiege::CrewInput(this, int32(Input), false))
+	{
 		return;
 	}
 	if (Input == EWRAbilityInput::Light && (bDrawWanted || IsDrawing()) && IsLocallyControlled())

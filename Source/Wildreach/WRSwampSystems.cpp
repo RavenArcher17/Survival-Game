@@ -1755,10 +1755,25 @@ void AWRSwampCoven::StepCreatures()
 		bAnyone |= P && WRSwamp::InCoven(P->GetActorLocation());
 	}
 	const float Respawn = H(TEXT("coven.respawnHours"), 12.f);
+	// Its rooms are only built while someone is in them (AWRSwampScenery), so its creatures are only there then too: made
+	// with the world they had no floor and fell the three kilometres to the ground (12-28). They leave a while after the
+	// last survivor does, each as good as it was.
+	const double Clock = World->GetTimeSeconds();
+	if (bAnyone) AnyoneAt = Clock;
+	const bool bEmpty = AnyoneAt < 0.0 || Clock - AnyoneAt > H(TEXT("coven.emptySeconds"), 30.f);
 	for (FSlot& S : Slots)
 	{
 		AWRCreature* Body = S.Body.Get();
-		if (Body && Body->IsAlive()) continue;
+		if (Body && Body->IsAlive())
+		{
+			if (bEmpty && !Body->IsTamed() && !Body->IsUnconscious() && WRSwamp::InCoven(Body->GetActorLocation()))
+			{
+				Body->Destroy();
+				S.Body = nullptr;
+				S.DeadAt = -1.0;
+			}
+			continue;
+		}
 		// DeadAt: -1 never spawned, -2 alive when last seen, -1000 the bell called it back now, else the hour it died.
 		const bool bCalled = S.DeadAt <= -500.0;
 		const bool bNever = S.DeadAt == -1.0;
@@ -1766,7 +1781,12 @@ void AWRSwampCoven::StepCreatures()
 		{
 			if (S.DeadAt < 0.0) S.DeadAt = HoursNow;
 			if (bAnyone || HoursNow - S.DeadAt < Respawn) continue;
+			S.DeadAt = -1.0;   // back, for the next one who comes down
 		}
+		if (!bAnyone) continue;
+		// (its room's floor is in: a piece or two comes a frame)
+		FHitResult Floor;
+		if (!World->LineTraceSingleByObjectType(Floor, S.At + FVector(0.f, 0.f, 150.f), S.At - FVector(0.f, 0.f, 250.f), FCollisionObjectQueryParams(ECC_WorldStatic))) continue;
 		const FWRCreatureDef* Def = FWRCreatureRegistry::Get().Find(S.Id);
 		if (!Def) continue;
 		AWRCreature* Cr = AWRCreature::SpawnCreature(World, S.Id, S.At + FVector(0.f, 0.f, Def->HalfHeight + 40.f), FRotator(0.f, FMath::FRandRange(0.f, 360.f), 0.f));
@@ -1863,7 +1883,7 @@ void AWRSwampCoven::Tick(float DeltaSeconds)
 	if (HasAuthority())
 	{
 		CreatureClock += DeltaSeconds;
-		if (CreatureClock >= 5.f) { CreatureClock = 0.f; StepCreatures(); }
+		if (CreatureClock >= 1.f) { CreatureClock = 0.f; StepCreatures(); }
 		// The Ringing Room: walking through quickly rings the chimes (a crouch or a careful walk doesn't).
 		ChimeCheck -= DeltaSeconds;
 		if (ChimeCheck <= 0.f)
@@ -3000,7 +3020,7 @@ FString WRSwamp::Command(AWRPlayerController* PC, const TArray<FString>& Args)
 	}
 	if (Verb == TEXT("use"))
 	{
-		const FVector At(FCString::Atof(*Arg(3)), FCString::Atof(*Arg(4)), FCString::Atof(*Arg(5)));
+		const FVector At(WRNumber(Arg(3)), WRNumber(Arg(4)), WRNumber(Arg(5)));
 		for (TActorIterator<AWRSwampThing> It(World); It; ++It)
 		{
 			if (FVector::Dist(It->GetActorLocation(), At) < 60.f && FVector::Dist(It->GetActorLocation(), Me->GetActorLocation()) < It->Reach * 1.5f) return It->Use(PC);

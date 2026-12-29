@@ -178,6 +178,7 @@ def build_lit(atlas):
 
 
 atlas = import_atlas()
-build_add(atlas)
-build_lit(atlas)
+if os.environ.get("WR_FX") != "atlas":      # (WR_FX=atlas: the picture alone, the materials as they are)
+    build_add(atlas)
+    build_lit(atlas)
 log("FX assets done")

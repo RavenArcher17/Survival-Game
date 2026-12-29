@@ -955,13 +955,12 @@ namespace WRLandSitesImpl
 		S.K.Add(S.P.Char, FVector(90.f, 90.f, 4.f), FVector(300.f, 300.f, 2.f), FRotator::ZeroRotator, EWRLookMesh::Cylinder);
 		S.Fire(FVector(300.f, 300.f, 10.f), 1.f);
 		S.K.Add(S.P.Sail.Dim(0.8f), FVector(190.f, 80.f, 6.f), FVector(80.f, 450.f, 3.f), FRotator(0.f, 20.f, 0.f));
-		S.K.Add(S.P.Greywood, FVector(80.f, 60.f, 60.f), FVector(500.f, 520.f, 30.f), FRotator(0.f, 12.f, 0.f));
+		S.K.Add(S.P.Greywood, FVector(80.f, 60.f, 60.f), FVector(500.f, 520.f, 30.f), FRotator(0.f, 12.f, 0.f), EWRLookMesh::Crate);
 		// (slice 9 look pass) a sailcloth ridge tent over the bedroll, its door to the fire; a second crate, a water butt,
 		// a coil of rope, stakes and a fish-oil lamp on a pole
 		S.K.Add(S.P.Sail.Dim(0.92f), FVector(100.f), FVector(80.f, 470.f, 0.f), FRotator(0.f, 20.f + 180.f + 45.f, 0.f), EWRLookMesh::Tent);
-		S.K.Add(S.P.GreywoodDark, FVector(60.f, 50.f, 45.f), FVector(560.f, 450.f, 22.f), FRotator(0.f, 40.f, 0.f));
-		S.K.Add(S.P.Greywood.Dim(0.8f), FVector(70.f, 70.f, 95.f), FVector(560.f, 180.f, 47.f), FRotator::ZeroRotator, EWRLookMesh::Cylinder);
-		for (int32 h = 0; h < 3; ++h) S.K.Add(S.P.Iron, FVector(74.f, 74.f, 5.f), FVector(560.f, 180.f, 12.f + h * 36.f), FRotator::ZeroRotator, EWRLookMesh::Cylinder);
+		S.K.Add(S.P.GreywoodDark, FVector(60.f, 50.f, 45.f), FVector(560.f, 450.f, 22.f), FRotator(0.f, 40.f, 0.f), EWRLookMesh::Crate);
+		S.K.Barrel(S.P.Greywood.Dim(0.8f), S.P.Iron, FVector(560.f, 180.f, 0.f), 76.f, 95.f);
 		S.K.Add(S.P.Rope, FVector(70.f, 70.f, 16.f), FVector(420.f, 560.f, 8.f), FRotator::ZeroRotator, EWRLookMesh::Cylinder);
 		S.K.Rod(S.P.Greywood, FVector(130.f, 180.f, 0.f), FVector(150.f, 180.f, 260.f), 8.f);
 		S.K.Add(S.P.Fire.Dim(0.6f), FVector(14.f, 14.f, 20.f), FVector(150.f, 180.f, 252.f), FRotator::ZeroRotator, EWRLookMesh::Cylinder);
@@ -1651,6 +1650,7 @@ void WRLandSites::Build(AWRLand* Land)
 	const FWRLandDef& D = *Land->Def();
 	const bool bDraw = Land->GetNetMode() != NM_DedicatedServer;
 	const double T0 = FPlatformTime::Seconds();
+	KitPois().RemoveAll([&D](const FKitPoi& P) { return P.Land == D.Id; });   // (the last world's: the menu's, the one before)
 	FForest Forest;
 	Forest.Init(Land);
 	// (M_Rock's texture is ~0.03 of its tint: at 0.09 the land's boulders drew pitch black)

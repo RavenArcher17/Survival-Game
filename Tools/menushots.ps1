@@ -49,7 +49,7 @@ $cmdline = $cmds -join '|'
 $labels = @($screens.Keys)
 
 $tune = '-wrtune=taming.easySeconds:4'
-$s = Start-Process $ue -ArgumentList "`"$project`" /Game/Maps/L_CombatArena -server -nullrhi -unattended -nosound -port=7839 -wrworld=menushots $tune -abslog=`"$logs\server.log`"" -PassThru -WindowStyle Hidden
+$s = Start-Process $ue -ArgumentList "`"$project`" /Game/Maps/L_CombatArena -server -wrtests -nullrhi -unattended -nosound -port=7839 -wrworld=menushots $tune -abslog=`"$logs\server.log`"" -PassThru -WindowStyle Hidden
 Start-Sleep -Seconds 25
 $bodyOpt = if ($Body) { "?Body=$Body" } else { '' }
 $c = Start-Process $ue -ArgumentList "`"$project`" 127.0.0.1:7839?Path=fire?WRName=$name$bodyOpt -game -oldui -windowed -ResX=1600 -ResY=900 -unattended -nosound -wrbot `"-ExecCmds=t.MaxFPS 60`" `"-wrbotcmds=$cmdline`" -abslog=`"$logs\client.log`"" -PassThru

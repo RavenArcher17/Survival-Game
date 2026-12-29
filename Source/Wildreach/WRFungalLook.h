@@ -18,6 +18,7 @@
 #include "WRForestSceneryKit.h"
 #include "WRFungalTypes.h"
 #include "WRLand.h"
+#include "WRMushroom.h"
 #include "WRTuning.h"
 
 class UMaterialInterface;
@@ -34,7 +35,7 @@ namespace WRFungalLook
 	inline FSurf Rimstone(float K = 1.f) { return FSurf::Glaze(Rgb(224, 212, 188) * 0.6f * K, 0.4f); }
 	inline FSurf Carved(float K = 1.f) { return FSurf::Stone(Rgb(150, 146, 134) * 0.6f * K, 0.8f); }
 	inline FSurf Loam(float K = 1.f) { return FSurf::Cloth(Rgb(70, 56, 40) * 0.5f * K); }
-	inline FSurf Moss(float K = 1.f) { return FSurf::Cloth(Rgb(94, 122, 58) * 0.48f * K); }
+	inline FSurf Moss(float K = 1.f) { return FSurf::Moss(Rgb(94, 122, 58) * 0.48f * K); }
 	inline FSurf Fern(float K = 1.f) { return FSurf::Cloth(Rgb(84, 118, 52) * 0.5f * K); }
 	inline FSurf SaltGrass(float K = 1.f) { return FSurf::Cloth(Rgb(126, 140, 90) * 0.48f * K); }
 	inline FSurf Timber(float K = 1.f) { return FSurf::Wood(Rgb(96, 78, 58) * 0.45f * K); }
@@ -104,25 +105,43 @@ namespace WRFungalLook
 		FBuild& B;
 		FWRToolMesh Glow;
 		FWRToolMesh Veil;
+		/** The mushrooms' flesh (M_MushroomSkin: WRMushroom). */
+		FWRToolMesh Skin;
 		explicit FFg(FBuild& InB) : B(InB) {}
 		float Rand(int32 Salt) const { return B.Rand(Salt); }
 		void Finish()
 		{
 			B.Finish(FLinearColor(0.3f, 0.28f, 0.26f));
 			if (B.bServer) return;
-			const auto Make = [this](FWRToolMesh& M, UMaterialInterface* Mat)
+			// (12-28: as static meshes built here, like the scenery's other code meshes: a fifth of the memory)
+			const bool bFreeze = WRTune(TEXT("perf.freezeLooks"), 1.f) > 0.f;
+			const auto Make = [this, bFreeze](FWRToolMesh& M, UMaterialInterface* Mat, bool bShadow)
 			{
 				if (M.Verts.Num() == 0) return;
+				if (UStaticMesh* SM = bFreeze ? M.ToStaticMesh(B.Act, Mat) : nullptr)
+				{
+					UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(B.Act);
+					C->SetMobility(EComponentMobility::Movable);
+					C->SetupAttachment(B.Act->GetRootComponent());
+					C->SetStaticMesh(SM);
+					C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+					C->SetCanEverAffectNavigation(false);
+					C->SetCastShadow(bShadow);
+					C->SetCullDistance(B.Cull);
+					C->RegisterComponent();
+					return;
+				}
 				UProceduralMeshComponent* P = NewObject<UProceduralMeshComponent>(B.Act);
 				P->SetupAttachment(B.Act->GetRootComponent());
 				P->RegisterComponent();
 				M.ApplyTo(P);
 				if (Mat) P->SetMaterial(0, Mat);
-				P->SetCastShadow(false);
+				P->SetCastShadow(bShadow);
 				P->SetCullDistance(B.Cull);
 			};
-			Make(Glow, GlowMaterial(B.Act));
-			Make(Veil, VeilMaterial(B.Act));
+			Make(Glow, GlowMaterial(B.Act), false);
+			Make(Veil, VeilMaterial(B.Act), false);
+			Make(Skin, WRMushroom::SkinMaterial(), true);
 		}
 	};
 
@@ -140,90 +159,55 @@ namespace WRFungalLook
 		const float StemR = Kind == ECap::Ink ? CapR * 0.16f : Kind == ECap::Honey ? CapR * 0.18f : Kind == ECap::Spring ? CapR * 0.34f : Kind == ECap::Puff ? CapR * 0.5f : CapR * 0.13f;
 		const float Bend = (FgH(Seed, 1) - 0.5f) * (Kind == ECap::Honey ? 0.35f : 0.12f);
 		const FLinearColor Stipe = Kind == ECap::Deep ? Rgb(236, 244, 248) * 0.6f : StipeC();
-		// (lit as the shapes they are, and rounder the bigger they are: the giant parasols' caps were cones of flat facets)
-		const bool bWasM = F.B.M.bProfileNormals, bWasG = F.Glow.bProfileNormals;
-		F.B.M.bProfileNormals = F.Glow.bProfileNormals = true;
-		const int32 StemSides = FMath::Clamp(FMath::RoundToInt(StemR / 4.f), 14, 28), CapSides = FMath::Clamp(FMath::RoundToInt(CapR / 12.f), 20, 48);
-		// The stipe: a bulb at its foot, a long gentle taper, a little flare under the cap.
-		F.B.M.Lathe(Base - U * 10.f, U, H + 10.f, { FVector(0.f, StemR * 1.55f, StemR * 1.5f), FVector(0.08f, StemR * 1.2f, StemR * 1.2f), FVector(0.5f, StemR, StemR), FVector(0.9f, StemR * 0.92f, StemR * 0.92f), FVector(1.f, StemR * 1.18f, StemR * 1.18f) }, StemSides, Stipe, 0.8f, Bend, float(Seed % 37 + 1));
-		// (12-06: the giants' stipes read as white pipes) The foot stained with the earth it grew from; a parasol's stem
-		// banded in brown snakeskin below its ring.
-		if (StemR > 20.f && Kind != ECap::Deep && Kind != ECap::Glowcap && Kind != ECap::Puff)
-		{
-			const FLinearColor Soil = FMath::Lerp(Stipe, Rgb(120, 96, 70) * 0.5f, 0.7f);
-			F.B.M.Lathe(Base - U * 10.f, U, H * 0.12f + 10.f, { FVector(0.f, StemR * 1.62f, StemR * 1.57f), FVector(0.5f, StemR * 1.34f, StemR * 1.34f), FVector(1.f, StemR * 1.24f, StemR * 1.24f) }, StemSides, Soil, 0.9f, 0.f, float(Seed % 37 + 2));
-			if (Kind == ECap::Parasol)
-			{
-				// (thin, uneven and faint: five even brown rings read as hose clamps, 12-06)
-				for (int32 b = 0; b < 7; ++b)
-				{
-					const float T = 0.14f + 0.07f * b + 0.05f * FgH(Seed, b + 70);
-					// (the stipe's own radius there, from its profile above, the band just proud of it)
-					const float Rs = StemR * (T < 0.5f ? FMath::Lerp(1.2f, 1.f, (T - 0.08f) / 0.42f) : FMath::Lerp(1.f, 0.92f, (T - 0.5f) / 0.4f));
-					F.B.M.Lathe(Base + U * (H * T), U, StemR * (0.12f + 0.2f * FgH(Seed, b + 90)), { FVector(0.f, Rs * 1.03f, Rs * 1.03f), FVector(0.5f, Rs * 1.06f, Rs * 1.06f), FVector(1.f, Rs * 1.03f, Rs * 1.03f) }, StemSides, FMath::Lerp(Stipe, Rgb(150, 118, 84) * 0.5f, 0.45f), 0.9f);
-				}
-			}
-		}
-		const FVector Top = Base + U * H + FVector(Bend * H * 0.25f, 0.f, 0.f);
+		// (12-28: grown shapes, WRMushroom: they were turned parts, flat discs on white pipes with even brown rings)
+		const FVector Lean(Bend * H * 0.25f, 0.f, 0.f), Top = Base + U * H + Lean;
+		const bool bTranslucent = Kind == ECap::Deep || Kind == ECap::Glowcap;
+		const FLinearColor Dark = Rgb(92, 62, 42) * 0.5f;
 		FLinearColor CapC = Kind == ECap::Parasol ? TanC() : Kind == ECap::Ink ? IvoryC() : Kind == ECap::Honey ? HoneyC() : Kind == ECap::Umbrella ? UmberC() : Kind == ECap::Spring ? Rgb(196, 184, 160) * 0.62f : Kind == ECap::Puff ? Rgb(237, 230, 214) * 0.62f : IvoryC();
 		if (CapTint) CapC = *CapTint;
-		TArray<FVector> Prof;
-		float CapH = CapR * 0.35f;
-		switch (Kind)
-		{
-		case ECap::Parasol:   // flat with a raised umbo, scales
-			CapH = CapR * 0.28f;
-			Prof = { FVector(0.f, CapR, CapR), FVector(0.25f, CapR * 0.96f, CapR * 0.96f), FVector(0.55f, CapR * 0.62f, CapR * 0.62f), FVector(0.75f, CapR * 0.28f, CapR * 0.28f), FVector(0.92f, CapR * 0.12f, CapR * 0.12f), FVector(1.f, 1.f, 1.f) };
-			break;
-		case ECap::Ink:       // a tall bell, its rim curling and blackening
-			CapH = CapR * 1.6f;
-			Prof = { FVector(0.f, CapR, CapR), FVector(0.2f, CapR * 0.95f, CapR * 0.95f), FVector(0.6f, CapR * 0.78f, CapR * 0.78f), FVector(0.88f, CapR * 0.48f, CapR * 0.48f), FVector(1.f, 1.f, 1.f) };
-			break;
-		case ECap::Spring:    // a bulging, taut dome (pressure)
-			CapH = CapR * 0.7f;
-			Prof = { FVector(0.f, CapR * 0.92f, CapR * 0.92f), FVector(0.25f, CapR, CapR), FVector(0.6f, CapR * 0.86f, CapR * 0.86f), FVector(0.88f, CapR * 0.5f, CapR * 0.5f), FVector(1.f, 1.f, 1.f) };
-			break;
-		case ECap::Puff:      // a ball
-			CapH = CapR * 1.7f;
-			Prof = { FVector(0.f, CapR * 0.5f, CapR * 0.5f), FVector(0.25f, CapR * 0.92f, CapR * 0.92f), FVector(0.55f, CapR, CapR), FVector(0.85f, CapR * 0.75f, CapR * 0.75f), FVector(1.f, 1.f, 1.f) };
-			break;
-		default:              // convex
-			Prof = { FVector(0.f, CapR, CapR), FVector(0.3f, CapR * 0.9f, CapR * 0.9f), FVector(0.65f, CapR * 0.62f, CapR * 0.62f), FVector(0.9f, CapR * 0.3f, CapR * 0.3f), FVector(1.f, 1.f, 1.f) };
-			break;
-		}
-		const bool bTranslucent = Kind == ECap::Deep || Kind == ECap::Glowcap;
-		const FVector CapBase = Top - U * (Kind == ECap::Ink ? CapH * 0.6f : CapH * 0.12f);
+		WRMushroom::FCapDef C;
+		C.Seed = Seed * 7 + int32(Kind);
+		C.R = CapR;
+		C.H = CapR * (Kind == ECap::Parasol ? 0.3f : Kind == ECap::Ink ? 1.6f : Kind == ECap::Spring ? 0.7f : Kind == ECap::Puff ? 1.7f : 0.42f);
+		C.Shape = Kind == ECap::Parasol ? WRMushroom::EShape::Parasol : Kind == ECap::Ink ? WRMushroom::EShape::Bell : Kind == ECap::Spring ? WRMushroom::EShape::Taut : Kind == ECap::Puff ? WRMushroom::EShape::Ball : WRMushroom::EShape::Dome;
+		// (a cap you stand on lies level; the rest tip the way they lean)
+		C.Up = bWalk ? U : (U + FVector(Bend * 0.5f + 0.16f * (FgH(Seed, 5) - 0.5f), 0.16f * (FgH(Seed, 6) - 0.5f), 0.f)).GetSafeNormal();
+		C.At = Top - U * (Kind == ECap::Ink ? C.H * 0.6f : C.H * 0.12f);
+		C.Top = CapC;
+		C.Centre = FMath::Lerp(CapC, Dark, Kind == ECap::Parasol ? 0.75f : Kind == ECap::Honey ? 0.65f : Kind == ECap::Ink || Kind == ECap::Puff ? 0.12f : 0.45f);
+		C.Rim = Kind == ECap::Ink ? Rgb(44, 38, 40) * 0.6f : FMath::Lerp(CapC, IvoryC(), 0.45f);
+		C.Fleck = Kind == ECap::Ink ? Rgb(176, 156, 126) * 0.5f : Kind == ECap::Puff ? Rgb(190, 176, 150) * 0.5f : Dark;
+		C.Flecks = Kind == ECap::Parasol ? 0.75f : Kind == ECap::Honey ? 0.4f : Kind == ECap::Ink ? 0.45f : Kind == ECap::Puff ? 0.35f : 0.f;
+		C.Wave = Kind == ECap::Puff || Kind == ECap::Spring ? 0.02f : Kind == ECap::Ink ? 0.05f : 0.075f;
 		if (bTranslucent)
 		{
-			// A deepcap's / glow-cap's cap is translucent and lit from within: drawn in the glow mesh, its colour the light.
-			F.Glow.Lathe(CapBase, U, CapH, Prof, FMath::Max(16, CapSides - 4), Kind == ECap::Deep ? Rgb(200, 236, 255) : CyanC(), FMath::Clamp(0.45f + Glow * 0.5f, 0.f, 1.f), 0.f, float(Seed % 41 + 2));
+			// A deepcap's / glow-cap's cap is translucent and lit from within: drawn in the glow mesh, its alpha the light.
+			C.Glow = FMath::Clamp(0.45f + Glow * 0.5f, 0.f, 1.f);
+			C.Top = Kind == ECap::Deep ? Rgb(200, 236, 255) : CyanC();
+			C.Centre = C.Top * 0.55f;
 		}
-		else
-		{
-			F.B.M.Lathe(CapBase, U, CapH, Prof, CapSides, CapC, 0.72f, 0.f, float(Seed % 41 + 2));
-		}
-		// The gills: a shallow cone under the cap from the stem to just inside the rim, glowing; the ink cap's are black.
+		WRMushroom::Cap(bTranslucent ? F.Glow : F.Skin, C);
+		WRMushroom::FStipeDef S;
+		S.Seed = Seed * 5 + 3;
+		S.Foot = Base - U * 10.f;
+		S.Up = U;
+		S.Lean = Lean;
+		// (run up into the cap's hollow, where the gills meet it)
+		S.H = H + 10.f + (Kind == ECap::Puff ? 0.f : FMath::Max(0.f, WRMushroom::GillTop(C, StemR) - (Kind == ECap::Ink ? C.H * 0.6f : C.H * 0.12f)) + StemR * 0.15f);
+		S.R = StemR;
+		S.Bulb = Kind == ECap::Puff ? 1.1f : Kind == ECap::Spring ? 1.3f : 1.65f;
+		S.Colour = Stipe * (bTranslucent ? 1.f : 0.8f);
+		S.Soil = Rgb(104, 82, 58) * 0.42f;
+		S.Bands = Kind == ECap::Parasol ? 1.1f : 0.f;
+		WRMushroom::Stipe(F.Skin, S);
+		// The gills: glowing along their edges (the ink cap's black).
 		if (Kind != ECap::Puff)
 		{
-			const float GillDrop = FMath::Max(4.f, CapR * 0.1f);
-			const FVector GillTop = CapBase + U * 2.f;
-			if (Glow > 0.f) F.Glow.Lathe(GillTop - U * GillDrop, U, GillDrop, { FVector(0.f, StemR * 1.05f, StemR * 1.05f), FVector(0.5f, CapR * 0.6f, CapR * 0.6f), FVector(1.f, CapR * 0.94f, CapR * 0.94f) }, CapSides, Kind == ECap::Honey ? AmberC() : CyanC(), FMath::Clamp(Glow, 0.f, 1.f));
-			else F.B.M.Lathe(GillTop - U * GillDrop, U, GillDrop, { FVector(0.f, StemR * 1.05f, StemR * 1.05f), FVector(0.5f, CapR * 0.6f, CapR * 0.6f), FVector(1.f, CapR * 0.94f, CapR * 0.94f) }, CapSides, Kind == ECap::Ink ? Rgb(30, 28, 30) * 0.6f : GillC(), 0.9f);
+			if (Glow > 0.f) WRMushroom::Gills(F.Glow, C, StemR, Kind == ECap::Honey ? AmberC() : CyanC(), FMath::Clamp(Glow * 1.15f, 0.f, 1.f), Glow * 0.14f);
+			else WRMushroom::Gills(F.Skin, C, StemR, Kind == ECap::Ink ? Rgb(30, 28, 30) * 0.6f : GillC(), 0.5f, 0.2f);
 		}
-		// A parasol's ring on the stem; scales on its cap (small dark flecks: blocks).
-		if (Kind == ECap::Parasol)
-		{
-			F.B.M.Lathe(Base + U * (H * 0.7f), U, StemR * 0.4f, { FVector(0.f, StemR * 1.02f, StemR * 1.02f), FVector(0.5f, StemR * 1.9f, StemR * 1.9f), FVector(1.f, StemR * 1.05f, StemR * 1.05f) }, 12, IvoryC(), 0.9f);
-			if (CapR > 150.f)
-			{
-				for (int32 s = 0; s < 10; ++s)
-				{
-					const float A = 2.f * PI * FgH(Seed, s + 10), Rr = CapR * (0.3f + 0.55f * FgH(Seed, s + 20));
-					const FVector P = CapBase + U * (CapH * (1.f - Rr / CapR) * 0.9f) + FVector(FMath::Cos(A) * Rr, FMath::Sin(A) * Rr, 0.f);
-					F.B.K.Add(FSurf::Cloth(Rgb(110, 84, 60) * 0.5f), FVector(CapR * 0.08f, CapR * 0.06f, 3.f), P, FRotator(0.f, FMath::RadiansToDegrees(A), 0.f));
-				}
-			}
-		}
+		// The veil's ragged skirt on a parasol's stem.
+		if (Kind == ECap::Parasol) WRMushroom::Skirt(F.Skin, Base + U * (H * 0.74f) + Lean * 0.74f, U, StemR, StemR * 1.5f, 2.1f, IvoryC(), Seed * 3 + 1);
 		if (bCollide && H > 120.f)
 		{
 			const float R = FMath::Max(15.f, StemR * 0.9f);
@@ -232,12 +216,10 @@ namespace WRFungalLook
 		if (bWalk && CapR > 80.f)
 		{
 			// A cap you can stand on: its top as a flat box (an octagon of two boxes) at the cap's crown.
-			const FVector C = CapBase + U * (CapH * 0.55f);
-			F.B.Box(C, FVector(CapR * 0.7f, CapR * 0.7f, 12.f));
-			F.B.Box(C, FVector(CapR * 0.7f, CapR * 0.7f, 12.f), FRotator(0.f, 45.f, 0.f));
+			const FVector Crown = C.At + U * (C.H * 0.55f);
+			F.B.Box(Crown, FVector(CapR * 0.7f, CapR * 0.7f, 12.f));
+			F.B.Box(Crown, FVector(CapR * 0.7f, CapR * 0.7f, 12.f), FRotator(0.f, 45.f, 0.f));
 		}
-		F.B.M.bProfileNormals = bWasM;
-		F.Glow.bProfileNormals = bWasG;
 	}
 
 	/** A bracket fungus out of a wall at At (its face along Out): a half-disc shelf R deep. Step: box collision on top,
@@ -247,22 +229,7 @@ namespace WRFungalLook
 		const FVector O = FVector(Out.X, Out.Y, 0.f).GetSafeNormal();
 		const FVector Side = FVector::CrossProduct(FVector::UpVector, O);
 		const float Th = FMath::Max(10.f, R * (bOyster ? 0.12f : 0.22f));
-		TArray<TArray<FVector>> Rings;
-		const int32 NS = 9;
-		for (int32 r = 0; r <= 4; ++r)
-		{
-			const float T = r / 4.f;
-			TArray<FVector> Ring;
-			for (int32 s = 0; s <= NS; ++s)
-			{
-				const float A = PI * (float(s) / NS - 0.5f);
-				const float Rr = R * T * (1.f + 0.08f * FMath::Sin(A * 5.f + Seed));
-				const float Z = Th * (1.f - T * T) * (bOyster ? 0.6f : 1.f) - (bOyster ? R * 0.15f * T * T : 0.f);
-				Ring.Add(At + O * FMath::Cos(A) * Rr + Side * FMath::Sin(A) * Rr * 1.15f + FVector(0.f, 0.f, Z));
-			}
-			Rings.Add(Ring);
-		}
-		F.B.M.Loft(Rings, bOyster ? OysterC() : Rgb(170, 140, 100) * 0.55f, 0.8f, true);
+		WRMushroom::Bracket(F.Skin, At, O, R, bOyster ? Th * 0.6f : Th, bOyster ? 0.15f : 0.f, bOyster ? OysterC() * 0.6f : Rgb(96, 70, 48) * 0.5f, bOyster ? OysterC() : Rgb(176, 132, 84) * 0.55f, bOyster ? Rgb(196, 202, 204) * 0.6f : Rgb(226, 212, 184) * 0.6f, bOyster ? Rgb(206, 204, 196) * 0.55f : Rgb(190, 166, 128) * 0.5f, Seed);
 		// Growth bands on the top (a hoof fungus's zones), the pore face underneath faintly lit.
 		F.Glow.Lathe(At - FVector(0, 0, Th * 0.4f), FVector::UpVector, 4.f, { FVector(0.f, R * 0.3f, R * 0.3f), FVector(1.f, R * 0.85f, R * 0.85f) }, 8, bOyster ? CyanC() * 0.6f : AmberC() * 0.5f, 0.18f);
 		if (bStep) F.B.Box(At + O * (R * 0.45f) + FVector(0, 0, Th * 0.5f), FVector(R * 0.42f, R * 0.85f, Th * 0.5f + 4.f), O.Rotation());
@@ -467,17 +434,32 @@ namespace WRFungalLook
 		// houses read as plain dark drums under flat cones)
 		const bool bWasM = F.B.M.bProfileNormals, bWasG = F.Glow.bProfileNormals;
 		F.B.M.bProfileNormals = F.Glow.bProfileNormals = true;
-		F.B.M.Lathe(At - FVector(0, 0, 20.f), FVector::UpVector, H + 20.f, { FVector(0.f, R * 1.12f, R * 1.12f), FVector(0.15f, R, R), FVector(0.5f, R * 0.96f, R * 0.96f), FVector(0.85f, R * 0.94f, R * 0.94f), FVector(1.f, R * 1.08f, R * 1.08f) }, 28, StipeC() * 1.05f, 0.85f, 0.f, float(Seed % 23 + 1));
 		const float CapR = R * 1.9f, CapH = R * 0.9f;
 		const FLinearColor CapC = FMath::Lerp(HoneyC(), UmberC(), FgH(Seed, 2) * 0.6f);
-		F.B.M.Lathe(At + FVector(0, 0, H - CapH * 0.15f), FVector::UpVector, CapH, { FVector(0.f, CapR, CapR), FVector(0.12f, CapR * 0.99f, CapR * 0.99f), FVector(0.3f, CapR * 0.92f, CapR * 0.92f), FVector(0.55f, CapR * 0.74f, CapR * 0.74f), FVector(0.78f, CapR * 0.46f, CapR * 0.46f), FVector(0.93f, CapR * 0.2f, CapR * 0.2f), FVector(1.f, 1.f, 1.f) }, 36, CapC, 0.75f);
-		for (int32 sp = 0; sp < 9; ++sp)
-		{
-			const float A = 2.f * PI * FgH(Seed, sp + 30), Rr = CapR * (0.3f + 0.55f * FgH(Seed, sp + 40));
-			const float Hz = CapH * (1.f - FMath::Square(Rr / CapR)) * 0.92f;
-			F.B.K.Add(FSurf::Cloth(CapC * 0.55f), FVector(CapR * 0.09f, CapR * 0.07f, 4.f), At + FVector(FMath::Cos(A) * Rr, FMath::Sin(A) * Rr, H - CapH * 0.15f + Hz), FRotator(0.f, FMath::RadiansToDegrees(A), 0.f));
-		}
-		F.Glow.Lathe(At + FVector(0, 0, H - CapH * 0.2f), FVector::UpVector, 6.f, { FVector(0.f, R * 1.05f, R * 1.05f), FVector(1.f, CapR * 0.92f, CapR * 0.92f) }, 22, bLit ? AmberC() : CyanC(), bLit ? 0.5f : 0.3f);
+		WRMushroom::FCapDef C;
+		C.At = At + FVector(0, 0, H - CapH * 0.05f);
+		C.R = CapR;
+		C.H = CapH * 0.95f;
+		C.Shape = WRMushroom::EShape::House;
+		C.Top = CapC;
+		C.Centre = CapC * 0.55f;
+		C.Rim = FMath::Lerp(CapC, IvoryC(), 0.4f);
+		C.Fleck = FMath::Lerp(CapC, IvoryC(), 0.65f);
+		C.Flecks = 0.4f;
+		C.Wave = 0.06f;
+		C.Seed = Seed * 7 + 2;
+		WRMushroom::Cap(F.Skin, C);
+		WRMushroom::FStipeDef S;
+		S.Foot = At - FVector(0, 0, 20.f);
+		S.H = H + 20.f + FMath::Max(0.f, WRMushroom::GillTop(C, R) - CapH * 0.05f) + 10.f;
+		S.R = R * 0.98f;
+		S.Bulb = 1.16f;
+		S.Flare = 1.08f;
+		S.Colour = StipeC();
+		S.Soil = Rgb(104, 82, 58) * 0.42f;
+		S.Seed = Seed * 5 + 1;
+		WRMushroom::Stipe(F.Skin, S);
+		WRMushroom::Gills(F.Glow, C, R, bLit ? AmberC() : CyanC(), bLit ? 0.55f : 0.36f, 0.05f);
 		// The door: a dark arched opening in the wall facing Fw (a frame of carved wood); windows: gill-slots glowing.
 		const FVector Door = At + Fw * (R * 0.98f);
 		F.B.K.Add(FSurf::Stone(Rgb(18, 16, 14) * 0.6f, 0.95f), FVector(8.f, 90.f, 190.f), Door + FVector(0, 0, 95.f), Rot);

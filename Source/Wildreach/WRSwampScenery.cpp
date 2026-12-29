@@ -51,7 +51,7 @@ namespace WRSwampLook
 	FSurf ReedS(float K = 1.f) { return FSurf::Cloth(Reed * 0.55f * K); }
 	FSurf MudS(float K = 1.f) { return FSurf::Stone(Mud * 0.45f * K, 0.92f); }
 	FSurf PeatS(float K = 1.f) { return FSurf::Stone(Peat * 0.6f * K, 0.96f); }
-	FSurf GarnetMoss(float K = 1.f) { return FSurf::Cloth(Garnet * 0.6f * K); }
+	FSurf GarnetMoss(float K = 1.f) { return FSurf::Moss(Garnet * 0.6f * K); }
 	FSurf ClayS(float K = 1.f) { return FSurf::Stone(Clay * 0.5f * K, 0.8f); }
 	FSurf LeatherS(float K = 1.f) { return FSurf::Stone(Leather * 0.5f * K, 0.6f); }
 	FSurf Cord() { return FSurf::Cloth(C(120, 100, 70) * 0.4f); }
@@ -2240,7 +2240,7 @@ void AWRSwampScenery::BuildSite(FWRSwampBuild& B)
 			B.Light(Pole + FVector(-Sd * 50.f, 0, 225.f), FLinearColor(1.f, 0.62f, 0.3f), WRTune(TEXT("swampWorld.campLantern"), 2200.f), 1100.f, true);
 		}
 		for (const float Y : { -200.f, 200.f }) K.Rod(Black(), FVector(-300.f, Y, Fz), FVector(-300.f, Y, Fz + 210.f), 9.f);
-		K.Add(FSurf::Cloth(FLinearColor(0.3f, 0.26f, 0.18f)), FVector(300.f, 440.f, 4.f), FVector(-180.f, 0, Fz + 130.f), FRotator(-40.f, 0.f, 0.f));
+		K.Hang(FSurf::Cloth(FLinearColor(0.3f, 0.26f, 0.18f)), FVector(300.f, 440.f, 4.f), FVector(-180.f, 0, Fz + 130.f), FRotator(-40.f, 0.f, 0.f), 22.f, true, 10);
 		for (int32 c = 0; c < 3; ++c) K.Add(Planks(0.9f), FVector(80.f, 70.f, 60.f), FVector(-380.f, -300.f + 90.f * c, Fz + 30.f + (c == 1 ? 60.f : 0.f)), FRotator(0.f, 10.f * c, 0.f));
 		K.Rod(Black(), FVector(300.f, -300.f, Fz), FVector(300.f, -300.f, Fz + 180.f), 6.f);
 		K.Rod(Black(), FVector(300.f, 0.f, Fz), FVector(300.f, 0.f, Fz + 180.f), 6.f);

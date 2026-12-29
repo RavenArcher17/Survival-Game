@@ -1890,13 +1890,49 @@ void UWRVoidLife::PlaceDens(AWRLand* Land)
 		Sp->FinishSpawning(T);
 		++Dens;
 	};
+	// Spread evenly (a Halton run over the land's box, the same every time): the noise this used to draw from keeps to its
+	// middle values, so the dens bunched mid-map and the coast with its camps had none (12-28).
+	const auto Halton = [](int32 i, int32 Base) { double F = 1.0, R = 0.0; for (++i; i > 0; i /= Base) { F /= Base; R += F * (i % Base); } return float(R); };
+	const auto SpotAt = [&](int32 i) { return FVector2D(FMath::Lerp(D->MapBox.Min.X, D->MapBox.Max.X, Halton(i, 2)), FMath::Lerp(D->MapBox.Min.Y, D->MapBox.Max.Y, Halton(i, 3))); };
+	const int32 Spots = 9000;
+	TMap<const FWRLandZone*, int32> InZone;
+	for (int32 i = 0; i < Spots; ++i) if (const FWRLandZone* Zn = D->ZoneAt(SpotAt(i))) ++InZone.FindOrAdd(Zn);
+	const float SpotKm2 = float((D->MapBox.Max.X - D->MapBox.Min.X) * (D->MapBox.Max.Y - D->MapBox.Min.Y) / 1.0e6 / Spots);
+	const float PerKm2 = VcNum(S, TEXT("densPerKm2"), 0.f);
+	const auto Hunts = [](FName Kind) { const FWRCreatureDef* Def = FWRCreatureRegistry::Get().Find(Kind); return !Def || Def->Behavior == TEXT("aggressive"); };
+	// Each camp you can start at: herds that don't hunt in plain sight of it, and no hunter's den within campCalm of it.
+	TArray<FVector2D> Camps, Taken = Places;
+	const TArray<TSharedPtr<FJsonValue>>* CampRows = nullptr;
+	if (D->Json->TryGetArrayField(TEXT("camps"), CampRows)) for (const TSharedPtr<FJsonValue>& V : *CampRows) Camps.Add(FVector2D(VcNum(V->AsObject(), TEXT("x"), 0.f), VcNum(V->AsObject(), TEXT("y"), 0.f)));
+	const float Calm = VcNum(S, TEXT("campCalm"), 230.f);
+	TArray<FName> Mild;
+	const TSharedPtr<FJsonObject> MildRow = VcSub(S, TEXT("camps"));
+	if (MildRow.IsValid()) for (const auto& KV : MildRow->Values) for (int32 i = 0; i < int32(KV.Value->AsNumber()); ++i) Mild.Add(FName(*KV.Key));
+	int32 Herds = 0;
+	for (const FVector2D& Camp : Camps)
+	{
+		const float CampZ = D->GroundPoint(Camp).Z;
+		int32 Got = 0;
+		for (int32 i = 0; i < 48 && Got < Mild.Num(); ++i)
+		{
+			const float A = i * 2.39996f, R = 52.f + (i % 6) * 9.f;
+			const FVector2D M = Camp + FVector2D(FMath::Cos(A), FMath::Sin(A)) * R;
+			if (!D->ZoneAt(M) || D->HoleAt(M, 15.f)) continue;
+			const FVector G = D->GroundPoint(M);
+			if (G.Z < 150.f || FMath::Abs(G.Z - CampZ) > 2200.f || FMath::Abs(D->GroundPoint(M + FVector2D(8.f, 0.f)).Z - G.Z) > 450.f || FMath::Abs(D->GroundPoint(M + FVector2D(0.f, 8.f)).Z - G.Z) > 450.f) continue;
+			if (Taken.ContainsByPredicate([&](const FVector2D& Q) { return FVector2D::DistSquared(Q, M) < FMath::Square(45.f) && FVector2D::DistSquared(Q, Camp) > 100.f; })) continue;
+			Spawn(Mild[Got++], G + FVector(0, 0, 100.f), 0, 0.f);
+			Taken.Add(M);
+			++Herds;
+		}
+	}
 	// The zones' dens: a seeded pass, away from the places, each den's day kind and night kind rolled by weight.
 	for (const TPair<FString, TSharedPtr<FJsonValue>>& ZV : Zones->Values)
 	{
 		const TSharedPtr<FJsonObject> Z = ZV.Value->AsObject();
 		const FWRLandZone* Zone = D->Zones.FindByPredicate([&](const FWRLandZone& Q) { return Q.Id == FName(*ZV.Key); });
 		if (!Z.IsValid() || !Zone) continue;
-		const int32 Want = int32(VcNum(Z, TEXT("dens"), 8.f));
+		const int32 Want = FMath::Max(int32(VcNum(Z, TEXT("dens"), 8.f)), FMath::RoundToInt(PerKm2 * VcNum(Z, TEXT("share"), 1.f) * SpotKm2 * InZone.FindRef(Zone)));
 		const float Rb = VcNum(Z, TEXT("riftborn"), 5.f);
 		const auto Roll = [&](const TCHAR* Table, float R) -> FName
 		{
@@ -1908,19 +1944,22 @@ void UWRVoidLife::PlaceDens(AWRLand* Land)
 			for (const auto& KV : Tb->Values) { Pick -= float(KV.Value->AsNumber()); if (Pick <= 0.f) return FName(*KV.Key); }
 			return NAME_None;
 		};
-		TArray<FVector2D> Taken = Places;
 		int32 Placed = 0;
-		for (int32 Try = 0; Try < 3000 && Placed < Want; ++Try)
+		for (int32 Try = 0; Try < Spots && Placed < Want; ++Try)
 		{
-			const FVector2D M(FMath::Lerp(D->MapBox.Min.X, D->MapBox.Max.X, (D->Noise(FVector2D(Try * 0.71f, 9.1f)) + 1.f) * 0.5f),
-				FMath::Lerp(D->MapBox.Min.Y, D->MapBox.Max.Y, (D->Noise(FVector2D(4.4f, Try * 0.67f)) + 1.f) * 0.5f));
+			const FVector2D M = SpotAt(Try);
 			if (D->ZoneAt(M) != Zone || D->CoastDistance(M) < 30.f || D->HoleAt(M, 60.f)) continue;
 			bool bClose = false;
 			for (const FVector2D& Q : Taken) if (FVector2D::DistSquared(Q, M) < Gap * Gap) { bClose = true; break; }
 			if (bClose) continue;
 			Taken.Add(M);
 			const float R1 = (D->Noise(M * 0.37f + FVector2D(2.f, 2.f)) + 1.f) * 0.5f, R2 = (D->Noise(M * 0.41f + FVector2D(7.f, 3.f)) + 1.f) * 0.5f;
-			const FName Day = Roll(TEXT("day"), R1), Night = Roll(TEXT("night"), R2);
+			FName Day = Roll(TEXT("day"), R1), Night = Roll(TEXT("night"), R2);
+			if (Mild.Num() > 0 && Camps.ContainsByPredicate([&](const FVector2D& Q) { return FVector2D::DistSquared(Q, M) < Calm * Calm; }))
+			{
+				if (Hunts(Day)) Day = Mild[Placed % Mild.Num()];
+				if (Hunts(Night)) Night = Day;
+			}
 			const FVector At = D->GroundPoint(M) + FVector(0, 0, 100.f);
 			if (!Day.IsNone() && Day == Night) Spawn(Day, At, 0, Rb);
 			else
@@ -1947,5 +1986,5 @@ void UWRVoidLife::PlaceDens(AWRLand* Land)
 			Spawn(TEXT("hush"), D->GroundPoint(Mid + FVector2D(-Dir.Y, Dir.X) * 25.f) + FVector(0, 0, 100.f), 2, 0.f);
 		}
 	}
-	UE_LOG(LogWildreach, Log, TEXT("VOID %s: %d dens"), *D->Id.ToString(), Dens);
+	UE_LOG(LogWildreach, Log, TEXT("VOID %s: %d dens, %d of them herds by the %d camps"), *D->Id.ToString(), Dens, Herds, Camps.Num());
 }

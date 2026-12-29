@@ -80,6 +80,9 @@ const isClear = (x, y, pad) => {
 };
 // The Swamp's water (8 m cells): dens only on its dry ground ('.').
 const SW = read("Data/wildreach_swamp.json").water;
+// (The lowest ground a den may lie on, m: well above the tide everywhere, but the Swamp's dry ground is all 0.7 to 2.2 m, so
+// there the water map says what's dry. Until 12-28 it was 2 m there too, and most of the Swamp's herds had nowhere to go.)
+const lowAt = (x, y) => landAt(x, y) === "swamp" ? 0.75 : 2;
 const swampWet = (x, y) => { const r = SW.rows[Math.floor((y - SW.y0) / SW.cell)]; const c = r ? r[Math.floor((x - SW.x0) / SW.cell)] : "."; return c !== undefined && c !== "."; };
 
 // ---- the dens --------------------------------------------------------------------------------------------------------
@@ -148,7 +151,7 @@ for (const [z, [k, day, night]] of Object.entries(LIFE)) {
 	for (const [x, y] of list) {
 		if (n >= want) break;
 		const h = hAt(x, y);
-		if (h < 2) { fail("low"); continue; }
+		if (h < lowAt(x, y)) { fail("low"); continue; }
 		if (BARE.has(surfAt(x, y))) { fail("bare"); continue; }
 		if (slopeAt(x, y) > 28) { fail("steep"); continue; }
 		if (landAt(x, y) === "swamp" && [[0, 0], [12, 0], [-12, 0], [0, 12], [0, -12]].some(([dx, dy]) => swampWet(x + dx, y + dy))) { fail("water"); continue; }
@@ -209,6 +212,42 @@ const PER_KM2 = 150, PACK_GAP = 78, CALM = 230;
 	const near = (x, y, r) => { const out = []; for (let i = Math.floor((x - r) / GC); i <= Math.floor((x + r) / GC); i++) for (let j = Math.floor((y - r) / GC); j <= Math.floor((y + r) / GC); j++) for (const d of grid.get(i + "," + j) || []) if (Math.hypot(d[0] - x, d[1] - y) < r) out.push(d); return out; };
 	const counts = {};
 	let packs = 0;
+	// First the welcome: two or three herds that don't hunt in plain sight of each camp and village you can start at, in
+	// different directions, WELCOME metres out (12-28: the Graveyard's, the Forest's and the Swamp's starts had nothing
+	// within 120 m). The camp's own ground is kept clear only as far as its fire's ring.
+	const WELCOME = [42, 100], HERDS = 3, APART = 75;
+	const clearBut = (x, y, pad, cx, cy) => clear.every(([kx, ky, kr]) => Math.hypot(kx - cx, ky - cy) < 10 || Math.hypot(x - kx, y - ky) >= Math.min(kr, 45) + pad);
+	const met = [];
+	for (const [cx, cy] of calm) {
+		const zz = zoneAt(cx, cy), home = zz && FILL[zz.id] ? zz.id : undefined;
+		const at = [];
+		if (home) for (let r = WELCOME[0]; r <= WELCOME[1]; r += 6) for (let a = 0; a < 360; a += 10) {
+			const x = cx + r * Math.cos(a * Math.PI / 180), y = cy + r * Math.sin(a * Math.PI / 180);
+			const z = zoneIdAt(x, y), h = hAt(x, y);
+			if (!z || !FILL[z] || h < lowAt(x, y) || BARE.has(surfAt(x, y)) || slopeAt(x, y) > 24 || Math.abs(h - hAt(cx, cy)) > 22) continue;
+			if (landAt(x, y) === "swamp" && [[0, 0], [6, 0], [-6, 0], [0, 6], [0, -6]].some(([dx, dy]) => swampWet(x + dx, y + dy))) continue;
+			if ([0, 1, 2, 3, 4, 5, 6, 7].some((q) => { const c = Math.cos(q * Math.PI / 4), s = Math.sin(q * Math.PI / 4); return Math.abs(hAt(x + 9 * c, y + 9 * s) - h) > 5 || LAVA.has(surfAt(x + 14 * c, y + 14 * s)); })) continue;
+			if (!clearBut(x, y, 6, cx, cy)) continue;
+			// (nearest to 65 m out, shuffled a little)
+			at.push([x, y, z, Math.abs(r - 65) / 40 + rand(Math.round(x), Math.round(y), 911)]);
+		}
+		at.sort((p, q) => p[3] - q[3]);
+		const got = near(cx, cy, 110).map((d) => [d[0], d[1], d[2]]);
+		for (const [x, y, z] of at) {
+			if (got.length >= HERDS) break;
+			if (got.some((g) => Math.hypot(g[0] - x, g[1] - y) < APART)) continue;
+			const [, day, night] = FILL[z];
+			const mild = (tb) => Object.fromEntries(Object.entries(tb).filter(([id]) => !hunts(id)));
+			const dayT = mild(day), nightT = Object.keys(mild(night)).length ? mild(night) : dayT;
+			if (!Object.keys(dayT).length) break;
+			let id = roll(dayT, rand(Math.round(x), Math.round(y), 913));
+			for (let q = 1; q < 6 && got.some((g) => g[2] === id); q++) id = roll(dayT, rand(Math.round(x), Math.round(y), 913 + 50 * q));
+			const d = [Math.round(x), Math.round(y), id, roll(nightT, rand(Math.round(x), Math.round(y), 917)), z, 1];
+			got.push([d[0], d[1], d[2]]); dens.push(d); put(d); packs++;
+		}
+		met.push(got.length);
+	}
+	console.log("herds within 110 m of each camp: " + met.join(" "));
 	for (const [z, [k, day, night]] of Object.entries(FILL)) {
 		const avg = (t) => { const e = Object.entries(t), w = e.reduce((a, [, v]) => a + v, 0); return e.reduce((a, [id, v]) => a + v * mean(id), 0) / w; };
 		const want = Math.round(PER_KM2 * k * (zoneArea[z] || 0) / 1e6 / avg(day)) - all.filter((d) => zoneIdAt(d[0], d[1]) === z).length;
@@ -216,7 +255,7 @@ const PER_KM2 = 150, PACK_GAP = 78, CALM = 230;
 		for (const [x, y] of (spots[z] || []).sort((a, b) => a[2] - b[2])) {
 			if (n >= want) break;
 			const h = hAt(x, y);
-			if (h < 2 || BARE.has(surfAt(x, y)) || slopeAt(x, y) > 24) continue;
+			if (h < lowAt(x, y) || BARE.has(surfAt(x, y)) || slopeAt(x, y) > 24) continue;
 			if (landAt(x, y) === "swamp" && [[0, 0], [12, 0], [-12, 0], [0, 12], [0, -12]].some(([dx, dy]) => swampWet(x + dx, y + dy))) continue;
 			if (!isClear(x, y, 12)) continue;
 			if ([0, 1, 2, 3, 4, 5, 6, 7].some((q) => { const c = Math.cos(q * Math.PI / 4), t = Math.sin(q * Math.PI / 4); return Math.abs(hAt(x + 12 * c, y + 12 * t) - h) > 6 || Math.abs(hAt(x + 28 * c, y + 28 * t) - h) > 12 || LAVA.has(surfAt(x + 14 * c, y + 14 * t)) || LAVA.has(surfAt(x + 30 * c, y + 30 * t)); })) continue;

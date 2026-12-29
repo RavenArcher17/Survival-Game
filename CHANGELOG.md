@@ -34,15 +34,55 @@ The goal from here: a game people would pay money for (ARK, Valheim). No release
 - Waking at a shrine-stone puts you beside it, not in it; a new start has no free stations (every land); a Wind start's
   camp stands on its isle; roof panels on slanted roofs lie the right way.
 - Townspeople's trousers move with their legs (UWROutfitMesh asks the body for the bones it needs).
+- **Names and health bars only where they matter**: a creature shows its plate when you look at it, when it's hurt, when it
+  is after you or while you tame it, never through a wall, fading in and out; two plates no longer lie over each other.
+  They are in the game's own letters and colours, sized with the screen (they were always on, within 25 m, in the
+  engine's test font). `ui.names.lookDegrees`.
 - The souls counter stays on its panel; Settings names the ability in each slot with its own icon; the desert's dust wall
   no longer flashes five balls of light.
 - **Grass and ground cover for every land** (`WRGroundCover`, `Data/ground_cover.json`, `WR.CoverReload`): blades, tussocks, moss mats, flowers, pebbles and fallen leaves within 68 m of you, coloured by the ground they stand on, with real detail up close instead of losing it. Camps have trodden ground round their fires, and nothing grows through floors, roads or your base. About 2 ms of graphics time.
 - **Every scanned tree, bush and fern had been drawing black**: the forest kit's materials were saved for Substrate. `Tools/art/fix_substrate_materials.py` repairs them (run once after copying the kit in; `check_setup.ps1` says so).
-- **The graphics crash right after a world loads**: the new map stays undrawn, behind the loading cover, until the art is in and frames run evenly (it was a fixed two seconds). The shader warm-up now really draws while the cover is down.
+- **The graphics-card crash right after a world loads, its cause** (`DXGI_ERROR_DEVICE_HUNG`, a page fault in Nanite's
+  shadow culling; the "known flake" of the two-window tests, the ash coat's and the tessellation's hangs before it): Unreal
+  5.8 keeps the scene's instance data in buffers only partly backed by memory, and its culling reads past the backed part,
+  which faults instead of reading zero. `r.GPUScene.UseReservedResources=0` and `InstanceDataTileSizeLog2=-1`
+  (Config/DefaultEngine.ini) make them whole buffers. The Old Island loaded side by side with another game: 3 crashes in 5
+  loads before, none in 10 after. A second cause is an open bug of Epic's (UE-230827: Nanite's shadow culling racing Lumen on
+  the async queue in a map's first frames): `r.Lumen.DiffuseIndirect.AsyncCompute=0` keeps them apart, at no cost we could
+  measure. Neither is proven by a long run of play yet.
+- **A new map's first moments**: the new map stays undrawn, behind the loading cover, until the art is in and frames run evenly (it was a fixed two seconds), however long that takes: it gives up only when loading has stood still for ten seconds (a flat 25 s limit drew slow loads too early, and one of last night's test runs crashed on it). The shader warm-up now really draws while the cover is down.
+- **Arriving is smoother**: the lands build their scenery out of one allowance a frame, large while nobody is in the world yet, small once you play (`WRPerf::FBuildSlice`, tuning `perf.build*`); each had built a fixed few places a frame, all seven at once.
 - **Caves like ARK's** (Raven: "long tunnels and little bubbles with stuff in them"): all 25 open into a great cavern 50-65 m across (a balcony, a ramp or a rock bridge, a lake or lava, crystals or glowing mushrooms, formations floor to roof), with a lair and its Great guardian at the end, chests with treasure and a second way back (`Tools/terrain/cave_cavern.mjs`). Bots walked all of them from the mouth to the chest and back. The rock is built only near a player, and nobody falls through a floor still loading. New rock and ice materials, `M_CaveGlow`.
 - **Rivers are running water** (`WRRiver`, `M_RiverWater`, tuning `rivers`): a clear bed you see into, flow that follows the banks, foam where it is steep or shallow, in place of a blue sheet; `Tools/terrain/clear_rivers.mjs` moves the trees that stood in them up the bank.
 - **The "strings" under the floating islands** were waterfall streams, stairs and shrine runes reaching for the land far below: they end where their island does. **The giant round shadow by the Sun Colossus** was a floating island's own: islands cast shadows only when you are up among them.
 - **The sky islands grow the same grass as the land**, blade by blade in their own turf's colours; their bushes had been wearing bark for leaves (black).
+- **Waterfalls are falling water** (`WRFallSheet`): sheets that hug the rock they run down, three deep, breaking white over
+  the pool. The Great Falls; the Otter Steps, now five real steps in the stream bed (`Tools/terrain/otter_steps.mjs`);
+  Copperfall, which had no water at all. The white discs in the pools and the glow-worm strings hanging in open air are gone.
+- **Hair sits on the head it is worn on**: MetaHuman hairstyles are made round four different heads and all were fitted as
+  if round one, so a third of the styles lay under the scalp (bald crowns). `Data/groom_fit.json` has each style's own
+  fit on each face, measured skin to skin (`Tools/art/groom_heads.py`, `Tools/art/groom_fit.py`).
+- **Hands and weapon in first person**: held up in front of the eye, swaying with your steps, laid over at a sprint, across
+  you in a guard; a torch in the left hand; and swings of their own (a slash, the slash back, an overhead chop, a spear's
+  thrust, a punch, a throw, the free hand out for a spell), timed to the blow (`AWRCharacter::FillViewHands`, tuning
+  `fp.hold`). Nothing could be seen before: the body's own animation swings below the eye or through it.
+- **Fists close round what they hold**, on everyone's screen (`FWRHeroAnimProxy::CloseHand`, `FWRBladePaths::GripIn`,
+  tuning `anim.grip`): fingers bent about the knuckles, the thumb over them, the haft in the bend of the fingers. Every
+  weapon, tool and torch had lain across an open palm. Weapons are turned in the fist so you see their face, and hang at
+  your side when you stand (`player.weaponRestDip`).
+- **Every melee weapon is a new model** (`WRWeaponMesh`, `M_HeldWeapon`; six classes in five metals and every named one): ground
+  bevels, fullers, wrapped grips, real steel. The iron axe and the Sexton's pick had been invisible. A round shield of
+  painted boards with an iron boss, seen in first person at your left.
+- **First person no longer jitters**: the view was set before the frame's pose, so it trailed the head by a frame, the hands
+  shook at speed and a shield or an arm flashed across the view after a blow (`AWRCharacter::EyeAfterPose`).
+- **Arrows, bolts, darts, the crossbow, the blowgun, throwing spears and the harpoon are modelled** (`WRRangedMesh`, named
+  `made:<what>` in items.json): each arrow with its own head, shaft and feathers; a crossbow with a steel prod, a nut, a
+  stirrup and a string that is forward until it's drawn back. Two hands hold it in both views: carried low, raised to the
+  eye, dipped to reload while the left hand draws the string and lays the bolt (`FillGunHands`). A thrown spear leaves the hand.
+- **What you build is saved within ten seconds** (`AWRGameMode::WorldChanged`: built, torn down, put in or taken from a
+  chest). The world was saved once a minute and you every ten seconds, so a crash took the wall and kept the wood spent.
+- **The armour you had on is drawn when you load your own world again** (it was the starting wraps until you changed).
+- Awnings, windbreaks and kites hang like cloth and let the light through, in every land's camps and markets.
 - **New pines, of our own making**: full spruces (snow lying on their boughs in the Tundra), Scots pines with orange trunks, and pines swept over by
   the wind in the Storm peaks and on the sky islands, where young hornbeams and elder now grow among them. Every needle
   is modelled; the old low-poly pines, nearly black, are gone from all five lands.
@@ -53,6 +93,80 @@ The goal from here: a game people would pay money for (ARK, Valheim). No release
   118 m high along them: Tools/terrain/storm_finish.mjs); what stands on a cliff keeps its ground (cliff_keep.mjs).
 - The Storm's sheepfolds, terraces and the Bellwether's fold: laid stone by stone, solid, with a gate, trough and lean-to.
 - Steam where the lava meets the sea is a plume (from the hills it was a white ball on the horizon).
+- **New clothes and armour, cut to the body** (Raven: "the armor/ clothing still doesnt look right"): 20 sets for both
+  bodies, each made by our own tailoring tool from a pattern (`Tools/art/tailor`): cloth with folds and hems, plates
+  with thickness, straps, buckles and fur, moved by the same bones as the body under them, four levels of detail. The
+  old ones were the body's own skin pushed out and painted, with metal textures nearly black. Townspeople have clothes
+  of their own (tunics, work clothes, gowns).
+- **Lean, Athletic and Strong are three builds**: all three had been the same body (`FWRHeroBuild`, tuning `anim.build`).
+- **The Desert's and the water's plants are our own models too** (`Tools/art/conifers.py` thorn trees, `dryland.py` date palms, prickly pears and saltbush, `waterside.py` reeds and dune grass): discs, tubes and squashed balls before. The Desert's sand carries wind ripples, and pale stony ground no longer looks like asphalt.
+- The floating islands' rock is the grey-brown stone it was meant to be, streaked by rain and lime with moss under the rims (a texture mix-up had it near black). Kites are sewn, bowed cloth with tails instead of dark squares.
+- **Animals in sight of every start** (Raven: "i see no creatures around me i started as a necromancer"): two or three
+  herds that don't hunt stand 50 to 90 m from every camp and village you can start at, in different directions
+  (`WELCOME` in Tools/terrain/round_life.mjs; the Wasteland's own in `UWRVoidLife::PlaceDens`). The Swamp had
+  half its herds missing (a den needed ground 2 m over the sea, and the Swamp's dry land is 0.7 to 2.2 m), and the
+  Wasteland's dens bunched mid-map and came out only within 120 m: spread evenly now, 581 for 122, out within 200 m.
+  `WRNear <m>` counts what is around you and names anything far from its home.
+- **The Sunken Coven has its creatures**: its rooms hang 3 km over the Swamp and are built only while someone is in them,
+  but its 19 creatures were made with the world, so they fell to the ground. They come and go with the rooms now.
+- More animals around you in the Desert and the Ocean, over a wider circle (`desertLife`, `oceanLife`: 16 and 18 each player).
+- **The desert's dust wall** is a wall of churning dust a kilometre long with its lightning inside it (`SM_Haboob_A..C`,
+  `M_Haboob`): it was a row of soft balls. **The Undercloud** is a sculpted bank with a level floor, and inside it you
+  see about 55 m (`sky.undercloud*`).
+- **The shrine-stone you rested at is remembered** when the world is loaded again, and so is your bed: the host's own bed
+  had been forgotten at every load (their save was read before the world's beds stood).
+- A creature that falls out of the world is put back or let go instead of falling for ever.
+- **You can't fall under the land**: a teleport or a respawn onto steep ground could set you inside it, and you fell for good.
+  You are set on the ground, and anyone who does end up under it is lifted back.
+- **Everything you gather has its own model** (`WRNodeLooks`): ores with veins through broken rock, copper, tin, iron, silver,
+  gems, salt, clay, bones, herbs, coral; look at them with `wr.NodeRack`.
+- **The shrines are carved stone**: a round dais with steps, a bowl of fire and standing stones with runes cut into them, each in
+  its land's own rock. Fourteen that hung off slopes stand on ledges cut for them (Tools/terrain/level_places.mjs).
+- **Every mushroom is grown anew** (`WRMushroom`, `M_MushroomSkin`): gills, veils, warts and rings, from ankle-high to the
+  90 m Ancestor Cap, the mushroom houses too.
+- **Alderhaven is a village**: its cottages and hall can be walked into, with real window openings, furniture, a fire that
+  lights the room, plaster, thatch, a field-stone chimney, and lanes of stones let into the grass. The abandoned farmstead
+  and the Graveyard's burned cottage are built the same way.
+- **Dry-stone walls are laid of field stones** (`FKit::Rubble`) in every land's farms and folds; they were boxes.
+- **Your own wooden walls, doors and floors are oak boards** (painted by `Tools/art/paint_boards.py`); they were a blotched
+  orange and black. Boards everywhere else use the same.
+- Barrels, crates, sacks, baskets, jars, carts and market stalls are modelled.
+- The Leviathan, the whales, the skull shrine and the Desert's giant skeleton are real bones; half of each rib cage had been
+  drawn inside out.
+- The forest's giants keep their leaves far away instead of turning into flat green shapes, and wear furrowed bark; fallen
+  giants lie on the ground, torn open at the end with their amber heartwood. Moss is moss, not green slabs.
+- **Light**: rooms are no longer black by day, streets under eaves no longer burn white, and leaves and grass are less neon
+  (`sky.sunlit*`, `sky.indoorLeak`, `groundCover.light`).
+- **Fires glow softly**: the glow round every flame, spark and spell ended in a hard-edged ball. Chimney smoke leaves the
+  chimney; it began in mid-air above it.
+- The lands' caches are timber chests standing on the ground; every one had hung a foot or more over it.
+- The Swamp's shoreline, the Storm's glass scar, the Wasteland's grass, the skull shrine's stair and the town's plaster (black
+  joints between its panels) are put right; the white disc over the Ring is gone.
+- 534 old outfit assets (600 MB) that nothing uses any more are deleted.
+
+**Bugs and holes found by reading the code** (three reviews of the ~26,000 lines since 0.8.2, 12-28):
+
+- *Someone else's game was not safe.* A changed client could take another player's name in play and with it their saves,
+  chests and admin rights (`AWRGameMode::ChangeName`), join past the ban list by leaving the name out, join as a name in
+  other letters ("RAVEN") without its key, join twice as one person and keep both copies of everything, or run the
+  engine's console on the host. All closed. Names now match whatever the case, and one person is in a world once.
+- *Things could be made from nothing*: leaving a clan kept a copy of everything in its shared rift chests. The clan keeps
+  it now, and what a new member's rift chest held comes out in a bag.
+- *A bad message could stop the host*: a building piece placed at "not a number", an endless command, a floor scan with
+  no step. Commands from other machines have a length and a pace; five wrong door codes make you wait a minute; clan
+  invites, notes and held places in the queue have limits.
+- The bow: a stagger no longer ends a friend's draw for good, a bow drawn as you mount or man a siege engine is let
+  down, the first arrow after a crossbow isn't lost, and you see other people's bowstrings loose.
+- Bread held as you took a siege post was eaten to the end; a potion knocked from your lips starts again; getting off a
+  creature you had made ghostly left it a ghost; a friend who joined while the host was writing a note stood frozen.
+- The Wasteland's rifts and salt doubled with every world opened in one sitting; the Old Island's bosses walked the round
+  island's paths; some rocks and house walls in the Fungal caverns stood elsewhere for a friend than for the host; cave
+  ferns piled up each time you came back; the Ocean caves had pillars only a dedicated server knew of.
+- Tests: `alltests.ps1` runs the round island's five as well (round, life, sd, gw, oc) and `host` (a listen host's bed and
+  shrine-stone, remembered over a reload). `alltests.ps1 -Jobs 3` runs suites side by side; test servers say `-wrtests` (a dedicated server run from the
+  editor's binary no longer takes testing commands from anyone who joins).
+- `Tools\look\look.ps1`: the uncooked game off screen from a list of commands, pictures back in about two minutes;
+  `Tools\build.ps1`: a build that waits for a running test. The wildreach-look skill tells Claude how to use both.
 
 ### The packaged game checked (12-09, Raven: "What's next")
 

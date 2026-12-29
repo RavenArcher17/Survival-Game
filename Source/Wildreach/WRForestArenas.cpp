@@ -63,7 +63,7 @@ namespace WRForestArenaImpl
 
 	// Surfaces (linear colour, dimmed the way the build kit's tinted blocks want it).
 	FaSurf FaStone(float K = 1.f) { return FaSurf::Stone(FaRgb(138, 132, 120) * 0.55f * K, 0.92f); }
-	FaSurf FaMoss(float K = 1.f) { return FaSurf::Cloth(FaRgb(94, 140, 49) * 0.42f * K); }
+	FaSurf FaMoss(float K = 1.f) { return FaSurf::Moss(FaRgb(84, 108, 52) * 0.42f * K); }
 	FaSurf FaPlank(float K = 1.f) { return FaSurf::Wood(FaRgb(140, 112, 80) * 0.42f * K); }
 	FaSurf FaTimber(float K = 1.f) { return FaSurf::Wood(FaRgb(90, 70, 54) * 0.45f * K); }
 	FaSurf FaBark(float K = 1.f) { return FaSurf::Wood(FaRgb(74, 58, 42) * 0.55f * K); }

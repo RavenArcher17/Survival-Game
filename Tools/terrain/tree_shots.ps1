@@ -13,7 +13,7 @@ $cmds = @('WRBotPause 1', 'WRView fp',
 	'WRTeleport 48400 -2000', 'wait 12', 'WRLook 60 -4', $shot, 'WRLook 180 -4', $shot,                                # glacier pines
 	'WRTeleport 96182 -40000', 'wait 12', 'WRLook 0 -6', $shot, 'WRLook 120 -6', $shot                                 # tundra pines
 ) -join '|'
-$s = Start-Process $ue -ArgumentList "`"$project`" /Game/Maps/L_Island -server -nullrhi -unattended -nosound -port=7806 -abslog=`"$out\server.log`"" -PassThru -WindowStyle Hidden
+$s = Start-Process $ue -ArgumentList "`"$project`" /Game/Maps/L_Island -server -wrtests -nullrhi -unattended -nosound -port=7806 -abslog=`"$out\server.log`"" -PassThru -WindowStyle Hidden
 Start-Sleep -Seconds 30
 $c = Start-Process $ue -ArgumentList "`"$project`" 127.0.0.1:7806?Path=fire?WRName=TreeCam -game -windowed -ResX=1600 -ResY=900 -unattended -nosound -wrbot `"-ExecCmds=t.MaxFPS 60`" `"-wrbotcmds=$cmds`" -abslog=`"$out\client.log`"" -PassThru
 Start-Sleep -Seconds $Seconds

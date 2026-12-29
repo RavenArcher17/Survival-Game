@@ -815,8 +815,8 @@
           "bodyMaterial": "/Game/Wildreach/Characters/Hero/Unpacked/BP_Hero_M6/Body/Materials/MI_Body_Baked_VT.MI_Body_Baked_VT",
           "grooms": {
             "Hair": {
-              "groom": "/MetaHumanCharacter/Optional/Grooms/GroomAssets/Hair/Hair_M_TwistedBraids/Hair_M_TwistedBraids.Hair_M_TwistedBraids",
-              "binding": "/Game/Wildreach/Characters/Hero/Grooms/M6/Hair_M_TwistedBraids_Binding.Hair_M_TwistedBraids_Binding"
+              "groom": "/MetaHumanCharacter/Optional/Grooms/GroomAssets/Hair/Hair_S_Cornrows/Hair_S_Cornrows.Hair_S_Cornrows",
+              "binding": "/Game/Wildreach/Characters/Hero/Grooms/M6/Hair_S_Cornrows_Binding.Hair_S_Cornrows_Binding"
             },
             "Eyebrows": {
               "groom": "/MetaHumanCharacter/Optional/Grooms/GroomAssets/Eyebrows/Eyebrows_M_Full/Eyebrows_M_Full.Eyebrows_M_Full",
@@ -1302,8 +1302,8 @@
           "bodyMaterial": "/Game/Wildreach/Characters/Hero/Unpacked/BP_Hero_F4/Body/Materials/MI_Body_Baked_VT.MI_Body_Baked_VT",
           "grooms": {
             "Hair": {
-              "groom": "/MetaHumanCharacter/Optional/Grooms/GroomAssets/Hair/Hair_M_TwistedBraids/Hair_M_TwistedBraids.Hair_M_TwistedBraids",
-              "binding": "/Game/Wildreach/Characters/Hero/Grooms/F4/Hair_M_TwistedBraids_Binding.Hair_M_TwistedBraids_Binding"
+              "groom": "/MetaHumanCharacter/Optional/Grooms/GroomAssets/Hair/Hair_L_AfroCurly/Hair_L_AfroCurly.Hair_L_AfroCurly",
+              "binding": "/Game/Wildreach/Characters/Hero/Grooms/F4/Hair_L_AfroCurly_Binding.Hair_L_AfroCurly_Binding"
             },
             "Eyebrows": {
               "groom": "/MetaHumanCharacter/Optional/Grooms/GroomAssets/Eyebrows/Eyebrows_M_Natural/Eyebrows_M_Natural.Eyebrows_M_Natural",
@@ -1619,8 +1619,6 @@
     "hipLeft": "hip_l",
     "mouth": "mouth"
   },
-  "weaponMesh": "/Game/Props/Sword/sword_game/StaticMeshes/sword_game.sword_game",
-  "shieldMesh": "/Game/Props/Shield/shield_game/StaticMeshes/shield_game.shield_game",
   "animDir": "/Game/Wildreach/Characters/Hero/Anims/Actions/",
   "anims": {
     "block": [
@@ -1814,39 +1812,37 @@
   "looks": {
     "wraps": {
       "tier": 0,
-      "_materials": "round 11: the wraps are all trim, drawn in the shared slots' dark trim colour (a flat sticker of a strap, a black kilt, brown tubes for shin wraps); each part its own stuff (Tools/art/make_wraps_look.py).",
-      "materials": {"Chest/Linen": "/Game/Wildreach/Characters/Hero/Outfits/Common/MI_Wraps_Strap.MI_Wraps_Strap", "Chest/Leather": "/Game/Wildreach/Characters/Hero/Outfits/Common/MI_Wraps_Strap.MI_Wraps_Strap", "Hands/Rope": "/Game/Wildreach/Characters/Hero/Outfits/Common/MI_Wraps_Rope.MI_Wraps_Rope", "Legs/Rope": "/Game/Wildreach/Characters/Hero/Outfits/Common/MI_Wraps_Rope.MI_Wraps_Rope", "Legs/Linen": "/Game/Wildreach/Characters/Hero/Outfits/Common/MI_Wraps_Kilt.MI_Wraps_Kilt", "Legs/Linen_Dark": "/Game/Wildreach/Characters/Hero/Outfits/Common/MI_Wraps_Shins.MI_Wraps_Shins", "Legs/Rawhide": "/Game/Wildreach/Characters/Hero/Outfits/Common/MI_Wraps_Sole.MI_Wraps_Sole"},
       "hidesHair": false,
       "meshes": {
         "M_Lean": {
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Wraps/SKM_Wraps_M_Lean_Chest.SKM_Wraps_M_Lean_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Wraps/SKM_Wraps_M_Lean_Hands.SKM_Wraps_M_Lean_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Wraps/SKM_Wraps_M_Lean_Legs.SKM_Wraps_M_Lean_Legs"
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Wraps/SKM_Wraps_M_Chest.SKM_Wraps_M_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Wraps/SKM_Wraps_M_Hands.SKM_Wraps_M_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Wraps/SKM_Wraps_M_Legs.SKM_Wraps_M_Legs"
         },
         "M_Athletic": {
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Wraps/SKM_Wraps_M_Athletic_Chest.SKM_Wraps_M_Athletic_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Wraps/SKM_Wraps_M_Athletic_Hands.SKM_Wraps_M_Athletic_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Wraps/SKM_Wraps_M_Athletic_Legs.SKM_Wraps_M_Athletic_Legs"
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Wraps/SKM_Wraps_M_Chest.SKM_Wraps_M_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Wraps/SKM_Wraps_M_Hands.SKM_Wraps_M_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Wraps/SKM_Wraps_M_Legs.SKM_Wraps_M_Legs"
         },
         "M_Strong": {
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Wraps/SKM_Wraps_M_Strong_Chest.SKM_Wraps_M_Strong_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Wraps/SKM_Wraps_M_Strong_Hands.SKM_Wraps_M_Strong_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Wraps/SKM_Wraps_M_Strong_Legs.SKM_Wraps_M_Strong_Legs"
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Wraps/SKM_Wraps_M_Chest.SKM_Wraps_M_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Wraps/SKM_Wraps_M_Hands.SKM_Wraps_M_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Wraps/SKM_Wraps_M_Legs.SKM_Wraps_M_Legs"
         },
         "F_Lean": {
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Wraps/SKM_Wraps_F_Lean_Chest.SKM_Wraps_F_Lean_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Wraps/SKM_Wraps_F_Lean_Hands.SKM_Wraps_F_Lean_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Wraps/SKM_Wraps_F_Lean_Legs.SKM_Wraps_F_Lean_Legs"
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Wraps/SKM_Wraps_F_Chest.SKM_Wraps_F_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Wraps/SKM_Wraps_F_Hands.SKM_Wraps_F_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Wraps/SKM_Wraps_F_Legs.SKM_Wraps_F_Legs"
         },
         "F_Athletic": {
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Wraps/SKM_Wraps_F_Athletic_Chest.SKM_Wraps_F_Athletic_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Wraps/SKM_Wraps_F_Athletic_Hands.SKM_Wraps_F_Athletic_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Wraps/SKM_Wraps_F_Athletic_Legs.SKM_Wraps_F_Athletic_Legs"
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Wraps/SKM_Wraps_F_Chest.SKM_Wraps_F_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Wraps/SKM_Wraps_F_Hands.SKM_Wraps_F_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Wraps/SKM_Wraps_F_Legs.SKM_Wraps_F_Legs"
         },
         "F_Strong": {
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Wraps/SKM_Wraps_F_Strong_Chest.SKM_Wraps_F_Strong_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Wraps/SKM_Wraps_F_Strong_Hands.SKM_Wraps_F_Strong_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Wraps/SKM_Wraps_F_Strong_Legs.SKM_Wraps_F_Strong_Legs"
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Wraps/SKM_Wraps_F_Chest.SKM_Wraps_F_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Wraps/SKM_Wraps_F_Hands.SKM_Wraps_F_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Wraps/SKM_Wraps_F_Legs.SKM_Wraps_F_Legs"
         }
       },
       "hide": {
@@ -1864,43 +1860,43 @@
     },
     "hidewear": {
       "tier": 1,
-      "hidesHair": false,
+      "hidesHair": true,
       "meshes": {
         "M_Lean": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_M_Lean_Head.SKM_Hidewear_M_Lean_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_M_Lean_Chest.SKM_Hidewear_M_Lean_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_M_Lean_Hands.SKM_Hidewear_M_Lean_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_M_Lean_Legs.SKM_Hidewear_M_Lean_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_M_Head.SKM_Hidewear_M_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_M_Chest.SKM_Hidewear_M_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_M_Hands.SKM_Hidewear_M_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_M_Legs.SKM_Hidewear_M_Legs"
         },
         "M_Athletic": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_M_Athletic_Head.SKM_Hidewear_M_Athletic_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_M_Athletic_Chest.SKM_Hidewear_M_Athletic_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_M_Athletic_Hands.SKM_Hidewear_M_Athletic_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_M_Athletic_Legs.SKM_Hidewear_M_Athletic_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_M_Head.SKM_Hidewear_M_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_M_Chest.SKM_Hidewear_M_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_M_Hands.SKM_Hidewear_M_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_M_Legs.SKM_Hidewear_M_Legs"
         },
         "M_Strong": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_M_Strong_Head.SKM_Hidewear_M_Strong_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_M_Strong_Chest.SKM_Hidewear_M_Strong_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_M_Strong_Hands.SKM_Hidewear_M_Strong_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_M_Strong_Legs.SKM_Hidewear_M_Strong_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_M_Head.SKM_Hidewear_M_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_M_Chest.SKM_Hidewear_M_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_M_Hands.SKM_Hidewear_M_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_M_Legs.SKM_Hidewear_M_Legs"
         },
         "F_Lean": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_F_Lean_Head.SKM_Hidewear_F_Lean_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_F_Lean_Chest.SKM_Hidewear_F_Lean_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_F_Lean_Hands.SKM_Hidewear_F_Lean_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_F_Lean_Legs.SKM_Hidewear_F_Lean_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_F_Head.SKM_Hidewear_F_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_F_Chest.SKM_Hidewear_F_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_F_Hands.SKM_Hidewear_F_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_F_Legs.SKM_Hidewear_F_Legs"
         },
         "F_Athletic": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_F_Athletic_Head.SKM_Hidewear_F_Athletic_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_F_Athletic_Chest.SKM_Hidewear_F_Athletic_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_F_Athletic_Hands.SKM_Hidewear_F_Athletic_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_F_Athletic_Legs.SKM_Hidewear_F_Athletic_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_F_Head.SKM_Hidewear_F_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_F_Chest.SKM_Hidewear_F_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_F_Hands.SKM_Hidewear_F_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_F_Legs.SKM_Hidewear_F_Legs"
         },
         "F_Strong": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_F_Strong_Head.SKM_Hidewear_F_Strong_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_F_Strong_Chest.SKM_Hidewear_F_Strong_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_F_Strong_Hands.SKM_Hidewear_F_Strong_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_F_Strong_Legs.SKM_Hidewear_F_Strong_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_F_Head.SKM_Hidewear_F_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_F_Chest.SKM_Hidewear_F_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_F_Hands.SKM_Hidewear_F_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_F_Legs.SKM_Hidewear_F_Legs"
         }
       },
       "hide": {
@@ -1921,40 +1917,40 @@
       "hidesHair": true,
       "meshes": {
         "M_Lean": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Copperscale/SKM_Copperscale_M_Lean_Head.SKM_Copperscale_M_Lean_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Copperscale/SKM_Copperscale_M_Lean_Chest.SKM_Copperscale_M_Lean_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Copperscale/SKM_Copperscale_M_Lean_Hands.SKM_Copperscale_M_Lean_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Copperscale/SKM_Copperscale_M_Lean_Legs.SKM_Copperscale_M_Lean_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Copperscale/SKM_Copperscale_M_Head.SKM_Copperscale_M_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Copperscale/SKM_Copperscale_M_Chest.SKM_Copperscale_M_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Copperscale/SKM_Copperscale_M_Hands.SKM_Copperscale_M_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Copperscale/SKM_Copperscale_M_Legs.SKM_Copperscale_M_Legs"
         },
         "M_Athletic": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Copperscale/SKM_Copperscale_M_Athletic_Head.SKM_Copperscale_M_Athletic_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Copperscale/SKM_Copperscale_M_Athletic_Chest.SKM_Copperscale_M_Athletic_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Copperscale/SKM_Copperscale_M_Athletic_Hands.SKM_Copperscale_M_Athletic_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Copperscale/SKM_Copperscale_M_Athletic_Legs.SKM_Copperscale_M_Athletic_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Copperscale/SKM_Copperscale_M_Head.SKM_Copperscale_M_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Copperscale/SKM_Copperscale_M_Chest.SKM_Copperscale_M_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Copperscale/SKM_Copperscale_M_Hands.SKM_Copperscale_M_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Copperscale/SKM_Copperscale_M_Legs.SKM_Copperscale_M_Legs"
         },
         "M_Strong": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Copperscale/SKM_Copperscale_M_Strong_Head.SKM_Copperscale_M_Strong_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Copperscale/SKM_Copperscale_M_Strong_Chest.SKM_Copperscale_M_Strong_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Copperscale/SKM_Copperscale_M_Strong_Hands.SKM_Copperscale_M_Strong_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Copperscale/SKM_Copperscale_M_Strong_Legs.SKM_Copperscale_M_Strong_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Copperscale/SKM_Copperscale_M_Head.SKM_Copperscale_M_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Copperscale/SKM_Copperscale_M_Chest.SKM_Copperscale_M_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Copperscale/SKM_Copperscale_M_Hands.SKM_Copperscale_M_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Copperscale/SKM_Copperscale_M_Legs.SKM_Copperscale_M_Legs"
         },
         "F_Lean": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Copperscale/SKM_Copperscale_F_Lean_Head.SKM_Copperscale_F_Lean_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Copperscale/SKM_Copperscale_F_Lean_Chest.SKM_Copperscale_F_Lean_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Copperscale/SKM_Copperscale_F_Lean_Hands.SKM_Copperscale_F_Lean_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Copperscale/SKM_Copperscale_F_Lean_Legs.SKM_Copperscale_F_Lean_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Copperscale/SKM_Copperscale_F_Head.SKM_Copperscale_F_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Copperscale/SKM_Copperscale_F_Chest.SKM_Copperscale_F_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Copperscale/SKM_Copperscale_F_Hands.SKM_Copperscale_F_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Copperscale/SKM_Copperscale_F_Legs.SKM_Copperscale_F_Legs"
         },
         "F_Athletic": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Copperscale/SKM_Copperscale_F_Athletic_Head.SKM_Copperscale_F_Athletic_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Copperscale/SKM_Copperscale_F_Athletic_Chest.SKM_Copperscale_F_Athletic_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Copperscale/SKM_Copperscale_F_Athletic_Hands.SKM_Copperscale_F_Athletic_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Copperscale/SKM_Copperscale_F_Athletic_Legs.SKM_Copperscale_F_Athletic_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Copperscale/SKM_Copperscale_F_Head.SKM_Copperscale_F_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Copperscale/SKM_Copperscale_F_Chest.SKM_Copperscale_F_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Copperscale/SKM_Copperscale_F_Hands.SKM_Copperscale_F_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Copperscale/SKM_Copperscale_F_Legs.SKM_Copperscale_F_Legs"
         },
         "F_Strong": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Copperscale/SKM_Copperscale_F_Strong_Head.SKM_Copperscale_F_Strong_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Copperscale/SKM_Copperscale_F_Strong_Chest.SKM_Copperscale_F_Strong_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Copperscale/SKM_Copperscale_F_Strong_Hands.SKM_Copperscale_F_Strong_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Copperscale/SKM_Copperscale_F_Strong_Legs.SKM_Copperscale_F_Strong_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Copperscale/SKM_Copperscale_F_Head.SKM_Copperscale_F_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Copperscale/SKM_Copperscale_F_Chest.SKM_Copperscale_F_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Copperscale/SKM_Copperscale_F_Hands.SKM_Copperscale_F_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Copperscale/SKM_Copperscale_F_Legs.SKM_Copperscale_F_Legs"
         }
       },
       "hide": {
@@ -1975,40 +1971,40 @@
       "hidesHair": true,
       "meshes": {
         "M_Lean": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Bronze/SKM_Bronze_M_Lean_Head.SKM_Bronze_M_Lean_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Bronze/SKM_Bronze_M_Lean_Chest.SKM_Bronze_M_Lean_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Bronze/SKM_Bronze_M_Lean_Hands.SKM_Bronze_M_Lean_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Bronze/SKM_Bronze_M_Lean_Legs.SKM_Bronze_M_Lean_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Bronze/SKM_Bronze_M_Head.SKM_Bronze_M_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Bronze/SKM_Bronze_M_Chest.SKM_Bronze_M_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Bronze/SKM_Bronze_M_Hands.SKM_Bronze_M_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Bronze/SKM_Bronze_M_Legs.SKM_Bronze_M_Legs"
         },
         "M_Athletic": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Bronze/SKM_Bronze_M_Athletic_Head.SKM_Bronze_M_Athletic_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Bronze/SKM_Bronze_M_Athletic_Chest.SKM_Bronze_M_Athletic_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Bronze/SKM_Bronze_M_Athletic_Hands.SKM_Bronze_M_Athletic_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Bronze/SKM_Bronze_M_Athletic_Legs.SKM_Bronze_M_Athletic_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Bronze/SKM_Bronze_M_Head.SKM_Bronze_M_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Bronze/SKM_Bronze_M_Chest.SKM_Bronze_M_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Bronze/SKM_Bronze_M_Hands.SKM_Bronze_M_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Bronze/SKM_Bronze_M_Legs.SKM_Bronze_M_Legs"
         },
         "M_Strong": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Bronze/SKM_Bronze_M_Strong_Head.SKM_Bronze_M_Strong_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Bronze/SKM_Bronze_M_Strong_Chest.SKM_Bronze_M_Strong_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Bronze/SKM_Bronze_M_Strong_Hands.SKM_Bronze_M_Strong_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Bronze/SKM_Bronze_M_Strong_Legs.SKM_Bronze_M_Strong_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Bronze/SKM_Bronze_M_Head.SKM_Bronze_M_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Bronze/SKM_Bronze_M_Chest.SKM_Bronze_M_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Bronze/SKM_Bronze_M_Hands.SKM_Bronze_M_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Bronze/SKM_Bronze_M_Legs.SKM_Bronze_M_Legs"
         },
         "F_Lean": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Bronze/SKM_Bronze_F_Lean_Head.SKM_Bronze_F_Lean_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Bronze/SKM_Bronze_F_Lean_Chest.SKM_Bronze_F_Lean_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Bronze/SKM_Bronze_F_Lean_Hands.SKM_Bronze_F_Lean_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Bronze/SKM_Bronze_F_Lean_Legs.SKM_Bronze_F_Lean_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Bronze/SKM_Bronze_F_Head.SKM_Bronze_F_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Bronze/SKM_Bronze_F_Chest.SKM_Bronze_F_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Bronze/SKM_Bronze_F_Hands.SKM_Bronze_F_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Bronze/SKM_Bronze_F_Legs.SKM_Bronze_F_Legs"
         },
         "F_Athletic": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Bronze/SKM_Bronze_F_Athletic_Head.SKM_Bronze_F_Athletic_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Bronze/SKM_Bronze_F_Athletic_Chest.SKM_Bronze_F_Athletic_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Bronze/SKM_Bronze_F_Athletic_Hands.SKM_Bronze_F_Athletic_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Bronze/SKM_Bronze_F_Athletic_Legs.SKM_Bronze_F_Athletic_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Bronze/SKM_Bronze_F_Head.SKM_Bronze_F_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Bronze/SKM_Bronze_F_Chest.SKM_Bronze_F_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Bronze/SKM_Bronze_F_Hands.SKM_Bronze_F_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Bronze/SKM_Bronze_F_Legs.SKM_Bronze_F_Legs"
         },
         "F_Strong": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Bronze/SKM_Bronze_F_Strong_Head.SKM_Bronze_F_Strong_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Bronze/SKM_Bronze_F_Strong_Chest.SKM_Bronze_F_Strong_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Bronze/SKM_Bronze_F_Strong_Hands.SKM_Bronze_F_Strong_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Bronze/SKM_Bronze_F_Strong_Legs.SKM_Bronze_F_Strong_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Bronze/SKM_Bronze_F_Head.SKM_Bronze_F_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Bronze/SKM_Bronze_F_Chest.SKM_Bronze_F_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Bronze/SKM_Bronze_F_Hands.SKM_Bronze_F_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Bronze/SKM_Bronze_F_Legs.SKM_Bronze_F_Legs"
         }
       },
       "hide": {
@@ -2029,55 +2025,57 @@
       "hidesHair": true,
       "meshes": {
         "M_Lean": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Ironmail/SKM_Ironmail_M_Lean_Head.SKM_Ironmail_M_Lean_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Ironmail/SKM_Ironmail_M_Lean_Chest.SKM_Ironmail_M_Lean_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Ironmail/SKM_Ironmail_M_Lean_Hands.SKM_Ironmail_M_Lean_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Ironmail/SKM_Ironmail_M_Lean_Legs.SKM_Ironmail_M_Lean_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Ironmail/SKM_Ironmail_M_Head.SKM_Ironmail_M_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Ironmail/SKM_Ironmail_M_Chest.SKM_Ironmail_M_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Ironmail/SKM_Ironmail_M_Hands.SKM_Ironmail_M_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Ironmail/SKM_Ironmail_M_Legs.SKM_Ironmail_M_Legs"
         },
         "M_Athletic": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Ironmail/SKM_Ironmail_M_Athletic_Head.SKM_Ironmail_M_Athletic_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Ironmail/SKM_Ironmail_M_Athletic_Chest.SKM_Ironmail_M_Athletic_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Ironmail/SKM_Ironmail_M_Athletic_Hands.SKM_Ironmail_M_Athletic_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Ironmail/SKM_Ironmail_M_Athletic_Legs.SKM_Ironmail_M_Athletic_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Ironmail/SKM_Ironmail_M_Head.SKM_Ironmail_M_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Ironmail/SKM_Ironmail_M_Chest.SKM_Ironmail_M_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Ironmail/SKM_Ironmail_M_Hands.SKM_Ironmail_M_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Ironmail/SKM_Ironmail_M_Legs.SKM_Ironmail_M_Legs"
         },
         "M_Strong": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Ironmail/SKM_Ironmail_M_Strong_Head.SKM_Ironmail_M_Strong_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Ironmail/SKM_Ironmail_M_Strong_Chest.SKM_Ironmail_M_Strong_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Ironmail/SKM_Ironmail_M_Strong_Hands.SKM_Ironmail_M_Strong_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Ironmail/SKM_Ironmail_M_Strong_Legs.SKM_Ironmail_M_Strong_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Ironmail/SKM_Ironmail_M_Head.SKM_Ironmail_M_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Ironmail/SKM_Ironmail_M_Chest.SKM_Ironmail_M_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Ironmail/SKM_Ironmail_M_Hands.SKM_Ironmail_M_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Ironmail/SKM_Ironmail_M_Legs.SKM_Ironmail_M_Legs"
         },
         "F_Lean": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Ironmail/SKM_Ironmail_F_Lean_Head.SKM_Ironmail_F_Lean_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Ironmail/SKM_Ironmail_F_Lean_Chest.SKM_Ironmail_F_Lean_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Ironmail/SKM_Ironmail_F_Lean_Hands.SKM_Ironmail_F_Lean_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Ironmail/SKM_Ironmail_F_Lean_Legs.SKM_Ironmail_F_Lean_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Ironmail/SKM_Ironmail_F_Head.SKM_Ironmail_F_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Ironmail/SKM_Ironmail_F_Chest.SKM_Ironmail_F_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Ironmail/SKM_Ironmail_F_Hands.SKM_Ironmail_F_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Ironmail/SKM_Ironmail_F_Legs.SKM_Ironmail_F_Legs"
         },
         "F_Athletic": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Ironmail/SKM_Ironmail_F_Athletic_Head.SKM_Ironmail_F_Athletic_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Ironmail/SKM_Ironmail_F_Athletic_Chest.SKM_Ironmail_F_Athletic_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Ironmail/SKM_Ironmail_F_Athletic_Hands.SKM_Ironmail_F_Athletic_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Ironmail/SKM_Ironmail_F_Athletic_Legs.SKM_Ironmail_F_Athletic_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Ironmail/SKM_Ironmail_F_Head.SKM_Ironmail_F_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Ironmail/SKM_Ironmail_F_Chest.SKM_Ironmail_F_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Ironmail/SKM_Ironmail_F_Hands.SKM_Ironmail_F_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Ironmail/SKM_Ironmail_F_Legs.SKM_Ironmail_F_Legs"
         },
         "F_Strong": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Ironmail/SKM_Ironmail_F_Strong_Head.SKM_Ironmail_F_Strong_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Ironmail/SKM_Ironmail_F_Strong_Chest.SKM_Ironmail_F_Strong_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Ironmail/SKM_Ironmail_F_Strong_Hands.SKM_Ironmail_F_Strong_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Ironmail/SKM_Ironmail_F_Strong_Legs.SKM_Ironmail_F_Strong_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Ironmail/SKM_Ironmail_F_Head.SKM_Ironmail_F_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Ironmail/SKM_Ironmail_F_Chest.SKM_Ironmail_F_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Ironmail/SKM_Ironmail_F_Hands.SKM_Ironmail_F_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Ironmail/SKM_Ironmail_F_Legs.SKM_Ironmail_F_Legs"
         }
       },
       "hide": {
         "m": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Masks/T_Hide_Ironmail_M_Head.T_Hide_Ironmail_M_Head",
           "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Masks/T_Hide_Ironmail_M_Chest.T_Hide_Ironmail_M_Chest",
           "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Masks/T_Hide_Ironmail_M_Hands.T_Hide_Ironmail_M_Hands",
           "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Masks/T_Hide_Ironmail_M_Legs.T_Hide_Ironmail_M_Legs"
         },
         "f": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Masks/T_Hide_Ironmail_F_Head.T_Hide_Ironmail_F_Head",
           "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Masks/T_Hide_Ironmail_F_Chest.T_Hide_Ironmail_F_Chest",
           "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Masks/T_Hide_Ironmail_F_Hands.T_Hide_Ironmail_F_Hands",
           "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Masks/T_Hide_Ironmail_F_Legs.T_Hide_Ironmail_F_Legs"
         }
+      },
+      "hem": {
+        "m": [79.8, 111.1, 9.2, 84.8],
+        "f": [76, 101.8, 9.7, 80.9]
       }
     },
     "forgeplate": {
@@ -2085,40 +2083,40 @@
       "hidesHair": true,
       "meshes": {
         "M_Lean": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Forgeplate/SKM_Forgeplate_M_Lean_Head.SKM_Forgeplate_M_Lean_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Forgeplate/SKM_Forgeplate_M_Lean_Chest.SKM_Forgeplate_M_Lean_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Forgeplate/SKM_Forgeplate_M_Lean_Hands.SKM_Forgeplate_M_Lean_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Forgeplate/SKM_Forgeplate_M_Lean_Legs.SKM_Forgeplate_M_Lean_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Forgeplate/SKM_Forgeplate_M_Head.SKM_Forgeplate_M_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Forgeplate/SKM_Forgeplate_M_Chest.SKM_Forgeplate_M_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Forgeplate/SKM_Forgeplate_M_Hands.SKM_Forgeplate_M_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Forgeplate/SKM_Forgeplate_M_Legs.SKM_Forgeplate_M_Legs"
         },
         "M_Athletic": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Forgeplate/SKM_Forgeplate_M_Athletic_Head.SKM_Forgeplate_M_Athletic_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Forgeplate/SKM_Forgeplate_M_Athletic_Chest.SKM_Forgeplate_M_Athletic_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Forgeplate/SKM_Forgeplate_M_Athletic_Hands.SKM_Forgeplate_M_Athletic_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Forgeplate/SKM_Forgeplate_M_Athletic_Legs.SKM_Forgeplate_M_Athletic_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Forgeplate/SKM_Forgeplate_M_Head.SKM_Forgeplate_M_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Forgeplate/SKM_Forgeplate_M_Chest.SKM_Forgeplate_M_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Forgeplate/SKM_Forgeplate_M_Hands.SKM_Forgeplate_M_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Forgeplate/SKM_Forgeplate_M_Legs.SKM_Forgeplate_M_Legs"
         },
         "M_Strong": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Forgeplate/SKM_Forgeplate_M_Strong_Head.SKM_Forgeplate_M_Strong_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Forgeplate/SKM_Forgeplate_M_Strong_Chest.SKM_Forgeplate_M_Strong_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Forgeplate/SKM_Forgeplate_M_Strong_Hands.SKM_Forgeplate_M_Strong_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Forgeplate/SKM_Forgeplate_M_Strong_Legs.SKM_Forgeplate_M_Strong_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Forgeplate/SKM_Forgeplate_M_Head.SKM_Forgeplate_M_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Forgeplate/SKM_Forgeplate_M_Chest.SKM_Forgeplate_M_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Forgeplate/SKM_Forgeplate_M_Hands.SKM_Forgeplate_M_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Forgeplate/SKM_Forgeplate_M_Legs.SKM_Forgeplate_M_Legs"
         },
         "F_Lean": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Forgeplate/SKM_Forgeplate_F_Lean_Head.SKM_Forgeplate_F_Lean_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Forgeplate/SKM_Forgeplate_F_Lean_Chest.SKM_Forgeplate_F_Lean_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Forgeplate/SKM_Forgeplate_F_Lean_Hands.SKM_Forgeplate_F_Lean_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Forgeplate/SKM_Forgeplate_F_Lean_Legs.SKM_Forgeplate_F_Lean_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Forgeplate/SKM_Forgeplate_F_Head.SKM_Forgeplate_F_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Forgeplate/SKM_Forgeplate_F_Chest.SKM_Forgeplate_F_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Forgeplate/SKM_Forgeplate_F_Hands.SKM_Forgeplate_F_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Forgeplate/SKM_Forgeplate_F_Legs.SKM_Forgeplate_F_Legs"
         },
         "F_Athletic": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Forgeplate/SKM_Forgeplate_F_Athletic_Head.SKM_Forgeplate_F_Athletic_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Forgeplate/SKM_Forgeplate_F_Athletic_Chest.SKM_Forgeplate_F_Athletic_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Forgeplate/SKM_Forgeplate_F_Athletic_Hands.SKM_Forgeplate_F_Athletic_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Forgeplate/SKM_Forgeplate_F_Athletic_Legs.SKM_Forgeplate_F_Athletic_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Forgeplate/SKM_Forgeplate_F_Head.SKM_Forgeplate_F_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Forgeplate/SKM_Forgeplate_F_Chest.SKM_Forgeplate_F_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Forgeplate/SKM_Forgeplate_F_Hands.SKM_Forgeplate_F_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Forgeplate/SKM_Forgeplate_F_Legs.SKM_Forgeplate_F_Legs"
         },
         "F_Strong": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Forgeplate/SKM_Forgeplate_F_Strong_Head.SKM_Forgeplate_F_Strong_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Forgeplate/SKM_Forgeplate_F_Strong_Chest.SKM_Forgeplate_F_Strong_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Forgeplate/SKM_Forgeplate_F_Strong_Hands.SKM_Forgeplate_F_Strong_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Forgeplate/SKM_Forgeplate_F_Strong_Legs.SKM_Forgeplate_F_Strong_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Forgeplate/SKM_Forgeplate_F_Head.SKM_Forgeplate_F_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Forgeplate/SKM_Forgeplate_F_Chest.SKM_Forgeplate_F_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Forgeplate/SKM_Forgeplate_F_Hands.SKM_Forgeplate_F_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Forgeplate/SKM_Forgeplate_F_Legs.SKM_Forgeplate_F_Legs"
         }
       },
       "hide": {
@@ -2139,40 +2137,40 @@
       "hidesHair": true,
       "meshes": {
         "M_Lean": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Stormweave/SKM_Stormweave_M_Lean_Head.SKM_Stormweave_M_Lean_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Stormweave/SKM_Stormweave_M_Lean_Chest.SKM_Stormweave_M_Lean_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Stormweave/SKM_Stormweave_M_Lean_Hands.SKM_Stormweave_M_Lean_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Stormweave/SKM_Stormweave_M_Lean_Legs.SKM_Stormweave_M_Lean_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Stormweave/SKM_Stormweave_M_Head.SKM_Stormweave_M_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Stormweave/SKM_Stormweave_M_Chest.SKM_Stormweave_M_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Stormweave/SKM_Stormweave_M_Hands.SKM_Stormweave_M_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Stormweave/SKM_Stormweave_M_Legs.SKM_Stormweave_M_Legs"
         },
         "M_Athletic": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Stormweave/SKM_Stormweave_M_Athletic_Head.SKM_Stormweave_M_Athletic_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Stormweave/SKM_Stormweave_M_Athletic_Chest.SKM_Stormweave_M_Athletic_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Stormweave/SKM_Stormweave_M_Athletic_Hands.SKM_Stormweave_M_Athletic_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Stormweave/SKM_Stormweave_M_Athletic_Legs.SKM_Stormweave_M_Athletic_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Stormweave/SKM_Stormweave_M_Head.SKM_Stormweave_M_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Stormweave/SKM_Stormweave_M_Chest.SKM_Stormweave_M_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Stormweave/SKM_Stormweave_M_Hands.SKM_Stormweave_M_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Stormweave/SKM_Stormweave_M_Legs.SKM_Stormweave_M_Legs"
         },
         "M_Strong": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Stormweave/SKM_Stormweave_M_Strong_Head.SKM_Stormweave_M_Strong_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Stormweave/SKM_Stormweave_M_Strong_Chest.SKM_Stormweave_M_Strong_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Stormweave/SKM_Stormweave_M_Strong_Hands.SKM_Stormweave_M_Strong_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Stormweave/SKM_Stormweave_M_Strong_Legs.SKM_Stormweave_M_Strong_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Stormweave/SKM_Stormweave_M_Head.SKM_Stormweave_M_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Stormweave/SKM_Stormweave_M_Chest.SKM_Stormweave_M_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Stormweave/SKM_Stormweave_M_Hands.SKM_Stormweave_M_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Stormweave/SKM_Stormweave_M_Legs.SKM_Stormweave_M_Legs"
         },
         "F_Lean": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Stormweave/SKM_Stormweave_F_Lean_Head.SKM_Stormweave_F_Lean_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Stormweave/SKM_Stormweave_F_Lean_Chest.SKM_Stormweave_F_Lean_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Stormweave/SKM_Stormweave_F_Lean_Hands.SKM_Stormweave_F_Lean_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Stormweave/SKM_Stormweave_F_Lean_Legs.SKM_Stormweave_F_Lean_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Stormweave/SKM_Stormweave_F_Head.SKM_Stormweave_F_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Stormweave/SKM_Stormweave_F_Chest.SKM_Stormweave_F_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Stormweave/SKM_Stormweave_F_Hands.SKM_Stormweave_F_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Stormweave/SKM_Stormweave_F_Legs.SKM_Stormweave_F_Legs"
         },
         "F_Athletic": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Stormweave/SKM_Stormweave_F_Athletic_Head.SKM_Stormweave_F_Athletic_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Stormweave/SKM_Stormweave_F_Athletic_Chest.SKM_Stormweave_F_Athletic_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Stormweave/SKM_Stormweave_F_Athletic_Hands.SKM_Stormweave_F_Athletic_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Stormweave/SKM_Stormweave_F_Athletic_Legs.SKM_Stormweave_F_Athletic_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Stormweave/SKM_Stormweave_F_Head.SKM_Stormweave_F_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Stormweave/SKM_Stormweave_F_Chest.SKM_Stormweave_F_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Stormweave/SKM_Stormweave_F_Hands.SKM_Stormweave_F_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Stormweave/SKM_Stormweave_F_Legs.SKM_Stormweave_F_Legs"
         },
         "F_Strong": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Stormweave/SKM_Stormweave_F_Strong_Head.SKM_Stormweave_F_Strong_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Stormweave/SKM_Stormweave_F_Strong_Chest.SKM_Stormweave_F_Strong_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Stormweave/SKM_Stormweave_F_Strong_Hands.SKM_Stormweave_F_Strong_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Stormweave/SKM_Stormweave_F_Strong_Legs.SKM_Stormweave_F_Strong_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Stormweave/SKM_Stormweave_F_Head.SKM_Stormweave_F_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Stormweave/SKM_Stormweave_F_Chest.SKM_Stormweave_F_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Stormweave/SKM_Stormweave_F_Hands.SKM_Stormweave_F_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Stormweave/SKM_Stormweave_F_Legs.SKM_Stormweave_F_Legs"
         }
       },
       "hide": {
@@ -2186,47 +2184,51 @@
           "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Masks/T_Hide_Stormweave_F_Hands.T_Hide_Stormweave_F_Hands",
           "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Masks/T_Hide_Stormweave_F_Legs.T_Hide_Stormweave_F_Legs"
         }
+      },
+      "hem": {
+        "m": [57.4, 111.1, 9.2, 84.8],
+        "f": [53.5, 101.8, 9.7, 80.9]
       }
     },
     "dunewrap": {
       "tier": 5,
-      "hidesHair": false,
+      "hidesHair": true,
       "meshes": {
         "M_Lean": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Dunewrap/SKM_Dunewrap_M_Lean_Head.SKM_Dunewrap_M_Lean_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Dunewrap/SKM_Dunewrap_M_Lean_Chest.SKM_Dunewrap_M_Lean_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Dunewrap/SKM_Dunewrap_M_Lean_Hands.SKM_Dunewrap_M_Lean_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Dunewrap/SKM_Dunewrap_M_Lean_Legs.SKM_Dunewrap_M_Lean_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Dunewrap/SKM_Dunewrap_M_Head.SKM_Dunewrap_M_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Dunewrap/SKM_Dunewrap_M_Chest.SKM_Dunewrap_M_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Dunewrap/SKM_Dunewrap_M_Hands.SKM_Dunewrap_M_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Dunewrap/SKM_Dunewrap_M_Legs.SKM_Dunewrap_M_Legs"
         },
         "M_Athletic": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Dunewrap/SKM_Dunewrap_M_Athletic_Head.SKM_Dunewrap_M_Athletic_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Dunewrap/SKM_Dunewrap_M_Athletic_Chest.SKM_Dunewrap_M_Athletic_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Dunewrap/SKM_Dunewrap_M_Athletic_Hands.SKM_Dunewrap_M_Athletic_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Dunewrap/SKM_Dunewrap_M_Athletic_Legs.SKM_Dunewrap_M_Athletic_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Dunewrap/SKM_Dunewrap_M_Head.SKM_Dunewrap_M_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Dunewrap/SKM_Dunewrap_M_Chest.SKM_Dunewrap_M_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Dunewrap/SKM_Dunewrap_M_Hands.SKM_Dunewrap_M_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Dunewrap/SKM_Dunewrap_M_Legs.SKM_Dunewrap_M_Legs"
         },
         "M_Strong": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Dunewrap/SKM_Dunewrap_M_Strong_Head.SKM_Dunewrap_M_Strong_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Dunewrap/SKM_Dunewrap_M_Strong_Chest.SKM_Dunewrap_M_Strong_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Dunewrap/SKM_Dunewrap_M_Strong_Hands.SKM_Dunewrap_M_Strong_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Dunewrap/SKM_Dunewrap_M_Strong_Legs.SKM_Dunewrap_M_Strong_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Dunewrap/SKM_Dunewrap_M_Head.SKM_Dunewrap_M_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Dunewrap/SKM_Dunewrap_M_Chest.SKM_Dunewrap_M_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Dunewrap/SKM_Dunewrap_M_Hands.SKM_Dunewrap_M_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Dunewrap/SKM_Dunewrap_M_Legs.SKM_Dunewrap_M_Legs"
         },
         "F_Lean": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Dunewrap/SKM_Dunewrap_F_Lean_Head.SKM_Dunewrap_F_Lean_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Dunewrap/SKM_Dunewrap_F_Lean_Chest.SKM_Dunewrap_F_Lean_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Dunewrap/SKM_Dunewrap_F_Lean_Hands.SKM_Dunewrap_F_Lean_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Dunewrap/SKM_Dunewrap_F_Lean_Legs.SKM_Dunewrap_F_Lean_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Dunewrap/SKM_Dunewrap_F_Head.SKM_Dunewrap_F_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Dunewrap/SKM_Dunewrap_F_Chest.SKM_Dunewrap_F_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Dunewrap/SKM_Dunewrap_F_Hands.SKM_Dunewrap_F_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Dunewrap/SKM_Dunewrap_F_Legs.SKM_Dunewrap_F_Legs"
         },
         "F_Athletic": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Dunewrap/SKM_Dunewrap_F_Athletic_Head.SKM_Dunewrap_F_Athletic_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Dunewrap/SKM_Dunewrap_F_Athletic_Chest.SKM_Dunewrap_F_Athletic_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Dunewrap/SKM_Dunewrap_F_Athletic_Hands.SKM_Dunewrap_F_Athletic_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Dunewrap/SKM_Dunewrap_F_Athletic_Legs.SKM_Dunewrap_F_Athletic_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Dunewrap/SKM_Dunewrap_F_Head.SKM_Dunewrap_F_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Dunewrap/SKM_Dunewrap_F_Chest.SKM_Dunewrap_F_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Dunewrap/SKM_Dunewrap_F_Hands.SKM_Dunewrap_F_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Dunewrap/SKM_Dunewrap_F_Legs.SKM_Dunewrap_F_Legs"
         },
         "F_Strong": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Dunewrap/SKM_Dunewrap_F_Strong_Head.SKM_Dunewrap_F_Strong_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Dunewrap/SKM_Dunewrap_F_Strong_Chest.SKM_Dunewrap_F_Strong_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Dunewrap/SKM_Dunewrap_F_Strong_Hands.SKM_Dunewrap_F_Strong_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Dunewrap/SKM_Dunewrap_F_Strong_Legs.SKM_Dunewrap_F_Strong_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Dunewrap/SKM_Dunewrap_F_Head.SKM_Dunewrap_F_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Dunewrap/SKM_Dunewrap_F_Chest.SKM_Dunewrap_F_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Dunewrap/SKM_Dunewrap_F_Hands.SKM_Dunewrap_F_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Dunewrap/SKM_Dunewrap_F_Legs.SKM_Dunewrap_F_Legs"
         }
       },
       "hide": {
@@ -2244,43 +2246,43 @@
     },
     "heartguard": {
       "tier": 5,
-      "hidesHair": false,
+      "hidesHair": true,
       "meshes": {
         "M_Lean": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Heartguard/SKM_Heartguard_M_Lean_Head.SKM_Heartguard_M_Lean_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Heartguard/SKM_Heartguard_M_Lean_Chest.SKM_Heartguard_M_Lean_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Heartguard/SKM_Heartguard_M_Lean_Hands.SKM_Heartguard_M_Lean_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Heartguard/SKM_Heartguard_M_Lean_Legs.SKM_Heartguard_M_Lean_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Heartguard/SKM_Heartguard_M_Head.SKM_Heartguard_M_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Heartguard/SKM_Heartguard_M_Chest.SKM_Heartguard_M_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Heartguard/SKM_Heartguard_M_Hands.SKM_Heartguard_M_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Heartguard/SKM_Heartguard_M_Legs.SKM_Heartguard_M_Legs"
         },
         "M_Athletic": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Heartguard/SKM_Heartguard_M_Athletic_Head.SKM_Heartguard_M_Athletic_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Heartguard/SKM_Heartguard_M_Athletic_Chest.SKM_Heartguard_M_Athletic_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Heartguard/SKM_Heartguard_M_Athletic_Hands.SKM_Heartguard_M_Athletic_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Heartguard/SKM_Heartguard_M_Athletic_Legs.SKM_Heartguard_M_Athletic_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Heartguard/SKM_Heartguard_M_Head.SKM_Heartguard_M_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Heartguard/SKM_Heartguard_M_Chest.SKM_Heartguard_M_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Heartguard/SKM_Heartguard_M_Hands.SKM_Heartguard_M_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Heartguard/SKM_Heartguard_M_Legs.SKM_Heartguard_M_Legs"
         },
         "M_Strong": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Heartguard/SKM_Heartguard_M_Strong_Head.SKM_Heartguard_M_Strong_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Heartguard/SKM_Heartguard_M_Strong_Chest.SKM_Heartguard_M_Strong_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Heartguard/SKM_Heartguard_M_Strong_Hands.SKM_Heartguard_M_Strong_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Heartguard/SKM_Heartguard_M_Strong_Legs.SKM_Heartguard_M_Strong_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Heartguard/SKM_Heartguard_M_Head.SKM_Heartguard_M_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Heartguard/SKM_Heartguard_M_Chest.SKM_Heartguard_M_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Heartguard/SKM_Heartguard_M_Hands.SKM_Heartguard_M_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Heartguard/SKM_Heartguard_M_Legs.SKM_Heartguard_M_Legs"
         },
         "F_Lean": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Heartguard/SKM_Heartguard_F_Lean_Head.SKM_Heartguard_F_Lean_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Heartguard/SKM_Heartguard_F_Lean_Chest.SKM_Heartguard_F_Lean_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Heartguard/SKM_Heartguard_F_Lean_Hands.SKM_Heartguard_F_Lean_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Heartguard/SKM_Heartguard_F_Lean_Legs.SKM_Heartguard_F_Lean_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Heartguard/SKM_Heartguard_F_Head.SKM_Heartguard_F_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Heartguard/SKM_Heartguard_F_Chest.SKM_Heartguard_F_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Heartguard/SKM_Heartguard_F_Hands.SKM_Heartguard_F_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Heartguard/SKM_Heartguard_F_Legs.SKM_Heartguard_F_Legs"
         },
         "F_Athletic": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Heartguard/SKM_Heartguard_F_Athletic_Head.SKM_Heartguard_F_Athletic_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Heartguard/SKM_Heartguard_F_Athletic_Chest.SKM_Heartguard_F_Athletic_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Heartguard/SKM_Heartguard_F_Athletic_Hands.SKM_Heartguard_F_Athletic_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Heartguard/SKM_Heartguard_F_Athletic_Legs.SKM_Heartguard_F_Athletic_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Heartguard/SKM_Heartguard_F_Head.SKM_Heartguard_F_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Heartguard/SKM_Heartguard_F_Chest.SKM_Heartguard_F_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Heartguard/SKM_Heartguard_F_Hands.SKM_Heartguard_F_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Heartguard/SKM_Heartguard_F_Legs.SKM_Heartguard_F_Legs"
         },
         "F_Strong": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Heartguard/SKM_Heartguard_F_Strong_Head.SKM_Heartguard_F_Strong_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Heartguard/SKM_Heartguard_F_Strong_Chest.SKM_Heartguard_F_Strong_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Heartguard/SKM_Heartguard_F_Strong_Hands.SKM_Heartguard_F_Strong_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Heartguard/SKM_Heartguard_F_Strong_Legs.SKM_Heartguard_F_Strong_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Heartguard/SKM_Heartguard_F_Head.SKM_Heartguard_F_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Heartguard/SKM_Heartguard_F_Chest.SKM_Heartguard_F_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Heartguard/SKM_Heartguard_F_Hands.SKM_Heartguard_F_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Heartguard/SKM_Heartguard_F_Legs.SKM_Heartguard_F_Legs"
         }
       },
       "hide": {
@@ -2298,43 +2300,43 @@
     },
     "skysilk": {
       "tier": 5,
-      "hidesHair": false,
+      "hidesHair": true,
       "meshes": {
         "M_Lean": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Skysilk/SKM_Skysilk_M_Lean_Head.SKM_Skysilk_M_Lean_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Skysilk/SKM_Skysilk_M_Lean_Chest.SKM_Skysilk_M_Lean_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Skysilk/SKM_Skysilk_M_Lean_Hands.SKM_Skysilk_M_Lean_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Skysilk/SKM_Skysilk_M_Lean_Legs.SKM_Skysilk_M_Lean_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Skysilk/SKM_Skysilk_M_Head.SKM_Skysilk_M_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Skysilk/SKM_Skysilk_M_Chest.SKM_Skysilk_M_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Skysilk/SKM_Skysilk_M_Hands.SKM_Skysilk_M_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Skysilk/SKM_Skysilk_M_Legs.SKM_Skysilk_M_Legs"
         },
         "M_Athletic": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Skysilk/SKM_Skysilk_M_Athletic_Head.SKM_Skysilk_M_Athletic_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Skysilk/SKM_Skysilk_M_Athletic_Chest.SKM_Skysilk_M_Athletic_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Skysilk/SKM_Skysilk_M_Athletic_Hands.SKM_Skysilk_M_Athletic_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Skysilk/SKM_Skysilk_M_Athletic_Legs.SKM_Skysilk_M_Athletic_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Skysilk/SKM_Skysilk_M_Head.SKM_Skysilk_M_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Skysilk/SKM_Skysilk_M_Chest.SKM_Skysilk_M_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Skysilk/SKM_Skysilk_M_Hands.SKM_Skysilk_M_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Skysilk/SKM_Skysilk_M_Legs.SKM_Skysilk_M_Legs"
         },
         "M_Strong": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Skysilk/SKM_Skysilk_M_Strong_Head.SKM_Skysilk_M_Strong_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Skysilk/SKM_Skysilk_M_Strong_Chest.SKM_Skysilk_M_Strong_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Skysilk/SKM_Skysilk_M_Strong_Hands.SKM_Skysilk_M_Strong_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Skysilk/SKM_Skysilk_M_Strong_Legs.SKM_Skysilk_M_Strong_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Skysilk/SKM_Skysilk_M_Head.SKM_Skysilk_M_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Skysilk/SKM_Skysilk_M_Chest.SKM_Skysilk_M_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Skysilk/SKM_Skysilk_M_Hands.SKM_Skysilk_M_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Skysilk/SKM_Skysilk_M_Legs.SKM_Skysilk_M_Legs"
         },
         "F_Lean": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Skysilk/SKM_Skysilk_F_Lean_Head.SKM_Skysilk_F_Lean_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Skysilk/SKM_Skysilk_F_Lean_Chest.SKM_Skysilk_F_Lean_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Skysilk/SKM_Skysilk_F_Lean_Hands.SKM_Skysilk_F_Lean_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Skysilk/SKM_Skysilk_F_Lean_Legs.SKM_Skysilk_F_Lean_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Skysilk/SKM_Skysilk_F_Head.SKM_Skysilk_F_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Skysilk/SKM_Skysilk_F_Chest.SKM_Skysilk_F_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Skysilk/SKM_Skysilk_F_Hands.SKM_Skysilk_F_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Skysilk/SKM_Skysilk_F_Legs.SKM_Skysilk_F_Legs"
         },
         "F_Athletic": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Skysilk/SKM_Skysilk_F_Athletic_Head.SKM_Skysilk_F_Athletic_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Skysilk/SKM_Skysilk_F_Athletic_Chest.SKM_Skysilk_F_Athletic_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Skysilk/SKM_Skysilk_F_Athletic_Hands.SKM_Skysilk_F_Athletic_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Skysilk/SKM_Skysilk_F_Athletic_Legs.SKM_Skysilk_F_Athletic_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Skysilk/SKM_Skysilk_F_Head.SKM_Skysilk_F_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Skysilk/SKM_Skysilk_F_Chest.SKM_Skysilk_F_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Skysilk/SKM_Skysilk_F_Hands.SKM_Skysilk_F_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Skysilk/SKM_Skysilk_F_Legs.SKM_Skysilk_F_Legs"
         },
         "F_Strong": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Skysilk/SKM_Skysilk_F_Strong_Head.SKM_Skysilk_F_Strong_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Skysilk/SKM_Skysilk_F_Strong_Chest.SKM_Skysilk_F_Strong_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Skysilk/SKM_Skysilk_F_Strong_Hands.SKM_Skysilk_F_Strong_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Skysilk/SKM_Skysilk_F_Strong_Legs.SKM_Skysilk_F_Strong_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Skysilk/SKM_Skysilk_F_Head.SKM_Skysilk_F_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Skysilk/SKM_Skysilk_F_Chest.SKM_Skysilk_F_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Skysilk/SKM_Skysilk_F_Hands.SKM_Skysilk_F_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Skysilk/SKM_Skysilk_F_Legs.SKM_Skysilk_F_Legs"
         }
       },
       "hide": {
@@ -2348,332 +2350,288 @@
           "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Masks/T_Hide_Skysilk_F_Hands.T_Hide_Skysilk_F_Hands",
           "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Masks/T_Hide_Skysilk_F_Legs.T_Hide_Skysilk_F_Legs"
         }
+      },
+      "hem": {
+        "m": [49.5, 111.1, 9.2, 84.8],
+        "f": [45.9, 101.8, 9.7, 80.9]
       }
     },
     "townwear": {
       "_comment": "Everyday clothes for townsfolk (11-22): the wardcloth or gravecloth cut in plain linen, wool and leather, no head piece (the adventurer sets showed skin windows and read as underwear on Hearthmoot's people).",
       "tier": 0,
       "hidesHair": false,
-      "shoes": { "_comment": "round 10: townsfolk went barefoot under their clothes. A turnshoe on each foot bone (WRHeroLook ApplyShoes; the mesh's colour in its vertices, M_HeldTool).", "mesh": "/Game/Art/Gen/SM_Shoe_A.SM_Shoe_A", "material": "/Game/Wildreach/Materials/M_HeldTool.M_HeldTool" },
       "meshes": {
         "M_Lean": {
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_M_Lean_Chest.SKM_Wardcloth_M_Lean_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_M_Lean_Hands.SKM_Wardcloth_M_Lean_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_M_Lean_Legs.SKM_Wardcloth_M_Lean_Legs"
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Townwear/SKM_Townwear_M_Chest.SKM_Townwear_M_Chest",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Townwear/SKM_Townwear_M_Legs.SKM_Townwear_M_Legs"
         },
         "M_Athletic": {
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_M_Athletic_Chest.SKM_Wardcloth_M_Athletic_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_M_Athletic_Hands.SKM_Wardcloth_M_Athletic_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_M_Athletic_Legs.SKM_Wardcloth_M_Athletic_Legs"
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Townwear/SKM_Townwear_M_Chest.SKM_Townwear_M_Chest",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Townwear/SKM_Townwear_M_Legs.SKM_Townwear_M_Legs"
         },
         "M_Strong": {
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_M_Strong_Chest.SKM_Wardcloth_M_Strong_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_M_Strong_Hands.SKM_Wardcloth_M_Strong_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_M_Strong_Legs.SKM_Wardcloth_M_Strong_Legs"
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Townwear/SKM_Townwear_M_Chest.SKM_Townwear_M_Chest",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Townwear/SKM_Townwear_M_Legs.SKM_Townwear_M_Legs"
         },
         "F_Lean": {
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_F_Lean_Chest.SKM_Wardcloth_F_Lean_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_F_Lean_Hands.SKM_Wardcloth_F_Lean_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_F_Lean_Legs.SKM_Wardcloth_F_Lean_Legs"
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Townwear/SKM_Townwear_F_Chest.SKM_Townwear_F_Chest",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Townwear/SKM_Townwear_F_Legs.SKM_Townwear_F_Legs"
         },
         "F_Athletic": {
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_F_Athletic_Chest.SKM_Wardcloth_F_Athletic_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_F_Athletic_Hands.SKM_Wardcloth_F_Athletic_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_F_Athletic_Legs.SKM_Wardcloth_F_Athletic_Legs"
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Townwear/SKM_Townwear_F_Chest.SKM_Townwear_F_Chest",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Townwear/SKM_Townwear_F_Legs.SKM_Townwear_F_Legs"
         },
         "F_Strong": {
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_F_Strong_Chest.SKM_Wardcloth_F_Strong_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_F_Strong_Hands.SKM_Wardcloth_F_Strong_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_F_Strong_Legs.SKM_Wardcloth_F_Strong_Legs"
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Townwear/SKM_Townwear_F_Chest.SKM_Townwear_F_Chest",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Townwear/SKM_Townwear_F_Legs.SKM_Townwear_F_Legs"
         }
       },
       "hide": {
         "m": {
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Masks/T_Hide_Wardcloth_M_Chest.T_Hide_Wardcloth_M_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Masks/T_Hide_Wardcloth_M_Hands.T_Hide_Wardcloth_M_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Masks/T_Hide_Wardcloth_M_Legs.T_Hide_Wardcloth_M_Legs"
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Masks/T_Hide_Townwear_M_Chest.T_Hide_Townwear_M_Chest",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Masks/T_Hide_Townwear_M_Legs.T_Hide_Townwear_M_Legs"
         },
         "f": {
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Masks/T_Hide_Wardcloth_F_Chest.T_Hide_Wardcloth_F_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Masks/T_Hide_Wardcloth_F_Hands.T_Hide_Wardcloth_F_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Masks/T_Hide_Wardcloth_F_Legs.T_Hide_Wardcloth_F_Legs"
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Masks/T_Hide_Townwear_F_Chest.T_Hide_Townwear_F_Chest",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Masks/T_Hide_Townwear_F_Legs.T_Hide_Townwear_F_Legs"
         }
       },
-      "materials": {
-        "Ward_Coat": "/Game/Wildreach/Characters/Hero/Outfits/Common/MI_Wool_Blue.MI_Wool_Blue",
-        "Ward_Bodice": "/Game/Wildreach/Characters/Hero/Outfits/Common/MI_Wool_Blue.MI_Wool_Blue",
-        "Ward_Leather": "/Game/Wildreach/Characters/Hero/Outfits/Common/MI_Leather.MI_Leather",
-        "Ward_Crystal": "/Game/Wildreach/Characters/Hero/Outfits/Common/MI_Leather.MI_Leather",
-        "Legs/Ward_Bodice": "/Game/Wildreach/Characters/Hero/Outfits/Common/MI_Wool_Dark.MI_Wool_Dark"
+      "hem": {
+        "m": [65.6, 111.1, 9.2, 84.8],
+        "f": [61.8, 101.8, 9.7, 80.9]
       }
     },
     "townwear_b": {
       "_comment": "Everyday clothes for townsfolk (11-22): the wardcloth or gravecloth cut in plain linen, wool and leather, no head piece (the adventurer sets showed skin windows and read as underwear on Hearthmoot's people).",
       "tier": 0,
       "hidesHair": false,
-      "shoes": { "_comment": "round 10: townsfolk went barefoot under their clothes. A turnshoe on each foot bone (WRHeroLook ApplyShoes; the mesh's colour in its vertices, M_HeldTool).", "mesh": "/Game/Art/Gen/SM_Shoe_A.SM_Shoe_A", "material": "/Game/Wildreach/Materials/M_HeldTool.M_HeldTool" },
       "meshes": {
         "M_Lean": {
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_M_Lean_Chest.SKM_Wardcloth_M_Lean_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_M_Lean_Hands.SKM_Wardcloth_M_Lean_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_M_Lean_Legs.SKM_Wardcloth_M_Lean_Legs"
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Townwork/SKM_Townwork_M_Chest.SKM_Townwork_M_Chest",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Townwork/SKM_Townwork_M_Legs.SKM_Townwork_M_Legs"
         },
         "M_Athletic": {
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_M_Athletic_Chest.SKM_Wardcloth_M_Athletic_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_M_Athletic_Hands.SKM_Wardcloth_M_Athletic_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_M_Athletic_Legs.SKM_Wardcloth_M_Athletic_Legs"
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Townwork/SKM_Townwork_M_Chest.SKM_Townwork_M_Chest",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Townwork/SKM_Townwork_M_Legs.SKM_Townwork_M_Legs"
         },
         "M_Strong": {
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_M_Strong_Chest.SKM_Wardcloth_M_Strong_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_M_Strong_Hands.SKM_Wardcloth_M_Strong_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_M_Strong_Legs.SKM_Wardcloth_M_Strong_Legs"
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Townwork/SKM_Townwork_M_Chest.SKM_Townwork_M_Chest",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Townwork/SKM_Townwork_M_Legs.SKM_Townwork_M_Legs"
         },
         "F_Lean": {
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_F_Lean_Chest.SKM_Wardcloth_F_Lean_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_F_Lean_Hands.SKM_Wardcloth_F_Lean_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_F_Lean_Legs.SKM_Wardcloth_F_Lean_Legs"
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Townwork/SKM_Townwork_F_Chest.SKM_Townwork_F_Chest",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Townwork/SKM_Townwork_F_Legs.SKM_Townwork_F_Legs"
         },
         "F_Athletic": {
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_F_Athletic_Chest.SKM_Wardcloth_F_Athletic_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_F_Athletic_Hands.SKM_Wardcloth_F_Athletic_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_F_Athletic_Legs.SKM_Wardcloth_F_Athletic_Legs"
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Townwork/SKM_Townwork_F_Chest.SKM_Townwork_F_Chest",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Townwork/SKM_Townwork_F_Legs.SKM_Townwork_F_Legs"
         },
         "F_Strong": {
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_F_Strong_Chest.SKM_Wardcloth_F_Strong_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_F_Strong_Hands.SKM_Wardcloth_F_Strong_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_F_Strong_Legs.SKM_Wardcloth_F_Strong_Legs"
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Townwork/SKM_Townwork_F_Chest.SKM_Townwork_F_Chest",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Townwork/SKM_Townwork_F_Legs.SKM_Townwork_F_Legs"
         }
       },
       "hide": {
         "m": {
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Masks/T_Hide_Wardcloth_M_Chest.T_Hide_Wardcloth_M_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Masks/T_Hide_Wardcloth_M_Hands.T_Hide_Wardcloth_M_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Masks/T_Hide_Wardcloth_M_Legs.T_Hide_Wardcloth_M_Legs"
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Masks/T_Hide_Townwork_M_Chest.T_Hide_Townwork_M_Chest",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Masks/T_Hide_Townwork_M_Legs.T_Hide_Townwork_M_Legs"
         },
         "f": {
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Masks/T_Hide_Wardcloth_F_Chest.T_Hide_Wardcloth_F_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Masks/T_Hide_Wardcloth_F_Hands.T_Hide_Wardcloth_F_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Masks/T_Hide_Wardcloth_F_Legs.T_Hide_Wardcloth_F_Legs"
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Masks/T_Hide_Townwork_F_Chest.T_Hide_Townwork_F_Chest",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Masks/T_Hide_Townwork_F_Legs.T_Hide_Townwork_F_Legs"
         }
       },
       "materials": {
-        "Ward_Coat": "/Game/Wildreach/Characters/Hero/Outfits/Common/MI_Hide_Dark.MI_Hide_Dark",
-        "Ward_Bodice": "/Game/Wildreach/Characters/Hero/Outfits/Common/MI_Hide_Dark.MI_Hide_Dark",
-        "Ward_Leather": "/Game/Wildreach/Characters/Hero/Outfits/Common/MI_Leather.MI_Leather",
-        "Ward_Crystal": "/Game/Wildreach/Characters/Hero/Outfits/Common/MI_Leather.MI_Leather",
-        "Legs/Ward_Bodice": "/Game/Wildreach/Characters/Hero/Outfits/Common/MI_Wool_Brown.MI_Wool_Brown"
+        "town_coat": "/Game/Wildreach/Characters/Hero/Outfits/Tailor/MI_town_coat_brown.MI_town_coat_brown"
       }
     },
     "townwear_c": {
       "_comment": "Everyday clothes for townsfolk (11-22): the wardcloth or gravecloth cut in plain linen, wool and leather, no head piece (the adventurer sets showed skin windows and read as underwear on Hearthmoot's people).",
       "tier": 0,
       "hidesHair": false,
-      "shoes": { "_comment": "round 10: townsfolk went barefoot under their clothes. A turnshoe on each foot bone (WRHeroLook ApplyShoes; the mesh's colour in its vertices, M_HeldTool).", "mesh": "/Game/Art/Gen/SM_Shoe_A.SM_Shoe_A", "material": "/Game/Wildreach/Materials/M_HeldTool.M_HeldTool" },
       "meshes": {
         "M_Lean": {
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_M_Lean_Chest.SKM_Wardcloth_M_Lean_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_M_Lean_Hands.SKM_Wardcloth_M_Lean_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_M_Lean_Legs.SKM_Wardcloth_M_Lean_Legs"
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Townwear/SKM_Townwear_M_Chest.SKM_Townwear_M_Chest",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Townwear/SKM_Townwear_M_Legs.SKM_Townwear_M_Legs"
         },
         "M_Athletic": {
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_M_Athletic_Chest.SKM_Wardcloth_M_Athletic_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_M_Athletic_Hands.SKM_Wardcloth_M_Athletic_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_M_Athletic_Legs.SKM_Wardcloth_M_Athletic_Legs"
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Townwear/SKM_Townwear_M_Chest.SKM_Townwear_M_Chest",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Townwear/SKM_Townwear_M_Legs.SKM_Townwear_M_Legs"
         },
         "M_Strong": {
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_M_Strong_Chest.SKM_Wardcloth_M_Strong_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_M_Strong_Hands.SKM_Wardcloth_M_Strong_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_M_Strong_Legs.SKM_Wardcloth_M_Strong_Legs"
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Townwear/SKM_Townwear_M_Chest.SKM_Townwear_M_Chest",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Townwear/SKM_Townwear_M_Legs.SKM_Townwear_M_Legs"
         },
         "F_Lean": {
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_F_Lean_Chest.SKM_Wardcloth_F_Lean_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_F_Lean_Hands.SKM_Wardcloth_F_Lean_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_F_Lean_Legs.SKM_Wardcloth_F_Lean_Legs"
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Townwear/SKM_Townwear_F_Chest.SKM_Townwear_F_Chest",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Townwear/SKM_Townwear_F_Legs.SKM_Townwear_F_Legs"
         },
         "F_Athletic": {
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_F_Athletic_Chest.SKM_Wardcloth_F_Athletic_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_F_Athletic_Hands.SKM_Wardcloth_F_Athletic_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_F_Athletic_Legs.SKM_Wardcloth_F_Athletic_Legs"
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Townwear/SKM_Townwear_F_Chest.SKM_Townwear_F_Chest",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Townwear/SKM_Townwear_F_Legs.SKM_Townwear_F_Legs"
         },
         "F_Strong": {
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_F_Strong_Chest.SKM_Wardcloth_F_Strong_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_F_Strong_Hands.SKM_Wardcloth_F_Strong_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_F_Strong_Legs.SKM_Wardcloth_F_Strong_Legs"
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Townwear/SKM_Townwear_F_Chest.SKM_Townwear_F_Chest",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Townwear/SKM_Townwear_F_Legs.SKM_Townwear_F_Legs"
         }
       },
       "hide": {
         "m": {
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Masks/T_Hide_Wardcloth_M_Chest.T_Hide_Wardcloth_M_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Masks/T_Hide_Wardcloth_M_Hands.T_Hide_Wardcloth_M_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Masks/T_Hide_Wardcloth_M_Legs.T_Hide_Wardcloth_M_Legs"
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Masks/T_Hide_Townwear_M_Chest.T_Hide_Townwear_M_Chest",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Masks/T_Hide_Townwear_M_Legs.T_Hide_Townwear_M_Legs"
         },
         "f": {
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Masks/T_Hide_Wardcloth_F_Chest.T_Hide_Wardcloth_F_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Masks/T_Hide_Wardcloth_F_Hands.T_Hide_Wardcloth_F_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Masks/T_Hide_Wardcloth_F_Legs.T_Hide_Wardcloth_F_Legs"
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Masks/T_Hide_Townwear_F_Chest.T_Hide_Townwear_F_Chest",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Masks/T_Hide_Townwear_F_Legs.T_Hide_Townwear_F_Legs"
         }
       },
+      "hem": {
+        "m": [65.6, 111.1, 9.2, 84.8],
+        "f": [61.8, 101.8, 9.7, 80.9]
+      },
       "materials": {
-        "Ward_Coat": "/Game/Wildreach/Characters/Hero/Outfits/Common/MI_Wool_Russet.MI_Wool_Russet",
-        "Ward_Bodice": "/Game/Wildreach/Characters/Hero/Outfits/Common/MI_Wool_Russet.MI_Wool_Russet",
-        "Ward_Leather": "/Game/Wildreach/Characters/Hero/Outfits/Common/MI_Rawhide.MI_Rawhide",
-        "Ward_Crystal": "/Game/Wildreach/Characters/Hero/Outfits/Common/MI_Rawhide.MI_Rawhide",
-        "Legs/Ward_Bodice": "/Game/Wildreach/Characters/Hero/Outfits/Common/MI_Wool_Dark.MI_Wool_Dark"
+        "town_coat": "/Game/Wildreach/Characters/Hero/Outfits/Tailor/MI_town_coat_russet.MI_town_coat_russet",
+        "town_hose": "/Game/Wildreach/Characters/Hero/Outfits/Tailor/MI_town_hose_grey.MI_town_hose_grey",
+        "town_shirt": "/Game/Wildreach/Characters/Hero/Outfits/Tailor/MI_town_shirt_ochre.MI_town_shirt_ochre"
       }
     },
     "towngown": {
       "_comment": "Everyday clothes for townsfolk (11-22): the wardcloth or gravecloth cut in plain linen, wool and leather, no head piece (the adventurer sets showed skin windows and read as underwear on Hearthmoot's people).",
       "tier": 0,
       "hidesHair": false,
-      "shoes": { "_comment": "round 10: townsfolk went barefoot under their clothes. A turnshoe on each foot bone (WRHeroLook ApplyShoes; the mesh's colour in its vertices, M_HeldTool).", "mesh": "/Game/Art/Gen/SM_Shoe_A.SM_Shoe_A", "material": "/Game/Wildreach/Materials/M_HeldTool.M_HeldTool" },
       "meshes": {
         "M_Lean": {
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Gravecloth/SKM_Gravecloth_M_Lean_Chest.SKM_Gravecloth_M_Lean_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Gravecloth/SKM_Gravecloth_M_Lean_Hands.SKM_Gravecloth_M_Lean_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Gravecloth/SKM_Gravecloth_M_Lean_Legs.SKM_Gravecloth_M_Lean_Legs"
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Towngown/SKM_Towngown_M_Chest.SKM_Towngown_M_Chest",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Towngown/SKM_Towngown_M_Legs.SKM_Towngown_M_Legs"
         },
         "M_Athletic": {
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Gravecloth/SKM_Gravecloth_M_Athletic_Chest.SKM_Gravecloth_M_Athletic_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Gravecloth/SKM_Gravecloth_M_Athletic_Hands.SKM_Gravecloth_M_Athletic_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Gravecloth/SKM_Gravecloth_M_Athletic_Legs.SKM_Gravecloth_M_Athletic_Legs"
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Towngown/SKM_Towngown_M_Chest.SKM_Towngown_M_Chest",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Towngown/SKM_Towngown_M_Legs.SKM_Towngown_M_Legs"
         },
         "M_Strong": {
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Gravecloth/SKM_Gravecloth_M_Strong_Chest.SKM_Gravecloth_M_Strong_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Gravecloth/SKM_Gravecloth_M_Strong_Hands.SKM_Gravecloth_M_Strong_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Gravecloth/SKM_Gravecloth_M_Strong_Legs.SKM_Gravecloth_M_Strong_Legs"
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Towngown/SKM_Towngown_M_Chest.SKM_Towngown_M_Chest",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Towngown/SKM_Towngown_M_Legs.SKM_Towngown_M_Legs"
         },
         "F_Lean": {
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Gravecloth/SKM_Gravecloth_F_Lean_Chest.SKM_Gravecloth_F_Lean_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Gravecloth/SKM_Gravecloth_F_Lean_Hands.SKM_Gravecloth_F_Lean_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Gravecloth/SKM_Gravecloth_F_Lean_Legs.SKM_Gravecloth_F_Lean_Legs"
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Towngown/SKM_Towngown_F_Chest.SKM_Towngown_F_Chest",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Towngown/SKM_Towngown_F_Legs.SKM_Towngown_F_Legs"
         },
         "F_Athletic": {
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Gravecloth/SKM_Gravecloth_F_Athletic_Chest.SKM_Gravecloth_F_Athletic_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Gravecloth/SKM_Gravecloth_F_Athletic_Hands.SKM_Gravecloth_F_Athletic_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Gravecloth/SKM_Gravecloth_F_Athletic_Legs.SKM_Gravecloth_F_Athletic_Legs"
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Towngown/SKM_Towngown_F_Chest.SKM_Towngown_F_Chest",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Towngown/SKM_Towngown_F_Legs.SKM_Towngown_F_Legs"
         },
         "F_Strong": {
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Gravecloth/SKM_Gravecloth_F_Strong_Chest.SKM_Gravecloth_F_Strong_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Gravecloth/SKM_Gravecloth_F_Strong_Hands.SKM_Gravecloth_F_Strong_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Gravecloth/SKM_Gravecloth_F_Strong_Legs.SKM_Gravecloth_F_Strong_Legs"
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Towngown/SKM_Towngown_F_Chest.SKM_Towngown_F_Chest",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Towngown/SKM_Towngown_F_Legs.SKM_Towngown_F_Legs"
         }
       },
       "hide": {
         "m": {
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Masks/T_Hide_Gravecloth_M_Chest.T_Hide_Gravecloth_M_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Masks/T_Hide_Gravecloth_M_Hands.T_Hide_Gravecloth_M_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Masks/T_Hide_Gravecloth_M_Legs.T_Hide_Gravecloth_M_Legs"
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Masks/T_Hide_Towngown_M_Chest.T_Hide_Towngown_M_Chest",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Masks/T_Hide_Towngown_M_Legs.T_Hide_Towngown_M_Legs"
         },
         "f": {
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Masks/T_Hide_Gravecloth_F_Chest.T_Hide_Gravecloth_F_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Masks/T_Hide_Gravecloth_F_Hands.T_Hide_Gravecloth_F_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Masks/T_Hide_Gravecloth_F_Legs.T_Hide_Gravecloth_F_Legs"
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Masks/T_Hide_Towngown_F_Chest.T_Hide_Towngown_F_Chest",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Masks/T_Hide_Towngown_F_Legs.T_Hide_Towngown_F_Legs"
         }
       },
+      "hem": {
+        "m": [7.9, 111.1, 9.2, 84.8],
+        "f": [8.4, 101.8, 9.7, 80.9]
+      },
       "materials": {
-        "Grave_Coat": "/Game/Wildreach/Characters/Hero/Outfits/Common/MI_Wool_Green.MI_Wool_Green",
-        "Grave_Shroud": "/Game/Wildreach/Characters/Hero/Outfits/Common/MI_Wool_Green.MI_Wool_Green",
-        "Grave_Bone": "/Game/Wildreach/Characters/Hero/Outfits/Common/MI_Leather.MI_Leather",
-        "Grave_Soul": "/Game/Wildreach/Characters/Hero/Outfits/Common/MI_Leather.MI_Leather",
-        "Leather": "/Game/Wildreach/Characters/Hero/Outfits/Common/MI_Leather.MI_Leather"
+        "town_coat": "/Game/Wildreach/Characters/Hero/Outfits/Tailor/MI_town_coat_green.MI_town_coat_green"
       }
     },
     "towngown_b": {
       "_comment": "Everyday clothes for townsfolk (11-22): the wardcloth or gravecloth cut in plain linen, wool and leather, no head piece (the adventurer sets showed skin windows and read as underwear on Hearthmoot's people).",
       "tier": 0,
       "hidesHair": false,
-      "shoes": { "_comment": "round 10: townsfolk went barefoot under their clothes. A turnshoe on each foot bone (WRHeroLook ApplyShoes; the mesh's colour in its vertices, M_HeldTool).", "mesh": "/Game/Art/Gen/SM_Shoe_A.SM_Shoe_A", "material": "/Game/Wildreach/Materials/M_HeldTool.M_HeldTool" },
       "meshes": {
         "M_Lean": {
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Gravecloth/SKM_Gravecloth_M_Lean_Chest.SKM_Gravecloth_M_Lean_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Gravecloth/SKM_Gravecloth_M_Lean_Hands.SKM_Gravecloth_M_Lean_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Gravecloth/SKM_Gravecloth_M_Lean_Legs.SKM_Gravecloth_M_Lean_Legs"
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Towngown/SKM_Towngown_M_Chest.SKM_Towngown_M_Chest",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Towngown/SKM_Towngown_M_Legs.SKM_Towngown_M_Legs"
         },
         "M_Athletic": {
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Gravecloth/SKM_Gravecloth_M_Athletic_Chest.SKM_Gravecloth_M_Athletic_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Gravecloth/SKM_Gravecloth_M_Athletic_Hands.SKM_Gravecloth_M_Athletic_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Gravecloth/SKM_Gravecloth_M_Athletic_Legs.SKM_Gravecloth_M_Athletic_Legs"
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Towngown/SKM_Towngown_M_Chest.SKM_Towngown_M_Chest",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Towngown/SKM_Towngown_M_Legs.SKM_Towngown_M_Legs"
         },
         "M_Strong": {
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Gravecloth/SKM_Gravecloth_M_Strong_Chest.SKM_Gravecloth_M_Strong_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Gravecloth/SKM_Gravecloth_M_Strong_Hands.SKM_Gravecloth_M_Strong_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Gravecloth/SKM_Gravecloth_M_Strong_Legs.SKM_Gravecloth_M_Strong_Legs"
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Towngown/SKM_Towngown_M_Chest.SKM_Towngown_M_Chest",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Towngown/SKM_Towngown_M_Legs.SKM_Towngown_M_Legs"
         },
         "F_Lean": {
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Gravecloth/SKM_Gravecloth_F_Lean_Chest.SKM_Gravecloth_F_Lean_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Gravecloth/SKM_Gravecloth_F_Lean_Hands.SKM_Gravecloth_F_Lean_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Gravecloth/SKM_Gravecloth_F_Lean_Legs.SKM_Gravecloth_F_Lean_Legs"
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Towngown/SKM_Towngown_F_Chest.SKM_Towngown_F_Chest",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Towngown/SKM_Towngown_F_Legs.SKM_Towngown_F_Legs"
         },
         "F_Athletic": {
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Gravecloth/SKM_Gravecloth_F_Athletic_Chest.SKM_Gravecloth_F_Athletic_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Gravecloth/SKM_Gravecloth_F_Athletic_Hands.SKM_Gravecloth_F_Athletic_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Gravecloth/SKM_Gravecloth_F_Athletic_Legs.SKM_Gravecloth_F_Athletic_Legs"
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Towngown/SKM_Towngown_F_Chest.SKM_Towngown_F_Chest",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Towngown/SKM_Towngown_F_Legs.SKM_Towngown_F_Legs"
         },
         "F_Strong": {
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Gravecloth/SKM_Gravecloth_F_Strong_Chest.SKM_Gravecloth_F_Strong_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Gravecloth/SKM_Gravecloth_F_Strong_Hands.SKM_Gravecloth_F_Strong_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Gravecloth/SKM_Gravecloth_F_Strong_Legs.SKM_Gravecloth_F_Strong_Legs"
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Towngown/SKM_Towngown_F_Chest.SKM_Towngown_F_Chest",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Towngown/SKM_Towngown_F_Legs.SKM_Towngown_F_Legs"
         }
       },
       "hide": {
         "m": {
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Masks/T_Hide_Gravecloth_M_Chest.T_Hide_Gravecloth_M_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Masks/T_Hide_Gravecloth_M_Hands.T_Hide_Gravecloth_M_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Masks/T_Hide_Gravecloth_M_Legs.T_Hide_Gravecloth_M_Legs"
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Masks/T_Hide_Towngown_M_Chest.T_Hide_Towngown_M_Chest",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Masks/T_Hide_Towngown_M_Legs.T_Hide_Towngown_M_Legs"
         },
         "f": {
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Masks/T_Hide_Gravecloth_F_Chest.T_Hide_Gravecloth_F_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Masks/T_Hide_Gravecloth_F_Hands.T_Hide_Gravecloth_F_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Masks/T_Hide_Gravecloth_F_Legs.T_Hide_Gravecloth_F_Legs"
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Masks/T_Hide_Towngown_F_Chest.T_Hide_Towngown_F_Chest",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Masks/T_Hide_Towngown_F_Legs.T_Hide_Towngown_F_Legs"
         }
       },
+      "hem": {
+        "m": [7.9, 111.1, 9.2, 84.8],
+        "f": [8.4, 101.8, 9.7, 80.9]
+      },
       "materials": {
-        "Grave_Coat": "/Game/Wildreach/Characters/Hero/Outfits/Common/MI_Hide.MI_Hide",
-        "Grave_Shroud": "/Game/Wildreach/Characters/Hero/Outfits/Common/MI_Hide.MI_Hide",
-        "Grave_Bone": "/Game/Wildreach/Characters/Hero/Outfits/Common/MI_Leather.MI_Leather",
-        "Grave_Soul": "/Game/Wildreach/Characters/Hero/Outfits/Common/MI_Leather.MI_Leather",
-        "Leather": "/Game/Wildreach/Characters/Hero/Outfits/Common/MI_Leather.MI_Leather"
+        "town_coat": "/Game/Wildreach/Characters/Hero/Outfits/Tailor/MI_town_coat_plum.MI_town_coat_plum",
+        "town_wrap": "/Game/Wildreach/Characters/Hero/Outfits/Tailor/MI_town_wrap_red.MI_town_wrap_red",
+        "town_apron": "/Game/Wildreach/Characters/Hero/Outfits/Tailor/MI_town_apron_linen.MI_town_apron_linen"
       }
     },
     "wardcloth": {
       "tier": 5,
-      "hidesHair": false,
+      "hidesHair": true,
       "meshes": {
         "M_Lean": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_M_Lean_Head.SKM_Wardcloth_M_Lean_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_M_Lean_Chest.SKM_Wardcloth_M_Lean_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_M_Lean_Hands.SKM_Wardcloth_M_Lean_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_M_Lean_Legs.SKM_Wardcloth_M_Lean_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_M_Head.SKM_Wardcloth_M_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_M_Chest.SKM_Wardcloth_M_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_M_Hands.SKM_Wardcloth_M_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_M_Legs.SKM_Wardcloth_M_Legs"
         },
         "M_Athletic": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_M_Athletic_Head.SKM_Wardcloth_M_Athletic_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_M_Athletic_Chest.SKM_Wardcloth_M_Athletic_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_M_Athletic_Hands.SKM_Wardcloth_M_Athletic_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_M_Athletic_Legs.SKM_Wardcloth_M_Athletic_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_M_Head.SKM_Wardcloth_M_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_M_Chest.SKM_Wardcloth_M_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_M_Hands.SKM_Wardcloth_M_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_M_Legs.SKM_Wardcloth_M_Legs"
         },
         "M_Strong": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_M_Strong_Head.SKM_Wardcloth_M_Strong_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_M_Strong_Chest.SKM_Wardcloth_M_Strong_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_M_Strong_Hands.SKM_Wardcloth_M_Strong_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_M_Strong_Legs.SKM_Wardcloth_M_Strong_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_M_Head.SKM_Wardcloth_M_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_M_Chest.SKM_Wardcloth_M_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_M_Hands.SKM_Wardcloth_M_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_M_Legs.SKM_Wardcloth_M_Legs"
         },
         "F_Lean": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_F_Lean_Head.SKM_Wardcloth_F_Lean_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_F_Lean_Chest.SKM_Wardcloth_F_Lean_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_F_Lean_Hands.SKM_Wardcloth_F_Lean_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_F_Lean_Legs.SKM_Wardcloth_F_Lean_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_F_Head.SKM_Wardcloth_F_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_F_Chest.SKM_Wardcloth_F_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_F_Hands.SKM_Wardcloth_F_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_F_Legs.SKM_Wardcloth_F_Legs"
         },
         "F_Athletic": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_F_Athletic_Head.SKM_Wardcloth_F_Athletic_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_F_Athletic_Chest.SKM_Wardcloth_F_Athletic_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_F_Athletic_Hands.SKM_Wardcloth_F_Athletic_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_F_Athletic_Legs.SKM_Wardcloth_F_Athletic_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_F_Head.SKM_Wardcloth_F_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_F_Chest.SKM_Wardcloth_F_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_F_Hands.SKM_Wardcloth_F_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_F_Legs.SKM_Wardcloth_F_Legs"
         },
         "F_Strong": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_F_Strong_Head.SKM_Wardcloth_F_Strong_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_F_Strong_Chest.SKM_Wardcloth_F_Strong_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_F_Strong_Hands.SKM_Wardcloth_F_Strong_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_F_Strong_Legs.SKM_Wardcloth_F_Strong_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_F_Head.SKM_Wardcloth_F_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_F_Chest.SKM_Wardcloth_F_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_F_Hands.SKM_Wardcloth_F_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Wardcloth/SKM_Wardcloth_F_Legs.SKM_Wardcloth_F_Legs"
         }
       },
       "hide": {
@@ -2687,6 +2645,10 @@
           "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Masks/T_Hide_Wardcloth_F_Hands.T_Hide_Wardcloth_F_Hands",
           "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Masks/T_Hide_Wardcloth_F_Legs.T_Hide_Wardcloth_F_Legs"
         }
+      },
+      "hem": {
+        "m": [33.4, 111.1, 9.2, 84.8],
+        "f": [29.7, 101.8, 9.7, 80.9]
       }
     },
     "rimeguard": {
@@ -2694,40 +2656,40 @@
       "hidesHair": true,
       "meshes": {
         "M_Lean": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Rimeguard/SKM_Rimeguard_M_Lean_Head.SKM_Rimeguard_M_Lean_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Rimeguard/SKM_Rimeguard_M_Lean_Chest.SKM_Rimeguard_M_Lean_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Rimeguard/SKM_Rimeguard_M_Lean_Hands.SKM_Rimeguard_M_Lean_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Rimeguard/SKM_Rimeguard_M_Lean_Legs.SKM_Rimeguard_M_Lean_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Rimeguard/SKM_Rimeguard_M_Head.SKM_Rimeguard_M_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Rimeguard/SKM_Rimeguard_M_Chest.SKM_Rimeguard_M_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Rimeguard/SKM_Rimeguard_M_Hands.SKM_Rimeguard_M_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Rimeguard/SKM_Rimeguard_M_Legs.SKM_Rimeguard_M_Legs"
         },
         "M_Athletic": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Rimeguard/SKM_Rimeguard_M_Athletic_Head.SKM_Rimeguard_M_Athletic_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Rimeguard/SKM_Rimeguard_M_Athletic_Chest.SKM_Rimeguard_M_Athletic_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Rimeguard/SKM_Rimeguard_M_Athletic_Hands.SKM_Rimeguard_M_Athletic_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Rimeguard/SKM_Rimeguard_M_Athletic_Legs.SKM_Rimeguard_M_Athletic_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Rimeguard/SKM_Rimeguard_M_Head.SKM_Rimeguard_M_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Rimeguard/SKM_Rimeguard_M_Chest.SKM_Rimeguard_M_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Rimeguard/SKM_Rimeguard_M_Hands.SKM_Rimeguard_M_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Rimeguard/SKM_Rimeguard_M_Legs.SKM_Rimeguard_M_Legs"
         },
         "M_Strong": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Rimeguard/SKM_Rimeguard_M_Strong_Head.SKM_Rimeguard_M_Strong_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Rimeguard/SKM_Rimeguard_M_Strong_Chest.SKM_Rimeguard_M_Strong_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Rimeguard/SKM_Rimeguard_M_Strong_Hands.SKM_Rimeguard_M_Strong_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Rimeguard/SKM_Rimeguard_M_Strong_Legs.SKM_Rimeguard_M_Strong_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Rimeguard/SKM_Rimeguard_M_Head.SKM_Rimeguard_M_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Rimeguard/SKM_Rimeguard_M_Chest.SKM_Rimeguard_M_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Rimeguard/SKM_Rimeguard_M_Hands.SKM_Rimeguard_M_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Rimeguard/SKM_Rimeguard_M_Legs.SKM_Rimeguard_M_Legs"
         },
         "F_Lean": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Rimeguard/SKM_Rimeguard_F_Lean_Head.SKM_Rimeguard_F_Lean_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Rimeguard/SKM_Rimeguard_F_Lean_Chest.SKM_Rimeguard_F_Lean_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Rimeguard/SKM_Rimeguard_F_Lean_Hands.SKM_Rimeguard_F_Lean_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Rimeguard/SKM_Rimeguard_F_Lean_Legs.SKM_Rimeguard_F_Lean_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Rimeguard/SKM_Rimeguard_F_Head.SKM_Rimeguard_F_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Rimeguard/SKM_Rimeguard_F_Chest.SKM_Rimeguard_F_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Rimeguard/SKM_Rimeguard_F_Hands.SKM_Rimeguard_F_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Rimeguard/SKM_Rimeguard_F_Legs.SKM_Rimeguard_F_Legs"
         },
         "F_Athletic": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Rimeguard/SKM_Rimeguard_F_Athletic_Head.SKM_Rimeguard_F_Athletic_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Rimeguard/SKM_Rimeguard_F_Athletic_Chest.SKM_Rimeguard_F_Athletic_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Rimeguard/SKM_Rimeguard_F_Athletic_Hands.SKM_Rimeguard_F_Athletic_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Rimeguard/SKM_Rimeguard_F_Athletic_Legs.SKM_Rimeguard_F_Athletic_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Rimeguard/SKM_Rimeguard_F_Head.SKM_Rimeguard_F_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Rimeguard/SKM_Rimeguard_F_Chest.SKM_Rimeguard_F_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Rimeguard/SKM_Rimeguard_F_Hands.SKM_Rimeguard_F_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Rimeguard/SKM_Rimeguard_F_Legs.SKM_Rimeguard_F_Legs"
         },
         "F_Strong": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Rimeguard/SKM_Rimeguard_F_Strong_Head.SKM_Rimeguard_F_Strong_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Rimeguard/SKM_Rimeguard_F_Strong_Chest.SKM_Rimeguard_F_Strong_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Rimeguard/SKM_Rimeguard_F_Strong_Hands.SKM_Rimeguard_F_Strong_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Rimeguard/SKM_Rimeguard_F_Strong_Legs.SKM_Rimeguard_F_Strong_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Rimeguard/SKM_Rimeguard_F_Head.SKM_Rimeguard_F_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Rimeguard/SKM_Rimeguard_F_Chest.SKM_Rimeguard_F_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Rimeguard/SKM_Rimeguard_F_Hands.SKM_Rimeguard_F_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Rimeguard/SKM_Rimeguard_F_Legs.SKM_Rimeguard_F_Legs"
         }
       },
       "hide": {
@@ -2748,40 +2710,40 @@
       "hidesHair": true,
       "meshes": {
         "M_Lean": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Mirehide/SKM_Mirehide_M_Lean_Head.SKM_Mirehide_M_Lean_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Mirehide/SKM_Mirehide_M_Lean_Chest.SKM_Mirehide_M_Lean_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Mirehide/SKM_Mirehide_M_Lean_Hands.SKM_Mirehide_M_Lean_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Mirehide/SKM_Mirehide_M_Lean_Legs.SKM_Mirehide_M_Lean_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Mirehide/SKM_Mirehide_M_Head.SKM_Mirehide_M_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Mirehide/SKM_Mirehide_M_Chest.SKM_Mirehide_M_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Mirehide/SKM_Mirehide_M_Hands.SKM_Mirehide_M_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Mirehide/SKM_Mirehide_M_Legs.SKM_Mirehide_M_Legs"
         },
         "M_Athletic": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Mirehide/SKM_Mirehide_M_Athletic_Head.SKM_Mirehide_M_Athletic_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Mirehide/SKM_Mirehide_M_Athletic_Chest.SKM_Mirehide_M_Athletic_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Mirehide/SKM_Mirehide_M_Athletic_Hands.SKM_Mirehide_M_Athletic_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Mirehide/SKM_Mirehide_M_Athletic_Legs.SKM_Mirehide_M_Athletic_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Mirehide/SKM_Mirehide_M_Head.SKM_Mirehide_M_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Mirehide/SKM_Mirehide_M_Chest.SKM_Mirehide_M_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Mirehide/SKM_Mirehide_M_Hands.SKM_Mirehide_M_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Mirehide/SKM_Mirehide_M_Legs.SKM_Mirehide_M_Legs"
         },
         "M_Strong": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Mirehide/SKM_Mirehide_M_Strong_Head.SKM_Mirehide_M_Strong_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Mirehide/SKM_Mirehide_M_Strong_Chest.SKM_Mirehide_M_Strong_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Mirehide/SKM_Mirehide_M_Strong_Hands.SKM_Mirehide_M_Strong_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Mirehide/SKM_Mirehide_M_Strong_Legs.SKM_Mirehide_M_Strong_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Mirehide/SKM_Mirehide_M_Head.SKM_Mirehide_M_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Mirehide/SKM_Mirehide_M_Chest.SKM_Mirehide_M_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Mirehide/SKM_Mirehide_M_Hands.SKM_Mirehide_M_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Mirehide/SKM_Mirehide_M_Legs.SKM_Mirehide_M_Legs"
         },
         "F_Lean": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Mirehide/SKM_Mirehide_F_Lean_Head.SKM_Mirehide_F_Lean_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Mirehide/SKM_Mirehide_F_Lean_Chest.SKM_Mirehide_F_Lean_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Mirehide/SKM_Mirehide_F_Lean_Hands.SKM_Mirehide_F_Lean_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Mirehide/SKM_Mirehide_F_Lean_Legs.SKM_Mirehide_F_Lean_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Mirehide/SKM_Mirehide_F_Head.SKM_Mirehide_F_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Mirehide/SKM_Mirehide_F_Chest.SKM_Mirehide_F_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Mirehide/SKM_Mirehide_F_Hands.SKM_Mirehide_F_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Mirehide/SKM_Mirehide_F_Legs.SKM_Mirehide_F_Legs"
         },
         "F_Athletic": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Mirehide/SKM_Mirehide_F_Athletic_Head.SKM_Mirehide_F_Athletic_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Mirehide/SKM_Mirehide_F_Athletic_Chest.SKM_Mirehide_F_Athletic_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Mirehide/SKM_Mirehide_F_Athletic_Hands.SKM_Mirehide_F_Athletic_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Mirehide/SKM_Mirehide_F_Athletic_Legs.SKM_Mirehide_F_Athletic_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Mirehide/SKM_Mirehide_F_Head.SKM_Mirehide_F_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Mirehide/SKM_Mirehide_F_Chest.SKM_Mirehide_F_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Mirehide/SKM_Mirehide_F_Hands.SKM_Mirehide_F_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Mirehide/SKM_Mirehide_F_Legs.SKM_Mirehide_F_Legs"
         },
         "F_Strong": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Mirehide/SKM_Mirehide_F_Strong_Head.SKM_Mirehide_F_Strong_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Mirehide/SKM_Mirehide_F_Strong_Chest.SKM_Mirehide_F_Strong_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Mirehide/SKM_Mirehide_F_Strong_Hands.SKM_Mirehide_F_Strong_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Mirehide/SKM_Mirehide_F_Strong_Legs.SKM_Mirehide_F_Strong_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Mirehide/SKM_Mirehide_F_Head.SKM_Mirehide_F_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Mirehide/SKM_Mirehide_F_Chest.SKM_Mirehide_F_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Mirehide/SKM_Mirehide_F_Hands.SKM_Mirehide_F_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Mirehide/SKM_Mirehide_F_Legs.SKM_Mirehide_F_Legs"
         }
       },
       "hide": {
@@ -2795,6 +2757,10 @@
           "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Masks/T_Hide_Mirehide_F_Hands.T_Hide_Mirehide_F_Hands",
           "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Masks/T_Hide_Mirehide_F_Legs.T_Hide_Mirehide_F_Legs"
         }
+      },
+      "hem": {
+        "m": [42, 111.1, 9.2, 84.8],
+        "f": [38.2, 101.8, 9.7, 80.9]
       }
     },
     "reefmail": {
@@ -2802,40 +2768,40 @@
       "hidesHair": true,
       "meshes": {
         "M_Lean": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Reefmail/SKM_Reefmail_M_Lean_Head.SKM_Reefmail_M_Lean_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Reefmail/SKM_Reefmail_M_Lean_Chest.SKM_Reefmail_M_Lean_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Reefmail/SKM_Reefmail_M_Lean_Hands.SKM_Reefmail_M_Lean_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Reefmail/SKM_Reefmail_M_Lean_Legs.SKM_Reefmail_M_Lean_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Reefmail/SKM_Reefmail_M_Head.SKM_Reefmail_M_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Reefmail/SKM_Reefmail_M_Chest.SKM_Reefmail_M_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Reefmail/SKM_Reefmail_M_Hands.SKM_Reefmail_M_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Reefmail/SKM_Reefmail_M_Legs.SKM_Reefmail_M_Legs"
         },
         "M_Athletic": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Reefmail/SKM_Reefmail_M_Athletic_Head.SKM_Reefmail_M_Athletic_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Reefmail/SKM_Reefmail_M_Athletic_Chest.SKM_Reefmail_M_Athletic_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Reefmail/SKM_Reefmail_M_Athletic_Hands.SKM_Reefmail_M_Athletic_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Reefmail/SKM_Reefmail_M_Athletic_Legs.SKM_Reefmail_M_Athletic_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Reefmail/SKM_Reefmail_M_Head.SKM_Reefmail_M_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Reefmail/SKM_Reefmail_M_Chest.SKM_Reefmail_M_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Reefmail/SKM_Reefmail_M_Hands.SKM_Reefmail_M_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Reefmail/SKM_Reefmail_M_Legs.SKM_Reefmail_M_Legs"
         },
         "M_Strong": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Reefmail/SKM_Reefmail_M_Strong_Head.SKM_Reefmail_M_Strong_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Reefmail/SKM_Reefmail_M_Strong_Chest.SKM_Reefmail_M_Strong_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Reefmail/SKM_Reefmail_M_Strong_Hands.SKM_Reefmail_M_Strong_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Reefmail/SKM_Reefmail_M_Strong_Legs.SKM_Reefmail_M_Strong_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Reefmail/SKM_Reefmail_M_Head.SKM_Reefmail_M_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Reefmail/SKM_Reefmail_M_Chest.SKM_Reefmail_M_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Reefmail/SKM_Reefmail_M_Hands.SKM_Reefmail_M_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Reefmail/SKM_Reefmail_M_Legs.SKM_Reefmail_M_Legs"
         },
         "F_Lean": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Reefmail/SKM_Reefmail_F_Lean_Head.SKM_Reefmail_F_Lean_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Reefmail/SKM_Reefmail_F_Lean_Chest.SKM_Reefmail_F_Lean_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Reefmail/SKM_Reefmail_F_Lean_Hands.SKM_Reefmail_F_Lean_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Reefmail/SKM_Reefmail_F_Lean_Legs.SKM_Reefmail_F_Lean_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Reefmail/SKM_Reefmail_F_Head.SKM_Reefmail_F_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Reefmail/SKM_Reefmail_F_Chest.SKM_Reefmail_F_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Reefmail/SKM_Reefmail_F_Hands.SKM_Reefmail_F_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Reefmail/SKM_Reefmail_F_Legs.SKM_Reefmail_F_Legs"
         },
         "F_Athletic": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Reefmail/SKM_Reefmail_F_Athletic_Head.SKM_Reefmail_F_Athletic_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Reefmail/SKM_Reefmail_F_Athletic_Chest.SKM_Reefmail_F_Athletic_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Reefmail/SKM_Reefmail_F_Athletic_Hands.SKM_Reefmail_F_Athletic_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Reefmail/SKM_Reefmail_F_Athletic_Legs.SKM_Reefmail_F_Athletic_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Reefmail/SKM_Reefmail_F_Head.SKM_Reefmail_F_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Reefmail/SKM_Reefmail_F_Chest.SKM_Reefmail_F_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Reefmail/SKM_Reefmail_F_Hands.SKM_Reefmail_F_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Reefmail/SKM_Reefmail_F_Legs.SKM_Reefmail_F_Legs"
         },
         "F_Strong": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Reefmail/SKM_Reefmail_F_Strong_Head.SKM_Reefmail_F_Strong_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Reefmail/SKM_Reefmail_F_Strong_Chest.SKM_Reefmail_F_Strong_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Reefmail/SKM_Reefmail_F_Strong_Hands.SKM_Reefmail_F_Strong_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Reefmail/SKM_Reefmail_F_Strong_Legs.SKM_Reefmail_F_Strong_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Reefmail/SKM_Reefmail_F_Head.SKM_Reefmail_F_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Reefmail/SKM_Reefmail_F_Chest.SKM_Reefmail_F_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Reefmail/SKM_Reefmail_F_Hands.SKM_Reefmail_F_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Reefmail/SKM_Reefmail_F_Legs.SKM_Reefmail_F_Legs"
         }
       },
       "hide": {
@@ -2856,40 +2822,40 @@
       "hidesHair": true,
       "meshes": {
         "M_Lean": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Gravecloth/SKM_Gravecloth_M_Lean_Head.SKM_Gravecloth_M_Lean_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Gravecloth/SKM_Gravecloth_M_Lean_Chest.SKM_Gravecloth_M_Lean_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Gravecloth/SKM_Gravecloth_M_Lean_Hands.SKM_Gravecloth_M_Lean_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Gravecloth/SKM_Gravecloth_M_Lean_Legs.SKM_Gravecloth_M_Lean_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Gravecloth/SKM_Gravecloth_M_Head.SKM_Gravecloth_M_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Gravecloth/SKM_Gravecloth_M_Chest.SKM_Gravecloth_M_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Gravecloth/SKM_Gravecloth_M_Hands.SKM_Gravecloth_M_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Gravecloth/SKM_Gravecloth_M_Legs.SKM_Gravecloth_M_Legs"
         },
         "M_Athletic": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Gravecloth/SKM_Gravecloth_M_Athletic_Head.SKM_Gravecloth_M_Athletic_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Gravecloth/SKM_Gravecloth_M_Athletic_Chest.SKM_Gravecloth_M_Athletic_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Gravecloth/SKM_Gravecloth_M_Athletic_Hands.SKM_Gravecloth_M_Athletic_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Gravecloth/SKM_Gravecloth_M_Athletic_Legs.SKM_Gravecloth_M_Athletic_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Gravecloth/SKM_Gravecloth_M_Head.SKM_Gravecloth_M_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Gravecloth/SKM_Gravecloth_M_Chest.SKM_Gravecloth_M_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Gravecloth/SKM_Gravecloth_M_Hands.SKM_Gravecloth_M_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Gravecloth/SKM_Gravecloth_M_Legs.SKM_Gravecloth_M_Legs"
         },
         "M_Strong": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Gravecloth/SKM_Gravecloth_M_Strong_Head.SKM_Gravecloth_M_Strong_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Gravecloth/SKM_Gravecloth_M_Strong_Chest.SKM_Gravecloth_M_Strong_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Gravecloth/SKM_Gravecloth_M_Strong_Hands.SKM_Gravecloth_M_Strong_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Gravecloth/SKM_Gravecloth_M_Strong_Legs.SKM_Gravecloth_M_Strong_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Gravecloth/SKM_Gravecloth_M_Head.SKM_Gravecloth_M_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Gravecloth/SKM_Gravecloth_M_Chest.SKM_Gravecloth_M_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Gravecloth/SKM_Gravecloth_M_Hands.SKM_Gravecloth_M_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Gravecloth/SKM_Gravecloth_M_Legs.SKM_Gravecloth_M_Legs"
         },
         "F_Lean": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Gravecloth/SKM_Gravecloth_F_Lean_Head.SKM_Gravecloth_F_Lean_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Gravecloth/SKM_Gravecloth_F_Lean_Chest.SKM_Gravecloth_F_Lean_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Gravecloth/SKM_Gravecloth_F_Lean_Hands.SKM_Gravecloth_F_Lean_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Gravecloth/SKM_Gravecloth_F_Lean_Legs.SKM_Gravecloth_F_Lean_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Gravecloth/SKM_Gravecloth_F_Head.SKM_Gravecloth_F_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Gravecloth/SKM_Gravecloth_F_Chest.SKM_Gravecloth_F_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Gravecloth/SKM_Gravecloth_F_Hands.SKM_Gravecloth_F_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Gravecloth/SKM_Gravecloth_F_Legs.SKM_Gravecloth_F_Legs"
         },
         "F_Athletic": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Gravecloth/SKM_Gravecloth_F_Athletic_Head.SKM_Gravecloth_F_Athletic_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Gravecloth/SKM_Gravecloth_F_Athletic_Chest.SKM_Gravecloth_F_Athletic_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Gravecloth/SKM_Gravecloth_F_Athletic_Hands.SKM_Gravecloth_F_Athletic_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Gravecloth/SKM_Gravecloth_F_Athletic_Legs.SKM_Gravecloth_F_Athletic_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Gravecloth/SKM_Gravecloth_F_Head.SKM_Gravecloth_F_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Gravecloth/SKM_Gravecloth_F_Chest.SKM_Gravecloth_F_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Gravecloth/SKM_Gravecloth_F_Hands.SKM_Gravecloth_F_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Gravecloth/SKM_Gravecloth_F_Legs.SKM_Gravecloth_F_Legs"
         },
         "F_Strong": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Gravecloth/SKM_Gravecloth_F_Strong_Head.SKM_Gravecloth_F_Strong_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Gravecloth/SKM_Gravecloth_F_Strong_Chest.SKM_Gravecloth_F_Strong_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Gravecloth/SKM_Gravecloth_F_Strong_Hands.SKM_Gravecloth_F_Strong_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Gravecloth/SKM_Gravecloth_F_Strong_Legs.SKM_Gravecloth_F_Strong_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Gravecloth/SKM_Gravecloth_F_Head.SKM_Gravecloth_F_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Gravecloth/SKM_Gravecloth_F_Chest.SKM_Gravecloth_F_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Gravecloth/SKM_Gravecloth_F_Hands.SKM_Gravecloth_F_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Gravecloth/SKM_Gravecloth_F_Legs.SKM_Gravecloth_F_Legs"
         }
       },
       "hide": {
@@ -2903,6 +2869,10 @@
           "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Masks/T_Hide_Gravecloth_F_Hands.T_Hide_Gravecloth_F_Hands",
           "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Masks/T_Hide_Gravecloth_F_Legs.T_Hide_Gravecloth_F_Legs"
         }
+      },
+      "hem": {
+        "m": [42.6, 111.1, 9.2, 84.8],
+        "f": [39.5, 101.8, 9.7, 80.9]
       }
     },
     "sporeweave": {
@@ -2910,40 +2880,40 @@
       "hidesHair": true,
       "meshes": {
         "M_Lean": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Sporeweave/SKM_Sporeweave_M_Lean_Head.SKM_Sporeweave_M_Lean_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Sporeweave/SKM_Sporeweave_M_Lean_Chest.SKM_Sporeweave_M_Lean_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Sporeweave/SKM_Sporeweave_M_Lean_Hands.SKM_Sporeweave_M_Lean_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Sporeweave/SKM_Sporeweave_M_Lean_Legs.SKM_Sporeweave_M_Lean_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Sporeweave/SKM_Sporeweave_M_Head.SKM_Sporeweave_M_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Sporeweave/SKM_Sporeweave_M_Chest.SKM_Sporeweave_M_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Sporeweave/SKM_Sporeweave_M_Hands.SKM_Sporeweave_M_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Sporeweave/SKM_Sporeweave_M_Legs.SKM_Sporeweave_M_Legs"
         },
         "M_Athletic": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Sporeweave/SKM_Sporeweave_M_Athletic_Head.SKM_Sporeweave_M_Athletic_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Sporeweave/SKM_Sporeweave_M_Athletic_Chest.SKM_Sporeweave_M_Athletic_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Sporeweave/SKM_Sporeweave_M_Athletic_Hands.SKM_Sporeweave_M_Athletic_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Sporeweave/SKM_Sporeweave_M_Athletic_Legs.SKM_Sporeweave_M_Athletic_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Sporeweave/SKM_Sporeweave_M_Head.SKM_Sporeweave_M_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Sporeweave/SKM_Sporeweave_M_Chest.SKM_Sporeweave_M_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Sporeweave/SKM_Sporeweave_M_Hands.SKM_Sporeweave_M_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Sporeweave/SKM_Sporeweave_M_Legs.SKM_Sporeweave_M_Legs"
         },
         "M_Strong": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Sporeweave/SKM_Sporeweave_M_Strong_Head.SKM_Sporeweave_M_Strong_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Sporeweave/SKM_Sporeweave_M_Strong_Chest.SKM_Sporeweave_M_Strong_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Sporeweave/SKM_Sporeweave_M_Strong_Hands.SKM_Sporeweave_M_Strong_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Sporeweave/SKM_Sporeweave_M_Strong_Legs.SKM_Sporeweave_M_Strong_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Sporeweave/SKM_Sporeweave_M_Head.SKM_Sporeweave_M_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Sporeweave/SKM_Sporeweave_M_Chest.SKM_Sporeweave_M_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Sporeweave/SKM_Sporeweave_M_Hands.SKM_Sporeweave_M_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Sporeweave/SKM_Sporeweave_M_Legs.SKM_Sporeweave_M_Legs"
         },
         "F_Lean": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Sporeweave/SKM_Sporeweave_F_Lean_Head.SKM_Sporeweave_F_Lean_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Sporeweave/SKM_Sporeweave_F_Lean_Chest.SKM_Sporeweave_F_Lean_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Sporeweave/SKM_Sporeweave_F_Lean_Hands.SKM_Sporeweave_F_Lean_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Sporeweave/SKM_Sporeweave_F_Lean_Legs.SKM_Sporeweave_F_Lean_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Sporeweave/SKM_Sporeweave_F_Head.SKM_Sporeweave_F_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Sporeweave/SKM_Sporeweave_F_Chest.SKM_Sporeweave_F_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Sporeweave/SKM_Sporeweave_F_Hands.SKM_Sporeweave_F_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Sporeweave/SKM_Sporeweave_F_Legs.SKM_Sporeweave_F_Legs"
         },
         "F_Athletic": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Sporeweave/SKM_Sporeweave_F_Athletic_Head.SKM_Sporeweave_F_Athletic_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Sporeweave/SKM_Sporeweave_F_Athletic_Chest.SKM_Sporeweave_F_Athletic_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Sporeweave/SKM_Sporeweave_F_Athletic_Hands.SKM_Sporeweave_F_Athletic_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Sporeweave/SKM_Sporeweave_F_Athletic_Legs.SKM_Sporeweave_F_Athletic_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Sporeweave/SKM_Sporeweave_F_Head.SKM_Sporeweave_F_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Sporeweave/SKM_Sporeweave_F_Chest.SKM_Sporeweave_F_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Sporeweave/SKM_Sporeweave_F_Hands.SKM_Sporeweave_F_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Sporeweave/SKM_Sporeweave_F_Legs.SKM_Sporeweave_F_Legs"
         },
         "F_Strong": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Sporeweave/SKM_Sporeweave_F_Strong_Head.SKM_Sporeweave_F_Strong_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Sporeweave/SKM_Sporeweave_F_Strong_Chest.SKM_Sporeweave_F_Strong_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Sporeweave/SKM_Sporeweave_F_Strong_Hands.SKM_Sporeweave_F_Strong_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Sporeweave/SKM_Sporeweave_F_Strong_Legs.SKM_Sporeweave_F_Strong_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Sporeweave/SKM_Sporeweave_F_Head.SKM_Sporeweave_F_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Sporeweave/SKM_Sporeweave_F_Chest.SKM_Sporeweave_F_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Sporeweave/SKM_Sporeweave_F_Hands.SKM_Sporeweave_F_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Sporeweave/SKM_Sporeweave_F_Legs.SKM_Sporeweave_F_Legs"
         }
       },
       "hide": {
@@ -2957,6 +2927,10 @@
           "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Masks/T_Hide_Sporeweave_F_Hands.T_Hide_Sporeweave_F_Hands",
           "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Masks/T_Hide_Sporeweave_F_Legs.T_Hide_Sporeweave_F_Legs"
         }
+      },
+      "hem": {
+        "m": [67.1, 111.1, 9.2, 84.8],
+        "f": [63.2, 101.8, 9.7, 80.9]
       }
     },
     "hollowplate": {
@@ -2964,40 +2938,40 @@
       "hidesHair": true,
       "meshes": {
         "M_Lean": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Hollowplate/SKM_Hollowplate_M_Lean_Head.SKM_Hollowplate_M_Lean_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Hollowplate/SKM_Hollowplate_M_Lean_Chest.SKM_Hollowplate_M_Lean_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Hollowplate/SKM_Hollowplate_M_Lean_Hands.SKM_Hollowplate_M_Lean_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Hollowplate/SKM_Hollowplate_M_Lean_Legs.SKM_Hollowplate_M_Lean_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Hollowplate/SKM_Hollowplate_M_Head.SKM_Hollowplate_M_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Hollowplate/SKM_Hollowplate_M_Chest.SKM_Hollowplate_M_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Hollowplate/SKM_Hollowplate_M_Hands.SKM_Hollowplate_M_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Hollowplate/SKM_Hollowplate_M_Legs.SKM_Hollowplate_M_Legs"
         },
         "M_Athletic": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Hollowplate/SKM_Hollowplate_M_Athletic_Head.SKM_Hollowplate_M_Athletic_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Hollowplate/SKM_Hollowplate_M_Athletic_Chest.SKM_Hollowplate_M_Athletic_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Hollowplate/SKM_Hollowplate_M_Athletic_Hands.SKM_Hollowplate_M_Athletic_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Hollowplate/SKM_Hollowplate_M_Athletic_Legs.SKM_Hollowplate_M_Athletic_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Hollowplate/SKM_Hollowplate_M_Head.SKM_Hollowplate_M_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Hollowplate/SKM_Hollowplate_M_Chest.SKM_Hollowplate_M_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Hollowplate/SKM_Hollowplate_M_Hands.SKM_Hollowplate_M_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Hollowplate/SKM_Hollowplate_M_Legs.SKM_Hollowplate_M_Legs"
         },
         "M_Strong": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Hollowplate/SKM_Hollowplate_M_Strong_Head.SKM_Hollowplate_M_Strong_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Hollowplate/SKM_Hollowplate_M_Strong_Chest.SKM_Hollowplate_M_Strong_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Hollowplate/SKM_Hollowplate_M_Strong_Hands.SKM_Hollowplate_M_Strong_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Hollowplate/SKM_Hollowplate_M_Strong_Legs.SKM_Hollowplate_M_Strong_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Hollowplate/SKM_Hollowplate_M_Head.SKM_Hollowplate_M_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Hollowplate/SKM_Hollowplate_M_Chest.SKM_Hollowplate_M_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Hollowplate/SKM_Hollowplate_M_Hands.SKM_Hollowplate_M_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Hollowplate/SKM_Hollowplate_M_Legs.SKM_Hollowplate_M_Legs"
         },
         "F_Lean": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Hollowplate/SKM_Hollowplate_F_Lean_Head.SKM_Hollowplate_F_Lean_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Hollowplate/SKM_Hollowplate_F_Lean_Chest.SKM_Hollowplate_F_Lean_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Hollowplate/SKM_Hollowplate_F_Lean_Hands.SKM_Hollowplate_F_Lean_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Hollowplate/SKM_Hollowplate_F_Lean_Legs.SKM_Hollowplate_F_Lean_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Hollowplate/SKM_Hollowplate_F_Head.SKM_Hollowplate_F_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Hollowplate/SKM_Hollowplate_F_Chest.SKM_Hollowplate_F_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Hollowplate/SKM_Hollowplate_F_Hands.SKM_Hollowplate_F_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Hollowplate/SKM_Hollowplate_F_Legs.SKM_Hollowplate_F_Legs"
         },
         "F_Athletic": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Hollowplate/SKM_Hollowplate_F_Athletic_Head.SKM_Hollowplate_F_Athletic_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Hollowplate/SKM_Hollowplate_F_Athletic_Chest.SKM_Hollowplate_F_Athletic_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Hollowplate/SKM_Hollowplate_F_Athletic_Hands.SKM_Hollowplate_F_Athletic_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Hollowplate/SKM_Hollowplate_F_Athletic_Legs.SKM_Hollowplate_F_Athletic_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Hollowplate/SKM_Hollowplate_F_Head.SKM_Hollowplate_F_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Hollowplate/SKM_Hollowplate_F_Chest.SKM_Hollowplate_F_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Hollowplate/SKM_Hollowplate_F_Hands.SKM_Hollowplate_F_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Hollowplate/SKM_Hollowplate_F_Legs.SKM_Hollowplate_F_Legs"
         },
         "F_Strong": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Hollowplate/SKM_Hollowplate_F_Strong_Head.SKM_Hollowplate_F_Strong_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Hollowplate/SKM_Hollowplate_F_Strong_Chest.SKM_Hollowplate_F_Strong_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Hollowplate/SKM_Hollowplate_F_Strong_Hands.SKM_Hollowplate_F_Strong_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Hollowplate/SKM_Hollowplate_F_Strong_Legs.SKM_Hollowplate_F_Strong_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Hollowplate/SKM_Hollowplate_F_Head.SKM_Hollowplate_F_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Hollowplate/SKM_Hollowplate_F_Chest.SKM_Hollowplate_F_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Hollowplate/SKM_Hollowplate_F_Hands.SKM_Hollowplate_F_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Hollowplate/SKM_Hollowplate_F_Legs.SKM_Hollowplate_F_Legs"
         }
       },
       "hide": {
@@ -3015,43 +2989,43 @@
     },
     "cinderhide": {
       "tier": 1,
-      "hidesHair": false,
+      "hidesHair": true,
       "meshes": {
         "M_Lean": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_M_Lean_Head.SKM_Hidewear_M_Lean_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_M_Lean_Chest.SKM_Hidewear_M_Lean_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_M_Lean_Hands.SKM_Hidewear_M_Lean_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_M_Lean_Legs.SKM_Hidewear_M_Lean_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_M_Head.SKM_Hidewear_M_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_M_Chest.SKM_Hidewear_M_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_M_Hands.SKM_Hidewear_M_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_M_Legs.SKM_Hidewear_M_Legs"
         },
         "M_Athletic": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_M_Athletic_Head.SKM_Hidewear_M_Athletic_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_M_Athletic_Chest.SKM_Hidewear_M_Athletic_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_M_Athletic_Hands.SKM_Hidewear_M_Athletic_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_M_Athletic_Legs.SKM_Hidewear_M_Athletic_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_M_Head.SKM_Hidewear_M_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_M_Chest.SKM_Hidewear_M_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_M_Hands.SKM_Hidewear_M_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_M_Legs.SKM_Hidewear_M_Legs"
         },
         "M_Strong": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_M_Strong_Head.SKM_Hidewear_M_Strong_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_M_Strong_Chest.SKM_Hidewear_M_Strong_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_M_Strong_Hands.SKM_Hidewear_M_Strong_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_M_Strong_Legs.SKM_Hidewear_M_Strong_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_M_Head.SKM_Hidewear_M_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_M_Chest.SKM_Hidewear_M_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_M_Hands.SKM_Hidewear_M_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_M_Legs.SKM_Hidewear_M_Legs"
         },
         "F_Lean": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_F_Lean_Head.SKM_Hidewear_F_Lean_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_F_Lean_Chest.SKM_Hidewear_F_Lean_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_F_Lean_Hands.SKM_Hidewear_F_Lean_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_F_Lean_Legs.SKM_Hidewear_F_Lean_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_F_Head.SKM_Hidewear_F_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_F_Chest.SKM_Hidewear_F_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_F_Hands.SKM_Hidewear_F_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_F_Legs.SKM_Hidewear_F_Legs"
         },
         "F_Athletic": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_F_Athletic_Head.SKM_Hidewear_F_Athletic_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_F_Athletic_Chest.SKM_Hidewear_F_Athletic_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_F_Athletic_Hands.SKM_Hidewear_F_Athletic_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_F_Athletic_Legs.SKM_Hidewear_F_Athletic_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_F_Head.SKM_Hidewear_F_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_F_Chest.SKM_Hidewear_F_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_F_Hands.SKM_Hidewear_F_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_F_Legs.SKM_Hidewear_F_Legs"
         },
         "F_Strong": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_F_Strong_Head.SKM_Hidewear_F_Strong_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_F_Strong_Chest.SKM_Hidewear_F_Strong_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_F_Strong_Hands.SKM_Hidewear_F_Strong_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_F_Strong_Legs.SKM_Hidewear_F_Strong_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_F_Head.SKM_Hidewear_F_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_F_Chest.SKM_Hidewear_F_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_F_Hands.SKM_Hidewear_F_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_F_Legs.SKM_Hidewear_F_Legs"
         }
       },
       "hide": {
@@ -3067,50 +3041,52 @@
         }
       },
       "materials": {
-        "Hide": "/Game/Wildreach/Characters/Hero/Outfits/Common/MI_Cinderhide.MI_Cinderhide",
-        "HideFur": "/Game/Wildreach/Characters/Hero/Outfits/Common/MI_Cinderhide_Fur.MI_Cinderhide_Fur",
-        "Hide_Dark": "/Game/Wildreach/Characters/Hero/Outfits/Common/MI_Cinderhide_Dark.MI_Cinderhide_Dark"
+        "hide_soft": "/Game/Wildreach/Characters/Hero/Outfits/Tailor/MI_cinder_soft.MI_cinder_soft",
+        "hide_vest": "/Game/Wildreach/Characters/Hero/Outfits/Tailor/MI_cinder_vest.MI_cinder_vest",
+        "hide_boot": "/Game/Wildreach/Characters/Hero/Outfits/Tailor/MI_leather_scorch.MI_leather_scorch",
+        "hide_pelt": "/Game/Wildreach/Characters/Hero/Outfits/Tailor/MI_cinder_fur.MI_cinder_fur",
+        "hide_fur": "/Game/Wildreach/Characters/Hero/Outfits/Tailor/MI_cinder_fur.MI_cinder_fur"
       }
     },
     "snowhide": {
       "tier": 1,
-      "hidesHair": false,
+      "hidesHair": true,
       "meshes": {
         "M_Lean": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_M_Lean_Head.SKM_Hidewear_M_Lean_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_M_Lean_Chest.SKM_Hidewear_M_Lean_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_M_Lean_Hands.SKM_Hidewear_M_Lean_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_M_Lean_Legs.SKM_Hidewear_M_Lean_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_M_Head.SKM_Hidewear_M_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_M_Chest.SKM_Hidewear_M_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_M_Hands.SKM_Hidewear_M_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_M_Legs.SKM_Hidewear_M_Legs"
         },
         "M_Athletic": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_M_Athletic_Head.SKM_Hidewear_M_Athletic_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_M_Athletic_Chest.SKM_Hidewear_M_Athletic_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_M_Athletic_Hands.SKM_Hidewear_M_Athletic_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_M_Athletic_Legs.SKM_Hidewear_M_Athletic_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_M_Head.SKM_Hidewear_M_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_M_Chest.SKM_Hidewear_M_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_M_Hands.SKM_Hidewear_M_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_M_Legs.SKM_Hidewear_M_Legs"
         },
         "M_Strong": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_M_Strong_Head.SKM_Hidewear_M_Strong_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_M_Strong_Chest.SKM_Hidewear_M_Strong_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_M_Strong_Hands.SKM_Hidewear_M_Strong_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_M_Strong_Legs.SKM_Hidewear_M_Strong_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_M_Head.SKM_Hidewear_M_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_M_Chest.SKM_Hidewear_M_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_M_Hands.SKM_Hidewear_M_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_M_Legs.SKM_Hidewear_M_Legs"
         },
         "F_Lean": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_F_Lean_Head.SKM_Hidewear_F_Lean_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_F_Lean_Chest.SKM_Hidewear_F_Lean_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_F_Lean_Hands.SKM_Hidewear_F_Lean_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_F_Lean_Legs.SKM_Hidewear_F_Lean_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_F_Head.SKM_Hidewear_F_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_F_Chest.SKM_Hidewear_F_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_F_Hands.SKM_Hidewear_F_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_F_Legs.SKM_Hidewear_F_Legs"
         },
         "F_Athletic": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_F_Athletic_Head.SKM_Hidewear_F_Athletic_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_F_Athletic_Chest.SKM_Hidewear_F_Athletic_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_F_Athletic_Hands.SKM_Hidewear_F_Athletic_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_F_Athletic_Legs.SKM_Hidewear_F_Athletic_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_F_Head.SKM_Hidewear_F_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_F_Chest.SKM_Hidewear_F_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_F_Hands.SKM_Hidewear_F_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_F_Legs.SKM_Hidewear_F_Legs"
         },
         "F_Strong": {
-          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_F_Strong_Head.SKM_Hidewear_F_Strong_Head",
-          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_F_Strong_Chest.SKM_Hidewear_F_Strong_Chest",
-          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_F_Strong_Hands.SKM_Hidewear_F_Strong_Hands",
-          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_F_Strong_Legs.SKM_Hidewear_F_Strong_Legs"
+          "Head": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_F_Head.SKM_Hidewear_F_Head",
+          "Chest": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_F_Chest.SKM_Hidewear_F_Chest",
+          "Hands": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_F_Hands.SKM_Hidewear_F_Hands",
+          "Legs": "/Game/Wildreach/Characters/Hero/Outfits/Hidewear/SKM_Hidewear_F_Legs.SKM_Hidewear_F_Legs"
         }
       },
       "hide": {
@@ -3126,9 +3102,11 @@
         }
       },
       "materials": {
-        "Hide": "/Game/Wildreach/Characters/Hero/Outfits/Common/MI_Snowhide.MI_Snowhide",
-        "HideFur": "/Game/Wildreach/Characters/Hero/Outfits/Common/MI_Snowhide_Fur.MI_Snowhide_Fur",
-        "Hide_Dark": "/Game/Wildreach/Characters/Hero/Outfits/Common/MI_Snowhide_Dark.MI_Snowhide_Dark"
+        "hide_soft": "/Game/Wildreach/Characters/Hero/Outfits/Tailor/MI_snow_soft.MI_snow_soft",
+        "hide_vest": "/Game/Wildreach/Characters/Hero/Outfits/Tailor/MI_snow_vest.MI_snow_vest",
+        "hide_boot": "/Game/Wildreach/Characters/Hero/Outfits/Tailor/MI_leather_white.MI_leather_white",
+        "hide_pelt": "/Game/Wildreach/Characters/Hero/Outfits/Tailor/MI_fur_white.MI_fur_white",
+        "hide_fur": "/Game/Wildreach/Characters/Hero/Outfits/Tailor/MI_fur_white.MI_fur_white"
       }
     },
     "huntsmans_crown": {

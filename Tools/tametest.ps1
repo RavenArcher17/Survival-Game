@@ -24,8 +24,8 @@ $cmds = @(
 	'WRGive hunting_bow 1', 'WRGive tranq_arrow 4', 'WRGive narcotic 2', 'WRGive kibble 3',
 	'WRTeleport -1500 -5000', 'wait 1', 'WRSpawn cinderfang 1', 'WRHold 30', 'wait 1',   # rooted as it lands (a fresh one lunges at you)
 	'WREquip hunting_bow', 'wait 1', 'WRRanged 1', 'wait 1', 'WRAim 1', 'wait 1',
-	$aim, 'WRFire', 'wait 1.3', $aim, 'WRFire', 'wait 1.3', 'WRTameStat',
-	'WRGive stone_arrow 1', 'WRAmmo 1', 'wait 0.5', $aim, 'WRFire', 'wait 1', 'WRAim 0', 'WRRanged 0', 'WRTameStat',
+	$aim, 'WRFire', 'wait 1.8', $aim, 'WRFire', 'wait 1.8', 'WRTameStat',   # (drawn, then loosed)
+	'WRGive stone_arrow 1', 'WRAmmo 1', 'wait 0.5', $aim, 'WRFire', 'wait 1.6', 'WRAim 0', 'WRRanged 0', 'WRTameStat',
 	'WRGoTo cinderfang', 'wait 0.5', 'WRNarcotic', 'wait 0.5', 'WRInteract', 'wait 1', $shot, 'WRInteract', 'wait 0.5',
 	'WRTameGive kibble', 'wait 1', $shot, 'WRTameStat', 'wait 7', 'WRTameStat',
 	'WRGoTo nest kilnmite', 'wait 1', 'WRInteract', 'wait 1', 'WREquip egg_kilnmite', 'wait 2', 'WRTameStat', 'WRTeleport 900 -3300', 'wait 5', 'WRTameStat', 'WRTame aggressive',
@@ -37,7 +37,7 @@ $cmds = @(
 ) -join '|'
 
 function Start-Server($log) {
-	Start-Process $ue -ArgumentList "`"$project`" /Game/Maps/L_CombatArena -server -nullrhi -unattended -nosound -port=$Port -wrworld=tametest -wrstore=json -wrdefaultpreset=playtest $tune -abslog=`"$log`"" -PassThru -WindowStyle Hidden
+	Start-Process $ue -ArgumentList "`"$project`" /Game/Maps/L_CombatArena -server -wrtests -nullrhi -unattended -nosound -port=$Port -wrworld=tametest -wrstore=json -wrdefaultpreset=playtest $tune -abslog=`"$log`"" -PassThru -WindowStyle Hidden
 }
 $s = Start-Server "$out\server.log"
 Start-Sleep -Seconds 20

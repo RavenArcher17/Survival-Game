@@ -23,7 +23,7 @@ namespace WRForestLook
 		inline FLinearColor StoneC() { return Rgb(150, 142, 128) * 0.5f; }
 		inline FLinearColor HeartwoodC() { return Rgb(150, 92, 40) * 0.45f; }
 		inline FSurf Heartwood(float Kf = 1.f) { return FSurf::Wood(Rgb(150, 92, 40) * 0.45f * Kf); }
-		inline FSurf Shingle(float Kf = 1.f) { return FSurf::Wood(Rgb(96, 78, 60) * 0.4f * Kf); }
+		inline FSurf Shingle(float Kf = 1.f) { return FSurf::Wood(Rgb(96, 78, 60) * 0.4f * Kf).WithPattern(WRLookPattern::Shingle); }
 		inline FLinearColor FoxfireLight() { return FLinearColor(FColor(127, 224, 122)); }
 		inline FLinearColor WarmLight() { return FLinearColor(1.f, 0.6f, 0.28f); }
 
@@ -45,13 +45,11 @@ namespace WRForestLook
 			B.K.Add(Black(0.6f), FVector(4.f, 12.f * Scale, 5.f * Scale), Base + FVector(30.f * Scale, 0, 10.f));
 		}
 
-		/** A barrel: staves (a lathe), iron hoops. */
+		/** A barrel: staves, iron hoops. */
 		inline void Barrel(FBuild& B, const FVector& Base, float Scale = 1.f)
 		{
 			const float H = 90.f * Scale;
-			B.M.Lathe(Base, FVector::UpVector, H, { FVector(0.f, 26.f * Scale, 26.f * Scale), FVector(0.5f, 31.f * Scale, 31.f * Scale), FVector(1.f, 26.f * Scale, 26.f * Scale) }, 12, Rgb(110, 82, 56) * 0.45f, 0.8f);
-			for (const float Zf : { 0.12f, 0.88f }) B.K.Disc(Iron(), Base + FVector(0, 0, H * Zf), FVector::UpVector, 57.f * Scale, 5.f);
-			B.K.Disc(Timber(0.75f), Base + FVector(0, 0, H - 1.f), FVector::UpVector, 50.f * Scale, 3.f);
+			B.K.Barrel(Plank(0.8f), Iron(), Base, 64.f * Scale, H);
 			B.Box(Base + FVector(0, 0, H * 0.5f), FVector(28.f * Scale, 28.f * Scale, H * 0.5f));
 		}
 
@@ -90,11 +88,11 @@ namespace WRForestLook
 				{
 					const float Jit = B.Rand(i * 7 + c) - 0.5f;
 					const float Sz = 52.f + 10.f * Jit;
-					B.K.Add(OldStone(0.8f + 0.25f * B.Rand(i * 13 + c)), FVector(Sz, 50.f - c * 4.f, 28.f), FVector(Xy.X, Xy.Y, Gz + 10.f + c * 27.f), FRotator(0.f, Yaw + 4.f * Jit, 3.f * Jit));
+					B.K.Rubble(OldStone(0.8f + 0.25f * B.Rand(i * 13 + c)), FVector(Sz + 3.f, 50.f - c * 4.f, 29.f), FVector(Xy.X, Xy.Y, Gz + 10.f + c * 27.f) + Dir * (c % 2 ? 0.5f * Len / Stones : 0.f), FRotator(0.f, Yaw + 4.f * Jit, 3.f * Jit));
 				}
 				if (MossK > 0.f && B.Rand(i + 301) < MossK) B.K.Add(Moss(), FVector(40.f, 46.f, 3.f), FVector(Xy.X, Xy.Y, Gz + 10.f + H), FRotator(0.f, Yaw, 0.f));
 				// The cap stones on edge, as a waller sets them.
-				B.K.Add(OldStone(0.9f), FVector(14.f, 44.f, 26.f), FVector(Xy.X, Xy.Y, Gz + 22.f + H), FRotator(0.f, Yaw, 8.f * (B.Rand(i + 71) - 0.5f)));
+				for (int32 k = 0; k < 3; ++k) B.K.Rubble(OldStone(0.8f + 0.2f * B.Rand(i * 5 + k)), FVector(17.f, 44.f, 24.f + 5.f * B.Rand(i * 11 + k)), FVector(Xy.X, Xy.Y, Gz + 20.f + H) + Dir * ((k - 1) * 0.33f * Len / Stones), FRotator(0.f, Yaw, 8.f * (B.Rand(i + 71) - 0.5f)));
 			}
 			const FVector Mid = (P0 + P1) * 0.5f;
 			B.Box(FVector(Mid.X, Mid.Y, B.G(float(Mid.X), float(Mid.Y)) + H * 0.5f + 10.f), FVector(Len * 0.5f, 26.f, H * 0.5f + 12.f), FRotator(0.f, Yaw, 0.f));
@@ -343,7 +341,16 @@ namespace WRForestLook
 				for (int32 g = 0; g < 14; ++g)
 				{
 					// A glowworm's fishing line: a silk thread beaded with sticky drops that shine blue-green.
-					const FVector Top(X0 + 20.f + 22.f * g, -150.f + 23.f * g, Gz + 330.f);
+					FVector Top(X0 + 20.f + 22.f * g, -150.f + 23.f * g, Gz + 330.f);
+					if (X0 == 0.f && WRLand::OwnLandMap())
+					{
+						// (in the grotto's mouth, from its own roof: at a fixed height out before it they hung in the air)
+						Top = FVector(X0 - 60.f - 45.f * g, -150.f + 23.f * ((g * 5) % 14), Gz + 160.f);
+						if (WRLand::CaveAir(B.T.TransformPosition(Top)) > -0.1f) continue;
+						int32 Up = 0;
+						while (Up < 40 && WRLand::CaveAir(B.T.TransformPosition(Top)) < 0.f) { Top.Z += 20.f; ++Up; }
+						if (Up >= 40) continue;
+					}
 					const float Len = 40.f + 60.f * B.Rand(g + 5);
 					B.N.Add(FSurf::Lit(Rgb(120, 210, 230) * 0.6f, 0.9f), FVector(0.8f, 0.8f, Len), Top - FVector(0, 0, Len * 0.5f));
 					B.N.Add(FSurf::Lit(Rgb(150, 230, 240) * 0.7f, 1.f), FVector(3.f), Top - FVector(0, 0, Len));
@@ -398,7 +405,7 @@ namespace WRForestLook
 				for (int32 l = 0; l < 5; ++l)
 				{
 					const FVector P0 = B.At(X0 - 100.f + 60.f * l, -300.f + 150.f * l, 10.f);
-					B.Log(TEXT("foxfire_log"), l % 4, P0, P0 + FRotator(0.f, 70.f + 40.f * l, 0.f).Vector() * (260.f + 50.f * l), 28.f + 6.f * (l % 2), l % 2 == 0);
+					B.RottenLog(P0 + FVector(0, 0, 8.f), P0 + FVector(0, 0, 8.f) + FRotator(0.f, 70.f + 40.f * l, 0.f).Vector() * (260.f + 50.f * l), 28.f + 6.f * (l % 2), 60 + 200 * l);
 				}
 				// (shed bark curls and fungus on them, small and tipped every way: a metre-wide slab each lay on the ground as
 				// a row of paving stones)
@@ -1464,17 +1471,40 @@ void WRForestLook::FBuild::Village()
 	// keel is the hall's ridge, an upturned hull is a shed. Lit at night. The plaza (6 m round the origin) stays clear.
 	const float VR = FMath::Max(4000.f, FWRForestData::Get().VillageRadius);
 	const float Rin = VR * 0.22f, Rout = VR * 0.42f;
-	// The plaza: flagstones in two rings, worn in the middle.
-	for (int32 rr = 0; rr < 2; ++rr)
+	// The plaza and the lanes: field stones let into the ground, a row at a time, worn level, a few gone and the grass in
+	// their beds (12-28: two rings of slabs with gaps, and lanes of brown boards lying on the grass).
+	const auto Flag = [&](float X, float Y, float SizeX, float SizeY, float Turn)
 	{
-		const int32 Count = 14 + 10 * rr;
+		const FVector Q(X, Y, 0.f);
+		if (K.Rand(Q, 2) < 0.07f) return;
+		K.Rubble(OldStone(0.66f + 0.34f * K.Rand(Q, 3)), FVector(SizeX * (0.94f + 0.1f * K.Rand(Q, 5)), SizeY * (0.94f + 0.1f * K.Rand(Q, 6)), 16.f), At(X, Y, -4.5f + 1.5f * K.Rand(Q, 7)), FRotator(0.f, Turn + 8.f * K.Jit(Q, 8), 0.f));
+	};
+	Flag(0.f, 0.f, 110.f, 110.f, 0.f);
+	for (int32 r = 1; r < 9; ++r)
+	{
+		const float Rf = 24.f + 70.f * r;
+		const int32 Count = FMath::RoundToInt(2.f * PI * Rf / 78.f);
 		for (int32 f = 0; f < Count; ++f)
 		{
-			const float Ang = 360.f * f / Count + 7.f * rr;
-			const float Rf = 260.f + 220.f * rr;
-			K.Add(OldStone(0.82f + 0.12f * FMath::Frac(f * 0.37f)), FVector(170.f, 120.f, 8.f), At(FRotator(0.f, Ang, 0.f).Vector().X * Rf, FRotator(0.f, Ang, 0.f).Vector().Y * Rf, 2.f), FRotator(0.f, Ang, 0.f));
+			const float Ang = 360.f * (f + (r % 2 ? 0.5f : 0.f)) / Count;
+			const FVector Dv = FRotator(0.f, Ang, 0.f).Vector();
+			Flag(float(Dv.X) * Rf, float(Dv.Y) * Rf, 70.f, 2.f * PI * Rf / Count, Ang);
 		}
 	}
+	const auto Lane = [&](const FVector2D& From, const FVector2D& To, float Wide)
+	{
+		const FVector2D D = To - From;
+		const float Len = float(D.Size());
+		if (Len < 60.f) return;
+		const FVector2D U = D / Len, V(-U.Y, U.X);
+		const float Turn = FMath::RadiansToDegrees(FMath::Atan2(float(U.Y), float(U.X)));
+		const int32 Rows = FMath::Max(1, FMath::RoundToInt(Len / 62.f)), Across = FMath::Max(2, FMath::RoundToInt(Wide / 70.f));
+		for (int32 r = 0; r < Rows; ++r) for (int32 a = 0; a < Across + r % 2; ++a)
+		{
+			const FVector2D Q = From + U * (Len * (r + 0.5f) / Rows) + V * (Wide * ((a + (r % 2 ? 0.f : 0.5f)) / Across - 0.5f));
+			Flag(float(Q.X), float(Q.Y), Len / Rows, Wide / Across, Turn);
+		}
+	};
 	for (int32 l = 0; l < 4; ++l) LanternPost(*this, At(FRotator(0.f, 45.f + 90.f * l, 0.f).Vector().X * 700.f, FRotator(0.f, 45.f + 90.f * l, 0.f).Vector().Y * 700.f));
 	// The cottages: an inner ring of four and an outer ring of seven, doors to the plaza, each with a fenced yard behind.
 	const float InnerA[4] = { 45.f, 115.f, 245.f, 315.f };
@@ -1486,13 +1516,7 @@ void WRForestLook::FBuild::Village()
 		const FVector Hp = At(float(Dir.X) * Rr, float(Dir.Y) * Rr);
 		Cottage(Hp, Ang + 180.f, Var, false);
 		// The lane from the plaza to the door, worn bare.
-		const float Door = Rr - 480.f;
-		const int32 Segs = FMath::Max(1, FMath::RoundToInt((Door - 700.f) / 300.f));
-		for (int32 s = 0; s < Segs; ++s)
-		{
-			const float Rs = 700.f + (Door - 700.f) * (s + 0.5f) / Segs;
-			K.Add(Earth(0.85f + 0.1f * (s % 2)), FVector((Door - 700.f) / Segs + 20.f, 200.f, 6.f), At(float(Dir.X) * Rs, float(Dir.Y) * Rs, 1.f), FRotator(0.f, Ang, 0.f));
-		}
+		Lane(FVector2D(Dir) * 620.f, FVector2D(Dir) * (Rr - 350.f - 50.f * (Var % 3) - 90.f), 170.f);
 		// The yard behind: a split-rail fence round a kitchen garden, and a water butt by the back wall.
 		const FVector Side = FRotator(0.f, Ang + 90.f, 0.f).Vector();
 		const FVector Back0 = Dir * (Rr + 420.f), Back1 = Dir * (Rr + 1300.f);
@@ -1520,6 +1544,14 @@ void WRForestLook::FBuild::Village()
 		K.Add(Plank(0.8f), FVector(L - 40.f, W - 40.f, 6.f), HP(0, 0, Zs + 3.f));
 		Box(HP(0, 0, Zs - (Floor - Gmin) * 0.5f), FVector(L * 0.5f + 20.f, W * 0.5f + 20.f, (Floor - Gmin) * 0.5f + 4.f));
 		// The frame: squared heartwood posts every 2.8 m, sill and wall plates, tie beams, steel pins at every joint.
+		Floored(HP(0, 0, 0), L * 0.5f + 20.f, W * 0.5f + 20.f, 0.f);
+		// (the ends' plates and sills: open gaps ran the width of the hall over and under their boards)
+		for (const float X : { -L * 0.5f, L * 0.5f }) K.Add(Heartwood(0.85f), FVector(30.f, W + 30.f, 34.f), HP(X, 0, Zs + H + 16.f));
+		K.Add(Heartwood(0.85f), FVector(30.f, W, 26.f), HP(-L * 0.5f, 0, Zs + 12.f));
+		for (const float S : { -1.f, 1.f }) K.Add(Heartwood(0.85f), FVector(30.f, W * 0.5f - 106.f, 26.f), HP(L * 0.5f, S * (W * 0.25f + 53.f), Zs + 12.f));
+		for (const float S : { -1.f, 1.f }) K.Add(Heartwood(0.8f), FVector(28.f, 24.f, H), HP(L * 0.5f, S * 118.f, Zs + H * 0.5f));
+		K.Add(Heartwood(0.8f), FVector(30.f, 250.f, 26.f), HP(L * 0.5f, 0, Zs + 268.f));
+		K.Add(Heartwood(0.7f), FVector(10.f, 220.f, H - 278.f), HP(L * 0.5f, 0, Zs + (H + 280.f) * 0.5f));
 		for (const float Y : { -W * 0.5f, W * 0.5f })
 		{
 			for (int32 p = 0; p <= 5; ++p)
@@ -1533,42 +1565,129 @@ void WRForestLook::FBuild::Village()
 			for (int32 b = 0; b < 5; ++b)
 			{
 				const float Xc = -L * 0.5f + L * (b + 0.5f) / 5.f;
-				K.Add(Heartwood(0.7f + 0.08f * (b % 2)), FVector(L / 5.f - 34.f, 10.f, H - 30.f), HP(Xc, Y, Zs + H * 0.5f + 6.f));
-				if (b > 0 && b < 4)
-				{
-					K.Add(Heartwood(0.6f), FVector(90.f, 14.f, 80.f), HP(Xc, Y, Zs + 220.f));
-					N.Add(Window(0.9f), FVector(70.f, 16.f, 60.f), HP(Xc, Y, Zs + 220.f));
-				}
+				const FSurf Boards = Heartwood(0.7f + 0.08f * (b % 2));
+				const float Bay = L / 5.f - 30.f;
+				if (b == 0 || b == 4) { K.Add(Boards, FVector(Bay, 10.f, H - 16.f), HP(Xc, Y, Zs + H * 0.5f + 10.f)); continue; }
+				// (a real window: open to the day, two bars across it, its shutters hooked back)
+				for (const float S : { -1.f, 1.f }) K.Add(Boards, FVector(Bay * 0.5f - 55.f, 10.f, H - 16.f), HP(Xc + S * (Bay * 0.25f + 27.5f), Y, Zs + H * 0.5f + 10.f));
+				K.Add(Boards, FVector(110.f, 10.f, 168.f), HP(Xc, Y, Zs + 100.f));
+				K.Add(Boards, FVector(110.f, 10.f, H - 270.f), HP(Xc, Y, Zs + (H + 274.f) * 0.5f));
+				for (const float Zw : { 186.f, 272.f }) K.Add(Heartwood(0.6f), FVector(126.f, 22.f, 9.f), HP(Xc, Y, Zs + Zw));
+				for (const float Xw : { -56.f, 56.f }) K.Add(Heartwood(0.6f), FVector(10.f, 20.f, 90.f), HP(Xc + Xw, Y, Zs + 229.f));
+				for (const float Xw : { -19.f, 19.f }) K.Add(Heartwood(0.6f), FVector(5.f, 6.f, 84.f), HP(Xc + Xw, Y, Zs + 229.f));
+				N.Add(Window(0.1f), FVector(108.f, 1.5f, 80.f), HP(Xc, Y, Zs + 229.f));
 			}
 			Box(HP(0, Y, Zs + H * 0.5f), FVector(L * 0.5f, 12.f, H * 0.5f));
 		}
-		for (int32 p = 0; p <= 5; ++p) K.Add(Heartwood(0.8f), FVector(28.f, W + 30.f, 28.f), HP(-L * 0.5f + L * p / 5.f, 0, Zs + H + 46.f));
+		Lane(FVector2D(-600.f, 0.f), FVector2D(Hb.X + L * 0.5f + 40.f, 0.f), 240.f);
+		for (int32 p = 1; p < 5; ++p) K.Add(Heartwood(0.8f), FVector(28.f, W + 30.f, 28.f), HP(-L * 0.5f + L * p / 5.f, 0, Zs + H + 46.f));
 		// The gables: the back closed; the front (+X, toward the plaza) with double doors standing open.
-		K.Add(Heartwood(0.72f), FVector(10.f, W - 30.f, H - 30.f), HP(-L * 0.5f, 0, Zs + H * 0.5f + 6.f));
+		K.Add(Heartwood(0.72f), FVector(10.f, W - 26.f, H - 14.f), HP(-L * 0.5f, 0, Zs + H * 0.5f + 10.f));
 		Box(HP(-L * 0.5f, 0, Zs + H * 0.5f), FVector(12.f, W * 0.5f, H * 0.5f));
 		for (const float S : { -1.f, 1.f })
 		{
-			K.Add(Heartwood(0.72f), FVector(10.f, W * 0.5f - 110.f, H - 30.f), HP(L * 0.5f, S * (W * 0.25f + 55.f), Zs + H * 0.5f + 6.f));
+			K.Add(Heartwood(0.72f), FVector(10.f, W * 0.5f - 110.f, H - 14.f), HP(L * 0.5f, S * (W * 0.25f + 55.f), Zs + H * 0.5f + 10.f));
 			Box(HP(L * 0.5f, S * (W * 0.25f + 55.f), Zs + H * 0.5f), FVector(12.f, W * 0.25f - 55.f, H * 0.5f));
 			K.Add(Heartwood(0.65f), FVector(100.f, 8.f, 250.f), HP(L * 0.5f + 50.f, S * 110.f, Zs + 125.f), FRotator(0.f, S * 70.f, 0.f));
 			for (const float Zp : { 50.f, 200.f }) K.Add(Iron(), FVector(60.f, 10.f, 8.f), HP(L * 0.5f + 25.f, S * 105.f, Zs + Zp), FRotator(0.f, S * 70.f, 0.f));
 		}
-		for (int32 s = 0; s < 4; ++s) K.Add(Heartwood(0.6f + 0.05f * s), FVector(10.f, W - 40.f - 120.f * s, 60.f), HP(-L * 0.5f, 0, Zs + H + 60.f + 60.f * s));
-		for (int32 s = 0; s < 4; ++s) K.Add(Heartwood(0.6f + 0.05f * s), FVector(10.f, W - 40.f - 120.f * s, 60.f), HP(L * 0.5f, 0, Zs + H + 60.f + 60.f * s));
+		for (const float X : { -L * 0.5f, L * 0.5f }) for (int32 s = 0; s < 12; ++s)
+		{
+			const float Zg = 28.f + 37.f * s, Half = FMath::Min(W * 0.5f - 12.f, 470.f - Zg - 18.5f);
+			if (Half > 6.f) K.Add(Heartwood(0.58f + 0.05f * (s * 5 % 3)), FVector(10.f, Half * 2.f, 36.4f), HP(X, 0, Zs + H + Zg + 18.5f));
+		}
 		// The roof: shingles at 45 degrees, and the ridge a ship's keel (the newcomers' ship, carried up from the wreck),
 		// its stem post curling up over the front gable and a figurehead under it.
 		const float RoofPitch = 45.f;   // (rolled +S: a roll lowers +Y; rolled -S each side stood up from its eave in a V)
 		const float SlopeLen = (W * 0.5f + 70.f) / FMath::Cos(FMath::DegreesToRadians(RoofPitch));
 		for (const float S : { -1.f, 1.f }) K.Add(Shingle(0.9f + 0.1f * S), FVector(L + 120.f, SlopeLen, 22.f), HP(0, S * (W * 0.25f + 25.f), Zs + H + 40.f + (W * 0.25f + 25.f)), FRotator(0.f, 0.f, S * RoofPitch));
+		for (const float S : { -1.f, 1.f }) Box(HP(0, S * (W * 0.25f + 25.f), Zs + H + 40.f + (W * 0.25f + 25.f)), FVector(L * 0.5f + 60.f, SlopeLen * 0.5f, 11.f), FRotator(0.f, 0.f, S * RoofPitch));
+		// Within (12-28: a bare floor): rafters, a long fire on a stone kerb down the middle, a table and benches either side
+		// laid for the evening, the reeve's chair at the head, the newcomers' ships' colours on the posts, casks by the door.
+		for (int32 p = 0; p <= 10; ++p) for (const float S : { -1.f, 1.f }) K.Rod(Heartwood(0.7f), HP(-L * 0.5f + L * p / 10.f, S * (W * 0.5f - 6.f), Zs + H + 32.f), HP(-L * 0.5f + L * p / 10.f, S * 3.f, Zs + H + 446.f), 15.f, true);
+		const float Fl = Zs + 6.f;
+		for (int32 i = 0; i < 9; ++i) for (const float S : { -1.f, 1.f }) K.Rubble(OldStone(0.6f + 0.08f * (i % 3)), FVector(46.f, 30.f, 24.f), HP(-180.f + 45.f * i, S * 66.f, Fl + 10.f));
+		for (const float S : { -1.f, 1.f }) for (int32 i = 0; i < 3; ++i) K.Rubble(OldStone(0.66f), FVector(30.f, 44.f, 24.f), HP(S * 212.f, -42.f + 42.f * i, Fl + 10.f));
+		K.Add(Black(0.35f), FVector(392.f, 104.f, 5.f), HP(0, 0, Fl + 2.f));
+		for (int32 f = 0; f < 3; ++f)
+		{
+			const FVector Fp = HP(-120.f + 120.f * f, 0, Fl + 8.f);
+			for (int32 l = 0; l < 4; ++l) { const FVector Out = FRotator(0.f, 90.f * l + 30.f * f, 0.f).Vector(); Limb(Fp + Out * 38.f + FVector(0, 0, 4.f), Fp - Out * 6.f + FVector(0, 0, 24.f), 6.5f, 5.f, BarkC() * 0.5f, 7); }
+			Loop(TEXT("hearth.fire"), Fp + FVector(0, 0, 48.f), FRotator::ZeroRotator, 0.7f);
+		}
+		Box(HP(0, 0, Fl + 10.f), FVector(222.f, 76.f, 12.f));
+		for (const float S : { -1.f, 1.f })
+		{
+			const float Ty = S * 235.f;
+			for (int32 i = 0; i < 3; ++i) K.Add(Plank(0.75f + 0.1f * (i % 2)), FVector(840.f, 27.f, 6.f), HP(-40.f, Ty + 27.6f * (i - 1), Fl + 74.f));
+			for (int32 i = 0; i < 4; ++i)
+			{
+				const float X = -40.f - 370.f + 246.f * i;
+				for (const float Q : { -1.f, 1.f }) K.Rod(Timber(0.9f), HP(X, Ty + Q * 36.f, Fl), HP(X, Ty + Q * 12.f, Fl + 72.f), 9.f, true);
+				K.Add(Timber(0.9f), FVector(8.f, 70.f, 8.f), HP(X, Ty, Fl + 67.f));
+			}
+			Box(HP(-40.f, Ty, Fl + 40.f), FVector(420.f, 40.f, 38.f));
+			for (const float Q : { -1.f, 1.f })
+			{
+				K.Add(Plank(0.66f), FVector(820.f, 28.f, 5.f), HP(-40.f, Ty + Q * 72.f, Fl + 45.f));
+				for (int32 i = 0; i < 4; ++i) K.Add(Timber(0.85f), FVector(7.f, 24.f, 43.f), HP(-40.f - 360.f + 240.f * i, Ty + Q * 72.f, Fl + 21.f));
+			}
+			for (int32 i = 0; i < 7; ++i)
+			{
+				const FVector Tp = HP(-40.f - 350.f + 116.f * i, Ty + (i % 2 ? 20.f : -20.f), Fl + 77.f);
+				if (i % 3 == 0) K.Add(Clay(), FVector(19.f, 19.f, 30.f), Tp + FVector(0, 0, 15.f), FRotator(0.f, 50.f * i, 0.f), EWRLookMesh::Jar);
+				else if (i % 3 == 1) K.Add(FSurf::Stone(Rgb(178, 118, 58) * 0.5f, 0.85f), FVector(30.f, 19.f, 13.f), Tp + FVector(0, 0, 5.f), FRotator(0.f, 40.f * i, 0.f), EWRLookMesh::Sphere);
+				else M.Lathe(Tp, FVector::UpVector, 7.f, { FVector(0.f, 6.f, 6.f), FVector(0.5f, 11.f, 11.f), FVector(1.f, 13.f, 13.f), FVector(0.85f, 11.f, 11.f), FVector(0.3f, 5.f, 5.f) }, 12, Rgb(150, 110, 70) * 0.4f, 0.75f);
+			}
+			for (int32 p = 1; p < 5; ++p)
+			{
+				const FSurf Dye = FSurf::Cloth((p % 2 ? Rgb(120, 44, 34) : Rgb(52, 76, 96)) * 0.42f);
+				K.Add(Dye, FVector(66.f, 2.f, 170.f), HP(-L * 0.5f + L * p / 5.f, S * (W * 0.5f - 24.f), Zs + H - 100.f));
+				K.Rod(Timber(0.8f), HP(-L * 0.5f + L * p / 5.f - 40.f, S * (W * 0.5f - 24.f), Zs + H - 14.f), HP(-L * 0.5f + L * p / 5.f + 40.f, S * (W * 0.5f - 24.f), Zs + H - 14.f), 5.f);
+				K.Add(FSurf::Cloth(Rgb(190, 176, 140) * 0.42f), FVector(24.f, 2.6f, 24.f), HP(-L * 0.5f + L * p / 5.f, S * (W * 0.5f - 24.6f), Zs + H - 84.f), FRotator(45.f, 0.f, 0.f));
+			}
+			K.Barrel(Plank(0.8f), Iron(), HP(L * 0.5f - 70.f, S * 330.f, Fl), 66.f, 92.f);
+			Box(HP(L * 0.5f - 70.f, S * 330.f, Fl + 46.f), FVector(31.f, 31.f, 46.f));
+		}
+		{
+			const FVector Ch = HP(-L * 0.5f + 95.f, 0, Fl);
+			K.Add(Heartwood(0.6f), FVector(150.f, 260.f, 18.f), Ch + FVector(0, 0, 9.f));
+			K.Add(Heartwood(0.9f), FVector(56.f, 70.f, 8.f), Ch + FVector(0, 0, 62.f));
+			for (const float S : { -1.f, 1.f })
+			{
+				K.Rod(Heartwood(0.85f), Ch + FVector(-26.f, S * 34.f, 18.f), Ch + FVector(-32.f, S * 34.f, 176.f), 9.f, true);
+				K.Rod(Heartwood(0.85f), Ch + FVector(26.f, S * 34.f, 18.f), Ch + FVector(26.f, S * 34.f, 88.f), 8.f, true);
+				K.Rod(Heartwood(0.85f), Ch + FVector(-30.f, S * 34.f, 88.f), Ch + FVector(32.f, S * 34.f, 88.f), 7.f, true);
+				K.Add(Heartwood(1.1f), FVector(13.f, 13.f, 15.f), Ch + FVector(-32.5f, S * 34.f, 183.f), FRotator::ZeroRotator, EWRLookMesh::Sphere);
+			}
+			for (int32 i = 0; i < 4; ++i) K.Add(Heartwood(0.8f + 0.1f * (i % 2)), FVector(4.f, 15.f, 104.f), Ch + FVector(-30.f, -24.f + 16.f * i, 116.f), FRotator(2.f, 0.f, 0.f));
+			K.Add(Hide(0.9f), FVector(60.f, 62.f, 4.f), Ch + FVector(2.f, 0, 68.f));
+			Box(Ch + FVector(0, 0, 44.f), FVector(32.f, 38.f, 44.f));
+			Box(Ch + FVector(0, 0, 9.f), FVector(75.f, 130.f, 9.f));
+		}
 		const float Ridge = Zs + H + 40.f + W * 0.5f + 70.f;
 		K.Add(Timber(0.55f), FVector(L + 160.f, 30.f, 40.f), HP(0, 0, Ridge));
 		Root({ HP(L * 0.5f + 80.f, 0, Ridge), HP(L * 0.5f + 160.f, 0, Ridge + 40.f), HP(L * 0.5f + 200.f, 0, Ridge + 140.f), HP(L * 0.5f + 180.f, 0, Ridge + 210.f) }, 18.f, 12.f, Rgb(70, 52, 38) * 0.5f, 8);
 		// The figurehead: a carved woman leaning forward, salt-bleached, her paint gone.
 		const FVector Fh = HP(L * 0.5f + 150.f, 0, Ridge - 90.f);
 		M.Lathe(Fh, FVector(0.4f, 0.f, 1.f).GetSafeNormal(), 110.f, { FVector(0.f, 14.f, 12.f), FVector(0.35f, 18.f, 16.f), FVector(0.55f, 13.f, 10.f), FVector(0.72f, 6.f, 6.f), FVector(0.86f, 10.f, 10.f), FVector(1.f, 2.f, 2.f) }, 10, BoneC() * 0.85f, 0.7f);
-		for (int32 l = 0; l < 2; ++l) N.Add(Window(0.8f), FVector(30.f, 30.f, 30.f), HP(-L * 0.25f + L * 0.5f * l, 0, Zs + 260.f));
-		Lamp(HP(-L * 0.2f, 0, Zs + 250.f), WarmLight(), WRTune(TEXT("forestWorld.villageLight"), 2800.f), 1200.f);
-		Lamp(HP(L * 0.25f, 0, Zs + 250.f), WarmLight(), WRTune(TEXT("forestWorld.villageLight"), 2800.f), 1200.f);
+		// Two rings of candles hung on chains from the ties, lit at night; the fire's own light by day too.
+		for (const float S : { -1.f, 1.f })
+		{
+			const FVector Cr = HP(S * L * 0.3f, 0, Zs + 285.f);
+			for (int32 i = 0; i < 12; ++i)
+			{
+				const FVector A0 = FRotator(0.f, 30.f * i, 0.f).Vector() * 58.f, A1 = FRotator(0.f, 30.f * (i + 1), 0.f).Vector() * 58.f;
+				K.Rod(Iron(), Cr + A0, Cr + A1, 4.5f);
+				if (i % 2) continue;
+				K.Rod(FSurf::Stone(Rgb(224, 212, 180) * 0.6f, 0.6f), Cr + A0 + FVector(0, 0, 2.f), Cr + A0 + FVector(0, 0, 15.f), 4.f);
+				N.Add(Window(1.f), FVector(2.4f, 2.4f, 7.f), Cr + A0 + FVector(0, 0, 19.f), FRotator::ZeroRotator, EWRLookMesh::Sphere);
+				if (i % 4 == 0) K.Rod(Iron(), Cr + A0, Cr + FVector(0, 0, 100.f), 1.4f);
+			}
+			K.Rod(Iron(), Cr + FVector(0, 0, 100.f), Cr + FVector(0, 0, 150.f), 2.f);
+			Lamp(Cr - FVector(0, 0, 30.f), WarmLight(), WRTune(TEXT("forestWorld.villageLight"), 2800.f), 1200.f);
+		}
+		FireLight(HP(0, 0, Zs + 130.f), FLinearColor(1.f, 0.68f, 0.4f), WRTune(TEXT("forestWorld.hallFire"), 4200.f), 1300.f);
 		Loop(TEXT("forest.chimney"), HP(-L * 0.3f, 0, Ridge + 60.f));
 	}
 	// The well: a stone ring, two posts and a roof, the windlass and its bucket.
@@ -1577,7 +1696,7 @@ void WRForestLook::FBuild::Village()
 		for (int32 s = 0; s < 12; ++s)
 		{
 			const float Ang = 30.f * s;
-			for (int32 c = 0; c < 3; ++c) K.Add(OldStone(0.8f + 0.15f * ((s + c) % 2)), FVector(48.f, 30.f, 28.f), Wc + FRotator(0.f, Ang + 15.f * c, 0.f).Vector() * 95.f + FVector(0, 0, 14.f + 28.f * c), FRotator(0.f, Ang + 15.f * c + 90.f, 0.f));
+			for (int32 c = 0; c < 3; ++c) K.Rubble(OldStone(0.7f + 0.3f * K.Rand(FVector(s, c, 9.f), 3)), FVector(51.f, 30.f, 29.f), Wc + FRotator(0.f, Ang + 15.f * c, 0.f).Vector() * 95.f + FVector(0, 0, 14.f + 28.f * c), FRotator(0.f, Ang + 15.f * c + 90.f, 0.f));
 		}
 		K.Disc(Water(), Wc + FVector(0, 0, -40.f), FVector::UpVector, 160.f, 2.f);
 		Box(Wc + FVector(0, 0, 42.f), FVector(110.f, 110.f, 42.f));
@@ -1597,7 +1716,13 @@ void WRForestLook::FBuild::Village()
 		for (const float X : { -80.f, 80.f }) for (const float Y : { -160.f, 160.f }) K.Rod(Timber(0.85f), MP(X, Y, -20.f), MP(X, Y, X > 0.f ? 230.f : 260.f), 12.f, true);
 		K.Add(Plank(0.85f), FVector(70.f, 340.f, 8.f), MP(70.f, 0, 95.f), Mr);
 		K.Add(Plank(0.75f), FVector(8.f, 330.f, 90.f), MP(102.f, 0, 50.f), Mr);
-		for (int32 s = 0; s < 8; ++s) K.Add(s % 2 ? Canvas(1.1f) : FSurf::Cloth(Rgb(150, 50, 40) * 0.45f), FVector(210.f, 44.f, 4.f), MP(0, -154.f + 44.f * s, 247.f), FRotator(-8.f, MYaw, 0.f));
+		for (int32 s = 0; s < 8; ++s)
+		{
+			const FSurf Stripe = s % 2 ? Canvas(1.1f) : FSurf::Cloth(Rgb(150, 50, 40) * 0.45f);
+			K.Hang(Stripe, FVector(210.f, 44.4f, 2.f), MP(0, -154.f + 44.f * s, 250.f), FRotator(-8.f, MYaw, 0.f), 11.f, false, 7);
+			K.Add(Stripe.Dim(0.9f), FVector(2.f, 44.f, 24.f), MP(105.f, -154.f + 44.f * s, 223.f), Mr);
+			K.Add(Stripe.Dim(0.9f), FVector(2.f, 31.f, 31.f), MP(105.f, -154.f + 44.f * s, 212.f), Mr + FRotator(0.f, 0.f, 45.f));
+		}
 		for (int32 b = 0; b < 3; ++b)
 		{
 			const FVector Bk = MP(70.f, -110.f + 110.f * b, 99.f);
@@ -1606,7 +1731,7 @@ void WRForestLook::FBuild::Village()
 		}
 		Barrel(*this, MP(-60.f, 200.f, 0.f), 1.f);
 		Barrel(*this, MP(-60.f, 260.f, 0.f), 0.9f);
-		K.Add(Timber(0.7f), FVector(70.f, 70.f, 60.f), MP(-40.f, -220.f, 30.f), FRotator(0.f, MYaw + 12.f, 0.f));
+		K.Add(Plank(0.75f), FVector(70.f, 60.f, 56.f), MP(-40.f, -220.f, 28.f), FRotator(0.f, MYaw + 12.f, 0.f), EWRLookMesh::Crate);
 		Box(MP(70.f, 0, 50.f), FVector(35.f, 170.f, 50.f), Mr);
 		LanternPost(*this, MP(-100.f, -230.f, 0.f));
 	}
@@ -1619,10 +1744,11 @@ void WRForestLook::FBuild::Village()
 		for (const float X : { -200.f, 200.f }) for (const float Y : { -150.f, 150.f }) K.Rod(Timber(0.85f), SP(X, Y, -20.f), SP(X, Y, Y < 0.f ? 300.f : 230.f), 16.f, true);
 		K.Add(Thatch(), FVector(480.f, 380.f, 28.f), SP(0, 0, 275.f), FRotator(0.f, 90.f, -10.f));
 		const FVector Fg = SP(-120.f, -90.f, 0.f);
-		for (int32 c = 0; c < 4; ++c) K.Add(OldStone(0.7f + 0.05f * c), FVector(130.f, 110.f, 25.f), Fg + FVector(0, 0, 12.f + 25.f * c));
+		Stack(Fg - FVector(0, 0, 4.f), 104.f, 130.f, 110.f, 0.f, 0.75f);
 		K.Disc(Black(0.4f), Fg + FVector(0, 0, 101.f), FVector::UpVector, 70.f, 2.f);
 		N.Add(FSurf::Lit(FLinearColor(1.f, 0.35f, 0.08f), 1.f), FVector(50.f, 50.f, 4.f), Fg + FVector(0, 0, 103.f));
 		for (int32 c = 0; c < 6; ++c) K.Add(OldStone(0.65f), FVector(100.f - 12.f * c, 90.f - 10.f * c, 30.f), Fg + FVector(0, 0, 150.f + 30.f * c));
+		for (const float S : { -1.f, 1.f }) K.Rod(Iron(), Fg + FVector(-42.f, S * 38.f, 98.f), Fg + FVector(-42.f, S * 38.f, 140.f), 5.f);
 		K.Add(Hide(0.8f), FVector(60.f, 40.f, 25.f), Fg + FVector(90.f, 40.f, 90.f), FRotator(10.f, 0.f, 0.f));   // the bellows
 		Box(Fg + FVector(0, 0, 55.f), FVector(65.f, 55.f, 55.f));
 		Loop(TEXT("forest.chimney"), Fg + FVector(0, 0, 330.f));
@@ -1653,8 +1779,7 @@ void WRForestLook::FBuild::Village()
 	{
 		const FVector Bt = At(Rin * 0.9f, Rin * 0.75f);
 		const FRotator Br(0.f, 30.f, 0.f);
-		M.Lathe(Bt - Br.Vector() * 300.f, Br.Vector(), 600.f, { FVector(0.f, 10.f, 10.f), FVector(0.15f, 90.f, 70.f), FVector(0.5f, 120.f, 95.f), FVector(0.85f, 90.f, 70.f), FVector(1.f, 10.f, 10.f) }, 14, Rgb(56, 46, 38) * 0.5f, 0.75f);
-		Limb(Bt - Br.Vector() * 310.f + FVector(0, 0, 95.f), Bt + Br.Vector() * 310.f + FVector(0, 0, 95.f), 9.f, 9.f, Rgb(70, 52, 38) * 0.5f, 6);
+		K.Add(Timber(0.75f), FVector(640.f, 240.f, 118.f), Bt + FVector(0, 0, 50.f), Br + FRotator(0.f, 0.f, 180.f), EWRLookMesh::Rowboat);
 		K.Add(Black(0.4f), FVector(90.f, 8.f, 80.f), Bt + Br.RotateVector(FVector(0, 118.f, 30.f)), Br);
 		K.Add(Timber(0.7f), FVector(8.f, 90.f, 80.f), Bt + Br.RotateVector(FVector(60.f, 150.f, 30.f)), FRotator(0.f, 30.f + 60.f, 0.f));
 		Box(Bt + FVector(0, 0, 45.f), FVector(300.f, 115.f, 60.f), Br);

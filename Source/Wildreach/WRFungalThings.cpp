@@ -188,14 +188,24 @@ bool WRFungal::NodeLook(AActor* Node, FName Item, uint32 Seed)
 	if (!Node || Node->GetNetMode() == NM_DedicatedServer) return false;
 	static const TSet<FName> Mine = { TEXT("deepcap"), TEXT("spore_sac"), TEXT("glow_moss"), TEXT("amadou"), TEXT("bootlace_rhizomorph"), TEXT("webspinner_silk"), TEXT("oyster_cap"), TEXT("lions_mane") };
 	if (!Mine.Contains(Item)) return false;
-	// Only in the Fungal caverns (the forest's rhizomorph keeps its own look).
-	if (!WRFungal::Contains(Node->GetActorLocation()) && !WRFungal::InCave(Node->GetActorLocation() + FVector(0, 0, 100.f))) return false;
+	// (wherever it grows: the forest's Foxfire Cellar has the rhizomorph too, and one deepcap over the caverns drew as a boulder)
 	FWRToolMesh M, G, V;
 	FRandomStream R(int32(Seed & 0x7fffffff));
 	const auto Cap = [&](FWRToolMesh& Into, const FVector& Base, float H, float CapR, const FLinearColor& Stipe, const FLinearColor& Top, float Glow)
 	{
 		M.Lathe(Base - FVector(0, 0, 4.f), FVector::UpVector, H + 4.f, { FVector(0.f, CapR * 0.28f, CapR * 0.28f), FVector(0.5f, CapR * 0.18f, CapR * 0.18f), FVector(1.f, CapR * 0.22f, CapR * 0.22f) }, 10, Stipe, 0.8f);
-		Into.Lathe(Base + FVector(0, 0, H - CapR * 0.1f), FVector::UpVector, CapR * 0.5f, { FVector(0.f, CapR, CapR), FVector(0.5f, CapR * 0.75f, CapR * 0.75f), FVector(1.f, 2.f, 2.f) }, 14, Top, Glow);
+		WRMushroom::FCapDef C;
+		C.At = Base + FVector(0, 0, H - CapR * 0.05f);
+		C.Up = FVector(R.FRandRange(-0.14f, 0.14f), R.FRandRange(-0.14f, 0.14f), 1.f).GetSafeNormal();
+		C.R = CapR;
+		C.H = CapR * 0.5f;
+		C.Top = Top;
+		C.Centre = Top * 0.55f;
+		C.Glow = Glow;
+		C.Wave = 0.08f;
+		C.Seed = int32(Seed % 9973) + int32(Base.X * 3.f);
+		WRMushroom::Cap(Into, C);
+		WRMushroom::Gills(Into, C, CapR * 0.2f, Top, Glow, Glow * 0.2f);
 	};
 	if (Item == TEXT("deepcap"))
 	{

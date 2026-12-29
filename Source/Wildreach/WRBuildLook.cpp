@@ -36,42 +36,38 @@ namespace WRBuildLookDetail
 		static UStaticMesh* Awning = Rooted<UStaticMesh>(TEXT("/Game/Art/Gen/SM_Awning_A.SM_Awning_A"));
 		static UStaticMesh* Haystack = Rooted<UStaticMesh>(TEXT("/Game/Art/Gen/SM_Haystack_A.SM_Haystack_A"));
 		static UStaticMesh* Rowboat = Rooted<UStaticMesh>(TEXT("/Game/Art/Gen/SM_Rowboat_A.SM_Rowboat_A"));
+		// (the stores: 12-28, barrels were bare cylinders and crates cubes)
+		if (Mesh >= EWRLookMesh::Barrel)
+		{
+			static UStaticMesh* Stores[] = { Rooted<UStaticMesh>(TEXT("/Game/Art/Gen/SM_Barrel_A.SM_Barrel_A")), Rooted<UStaticMesh>(TEXT("/Game/Art/Gen/SM_BarrelHoops_A.SM_BarrelHoops_A")),
+				Rooted<UStaticMesh>(TEXT("/Game/Art/Gen/SM_Crate_A.SM_Crate_A")), Rooted<UStaticMesh>(TEXT("/Game/Art/Gen/SM_Cartwheel_A.SM_Cartwheel_A")), Rooted<UStaticMesh>(TEXT("/Game/Art/Gen/SM_Sack_A.SM_Sack_A")),
+				Rooted<UStaticMesh>(TEXT("/Game/Art/Gen/SM_Basket_A.SM_Basket_A")), Rooted<UStaticMesh>(TEXT("/Game/Art/Gen/SM_Jar_A.SM_Jar_A")),
+				Rooted<UStaticMesh>(TEXT("/Game/Art/Gen/SM_MossPad_A.SM_MossPad_A")),
+				Rooted<UStaticMesh>(TEXT("/Game/Art/Gen/SM_ShrineDais_A.SM_ShrineDais_A")), Rooted<UStaticMesh>(TEXT("/Game/Art/Gen/SM_ShrinePillar_A.SM_ShrinePillar_A")),
+				Rooted<UStaticMesh>(TEXT("/Game/Art/Gen/SM_ShrineBowl_A.SM_ShrineBowl_A")), Rooted<UStaticMesh>(TEXT("/Game/Art/Gen/SM_ShrineStep_A.SM_ShrineStep_A")),
+				Rooted<UStaticMesh>(TEXT("/Game/Art/Gen/SM_ShrineStone_A.SM_ShrineStone_A")), Rooted<UStaticMesh>(TEXT("/Game/Art/Gen/SM_ShrineRunes_A.SM_ShrineRunes_A")),
+				Rooted<UStaticMesh>(TEXT("/Game/Art/Gen/SM_ShrineStone_B.SM_ShrineStone_B")), Rooted<UStaticMesh>(TEXT("/Game/Art/Gen/SM_ShrineRunes_B.SM_ShrineRunes_B")),
+				Rooted<UStaticMesh>(TEXT("/Game/Art/Gen/SM_HollowStump_A.SM_HollowStump_A")), Rooted<UStaticMesh>(TEXT("/Game/Art/Gen/SM_HollowStumpIn_A.SM_HollowStumpIn_A")),
+				Rooted<UStaticMesh>(TEXT("/Game/Art/Gen/SM_LogEnd_A.SM_LogEnd_A")), Rooted<UStaticMesh>(TEXT("/Game/Art/Gen/SM_LogHeart_A.SM_LogHeart_A")),
+				Rooted<UStaticMesh>(TEXT("/Game/Art/Gen/SM_OreRock_A.SM_OreRock_A")), Rooted<UStaticMesh>(TEXT("/Game/Art/Gen/SM_OreVein_A.SM_OreVein_A")),
+				Rooted<UStaticMesh>(TEXT("/Game/Art/Gen/SM_OreRock_B.SM_OreRock_B")), Rooted<UStaticMesh>(TEXT("/Game/Art/Gen/SM_OreVein_B.SM_OreVein_B")),
+				Rooted<UStaticMesh>(TEXT("/Game/Art/Gen/SM_Leaf_A.SM_Leaf_A")),
+				Rooted<UStaticMesh>(TEXT("/Game/Art/Gen/SM_WallStone_A.SM_WallStone_A")), Rooted<UStaticMesh>(TEXT("/Game/Art/Gen/SM_WallStone_B.SM_WallStone_B")) };
+			UStaticMesh* S = Stores[FMath::Clamp(int32(Mesh) - int32(EWRLookMesh::Barrel), 0, int32(UE_ARRAY_COUNT(Stores)) - 1)];
+			return S ? S : Mesh == EWRLookMesh::Crate || Mesh == EWRLookMesh::MossPad || Mesh >= EWRLookMesh::ShrineStep ? Cube : Cylinder;
+		}
 		// (each falls back to the shape it stood in for: a cube, a cylinder)
 		return Mesh == EWRLookMesh::Cylinder ? Cylinder : Mesh == EWRLookMesh::Cone ? Cone : Mesh == EWRLookMesh::Tent && Tent ? Tent
 			: Mesh == EWRLookMesh::Sphere ? Sphere : Mesh == EWRLookMesh::Awning && Awning ? Awning
 			: Mesh == EWRLookMesh::Haystack ? (Haystack ? Haystack : Cylinder) : Mesh == EWRLookMesh::Rowboat && Rowboat ? Rowboat : Cube;
 	}
 
-	/** The scanned boards (WoodMaterialPack2, a pack the project doesn't require: when it's on this machine) handed to
-	 *  a building material's WoodColor / WoodNormal / WoodRough with Scan on; without it the material's own planks. */
-	static UMaterialInterface* Scanned(UMaterialInterface* Base)
-	{
-		if (!Base) return Base;
-		const int32 N = FMath::Clamp(int32(WRTune(TEXT("build.woodScan"), 3.f)), 1, 10);
-		const auto Load = [N](const TCHAR* Map)
-		{
-			const FString Name = FString::Printf(TEXT("T_WoodMatPack2_%d_%s"), N, Map);
-			return LoadObject<UTexture>(nullptr, *FString::Printf(TEXT("/Game/WoodMaterialPack2/Textures/%s.%s"), *Name, *Name));
-		};
-		UTexture* C = Load(TEXT("basecolor"));
-		UTexture* Nm = Load(TEXT("normal"));
-		UTexture* R = Load(TEXT("roughness"));
-		if (!C || !Nm || !R) return Base;
-		UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(Base, GetTransientPackage());
-		M->SetTextureParameterValue(TEXT("WoodColor"), C);
-		M->SetTextureParameterValue(TEXT("WoodNormal"), Nm);
-		M->SetTextureParameterValue(TEXT("WoodRough"), R);
-		M->SetScalarParameterValue(TEXT("Scan"), 1.f);
-		M->AddToRoot();
-		return M;
-	}
-
 	static UMaterialInterface* MaterialFor(EWRLookMat Mat)
 	{
-		static UMaterialInterface* Wood = Scanned(Rooted<UMaterialInterface>(TEXT("/Game/Building/M_BuildWood.M_BuildWood")));
+		static UMaterialInterface* Wood = Rooted<UMaterialInterface>(TEXT("/Game/Building/M_BuildWood.M_BuildWood"));
 		static UMaterialInterface* Stone = Rooted<UMaterialInterface>(TEXT("/Game/Building/M_BuildStone.M_BuildStone"));
 		static UMaterialInterface* Shape = Rooted<UMaterialInterface>(TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
-		static UMaterialInterface* Tinted = Scanned(Rooted<UMaterialInterface>(TEXT("/Game/Building/M_BuildTinted.M_BuildTinted")));
+		static UMaterialInterface* Tinted = Rooted<UMaterialInterface>(TEXT("/Game/Building/M_BuildTinted.M_BuildTinted"));
 		if (Mat == EWRLookMat::Tinted) return Tinted ? Tinted : Shape;
 		return Mat == EWRLookMat::Wood ? Wood : Mat == EWRLookMat::Stone ? Stone : Shape;   // cloth and trim: flat colours
 	}
@@ -1260,14 +1256,14 @@ int32 FWRBuildLook::Spawn(AActor* Owner, USceneComponent* Parent, const TArray<F
 	TMap<int32, TArray<const FWRLookBlock*>> Groups;
 	for (const FWRLookBlock& Bl : Blocks)
 	{
-		Groups.FindOrAdd(static_cast<int32>(Bl.Mat) * 8 + static_cast<int32>(Bl.Mesh)).Add(&Bl);
+		Groups.FindOrAdd(static_cast<int32>(Bl.Mat) * 64 + static_cast<int32>(Bl.Mesh)).Add(&Bl);
 	}
 	int32 Made = 0;
 	for (const TPair<int32, TArray<const FWRLookBlock*>>& G : Groups)
 	{
-		const EWRLookMat Mat = static_cast<EWRLookMat>(G.Key / 8);
+		const EWRLookMat Mat = static_cast<EWRLookMat>(G.Key / 64);
 		UInstancedStaticMeshComponent* Part = NewObject<UInstancedStaticMeshComponent>(Owner);
-		Part->SetStaticMesh(MeshFor(static_cast<EWRLookMesh>(G.Key % 8)));
+		Part->SetStaticMesh(MeshFor(static_cast<EWRLookMesh>(G.Key % 64)));
 		Part->SetupAttachment(Parent);
 		Part->SetUsingAbsoluteScale(bAbsoluteScale);
 		Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -1293,7 +1289,7 @@ int32 FWRBuildLook::Spawn(AActor* Owner, USceneComponent* Parent, const TArray<F
 		}
 		Part->AddInstances(Transforms, false, false, false);
 		// A round block's axis goes to the material plus 3 (M_Build* round_info): its texture measures the arc round it.
-		const EWRLookMesh Shape = static_cast<EWRLookMesh>(G.Key % 8);
+		const EWRLookMesh Shape = static_cast<EWRLookMesh>(G.Key % 64);
 		const float RoundMark = Shape == EWRLookMesh::Cylinder || Shape == EWRLookMesh::Cone ? 3.f : 0.f;
 		for (int32 i = 0; i < G.Value.Num(); ++i)
 		{
@@ -1301,7 +1297,8 @@ int32 FWRBuildLook::Spawn(AActor* Owner, USceneComponent* Parent, const TArray<F
 			if (Mat == EWRLookMat::Tinted)
 			{
 				// M_BuildTinted: shade, axis, brightness, colour, metallic, roughness, glow, pattern.
-				const float Data[10] = { Bl.Tone, Bl.Axis + RoundMark, Bl.Dim, Bl.Color.R, Bl.Color.G, Bl.Color.B, Bl.Metal, Bl.Rough, Bl.Glow, Bl.Pattern };
+				// (plaster, pattern 4, is one coat over the whole wall: no block of it a shade of its own)
+				const float Data[10] = { Bl.Pattern == 4 ? 0.5f : Bl.Tone, Bl.Axis + RoundMark, Bl.Dim, Bl.Color.R, Bl.Color.G, Bl.Color.B, Bl.Metal, Bl.Rough, Bl.Glow, Bl.Pattern };
 				Part->SetCustomData(i, Data, i == G.Value.Num() - 1);
 				continue;
 			}

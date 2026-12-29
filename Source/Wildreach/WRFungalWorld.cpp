@@ -9,6 +9,7 @@
 #include "WRFarm.h"
 #include "WRGameState.h"
 #include "WRLand.h"
+#include "WRPerf.h"
 #include "WRTuning.h"
 #include "Components/PointLightComponent.h"
 #include "Engine/World.h"
@@ -169,10 +170,9 @@ void UWRFungalWorld::StepBuild()
 		bQueued = true;
 	}
 	if (bSceneryDone) return;
-	const int32 PerFrame = FMath::Max(1, int32(WRTune(TEXT("fungalWorld.buildPerFrame"), 4.f)));
 	FActorSpawnParameters P;
 	P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-	for (int32 n = 0; n < PerFrame && PiecesBuilt < Pieces.Num(); ++n, ++PiecesBuilt)
+	for (WRPerf::FBuildSlice Slice(World); PiecesBuilt < Pieces.Num() && Slice.MayGoOn(); ++PiecesBuilt)
 	{
 		const FPiece& Pc = Pieces[PiecesBuilt];
 		AWRFungalScenery* A = World->SpawnActor<AWRFungalScenery>(AWRFungalScenery::StaticClass(), FTransform(FRotator(0.f, Pc.Yaw, 0.f), Pc.At), P);

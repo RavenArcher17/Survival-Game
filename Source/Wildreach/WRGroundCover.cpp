@@ -324,6 +324,8 @@ void AWRGroundCover::BuildMeshes()
 	SoftMat->SetScalarParameterValue(TEXT("Wind"), T.Num(TEXT("groundCover.wind"), 11.f));
 	HardMat->SetScalarParameterValue(TEXT("Wind"), 0.f);
 	HardMat->SetScalarParameterValue(TEXT("Trans"), 0.f);
+	// (the light through the blades: at the material's own 0.55 the sunlit grass was a neon green beside the ground it grows on)
+	for (UMaterialInstanceDynamic* M : { SoftMat.Get(), FarMat.Get() }) M->SetScalarParameterValue(TEXT("Trans"), T.Num(TEXT("groundCover.light"), 0.3f));
 	// The same for every world this session.
 	static TArray<TWeakObjectPtr<UStaticMesh>> Made;
 	if (Made.Num() == Kinds * Variants && !Made.ContainsByPredicate([](const TWeakObjectPtr<UStaticMesh>& M) { return !M.IsValid(); }))
@@ -368,7 +370,12 @@ void AWRGroundCover::AddClear(const FVector2D& Centre, const FVector2D& Half, fl
 {
 	const float Cell = FWRTuning::Get().Num(TEXT("groundCover.cell"), 12.f), R = float(Half.Size()) + 1.f + Soft;
 	for (int32 y = FMath::FloorToInt((Centre.Y - R) / Cell); y <= FMath::FloorToInt((Centre.Y + R) / Cell); ++y)
-		for (int32 x = FMath::FloorToInt((Centre.X - R) / Cell); x <= FMath::FloorToInt((Centre.X + R) / Cell); ++x) Clears.FindOrAdd(FIntPoint(x, y)).Add({ Centre, Half, Yaw, Soft });
+		for (int32 x = FMath::FloorToInt((Centre.X - R) / Cell); x <= FMath::FloorToInt((Centre.X + R) / Cell); ++x) 
+		{
+			Clears.FindOrAdd(FIntPoint(x, y)).Add({ Centre, Half, Yaw, Soft });
+			// (grown already: it grows again without)
+			if (FCell* Have = Cells.Find(FIntPoint(x, y))) { Drop(*Have); Cells.Remove(FIntPoint(x, y)); }
+		}
 }
 
 void AWRGroundCover::Drop(FCell& Cell)

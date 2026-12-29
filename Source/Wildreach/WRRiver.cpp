@@ -37,7 +37,7 @@ namespace WRRiverImpl
 	constexpr float StepCm = 200.f;
 	constexpr float SeaZ = 0.f;
 
-	void Lay(const TArray<FVector>& In, const TArray<float>& Widths, TArray<FRow>& Rows)
+	void Lay(const TArray<FVector>& In, const TArray<float>& Widths, TArray<FRow>& Rows, const TArray<FVector>& Sills)
 	{
 		// The line rounded (Catmull-Rom through its points) and set every two metres.
 		TArray<FVector> Fine; TArray<float> FineW;
@@ -76,11 +76,25 @@ namespace WRRiverImpl
 			if (Lo < SeaZ + 30.f) R.P.Z = FMath::Min(R.P.Z, FMath::Max(SeaZ, Lo + 160.f));
 		}
 		// Its level eased over 10 m, so a step in the file is a race of water, not an edge.
+		// (12-28: but over a sill it does drop: Pool counts the sills above each row, and only rows of one pool are eased together)
+		TArray<int32> Pool; Pool.Init(0, Rows.Num());
+		for (const FVector& Sill : Sills)
+		{
+			int32 Best = -1;
+			float BestD = 300.f;
+			for (int32 i = 0; i + 1 < Rows.Num(); ++i)
+			{
+				const FVector2D C = FMath::ClosestPointOnSegment2D(FVector2D(Sill), FVector2D(Rows[i].P), FVector2D(Rows[i + 1].P));
+				const float D = FVector2D::Distance(C, FVector2D(Sill));
+				if (D < BestD) { BestD = D; Best = i; }
+			}
+			if (Best >= 0) for (int32 i = Best + 1; i < Rows.Num(); ++i) ++Pool[i];
+		}
 		TArray<float> Z; for (const FRow& R : Rows) Z.Add(R.P.Z);
 		for (int32 i = 0; i < Rows.Num(); ++i)
 		{
 			float S = 0.f, Wt = 0.f;
-			for (int32 k = -2; k <= 2; ++k) if (Rows.IsValidIndex(i + k)) { const float Q = 3.f - FMath::Abs(k); S += Z[i + k] * Q; Wt += Q; }
+			for (int32 k = -2; k <= 2; ++k) if (Rows.IsValidIndex(i + k) && Pool[i + k] == Pool[i]) { const float Q = 3.f - FMath::Abs(k); S += Z[i + k] * Q; Wt += Q; }
 			Rows[i].P.Z = S / Wt;
 		}
 		// Which way it runs: down to its lowest point from both its ends (some lines are laid from the mouth up).
@@ -115,7 +129,7 @@ namespace WRRiverImpl
 		for (int32 i = Sink + 1; i < Rows.Num(); ++i) Rows[i].P.Z = FMath::Max(Rows[i].P.Z, Rows[i - 1].P.Z);
 		{
 			TArray<float> Z2; for (const FRow& R : Rows) Z2.Add(R.P.Z);
-			for (int32 i = 1; i + 1 < Rows.Num(); ++i) Rows[i].P.Z = Z2[i - 1] * 0.25f + Z2[i] * 0.5f + Z2[i + 1] * 0.25f;
+			for (int32 i = 1; i + 1 < Rows.Num(); ++i) if (Sills.Num() == 0 || Rows.Num() != Pool.Num() || Pool[i - 1] == Pool[i + 1]) Rows[i].P.Z = Z2[i - 1] * 0.25f + Z2[i] * 0.5f + Z2[i + 1] * 0.25f;
 		}
 		for (int32 i = 0; i < Rows.Num(); ++i)
 		{
@@ -244,12 +258,12 @@ void WRRiver::SetWater(UMaterialInstanceDynamic* Mat, const FLinearColor& Absorb
 	Mat->SetScalarParameterValue(TEXT("Speed"), Speed);
 }
 
-void WRRiver::Settle(TArray<FVector>& Pts, const TArray<float>& Widths)
+void WRRiver::Settle(TArray<FVector>& Pts, const TArray<float>& Widths, const TArray<FVector>& Sills)
 {
 	using namespace WRRiverImpl;
 	if (Pts.Num() < 2) return;
 	TArray<FRow> Rows;
-	Lay(Pts, Widths, Rows);
+	Lay(Pts, Widths, Rows, Sills);
 	int32 From = 0, Moved = 0;
 	float Most = 0.f;
 	for (FVector& P : Pts)
@@ -272,13 +286,13 @@ void WRRiver::Settle(TArray<FVector>& Pts, const TArray<float>& Widths)
 	UE_LOG(LogWildreach, Log, TEXT("RIVER settled: %d of %d points moved over 30 cm, the most %.0f cm"), Moved, Pts.Num(), Most);
 }
 
-UMaterialInstanceDynamic* WRRiver::Build(AActor* Owner, const TArray<FVector>& Pts, const TArray<float>& Widths, const TCHAR* Look)
+UMaterialInstanceDynamic* WRRiver::Build(AActor* Owner, const TArray<FVector>& Pts, const TArray<float>& Widths, const TCHAR* Look, const TArray<FVector>& Sills)
 {
 	using namespace WRRiverImpl;
 	if (!Owner || Pts.Num() < 2) return nullptr;
 	const double T0 = FPlatformTime::Seconds();
 	TArray<FRow> Rows;
-	Lay(Pts, Widths, Rows);
+	Lay(Pts, Widths, Rows, Sills);
 	if (Rows.Num() < 3) return nullptr;
 	for (FRow& R : Rows) { R.L = Reach(R, -1.f); R.R = Reach(R, 1.f); }
 	// (each side's reach the widest of its neighbours', eased: a shore that steps in and out by the 4 m ground doesn't

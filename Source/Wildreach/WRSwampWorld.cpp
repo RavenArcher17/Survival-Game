@@ -847,6 +847,51 @@ void AWRSwampWaterMats::Rebuild(bool bTide)
 			Kinds[j * W + i] = uint8(K);
 		}
 	}
+	// (12-28) The sheet runs on into the bank until the ground stands over it: the grid calls mud level with the water dry,
+	// and the sheet ended out in the open there in a straight-sided edge. Only what is drawn: `Drawn`, not `Kinds`.
+	TArray<uint8> Drawn = Kinds;
+	if (WRLand::OwnLandMap())
+	{
+		const uint8 Dry = uint8(EWRSwampWater::Dry), Quag = uint8(EWRSwampWater::Quag);
+		TArray<int8> Low;   // of a dry cell: 1 = some of it lies under the sheet, 0 = all over it, -1 = not looked at
+		Low.Init(-1, W * H);
+		const auto IsLow = [&](int32 i, int32 j)
+		{
+			int8& L = Low[j * W + i];
+			if (L < 0)
+			{
+				L = 0;
+				for (int32 n = 0; n < 9 && !L; ++n)
+				{
+					const float X = D.WaterOrigin.X + (i + 0.5f * (n % 3)) * Cell, Y = D.WaterOrigin.Y + (j + 0.5f * (n / 3)) * Cell;
+					if (WRLand::GroundZAt(FVector(X, Y, D.SeaZ), 1.e6f) < D.SeaZ + 8.f) L = 1;
+				}
+			}
+			return L == 1;
+		};
+		const int32 Rings = FMath::Clamp((int32)WRTune(TEXT("swampWorld.sheetRings"), 6.f), 1, 20);
+		for (int32 r = 0; r < Rings; ++r)
+		{
+			const TArray<uint8> Was = Drawn;
+			int32 Grown = 0;
+			for (int32 j = 1; j < H - 1; ++j) for (int32 i = 1; i < W - 1; ++i)
+			{
+				if (Was[j * W + i] != Dry) continue;
+				if (!D.DeepPool.IsZero() && FVector2D::Distance(FVector2D(D.WaterOrigin.X + (i + 0.5f) * Cell, D.WaterOrigin.Y + (j + 0.5f) * Cell), Deep) < DeepR) continue;
+				uint8 To = Dry;
+				bool bByLow = false;
+				for (int32 dj = -1; dj <= 1; ++dj) for (int32 di = -1; di <= 1; ++di)
+				{
+					const uint8 K = Was[(j + dj) * W + i + di];
+					if (K == Dry || K == Quag) continue;
+					// (it comes on over a cell that dips under it, and one cell past the last that does, underground)
+					if (Kinds[(j + dj) * W + i + di] != Dry || IsLow(i + di, j + dj)) { To = K; bByLow = true; }
+				}
+				if (bByLow) { Drawn[j * W + i] = To; ++Grown; }
+			}
+			if (Grown == 0) break;
+		}
+	}
 	// One material per kind.
 	TMap<uint8, UMaterialInterface*> Mats;
 	Mats.Add(uint8(EWRSwampWater::Murk), SwwLakeMat(this, SwwRgb(18, 20, 20), SwwRgb(8, 9, 9), 0.4f));
@@ -895,11 +940,11 @@ void AWRSwampWaterMats::Rebuild(bool bTide)
 			{
 				const int32 ii = FMath::Clamp(i + di, 0, W - 1), jj = FMath::Clamp(j + dj, 0, H - 1);
 				const float K = (di ? 1.f : 2.f) * (dj ? 1.f : 2.f);
-				Sum += K * (Kinds[jj * W + ii] == L.Kind ? 1.f : 0.f);
+				Sum += K * (Drawn[jj * W + ii] == L.Kind ? 1.f : 0.f);
 				Wt += K;
 			}
 			// (a lone cell of the kind keeps its own middle: smoothed alone it fell under the line and vanished)
-			F[j * W + i] = Kinds[j * W + i] == L.Kind ? FMath::Max(0.5f, Sum / Wt) : Sum / Wt;
+			F[j * W + i] = Drawn[j * W + i] == L.Kind ? FMath::Max(0.5f, Sum / Wt) : Sum / Wt;
 		}
 		const float Z = D.SeaZ + L.Z - float(Origin.Z);
 		for (int32 cy = 0; cy < H - 1; cy += Chunk)
@@ -1058,7 +1103,6 @@ void UWRSwampWorld::Tick(float DeltaTime)
 		StepTide(DeltaTime);
 		StepLights(DeltaTime);
 		StepWaterLife(DeltaTime);
-		StepNodeLooks(DeltaTime);
 	}
 }
 
@@ -1776,70 +1820,6 @@ void UWRSwampWorld::StepWaterLife(float Dt)
 	{
 		const FVector C = Quag[FMath::RandRange(0, Quag.Num() - 1)] + FVector(FMath::FRandRange(-0.5f, 0.5f) * Cell, FMath::FRandRange(-0.5f, 0.5f) * Cell, 5.f);
 		WRFx::SpawnAt(this, TEXT("swamp.bubble"), C, FRotator::ZeroRotator, FMath::FRandRange(0.8f, 1.6f));
-	}
-}
-
-void UWRSwampWorld::StepNodeLooks(float Dt)
-{
-	// The swamp's own node looks over AWRResourceNode's generic boulder: a hummock of sphagnum garnet on top (bloodmoss),
-	// rust-crusted stones in a hand of red water (bog iron), a cut bank of peat with its turves (peat), a white salt
-	// crust heaped on the pan (salt). Clay keeps the node's own clay bank.
-	NodeClock -= Dt;
-	if (NodeClock > 0.f) return;
-	NodeClock = 2.f;
-	static const FName Items[] = { TEXT("bloodmoss"), TEXT("bog_iron"), TEXT("peat"), TEXT("salt") };
-	for (TActorIterator<AWRResourceNode> It(GetWorld()); It; ++It)
-	{
-		AWRResourceNode* N = *It;
-		const FName Item = N->ItemId;
-		if (Item != Items[0] && Item != Items[1] && Item != Items[2] && Item != Items[3]) continue;
-		// The generic look (tags WRLook / WRLookBits) stays hidden, even if the node redraws it.
-		for (UActorComponent* C : N->GetComponents())
-		{
-			if (UPrimitiveComponent* P = Cast<UPrimitiveComponent>(C); P && (P->ComponentHasTag(TEXT("WRLook")) || P->ComponentHasTag(TEXT("WRLookBits"))) && P->IsVisible()) P->SetVisibility(false);
-		}
-		if (Dressed.Contains(N)) continue;
-		Dressed.Add(N);
-		USceneComponent* Look = NewObject<USceneComponent>(N);
-		Look->SetupAttachment(N->GetRootComponent());
-		Look->SetUsingAbsoluteScale(true);
-		Look->RegisterComponent();
-		Look->SetWorldScale3D(FVector::OneVector);
-		const int32 Sd = int32(GetTypeHash(N->GetActorLocation().GridSnap(50.f).ToString()) % 97u);
-		TArray<FWRLookBlock> Blocks;
-		FKit K(FTransform(N->GetActorRotation(), N->GetActorLocation()), Blocks);
-		if (Item == Items[0])
-		{
-			K.Disc(SwwMossW(0.9f), FVector(0, 0, 10.f), FVector::UpVector, 150.f, 26.f);
-			for (int32 i = 0; i < 9; ++i)
-			{
-				const float A = i * 2.39996f + Sd;
-				const float R = 55.f * FMath::Sqrt((i + 0.5f) / 9.f);
-				K.Add(SwwGarnetW(0.75f + 0.45f * SwwHash(i, Sd)), FVector(34.f + 14.f * SwwHash(Sd, i), 30.f, 12.f + 6.f * SwwHash(i, 2)), FVector(FMath::Cos(A) * R, FMath::Sin(A) * R, 24.f + 4.f * SwwHash(i, 3)), FRotator(0.f, A * 57.f, 0.f), EWRLookMesh::Cylinder);
-			}
-			for (int32 t = 0; t < 14; ++t) K.Add(SwwGarnetW(1.2f), FVector(3.f, 3.f, 8.f), FVector(FMath::Cos(t * 1.7f) * 50.f * SwwHash(t, Sd), FMath::Sin(t * 1.7f) * 50.f * SwwHash(t, Sd), 32.f), FRotator::ZeroRotator, EWRLookMesh::Cylinder);
-		}
-		else if (Item == Items[1])
-		{
-			for (int32 i = 0; i < 6; ++i)
-			{
-				const float A = i * 1.05f + Sd;
-				K.Add(SwwRustW(0.8f + 0.4f * SwwHash(i, Sd)), FVector(46.f + 20.f * SwwHash(i, 1), 38.f, 20.f + 10.f * SwwHash(i, 2)), FVector(FMath::Cos(A) * 45.f, FMath::Sin(A) * 45.f, 8.f), FRotator(10.f * SwwHash(i, 3), A * 57.f, 8.f * SwwHash(i, 4)));
-			}
-			K.Add(SwwWaterFilm(SwwRgb(138, 59, 30) * 0.25f), FVector(170.f, 140.f, 1.f), FVector(0, 0, 4.f), FRotator::ZeroRotator, EWRLookMesh::Cylinder);
-		}
-		else if (Item == Items[2])
-		{
-			// A cut bank: courses of turves with one cut face, a few lifted turves lying by it.
-			for (int32 c = 0; c < 4; ++c) for (int32 b = 0; b < 3; ++b) K.Add(SwwPeatW(0.6f + 0.4f * SwwHash(c * 3 + b, Sd)), FVector(56.f, 40.f, 22.f), FVector(-30.f + 6.f * c, -45.f + 45.f * b, 11.f + 22.f * c), FRotator(0.f, 3.f * (b - 1), 0.f));
-			for (int32 t = 0; t < 3; ++t) K.Add(SwwPeatW(0.8f), FVector(36.f, 16.f, 12.f), FVector(60.f + 20.f * t, -30.f + 30.f * t, 6.f), FRotator(0.f, 30.f * t, 0.f));
-		}
-		else
-		{
-			for (int32 l = 0; l < 3; ++l) K.Disc(SwwSaltW(1.f - 0.08f * l), FVector(0, 0, 4.f + 12.f * l), FVector::UpVector, 150.f - 40.f * l, 12.f);
-			for (int32 c = 0; c < 8; ++c) K.Add(SwwSaltW(1.1f), FVector(14.f, 12.f, 10.f), FVector(FMath::Cos(c * 0.8f) * 60.f, FMath::Sin(c * 0.8f) * 60.f, 8.f), FRotator(20.f * SwwHash(c, Sd), c * 45.f, 0.f));
-		}
-		FWRBuildLook::Spawn(N, Look, Blocks, FLinearColor(0.2f, 0.18f, 0.15f), false);
 	}
 }
 

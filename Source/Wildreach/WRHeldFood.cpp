@@ -498,6 +498,12 @@ void AWRCharacter::FillConsumeInput(FWRHeroAnimInput& H)
 	const bool bCarryItem = HoldsReady() && GetWorld()->GetTimeSeconds() >= BodyOneShotUntil && !GetCharacterMovement()->IsSwimming() && H.Seat < 0.01f && H.Climb < 0.01f && H.Crew < 0.01f;
 	CarryBlend = FMath::FInterpConstantTo(CarryBlend, bCarryItem ? 1.f : 0.f, ConsumeDt, 1.f / FMath::Max(0.05f, T.Num(TEXT("food.carry.easeSeconds"), 0.2f)));
 	H.Carry = CarryBlend * CarryBlend * (3.f - 2.f * CarryBlend);
+	// A weapon or tool in hand and at rest: its point hangs down (gone in a tenth of a second when a swing or a guard begins).
+	const bool bRest = !bCarryItem && !HoldsReady() && !IsRangedOut() && IsAlive() && !HasTag(WRTags::State_Attacking) && !HasTag(WRTags::State_Blocking) && GetWorld()->GetTimeSeconds() >= BodyOneShotUntil
+		&& !GetCharacterMovement()->IsSwimming() && H.Seat < 0.01f && H.Climb < 0.01f && H.Crew < 0.01f && H.Work < 0.01f
+		&& ((WeaponMesh && WeaponMesh->IsVisible() && !WeaponMesh->bHiddenInGame) || (ToolMesh && ToolMesh->IsVisible() && !ToolMesh->bHiddenInGame));
+	RestBlend = FMath::FInterpConstantTo(RestBlend, bRest ? 1.f : 0.f, ConsumeDt, bRest ? 2.5f : 10.f);
+	H.WeaponRest = RestBlend * RestBlend * (3.f - 2.f * RestBlend);
 	// Asleep on the bed: the breath (rest.breathHz).
 	const UWRSurvivalComponent* Survival = UWRSurvivalComponent::For(this);
 	H.Sleep = bSleepPose ? 1.f : 0.f;

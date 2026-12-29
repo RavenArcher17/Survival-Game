@@ -29,7 +29,7 @@ namespace WRGraveLook
 	inline FSurf DarkStone(float K = 1.f) { return FSurf::Stone(Rgb(90, 86, 82) * 0.55f * K, 0.9f); }
 	inline FSurf Slate(float K = 1.f) { return FSurf::Stone(Rgb(72, 76, 82) * 0.6f * K, 0.7f); }
 	inline FSurf Bone(float K = 1.f) { return FSurf::Stone(Rgb(217, 207, 184) * 0.66f * K, 0.78f); }
-	inline FSurf Moss(float K = 1.f) { return FSurf::Cloth(Rgb(79, 91, 58) * 0.48f * K); }
+	inline FSurf Moss(float K = 1.f) { return FSurf::Moss(Rgb(79, 91, 58) * 0.48f * K); }
 	inline FSurf Lichen(float K = 1.f) { return FSurf::Cloth(Rgb(150, 156, 120) * 0.5f * K); }
 	inline FSurf Verdigris(float K = 1.f) { return FSurf::Steel(Rgb(78, 140, 122) * 0.5f * K, 0.62f); }
 	inline FSurf Bronze(float K = 1.f) { return FSurf::Steel(Rgb(122, 90, 52) * 0.55f * K, 0.45f); }
@@ -393,7 +393,7 @@ namespace WRGraveLook
 					const float L = FMath::Min(Seg * 0.5f - X, 26.f + 30.f * B.Rand(Salt + i * 31 + c * 7 + k));
 					const float Wd = 58.f - 10.f * c;
 					const FVector Cn = FVector(Pm.X, Pm.Y, Z) + R.RotateVector(FVector(X + L * 0.5f, 0.f, 12.f + 24.f * c));
-					B.K.Add(GreyStone(0.75f + 0.35f * B.Rand(Salt + i * 13 + c * 5 + k)), FVector(L - 2.f, Wd, 22.f), Cn, R);
+					B.K.Rubble(GreyStone(0.75f + 0.35f * B.Rand(Salt + i * 13 + c * 5 + k)), FVector(L + 1.f, Wd, 24.f), Cn, R);
 					X += L;
 					++k;
 				}
@@ -402,7 +402,7 @@ namespace WRGraveLook
 			for (float X = -Seg * 0.5f + 6.f; X < Seg * 0.5f; X += 13.f)
 			{
 				const FVector Cn = FVector(Pm.X, Pm.Y, Z) + R.RotateVector(FVector(X, 0.f, Height - 8.f));
-				B.K.Add(GreyStone(0.7f + 0.3f * B.Rand(Salt + int32(X) + i)), FVector(9.f, 34.f, 24.f), Cn, R + FRotator(0.f, 0.f, 6.f * (B.Rand(Salt + int32(X)) - 0.5f)));
+				B.K.Rubble(GreyStone(0.7f + 0.3f * B.Rand(Salt + int32(X) + i)), FVector(12.f, 34.f, 24.f), Cn, R + FRotator(0.f, 0.f, 6.f * (B.Rand(Salt + int32(X)) - 0.5f)));
 			}
 			if (B.Rand(Salt + i) < 0.35f) B.K.Add(Lichen(0.9f), FVector(Seg * 0.6f, 60.f, 3.f), FVector(Pm.X, Pm.Y, Z + Height - 22.f), R);
 			B.Box(FVector(Pm.X, Pm.Y, Z + Height * 0.5f), FVector(Seg * 0.5f, 30.f, Height * 0.5f), R);
@@ -503,7 +503,7 @@ namespace WRGraveLook
 	/** The turf of a grave's mound: the grass's own light olive (the palette's darker turf read as holes in it). */
 	inline FSurf GraveTurf(float K = 1.f) { return FSurf::Cloth(Rgb(132, 138, 100) * 0.5f * K); }
 	/** Root wood: the forest's roots pushing in (grain along the root). */
-	inline FSurf RootWood(float K = 1.f) { return FSurf::Wood(Rgb(92, 76, 58) * 0.5f * K); }
+	inline FSurf RootWood(float K = 1.f) { return FSurf::Bark(Rgb(92, 76, 58) * 0.5f * K); }
 
 	/** A generated shape asked for by a build: drawn after the kit's blocks (GenFlush, from BuildGrave). */
 	struct FGenPiece { FString Path; FTransform T; FSurf S; float Grain = 0.f; };
@@ -534,18 +534,10 @@ namespace WRGraveLook
 		{
 			UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, *G.Key);
 			if (!Mesh) continue;
-			UInstancedStaticMeshComponent* C = NewObject<UInstancedStaticMeshComponent>(Act);
-			C->SetStaticMesh(Mesh);
-			C->SetMaterial(0, Tinted);
-			C->SetupAttachment(Act->GetRootComponent());
-			C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-			C->SetGenerateOverlapEvents(false);
-			C->SetCanEverAffectNavigation(false);
-			C->SetNumCustomDataFloats(10);
-			C->RegisterComponent();
 			TArray<FTransform> Ts;
 			for (const int32 i : G.Value) Ts.Add(Q[i].T);
-			C->AddInstances(Ts, false, false, false);
+			TArray<TPair<UInstancedStaticMeshComponent*, int32>> Where;
+			FBuild::ShapeParts(Act, Mesh, Tinted, Ts, 0.f, Where);
 			for (int32 k = 0; k < G.Value.Num(); ++k)
 			{
 				const FGenPiece& P = Q[G.Value[k]];
@@ -554,7 +546,7 @@ namespace WRGraveLook
 				const FVector D = AW.TransformVectorNoScale(P.T.GetRotation().RotateVector(L)).GetAbs();
 				const float Axis = D.Z > 0.7f ? 2.f : D.X >= D.Y ? 0.f : 1.f;
 				const float Data[10] = { FWRBuildLook::Hash01(AW.TransformPosition(P.T.GetLocation()), 17), Axis, 1.f, P.S.Color.R, P.S.Color.G, P.S.Color.B, P.S.Metal, P.S.Rough, P.S.Glow, P.S.Pattern };
-				C->SetCustomData(k, Data, k == G.Value.Num() - 1);
+				Where[k].Key->SetCustomData(Where[k].Value, Data, k == G.Value.Num() - 1);
 			}
 		}
 		Q.Reset();
@@ -809,7 +801,17 @@ namespace WRGraveLook
 	/** A mound over a grave (a squashed sphere half in the ground): L along X of Yaw, W across, H high. */
 	inline void Mound(FBuild& B, const FVector& Centre, float Yaw, float L, float W, float H, const FSurf& S)
 	{
-		B.K.Add(S, FVector(L, W, H * 2.6f), Centre - FVector(0, 0, H * 0.3f), FRotator(0.f, Yaw, 0.f), EWRLookMesh::Sphere);
+		// (laid over the ground as it lies: level on a hillside, a mound was a saucer standing out of the slope, 12-28. One
+		// that isn't on the ground, on a floor under it, stays level.)
+		FRotator Rot(0.f, Yaw, 0.f);
+		if (FMath::Abs(Centre.Z - GZ(B, Centre.X, Centre.Y)) < 120.f)
+		{
+			const FVector Along = Rot.RotateVector(FVector::ForwardVector), Over = Rot.RotateVector(FVector::RightVector);
+			const auto Rise = [&](const FVector& D, float Half) { return (GZ(B, Centre.X + D.X * Half, Centre.Y + D.Y * Half) - GZ(B, Centre.X - D.X * Half, Centre.Y - D.Y * Half)) / (2.f * Half); };
+			const FVector X = Along + FVector(0.f, 0.f, Rise(Along, FMath::Max(L * 0.4f, 60.f))), Y = Over + FVector(0.f, 0.f, Rise(Over, FMath::Max(W * 0.4f, 60.f)));
+			Rot = FRotationMatrix::MakeFromXZ(X, FVector::CrossProduct(X, Y)).Rotator();
+		}
+		B.K.Add(S, FVector(L, W, H * 2.6f), Centre - FVector(0, 0, H * 0.3f), Rot, EWRLookMesh::Sphere);
 	}
 
 	/** A chest tomb (the box tombs of old churchyards): a plinth, the chest with sunk panels, a moulded lid overhanging
@@ -1054,7 +1056,7 @@ namespace WRGraveLook
 	/** A churchyard yew's needles: the dense near-black green of the old yews. */
 	inline FSurf YewGreen(float K = 1.f) { return FSurf::Cloth(Rgb(26, 46, 24) * 0.5f * K); }
 	/** Yew bark: flaking red-brown. */
-	inline FSurf YewBark(float K = 1.f) { return FSurf::Wood(Rgb(118, 66, 44) * 0.42f * K); }
+	inline FSurf YewBark(float K = 1.f) { return FSurf::Bark(Rgb(118, 66, 44) * 0.42f * K); }
 	/** The clumps under a yew's scanned leaves (YewLeaves): the shade inside the crown, this much smaller than bare and
 	 *  near-black, plain (look round 3: at 0.72 in the cloth's weave they showed between the leaves as pale pillows). */
 	constexpr float YewShadeScale = 0.58f;

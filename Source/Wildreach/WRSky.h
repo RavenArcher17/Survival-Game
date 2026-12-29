@@ -142,6 +142,7 @@ private:
 	float GraveAir = -1.f;
 	/** The Desert's air and its belt's sand fog (eased), and how far you see in it (cm). */
 	float DesertAir = -1.f, BeltAir = 0.f, BeltVision = 2500.f;
+	float CloudAir = 0.f;   // how far into the Undercloud's bank the camera is (WRSkyIsles::InUndercloud)
 	/** The round island's map (not the Old Island's): its air is the land under the camera's (sky.roundAir), eased; the
 	 *  Old Island's ridge, mist and the old lands' airs (placed by that map's coordinates) stay off. */
 	bool bRoundIsland = false;

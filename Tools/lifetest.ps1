@@ -38,7 +38,7 @@ foreach ($v in $inv) {
 }
 $cmds += @('WRSay life-done', 'wait 3')
 
-$s = Start-Process $ue -ArgumentList "`"$project`" /Game/Maps/L_Wildreach -server -nullrhi -unattended -nosound -port=$Port -wrworld=lifetest -wrstore=json -wrdefaultpreset=playtest -abslog=`"$logs\server.log`"" -PassThru
+$s = Start-Process $ue -ArgumentList "`"$project`" /Game/Maps/L_Wildreach -server -wrtests -nullrhi -unattended -nosound -port=$Port -wrworld=lifetest -wrstore=json -wrdefaultpreset=playtest -abslog=`"$logs\server.log`"" -PassThru
 Start-Sleep -Seconds 30
 $w = Start-Process $ue -ArgumentList "`"$project`" 127.0.0.1:${Port}?Path=fire?WRName=Warden -game -windowed -ResX=1280 -ResY=720 -unattended -nosound -wrbot `"-ExecCmds=r.MotionBlurQuality 0`" `"-wrbotcmds=$($cmds -join '|')`" -abslog=`"$logs\walker.log`"" -PassThru
 $deadline = (Get-Date).AddSeconds(120 + ($Wait + 8) * $plan.spots.Count)

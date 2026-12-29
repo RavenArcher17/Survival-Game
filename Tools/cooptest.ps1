@@ -11,7 +11,7 @@ param([int]$Port = 7896, [switch]$Shots, [string]$Out = '')
 $X = -132000; $Y = -56400; $G = 4794
 function Shot { if ($Shots) { @('wait 0.8', 'shot showui', 'wait 1.2') } else { @() } }
 $fx = $X + 500; $fy = $Y + 500   # the forge
-$mason = @('WRBotPause 1', 'WRFlow quiet on', 'WRFlow hints off', 'WRHour 11', 'wait 2', 'WRGive wood 300', 'WRGive stone 300', 'WRGive copper_ore 20', 'WRGive copper_ingot 12',
+$mason = @('WRBotPause 1', 'waitready 120', 'WRFlow quiet on', 'WRFlow hints off', 'WRHour 11', 'wait 2', 'WRGive wood 300', 'WRGive stone 300', 'WRGive copper_ore 20', 'WRGive copper_ingot 12',
 	"WRTeleport $($X - 600) $Y", 'wait 8', 'WRClearCreatures',
 	'WRGhost claim_totem', "WRLookAt $X $Y $G", 'wait 1', 'WRGhostPlace', 'wait 1.5',
 	'WRGhost hearth', "WRLookAt $($X - 400) $($Y - 500) $G", 'wait 1', 'WRGhostPlace', 'wait 1.5',
@@ -27,7 +27,7 @@ $mason = @('WRBotPause 1', 'WRFlow quiet on', 'WRFlow hints off', 'WRHour 11', '
 	'waitchat bravo-saw-raiders', "WRTeleport $($X + 300) $($Y - 300)", 'wait 2') + @(1..5 | ForEach-Object { 'WRCreatureHP cinderfang 0' }) + @('wait 3', 'WRSay host-killed',
 	'waitchat bravo-done', 'wait 1', 'WRSay coop-done')
 $atForge = @("WRTeleport $($fx - 250) $fy", 'wait 1.5', "WRLookAt $fx $fy $($G + 60)", 'wait 0.5', 'WRKey E', 'wait 1.5')
-$bravo = @('WRBotPause 1', 'WRFlow quiet on', 'WRFlow hints off', 'wait 8', 'WRGive copper_ore 20') + $atForge +
+$bravo = @('WRBotPause 1', 'waitready 120', 'WRFlow quiet on', 'WRFlow hints off', 'wait 8', 'WRGive copper_ore 20') + $atForge +
 	@('WRClick Materials', 'wait 0.8', 'WRClick Copper ingot #1', 'wait 0.8') + @(1..7 | ForEach-Object { 'WRClick +' }) + @('wait 0.5', 'WRClick Craft Copper ingot (8)', 'wait 0.5', 'WRSay bravo-ordered',
 	'waitchat mason-ordered', 'wait 1') + (Shot) + @('WRSay ui-before-clan', 'waitchat ui-before-clan', 'WRUIText', 'WRKey Escape', 'wait 0.5',
 	'WRClan join Wolves', 'wait 2') + $atForge + (Shot) + @('WRSay ui-in-clan', 'waitchat ui-in-clan', 'WRUIText', 'WRKey Escape', 'wait 0.5',

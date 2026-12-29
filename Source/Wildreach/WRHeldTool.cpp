@@ -42,13 +42,6 @@ void AWRCharacter::SetMeleeItem(FName ItemId)
 	OnRep_RangedLook();  // a listen server or standalone game draws its own copy now
 }
 
-bool AWRCharacter::IsClassWeapon(FName ItemId)
-{
-	// A weapon of a class the hero has no art mesh for (the sword has its own): modelled in code (WRToolMesh::Weapon).
-	const FWRItemDef* Def = ItemId.IsNone() ? nullptr : FWRItemRegistry::Get().Find(ItemId);
-	return Def && !Def->WeaponClass.IsNone() && Def->WeaponClass != TEXT("sword") && Def->WeaponClass != TEXT("fists");
-}
-
 void AWRCharacter::UpdateToolLook(bool bShow)
 {
 	using namespace WRHeldToolDetail;
@@ -56,11 +49,10 @@ void AWRCharacter::UpdateToolLook(bool bShow)
 	const FWRItemDef* PotDef = bShow && IsRangedOut() ? FWRItemRegistry::Get().Find(RangedItem) : nullptr;
 	if (PotDef && PotDef->RangedKind != TEXT("firepot")) PotDef = nullptr;
 	const FWRToolDef* Tool = bShow && !PotDef ? FWRGathering::FindTool(MeleeItem) : nullptr;
-	const FWRItemDef* WeaponDef = bShow && !PotDef && IsClassWeapon(MeleeItem) ? FWRItemRegistry::Get().Find(MeleeItem) : nullptr;
 	const USkeletalMesh* BodyAsset = Body->GetSkeletalMeshAsset();
 	const FName Socket = WeaponMesh->GetAttachSocketName();
 	const bool bHand = BodyAsset && !Socket.IsNone() && (BodyAsset->FindSocket(Socket) || BodyAsset->GetRefSkeleton().FindBoneIndex(Socket) != INDEX_NONE);
-	if ((!Tool && !WeaponDef && !PotDef) || !bHand)
+	if ((!Tool && !PotDef) || !bHand)
 	{
 		if (ToolMesh) ToolMesh->SetVisibility(false);
 		return;
@@ -78,16 +70,6 @@ void AWRCharacter::UpdateToolLook(bool bShow)
 		WRRaidLook::FirePot().ApplyTo(ToolMesh);
 		ToolMeshFor = RangedItem;
 	}
-	if (!PotDef && ToolMeshFor != MeleeItem && WeaponDef)
-	{
-		// Its metal: copper's red-brown, bronze's gold-brown, iron's dark grey (linear), the forge's look.
-		const FName Metal = WeaponDef->Metal;
-		// Starsteel: meteoric blue-black, darker than steel with a cold sheen (Widmanstatten iron etched).
-		const FLinearColor Colour = Metal == TEXT("bronze") ? FLinearColor(0.42f, 0.27f, 0.1f) : Metal == TEXT("iron") ? FLinearColor(0.16f, 0.16f, 0.17f)
-			: Metal == TEXT("steel") ? FLinearColor(0.3f, 0.31f, 0.33f) : Metal == TEXT("starsteel") ? FLinearColor(0.06f, 0.07f, 0.11f) : FLinearColor(0.45f, 0.18f, 0.08f);
-		FWRToolMesh::Weapon(WeaponDef->WeaponClass, Colour, WRTune(TEXT("gather.toolLook.weaponScale"), 1.f)).ApplyTo(ToolMesh);
-		ToolMeshFor = MeleeItem;
-	}
 	if (!PotDef && ToolMeshFor != MeleeItem)
 	{
 		// Crude tools (made by hand) are flint on a rough stick with plant-fibre cord; stone ones a ground head on a
@@ -103,7 +85,7 @@ void AWRCharacter::UpdateToolLook(bool bShow)
 	{
 		ToolMesh->AttachToComponent(Body, FAttachmentTransformRules::KeepRelativeTransform, Socket);
 	}
-	ToolMesh->SetRelativeTransform(FistFrame());
+	ToolMesh->SetRelativeTransform(FTransform(FQuat(FVector::XAxisVector, FMath::DegreesToRadians(ViewRollShown))) * FistFrame());
 	ToolMesh->SetVisibility(true);
 }
 

@@ -51,6 +51,7 @@ public class Wildreach : ModuleRules
 		if (Target.bBuildEditor)
 		{
 			PrivateDependencyModuleNames.Add("UnrealEd");
+			PrivateDependencyModuleNames.AddRange(new string[] { "MeshDescription", "SkeletalMeshDescription", "AnimationCore", "SkeletalMeshUtilitiesCommon" });  // the tailor's pieces (UWRTailorTools)
 			PrivateDependencyModuleNames.Add("AnimationBlueprintLibrary");  // the hero's window notifies (UWRHeroAnimTools)
 		}
 	}

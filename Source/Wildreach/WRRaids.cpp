@@ -499,8 +499,8 @@ FString WRRaids::Command(AWRPlayerController* PC, const TArray<FString>& Args)
 	{
 		if (!Claim) return TEXT("No claim");
 		if (RaidOn(Claim)) return TEXT("A raid is already on there");
-		return Begin(World, Claim, Args.IsValidIndex(2) ? FCString::Atof(*Args[2]) : WRTune(TEXT("raid.warnSeconds"), 60.f),
-			Args.IsValidIndex(3) ? FCString::Atof(*Args[3]) : -1.f);
+		return Begin(World, Claim, Args.IsValidIndex(2) ? WRNumber(Args[2]) : WRTune(TEXT("raid.warnSeconds"), 60.f),
+			Args.IsValidIndex(3) ? WRNumber(Args[3]) : -1.f);
 	}
 	if (Sub == TEXT("due"))
 	{

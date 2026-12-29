@@ -1206,7 +1206,7 @@ namespace WRTreeKitImpl
 		Lg.Level = 0;
 		Lg.Bark = 0;
 		Lg.Sides = 22.f;
-		Lg.Cap = 3;
+		Lg.Cap = 4;   // (a plain end: WRForestKitImpl::DrawLog sets the torn one on it, make_meshes.py's SM_LogEnd_A)
 		for (int32 k = 0; k <= 10; ++k)
 		{
 			const float S = float(k) / 10.f;
@@ -2710,29 +2710,16 @@ int32 WRTreeKit::VariantAt(const FVector& Ground)
 
 namespace WRTreeKitImpl
 {
-	/** The round island's bark: M_TreeKit with the hornbeam scans' tileable bark (the forest's own trees wear it) carving
-	 *  the vertex colour and its relief. Rooted, one for the session; null without the Electric Dreams kit. */
-	/** The scanned bark's parameters on a MID of M_TreeKit; false without the textures. */
+	/** The round island's bark: M_TreeKit with real furrows carving the vertex colour and its relief, on a MID of it. */
 	static bool SetScanBark(UMaterialInstanceDynamic* Mi)
 	{
-		const FString Tex = FWRTuning::Get().Str(TEXT("roundIsland.kitBarkTex"), TEXT("/Game/Megascans/3D_Plants/EuropeanHornbeam/Textures/Tileable/T_EuropeanHornbeam_Tileable"));
-		const FString Name = FPaths::GetBaseFilename(Tex);
-		UTexture* Alb = LoadObject<UTexture>(nullptr, *FString::Printf(TEXT("%s_Albedo.%s_Albedo"), *Tex, *Name));
-		UTexture* Nrm = LoadObject<UTexture>(nullptr, *FString::Printf(TEXT("%s_Normal.%s_Normal"), *Tex, *Name));
-		if (!Mi || !Alb || !Nrm) return false;
-		// (the runtime-built kit meshes give the texture streamer no measure of how close they are: it kept the scan's
-		// smallest mips, the bark a smooth blur; its albedo held whole, ~11 MB, which the scanned trees stream anyway)
-		if (UStreamableRenderAsset* St = Cast<UStreamableRenderAsset>(Alb)) St->SetForceMipLevelsToBeResident(1.0e7f);
-		Mi->SetTextureParameterValue(TEXT("BarkColor"), Alb);
-		Mi->SetTextureParameterValue(TEXT("BarkNormal"), Nrm);
+		// (12-28: our own furrowed bark and its height, giant_bark.py, the material's defaults: it was the hornbeam scan's, a
+		// smooth bark without relief, and every giant read as a length of pipe)
+		if (!Mi) return false;
 		Mi->SetScalarParameterValue(TEXT("Scan"), 1.f);
-		Mi->SetScalarParameterValue(TEXT("BarkRepeats"), WRTune(TEXT("roundIsland.kitBarkRepeats"), 2.f));
-		Mi->SetScalarParameterValue(TEXT("BarkDetail"), WRTune(TEXT("roundIsland.kitBarkDetail"), 1.1f));
-		// (the scan's albedo is dark, about 0.06 linear on average: at 0.18 every kit trunk went near-black)
-		Mi->SetScalarParameterValue(TEXT("BarkMeanLum"), WRTune(TEXT("roundIsland.kitBarkMeanLum"), 0.06f));
-		// (no relief from the scan's normal: the kit meshes' tangents don't carry a normal map, every trunk lit near-black;
-		// its luminance shapes the colour, a little past its own contrast)
-		Mi->SetScalarParameterValue(TEXT("BarkNormalStrength"), WRTune(TEXT("roundIsland.kitBarkNormal"), 0.f));
+		Mi->SetScalarParameterValue(TEXT("BarkRepeats"), WRTune(TEXT("roundIsland.barkRepeats"), 1.f));
+		Mi->SetScalarParameterValue(TEXT("BarkDetail"), WRTune(TEXT("roundIsland.barkDetail"), 0.72f));
+		Mi->SetScalarParameterValue(TEXT("BarkDepth"), WRTune(TEXT("roundIsland.barkDepth"), 4.f));
 		return true;
 	}
 

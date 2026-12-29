@@ -4196,8 +4196,8 @@
       "far": 3
      },
      "clip": "throw",
-     "mesh": "/Game/Props/Spear/spear_game/StaticMeshes/spear_game.spear_game",
-     "meshAlong": "-Y",
+     "mesh": "made:harpoon",
+     "meshAlong": "+X",
      "maxPhase": 1
     },
     {
@@ -4223,8 +4223,8 @@
       "far": 3
      },
      "clip": "throw",
-     "mesh": "/Game/Props/Spear/spear_game/StaticMeshes/spear_game.spear_game",
-     "meshAlong": "-Y",
+     "mesh": "made:harpoon",
+     "meshAlong": "+X",
      "phase": 2
     },
     {

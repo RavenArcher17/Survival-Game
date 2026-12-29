@@ -4,6 +4,7 @@
 // within that length of it. Sizes in cm from bows of the kind (a flat hunting bow of 1.2 m, a longbow of 1.5 m: a full
 // 1.8 m one would dig into the ground at the side of a survivor walking).
 #include "WRHeldBow.h"
+#include "WRRangedMesh.h"
 #include "WRToolMesh.h"
 #include "WRTuning.h"
 #include "Components/StaticMeshComponent.h"
@@ -276,8 +277,8 @@ void UWRHeldBow::Build(const FVector& NockAt)
 	}
 	// The string, its middle served with thread where the arrow and the fingers go.
 	const FVector Up = (TipU - NockAt).GetSafeNormal(), Dn = (TipL - NockAt).GetSafeNormal();
-	M.Tube({ TipU, NockAt, TipL }, 0.15f, 5, K.Cord, 0.8f);
-	M.Tube({ NockAt + Up * 5.f, NockAt, NockAt + Dn * 6.f }, 0.23f, 5, K.Wrap * 1.4f, 0.8f);
+	M.Tube({ TipU, NockAt, TipL }, 0.1f, 5, K.Cord, 0.8f);
+	M.Tube({ NockAt + Up * 5.f, NockAt, NockAt + Dn * 6.f }, 0.15f, 5, K.Wrap * 1.4f, 0.8f);
 	if (bBuilt && M.Verts.Num() == BuiltVerts)
 	{
 		Look->UpdateMeshSection(0, M.Verts, M.Normals, M.UVs, M.Colors, TArray<FProcMeshTangent>());
@@ -329,7 +330,7 @@ void UWRHeldBow::Nock(const FString& Model, const FString& Along)
 	if (Model != ArrowModel)
 	{
 		ArrowModel = Model;
-		UStaticMesh* Mesh = Model.IsEmpty() ? nullptr : LoadObject<UStaticMesh>(nullptr, *Model);
+		UStaticMesh* Mesh = WRRangedMesh::Find(Model);
 		if (!Mesh) ArrowModel.Reset();
 		else
 		{

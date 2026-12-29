@@ -30,7 +30,7 @@ foreach ($s in $Spots) {
 	$labels += $label
 }
 $cmds += 'wait 2'
-$s = Start-Process $ue -ArgumentList "`"$project`" /Game/Maps/$Map -server -nullrhi -unattended -nosound -port=$Port -wrworld=spotshots$tuneArg -abslog=`"$logs\server.log`"" -PassThru -WindowStyle Hidden
+$s = Start-Process $ue -ArgumentList "`"$project`" /Game/Maps/$Map -server -wrtests -nullrhi -unattended -nosound -port=$Port -wrworld=spotshots$tuneArg -abslog=`"$logs\server.log`"" -PassThru -WindowStyle Hidden
 Start-Sleep -Seconds 30
 $c = Start-Process $ue -ArgumentList "`"$project`" 127.0.0.1:${Port}?Path=fire?WRName=${name} -game -windowed -ResX=$Res -ResY=$h -unattended -nosound -wrbot$tuneArg `"-ExecCmds=t.MaxFPS 60`" `"-wrbotcmds=$($cmds -join '|')`" -abslog=`"$logs\client.log`"" -PassThru
 $deadline = (Get-Date).AddSeconds(180 + 25 * $labels.Count)

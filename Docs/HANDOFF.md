@@ -26,7 +26,29 @@ Raven writes them in Claude Docs. Copies as of 2026-11-08 are in `Docs/design/` 
 one file per tab). Raven keeps editing the live ones, so the copies go stale: ask Raven for a fresh export before a
 big piece of work. The build plan's "Where it stands" table says what's built.
 
-## Where the game stands (v0.8.1, the full game: all 12 lands)
+## Where the game stands (0.9.0 in the making; 0.8.2 is what players have)
+
+As of 2026-12-28 on `master` on Raven's PC (not pushed: Raven play tests first): the round island is the game's map
+("The round island" below), and Raven's play test of 12-27 set the aim: **a game people would pay $60 for, like ARK or
+Valheim**. What changed since that test is in CHANGELOG.md, "Raven's play test (12-27)". New since then, and where it is:
+
+- **Pictures without a package**: `Tools\look\look.ps1 -Tag x -Commands "..."` plays the uncooked game off screen and
+  brings back pictures in about two minutes; `Tools\build.ps1` builds (waits for a running test or picture run). The
+  wildreach-look skill (`.claude/skills`) has the commands and the traps.
+- **Clothes and armour** are our own: `Tools/art/tailor/README.md`. A set is a pattern in `sets_*.py`; never sculpt on
+  the imported meshes. **Builds** are bone scales on one body (`FWRHeroBuild`, tuning `anim.build`).
+- **Ground cover**: `WRGroundCover` + `Data/ground_cover.json` (one line a land). **Rivers**: `WRRiver` + `M_RiverWater`
+  (`Tools/art/build_river_material.py`), beds and trees by `Tools/terrain/clear_rivers.mjs`. **Caves**:
+  `Tools/terrain/cave_cavern.mjs`, walkability checked by `cave_check.mjs`. **Pines**: `Tools/art/make_conifers.py`,
+  `pine_bark.py`. **Cliffs and coast**: `WRLandCliff` in WRLand.cpp, `storm_finish.mjs`, `cliff_keep.mjs`. **Dust wall and
+  cloud bank**: `Tools/art/billows.py`, `make_billows.py`. **House rooms**: `Tools/terrain/hearthmoot_rooms.mjs`.
+- **The forest kit's trees draw black until you run `Tools/art/fix_substrate_materials.py` once** on a PC that has it.
+- **Anything a client sends is a stranger's**: numbers through `WRNumber` (Atof takes "nan"), names compared without
+  case, a new testing command added to `WRGod::IsDevCommand`'s list, no engine console for guests
+  (`AWRPlayerController::ServerExecRPC_Implementation`), seeds from an FName's text, never its hash (it differs from
+  machine to machine).
+
+### Up to 0.8.2
 
 Every system in the First playable tier is built and has a bot test: biomes, both paths, levelling, combat, six
 bosses, enemies and wildlife regions, taming, survival, crafting (with time and station queues), building (with
@@ -787,6 +809,7 @@ The repo is https://github.com/RavenArcher17/Survival-Game (public). Everyone wo
 ```
 $env:UE_SKIP_UBT_SDK_SETUP = '1'                       # always, or Unreal waits on any other build on the PC
 Tools\alltests.ps1                                     # build, then every test (~90 min), PASS / FAIL table
+Tools\alltests.ps1 -SkipBuild -Jobs 3                  # three at a time, about a third of that (32 GB of memory)
 Tools\alltests.ps1 -SkipBuild -Only door,clan          # just some
 Tools\play.ps1 listen                                  # play it yourself from the editor build
 ```
@@ -797,9 +820,9 @@ Tools\play.ps1 listen                                  # play it yourself from t
   it; prefixes `@1:` / `net:` / `solo:` pick which world a command runs in). The bot runner and
   `waitchat` are in `Source/Wildreach/WRPlayerController.cpp`, the UI commands (`WRClick`, `WRKey`, `WRUIText`,
   `WRUIState`) in `WRUIDrive.cpp`. To write a test, copy one (`Tools\doortest.ps1` is a short two-player one).
+- A test that starts a dedicated server passes `-wrtests`, or its bots' testing commands are refused.
 - Two-player tests run a host with no window (`-nullrhi`, it still has the UI) and a rendered friend.
-- **Known flakes**: `menus` and other two-window tests sometimes hit a GPU hang (`DXGI_ERROR_DEVICE_HUNG` in Nanite
-  shadow culling); `updater`'s dropped-connection step can fail while the PC is busy. Rerun a failure alone
+- **Known flakes**: `updater`'s dropped-connection step can fail while the PC is busy. Rerun a failure alone
   (`-Only <name>`) before believing it.
 - Runtime errors go to the log, not the exit code: check logs for `Error:`.
 - Look at visual changes from at least two camera angles; one angle has hidden real defects before.
@@ -899,7 +922,11 @@ missing cooked platform data". `Tools\check_setup.ps1` FAILs without it.
 - **The Barghest pack's mane and tail** (`SK_BARGHEST_MANE`, `SK_BARGHEST_TAIL`, `BARGHEST_MANE_Anim`,
   `BARGHEST_TAIL_Anim`) crash cooking (`Assertion failed: !Hash.IsZero()`). The game doesn't use them; move them out of
   `Content` after adding QuadrapedCreatures. `check_setup.ps1` finds them.
-- **GPU hangs**: Nanite tessellation is off (`r.Nanite.Tessellation=0` in `DefaultEngine.ini`) because it hung the GPU;
+- **GPU hangs**: `r.GPUScene.UseReservedResources=0` and `r.GPUScene.InstanceDataTileSizeLog2=-1` (`DefaultEngine.ini`)
+  must stay: with 5.8's defaults Nanite's shadow culling reads instance data past its backed memory and the card stops
+  (12-28; 3 crashes in 5 loads of the Old Island before, none in 10 after). Very likely the cause of the two below as
+  well, not tried again since. `r.Lumen.DiffuseIndirect.AsyncCompute=0` must stay too, until Epic fixes UE-230827 (Nanite's
+  shadow culling racing async Lumen in a map's first frames). Nanite tessellation is off (`r.Nanite.Tessellation=0` in `DefaultEngine.ini`) because it hung the GPU;
   don't turn it back on. The same goes for the shrubs' ash coat.
 - **PowerShell 5.1**: a `.ps1` with non-ASCII characters needs a UTF-8 BOM; config and JSON files must not have one
   (write them with `[IO.File]::WriteAllText`, not `Set-Content -Encoding UTF8`). `git commit -F -` with a here-string
@@ -911,6 +938,14 @@ missing cooked platform data". `Tools\check_setup.ps1` FAILs without it.
 - **The island's landscape** rebuilds only in the full editor (`Tools\terrain\build_island.ps1 -Force`), not a
   `-nullrhi` commandlet. Trees, rocks, caves and hazards change without a rebuild: `node Tools/terrain/dressing.mjs`.
 
+- **Things set on a bone in Tick are a frame late**: the body's pose is finished after actors tick. The first-person view,
+  and anything else that must sit on the head or a hand, goes in `RegisterOnBoneTransformsFinalizedDelegate`
+  (`AWRCharacter::EyeAfterPose`).
+- **Mirrored instances** (a left rib from the right one's mesh) need an instanced component that is itself scaled (1, -1, 1);
+  one mirrored instance in a normal part draws inside out (`FBuild::ShapeParts`).
+- **`level_places.mjs`** levels only the places named on its command line when run alone: run twice over the same place it eases
+  ground that was already eased.
+
 ## Art
 
 - Creatures and props came from a local AI pipeline on Raven's PC (SDXL concept, Hunyuan3D 2.0 shape and texture,
@@ -921,7 +956,7 @@ missing cooked platform data". `Tools\check_setup.ps1` FAILs without it.
 - The humanoid bosses and the player were rigged on Mixamo with Raven's Adobe account.
 - Outside files and their licences are listed in `Docs/CREDITS.md` (shipped beside the game). Add a row for anything
   new from outside.
-- **The hero** is made in the hero lab (`C:\Dev\WildreachCharLab` on Aaron's PC: MetaHuman Creator, the outfits, the
+- **The hero** is made in the hero lab (`C:\Dev\WildreachCharLab` on Aaron's PC: MetaHuman Creator, the
   retargeting in `Scripts/anim/`). Only built output comes here: `Content/Wildreach/Characters/Hero/{Unpacked,Outfits,
   Materials,Anims}` (2K textures, cards hair, no editable `MH_*` sources). The skeleton and the face rig are the
   MetaHumanCharacter plugin's (enabled in the `.uproject`, ships with 5.8), so they aren't in git. `Data/player_art.json`
@@ -953,6 +988,15 @@ missing cooked platform data". `Tools\check_setup.ps1` FAILs without it.
   `WR_OBJ=<folder> WR_OBJ_ONLY=1 WR_MESHES=skull` writes OBJs, then render them in Blender. In C++,
   `FWRIsleSite::ShapeKit` draws a mesh in M_BuildTinted (one instance with the kit's custom data: colour, pattern,
   grain axis) and `ShapeMat` in a named material.
+- **Shapes for places** (12-28). `EWRLookMesh` (WRBuildLook.h) has 35: the box, cylinder and cone, and modelled ones from
+  `make_meshes.py` (barrel, crate, wheel, sack, basket, jar, moss pad, the shrine's parts, stumps and log ends, ore, field
+  stones). Use them like a box: `K.Add(Surf, Size, Centre, Rot, EWRLookMesh::X)`. `FKit::Rubble` lays a field stone where a
+  box would lie; `FSurf::WithPattern(WRLookPattern::X)` picks plaster, thatch, slate, bark and so on. A new shape goes at the
+  end of the list. `FBuild::Shape("SM_X", ...)` draws any mesh of /Game/Art/Gen.
+- **Cottages** (12-28): `FBuild::Cottage` / `CottageRoom` / `Stack` (WRForestSceneryKit.h) build one you walk into, with
+  its furniture; `Floored` keeps the grass out of a floor; `FireLight` never goes out, `Lamp` burns at night only.
+- **Ore, herbs and the rest** are `WRNodeLooks` (`wr.NodeRack 6 2 copper_ore iron_ore` sets them in a row before you),
+  mushrooms `WRMushroom` with M_MushroomSkin, melee weapons `WRWeaponMesh` (`wr.WeaponRack`), arrows and crossbows `WRRangedMesh`.
 - **The light** (11-22, round 5) is all `AWRSky` + `tuning.json` `sky` (`_light` says what each key does): golden hour
   tints the map's sun (`goldenSunColor` x `goldenSunTint` by `FWRSkyRules::LowSun`), night grades toward
   `nightWhiteTemp` / `nightSaturation` and darkens the round island's moonlit sky (`nightSkyLuminance`, the sky
@@ -1074,19 +1118,17 @@ missing cooked platform data". `Tools\check_setup.ps1` FAILs without it.
 - **Clear ice** (round 14): M_IslandGround draws ground whose own roughness is under ~0.2 after the soft blend (lake
   ice 0.06, the cirque's polished ice 0.08) as black ice: glossy, the textures' grain gone, cracks and bubbles at
   odd angles and sizes (at one square size they tiled into a grid from the air).
-- **Outfit meshes** (round 11): the lab's outfits came with parts wound inside out (270 of 408 meshes);
-  Tools/art/check_outfit_winding.py checks them (WR_FIX=1 turns them). Run it on any outfit mesh brought in. Trim (vertex
-  colour R) blends by the base materials' TrimAmount (0.4, Tools/art/fix_outfit_trim.py); per-material looks in
-  Tools/art/tune_outfit_materials.py. A bot can wear a set: WRGive <item> 1 then WREquip <item> (8 sets a game).
-- **The Survivor Wraps** (round 11): all trim on M_WR_Garment (TrimColor is their colour); the look's materials map
-  gives each part its own (Tools/art/make_wraps_look.py). Their kilt was wound inside out; Tools/art/fix_wraps_kilt.py
-  reversed it (it checks first: running it again leaves it). The sword and shield wear M_PropMetal (metal found by colour). Far ground (WRLand BuildLodChunk): a far vertex over any bed (class
+- **The lab's old outfits are gone** (12-28): the clothes are our own (`Tools/art/tailor/README.md`), and the lab's 534 files
+  (602 MB) and the seven tools that mended them went with them (git has both). Kept in `Hero/Outfits`: the hammered
+  iron, bone and linen textures the building materials use. A bot can wear a set: WRGive <item> 1 then WREquip <item>
+  (its bag holds about 5 sets).
+- **The sword and shield** wear M_PropMetal (metal found by colour). Far ground (WRLand BuildLodChunk): a far vertex over any bed (class
   1) takes the bed's lowest sample in its square, so narrow channels stay carved at 1/2-1/8 detail.
 - **NaN vertices**: `FMath::Pow(FMath::Sin(PI * t), e)` at t = 1 is NaN (sin(PI) is a hair below 0 in floats), and a NaN
   vertex gives the component NaN bounds (an ensure). Clamp the sine: `FMath::Pow(FMath::Max(0.f, FMath::Sin(...)), e)`.
 - **Building materials** (`Tools/make_build_materials.py`, `make_build_materials_tinted.py`): stone is SimpleRocks'
-  rock in courses; wood is WoodMaterialPack2's scans set at run time (`FWRBuildLook::Material`; optional pack, the
-  procedural planks without it); M_BuildTinted patterns 0 stone, 1 wood, 2 metal, 3 smooth, 4 plaster, 5 pantiles,
+  rock in courses; wood is our own painted oak (`Tools/art/paint_boards.py` -> `T_Boards_C/_N/_R`; WoodMaterialPack2 is no longer
+  used); M_BuildTinted patterns 0 stone, 1 wood, 2 metal, 3 smooth, 4 plaster, 5 pantiles,
   6 thatch, 7 shingles, 8 slate, 9 cloth, 10 ice. Detail blocks are mapped in their own frame (instance space,
   `block_frame`: custom data 1 is the world axis the long side lies nearest, plus 3 for a cylinder or cone, whose
   texture then runs round it); a block whose middle side is over ~1.6 m draws joints (courses, boards). "Local" space

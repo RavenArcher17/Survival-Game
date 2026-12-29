@@ -1,4 +1,4 @@
-"""The conifers' shapes (12-28: the old pines were low-poly lumps): spruce, Scots pine and a wind-bent pine, every needle a
+"""The conifers' shapes (12-28: the old pines were low-poly lumps): spruce, Scots pine and a wind-bent pine, and the desert's umbrella thorn, every needle a
 real sliver, in plain Python so both Blender (a quick look: conifer_preview.py) and Unreal (make_conifers.py) can grow them.
 
 tree(kind, seed) -> {"bark": Buf, "needle": Buf}, in cm, foot at the origin, +Z up; the wind-bent pine streams along +X.
@@ -143,6 +143,22 @@ class Tree:
             nn = norm(add(nn0, mul(o, 0.35)))
             self.sliver(add(p, mul(d, (t - 1.0) * back)), dd, norm(cross(dd, nn0)) if abs(dot(dd, nn0)) < 0.95 else s, needle * self.f(0.75, 1.15), width, nn, own,
                         clamp(snow * (0.35 + 0.65 * o[2] + 0.3)), open_, wind)
+
+
+def _leaf(self, p, d, length, n, leaflet, width, open_, wind):
+    """A thorn tree's leaf: a rib with small leaflets in pairs down it, lying nearly level."""
+    own = self.r.random()
+    s = side_of(d)
+    nn = self.crown_normal(p, 0.8)
+    for k in range(n):
+        t = (k + 1.0) / n
+        q = add(p, add(mul(d, length * t), (0.0, 0.0, -0.18 * length * t * t)))
+        l = leaflet * (1.0 - 0.45 * abs(t - 0.45)) * self.f(0.85, 1.2)
+        for v in (-1.0, 1.0):
+            self.sliver(q, norm(add(add(mul(d, 0.35), mul(s, v)), (0.0, 0.0, self.f(-0.1, 0.35)))), d, l, width, nn, own, 0.6, open_, wind)
+
+
+Tree.leaf = _leaf
 
 
 def curve(p0, d0, length, n, bend=(0.0, 0.0, 0.0), wander=0.0, r=None):
@@ -330,7 +346,88 @@ def windpine(seed):
     return T
 
 
-KINDS = {"Spruce": (spruce, (11, 23, 37)), "Pine": (scots, (5, 19, 42)), "WindPine": (windpine, (3, 14, 28))}
+def bow(p, q, lift, n, wander, r):
+    """A branch from p to q that climbs first and then runs out level (lift: how much of the climb comes early)."""
+    c = (lerp(p[0], q[0], 0.38), lerp(p[1], q[1], 0.38), lerp(p[2], q[2], lift))
+    out = []
+    for i in range(n + 1):
+        t = i / n
+        k = wander * math.sin(math.pi * t)
+        a = mix(mix(p, c, t), mix(c, q, t), t)
+        out.append(add(a, (r.uniform(-k, k), r.uniform(-k, k), r.uniform(-k, k) * 0.6)) if 0 < i < n else a)
+    return out
+
+
+def disc(n, R, r, jitter=0.35):
+    """n places spread evenly over a disc."""
+    s = R / math.sqrt(n)
+    return [(R * math.sqrt((k + 0.5) / n) * math.cos(k * 2.39996) + r.uniform(-s, s) * jitter * 2, R * math.sqrt((k + 0.5) / n) * math.sin(k * 2.39996) + r.uniform(-s, s) * jitter * 2) for k in range(n)]
+
+
+def thorn(seed):
+    """6-7 m tall and 9-11 m across: an umbrella thorn (Vachellia tortilis): two or three trunks leaning apart from one foot,
+    forking and forking again up to a flat, open crown of fine leaves with the sky showing through it."""
+    T = Tree(seed)
+    r = T.r
+    H, R = r.uniform(560, 690), r.uniform(440, 560)
+    T.H = H
+    T.heart = (0.0, 0.0, H * 0.22)
+    ex, ey, ea = r.uniform(0.86, 1.0), r.uniform(1.0, 1.14), r.random() * 3.14      # (never a true circle)
+    lump = [r.random() * 6.28 for _ in range(3)]
+
+    def place(q, under):
+        a = math.atan2(q[1], q[0])
+        k = 1.0 + 0.10 * math.sin(2 * a + lump[0]) + 0.08 * math.sin(3 * a + lump[1]) + 0.05 * math.sin(5 * a + lump[2])
+        x, y = q[0] * ex * k, q[1] * ey * k
+        x, y = x * math.cos(ea) - y * math.sin(ea), x * math.sin(ea) + y * math.cos(ea)
+        rho = math.hypot(x, y) / R
+        return (x, y, H * (1.0 - 0.15 * rho * rho) + 16.0 * math.sin(x / 95.0 + lump[0]) * math.cos(y / 110.0 + lump[1]) - under)
+    nt = r.choice((2, 3, 3))
+    turn = r.random() * 6.28
+    tops = []
+    for k in range(nt):
+        a = turn + 6.283 * k / nt + r.uniform(-0.3, 0.3)
+        out = r.uniform(70, 135)
+        q = (math.cos(a) * out, math.sin(a) * out, H * r.uniform(0.36, 0.48))
+        path = bow((math.cos(a) * 9.0, math.sin(a) * 9.0, -14.0), q, 0.42, 9, 5.0, r)
+        rad0 = r.uniform(12.5, 16.5)
+        T.stem(path, [rad0 * (1.0 - 0.42 * i / 9.0) for i in range(10)], 12, [0.0] * 6 + [0.01, 0.02, 0.03, 0.05], 48.0, 0.16, root_flare(r, 0.55, 3))
+        tops.append((path, rad0 * 0.58))
+    mains = [place(q, r.uniform(70, 125)) for q in disc(5 * nt, R * 0.66, r)]
+    boughs = []
+    for m in mains:
+        path, rad = min(tops, key=lambda s: dot(sub(s[0][-1], m), sub(s[0][-1], m)) * r.uniform(0.8, 1.2))
+        s = r.uniform(0.80, 1.0)
+        b = bow(at(path, s)[0], m, r.uniform(0.62, 0.8), 8, 9.0, r)
+        th = min(rad * 0.8, 3.4 + 0.012 * math.hypot(m[0], m[1]))
+        T.stem(b, [th * (1.0 - 0.62 * i / 8.0) for i in range(9)], 8, [0.05 + 0.18 * i / 8.0 for i in range(9)], 46.0, 0.10)
+        boughs.append((b, th * 0.38))
+    for q in disc(64, R, r):
+        g = place(q, r.uniform(24, 44))
+        b, th = min(boughs, key=lambda s: dot(sub(s[0][-1], g), sub(s[0][-1], g)))
+        b = bow(at(b, r.uniform(0.55, 1.0))[0], g, r.uniform(0.55, 0.9), 6, 7.0, r)
+        T.stem(b, [max(0.9, th * (1.0 - 0.55 * i / 6.0)) for i in range(7)], 5, [0.22 + 0.3 * i / 6.0 for i in range(7)], 42.0)
+        a0 = r.random() * 6.28
+        for k in range(8):
+            a = a0 + 6.283 * k / 8 + r.uniform(-0.35, 0.35)
+            l = r.uniform(42, 88)
+            e = add(g, (math.cos(a) * l, math.sin(a) * l, 0.0))
+            rho = math.hypot(e[0], e[1]) / R
+            e = (e[0], e[1], H * (1.0 - 0.15 * rho * rho) + 16.0 * math.sin(e[0] / 95.0 + lump[0]) * math.cos(e[1] / 110.0 + lump[1]) + r.uniform(-14, 8))
+            tw = bow(at(b, r.uniform(0.6, 1.0))[0], e, 0.7, 4, 3.0, r)
+            T.stem(tw, [0.95, 0.8, 0.65, 0.5, 0.35], 4, [0.5, 0.58, 0.66, 0.74, 0.82], 40.0)
+            m = max(5, int(l / 6.5))
+            for j in range(m):
+                u = 0.22 + 0.78 * (j + r.random()) / m
+                pp, dd = at(tw, u)
+                sd = side_of(dd)
+                v = 1.0 if j & 1 else -1.0
+                dirn = norm(add(add(mul(dd, 0.45), mul(sd, v * r.uniform(0.5, 1.0))), (0.0, 0.0, r.uniform(0.0, 0.5))))
+                T.leaf(add(pp, mul(dirn, 1.0)), dirn, r.uniform(17.0, 27.0), 8, 7.0, 3.3, clamp(0.55 + 0.45 * u), 0.5 + 0.4 * u)
+    return T
+
+
+KINDS = {"Spruce": (spruce, (11, 23, 37)), "Pine": (scots, (5, 19, 42)), "WindPine": (windpine, (3, 14, 28)), "Thorn": (thorn, (4, 17, 31))}
 
 
 def tree(name, i):

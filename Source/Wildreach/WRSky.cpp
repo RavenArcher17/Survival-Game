@@ -584,7 +584,16 @@ void AWRSky::UpdateExposure(float DeltaSeconds, float Daylight)
 				Query.AddIgnoredActor(PC->GetPawn());
 			}
 			FHitResult Hit;
-			bSheltered = GetWorld()->LineTraceSingleByChannel(Hit, View, View + FVector(0.f, 0.f, T.Num(TEXT("sky.shelterHeight"), 2500.f)), ECC_Visibility, Query);
+			const float Far = T.Num(TEXT("sky.shelterHeight"), 2500.f);
+			bSheltered = GetWorld()->LineTraceSingleByChannel(Hit, View, View + FVector(0.f, 0.f, Far), ECC_Visibility, Query);
+			// Something straight above isn't a roof yet: under an eave, a branch or a floating island's edge the open day is
+			// still all round (12-28: a street seen from under a jettied house blew out to white). Six more looks, up and out.
+			if (bSheltered)
+			{
+				int32 Closed = 0;
+				for (int32 i = 0; i < 6; ++i) Closed += GetWorld()->LineTraceSingleByChannel(Hit, View, View + FRotator(38.f, 60.f * i, 0.f).Vector() * Far, ECC_Visibility, Query) ? 1 : 0;
+				bSheltered = Closed >= int32(T.Num(TEXT("sky.shelterSides"), 5.f));
+			}
 		}
 	}
 	// Overcast over the Elder Canopy: the eye may not open up as far as under a sunlit canopy, so the deep wood reads
@@ -607,7 +616,13 @@ void AWRSky::UpdateExposure(float DeltaSeconds, float Daylight)
 		LavaGround = FMath::FInterpTo(LavaGround, B == Volcanic ? Low : 0.f, DeltaSeconds, 0.6f);
 		SnowGround = FMath::FInterpTo(SnowGround, B == Tundra ? Low : 0.f, DeltaSeconds, 0.6f);
 	}
-	const float OpenDayEV = FMath::Lerp(T.Num(TEXT("sky.dayMinEV100"), -2.f), T.Num(TEXT("sky.volcanicDayMinEV100"), -2.f), LavaGround);
+	// In the open under a clear sun the eye settles near sunlitEV100 on sunlit ground; a view that is mostly shade may open
+	// up only sunlitOpen stops past that, or whatever the sun still falls on goes white. It follows the sun's own light on the
+	// ground (its strength times its height), so a storm, a murky land or a low sun lowers it by as much.
+	const UDirectionalLightComponent* SunNow = Sun.Get();
+	const float OnGround = SunNow && SunNow->IsVisible() ? SunNow->Intensity * FMath::Sin(FMath::DegreesToRadians(FMath::Max(0.f, SunElevation))) : 0.f;
+	const float SunlitEV = T.Num(TEXT("sky.sunlitEV100"), 3.5f) - T.Num(TEXT("sky.sunlitOpen"), 0.7f) + FMath::Log2(FMath::Max(0.02f, OnGround / FMath::Max(0.1f, T.Num(TEXT("sky.sunlitLux"), 7.75f))));
+	const float OpenDayEV = FMath::Lerp(FMath::Max(T.Num(TEXT("sky.dayMinEV100"), -2.f), SunlitEV), T.Num(TEXT("sky.volcanicDayMinEV100"), -2.f), LavaGround);
 	float DayEV = FMath::Lerp(bSheltered ? T.Num(TEXT("sky.shelteredMinEV100"), -5.5f) : OpenDayEV,
 		T.Num(TEXT("sky.forestOvercastMinEV100"), 0.5f), ForestDark);
 	// Under the trees by day the eye opens up less far (the canopy's shade set the exposure, and the sunlit floor between
@@ -637,6 +652,10 @@ void AWRSky::UpdateExposure(float DeltaSeconds, float Daylight)
 		Pp.bOverride_LocalExposureHighlightContrastScale = Pp.bOverride_LocalExposureShadowContrastScale = SkyLx > 0.001f || DayHi < 0.999f || DaySh < 0.999f;
 		Pp.LocalExposureHighlightContrastScale = FMath::Lerp(DayHi, T.Num(TEXT("sky.skylitHighlightContrast"), 0.25f), SkyLx);
 		Pp.LocalExposureShadowContrastScale = FMath::Lerp(DaySh, T.Num(TEXT("sky.skylitShadowContrast"), 0.7f), SkyLx);
+		// A little of the day's sky reaches indoors whatever is in the way (12-28: the far corner of a wooden house with two
+		// windows was black at ten in the morning); none in a cave, less as the daylight goes.
+		Pp.bOverride_LumenSkylightLeaking = true;
+		Pp.LumenSkylightLeaking = T.Num(TEXT("sky.indoorLeak"), 0.04f) * FMath::Clamp(Daylight, 0.f, 1.f) * (1.f - FMath::Clamp(CrystalCave, 0.f, 1.f));
 	}
 	const float NightEV = FMath::Lerp(T.Num(TEXT("sky.nightMinEV100"), 2.f), T.Num(TEXT("sky.tundraNightMinEV100"), 2.f), SnowGround);
 	const float Target = FMath::Lerp(NightEV, DayEV, Daylight);
@@ -1126,6 +1145,23 @@ void AWRSky::ApplyAtmosphere(float DeltaSeconds, float Daylight)
 			const FLinearColor Dust = SRGB(TEXT("hazards.desert.sky.dustColor"), FColor(176, 128, 74)) * FMath::Lerp(0.08f, 1.f, Daylight);
 			F->SetFogInscatteringColor(FMath::Lerp(F->FogInscatteringLuminance, Dust, BeltAir));
 			F->SetFogDensity(FMath::Lerp(F->FogDensity, Dense, BeltAir));
+		}
+	}
+	// Inside the Undercloud (SKY 2.7): white fog you see a few dozen metres into, over its barrows (12-28: it had never been
+	// drawn; the bank was a ring of puffs with clear air in it).
+	if (UExponentialHeightFogComponent* F = Fog.Get())
+	{
+		const float InCloud = WRSkyIsles::Live() && WRSkyIsles::InUndercloud(View) ? 1.f : 0.f;
+		CloudAir = FMath::FInterpTo(CloudAir, InCloud, DeltaSeconds, 1.2f);
+		if (CloudAir > 0.001f)
+		{
+			// (the height fog thins with height; asked for as it is to be up here)
+			const float AtView = FMath::Exp2(-F->FogHeightFalloff * 0.001f * float(FMath::Max(0.0, View.Z - F->GetComponentLocation().Z)));
+			// (what is left of the light after L cm is 2^(-density / 1000 * L): a twentieth at 43.2 / density metres)
+			const float Want = 43.2f / FMath::Max(10.f, T.Num(TEXT("sky.undercloudVision"), 55.f)) * T.Num(TEXT("sky.undercloudDensity"), 1.f) / FMath::Max(AtView, 1.e-6f);
+			const FLinearColor White = SRGB(TEXT("sky.undercloudColor"), FColor(226, 226, 226)) * FMath::Lerp(0.05f, T.Num(TEXT("sky.undercloudBright"), 2.6f), Daylight);
+			F->SetFogInscatteringColor(FMath::Lerp(F->FogInscatteringLuminance, White, CloudAir));
+			F->SetFogDensity(FMath::Lerp(F->FogDensity, Want, CloudAir * CloudAir));
 		}
 	}
 	// Under water (cooks/biome-ocean.md 2.1, 2.6): the murk closes in round the local head, blue-green, by depth band.

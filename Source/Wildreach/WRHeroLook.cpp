@@ -436,8 +436,21 @@ void AWRCharacter::OnRep_HeroLook()
 		LoadBodyArt();
 		return;
 	}
+	LoadedLook = HeroLook;
 	ApplyOutfit(FWRTuning::LoadDataFile(TEXT("player_art.json")));
 	ApplyPathMarks(true);
+	if (IsPlayerControlled()) UE_LOG(LogWildreach, Log, TEXT("LOOK %s wears %s %s %s %s"), *GetName(), *HeroLook.Looks[0].ToString(), *HeroLook.Looks[1].ToString(), *HeroLook.Looks[2].ToString(), *HeroLook.Looks[3].ToString());
+}
+
+void AWRCharacter::TestLook(FName InBodyStyle, uint8 InFace, uint8 InBuild)
+{
+	if (!HasAuthority()) return;
+	if (BodyStyle != InBodyStyle)
+	{
+		BodyStyle = InBodyStyle;
+		OnRep_BodyStyle();
+	}
+	SetHeroAppearance(InFace, InBuild);
 }
 
 // ---------------------------------------------------------------------------------------------------- the outfit
@@ -491,6 +504,18 @@ void AWRCharacter::ApplyOutfit(const TSharedPtr<FJsonObject>& Art)
 
 	OutfitMIDs.Reset();
 	OutfitSeams.Reset();
+	// A long coat's hem (tailor.py's cover): what the legs wear under it is drawn in, out of the way of the cloth.
+	FLinearColor Cover = FLinearColor::Transparent;
+	bool bCover = false;
+	if (const TSharedPtr<FJsonObject> Hem = Obj(SlotLook[1], TEXT("hem")))
+	{
+		const TArray<TSharedPtr<FJsonValue>>* H = nullptr;
+		if (Hem->TryGetArrayField(Sex, H) && H->Num() == 4)
+		{
+			Cover = FLinearColor(float((*H)[0]->AsNumber()), float((*H)[1]->AsNumber()), float((*H)[2]->AsNumber()), float((*H)[3]->AsNumber()));
+			bCover = true;
+		}
+	}
 	// The hair goes by the head piece's look; the hide-helmet option takes the Head slot off (tier 0 has nothing to hide).
 	bool bHidesHair = false;
 	if (SlotLook[0].IsValid())
@@ -577,6 +602,11 @@ void AWRCharacter::ApplyOutfit(const TSharedPtr<FJsonObject>& Art)
 			MID->SetScalarParameterValue(TEXT("PathGlow"), SlotTier[i] > 0.0 ? float(SeamGlow) * MainS * SeamEven : 0.f);
 			MID->SetVectorParameterValue(TEXT("InlayColor"), PathColor);
 			MID->SetScalarParameterValue(TEXT("InlayNits"), bAscendant ? float(InlayNits) : 0.f);
+			if (i == 3 && bCover)
+			{
+				MID->SetVectorParameterValue(TEXT("Cover"), Cover);
+				MID->SetScalarParameterValue(TEXT("CoverCm"), WRTune(TEXT("hero.coverCm"), 2.6f));
+			}
 			OutfitMIDs.Add(MID);
 			OutfitSeams.Add(SlotTier[i] > 0.0 ? 1.f : 0.f);
 		}

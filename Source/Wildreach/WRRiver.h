@@ -19,10 +19,11 @@ namespace WRRiver
 {
 	/** Builds the river on Owner (its sheet as components of 100 m or so, its boulders). Pts: the line, world cm, its
 	 *  water's level in Z; Widths, cm, a point each (or fewer: the last goes on). Look: its row in tuning "rivers". Returns
-	 *  the water's material (null on a dedicated server or without it). */
-	WILDREACH_API UMaterialInstanceDynamic* Build(AActor* Owner, const TArray<FVector>& Pts, const TArray<float>& Widths, const TCHAR* Look);
+	 *  the water's material (null on a dedicated server or without it). Sills (world cm): where the line steps down over a
+	 *  sill of rock (the Otter Steps): its level isn't eased across them. */
+	WILDREACH_API UMaterialInstanceDynamic* Build(AActor* Owner, const TArray<FVector>& Pts, const TArray<float>& Widths, const TCHAR* Look, const TArray<FVector>& Sills = TArray<FVector>());
 	/** Each point's level where the water Build draws lies (over a hump in its bed, under a low bank): for who swims in it. */
-	WILDREACH_API void Settle(TArray<FVector>& Pts, const TArray<float>& Widths);
+	WILDREACH_API void Settle(TArray<FVector>& Pts, const TArray<float>& Widths, const TArray<FVector>& Sills = TArray<FVector>());
 	/** Its colour: what the water soaks up and what it throws back, per metre of it. */
 	WILDREACH_API void SetWater(UMaterialInstanceDynamic* Mat, const FLinearColor& Absorb, const FLinearColor& Scatter, float Speed = 1.f);
 	/** A look's colours from tuning "rivers.<Look>". */

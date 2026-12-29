@@ -1685,7 +1685,11 @@ namespace WROceanParts
 			if (p < 8)
 			{
 				const float A2 = FMath::DegreesToRadians(-60.f + (p + 0.5f) * 15.f);
-				B.K.Add(OcSail(), FVector(8.f, 190.f, 170.f), FVector(FMath::Cos(A2) * 700.f, FMath::Sin(A2) * 700.f, B.G(Pp.X, Pp.Y, G) + 130.f), FRotator(0.f, FMath::RadiansToDegrees(A2), 0.f));
+				// (12-28: a flat board a bay; sailcloth laced to the posts, bellied out by the wind off the sea)
+				const float A3 = FMath::DegreesToRadians(-60.f + (p + 1) * 15.f);
+				const FVector Pn(FMath::Cos(A3) * 700.f, FMath::Sin(A3) * 700.f, 0.f);
+				const float Z0 = B.G(Pp.X, Pp.Y, G), Z1 = B.G(Pn.X, Pn.Y, G);
+				B.TiedCloth(FVector(Pp.X, Pp.Y, Z0 + 216.f), FVector(Pn.X, Pn.Y, Z1 + 216.f), FVector(Pn.X, Pn.Y, Z1 + 38.f), FVector(Pp.X, Pp.Y, Z0 + 38.f), 9.f, OcSail().Color, 60 + p, FVector(FMath::Cos(A2), FMath::Sin(A2), 0.f) * -22.f);
 			}
 		}
 		for (int32 s = 0; s < 10; ++s) B.K.Add(OcLime(0.7f), FVector(36.f, 30.f, 24.f), FRotator(0.f, s * 36.f, 0.f).RotateVector(FVector(110.f, 0, G + 8.f)), FRotator(0.f, s * 36.f + 10.f, 0.f));

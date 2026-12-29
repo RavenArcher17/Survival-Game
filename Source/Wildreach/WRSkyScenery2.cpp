@@ -815,25 +815,42 @@ void WRSkyParts::Flue(FCtx& C)
 	C.B.Loop(TEXT("sky.flueSpores"), FVector(0, 0, Low - 600.f));
 }
 
+namespace
+{
+	/** A cloud with a shape of its own (Tools/art/billows.py): air to walk and fly through, gone as you come near it. */
+	void Cloud(AWRSkyScenery* A, const TCHAR* Path, const FVector& At, float Yaw, const FVector& Scale)
+	{
+		if (A->GetNetMode() == NM_DedicatedServer) return;
+		UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, Path);
+		if (!Mesh) return;
+		UStaticMeshComponent* M = NewObject<UStaticMeshComponent>(A);
+		M->SetStaticMesh(Mesh);
+		M->SetMobility(EComponentMobility::Movable);
+		M->SetupAttachment(A->GetRootComponent());
+		M->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		M->SetGenerateOverlapEvents(false);
+		M->SetCanEverAffectNavigation(false);
+		M->SetCastShadow(false);
+		M->bAffectDistanceFieldLighting = false;
+		M->bAffectDynamicIndirectLighting = false;
+		M->bReceivesDecals = false;
+		M->SetRelativeLocationAndRotation(At, FRotator(0.f, Yaw, 0.f));
+		M->SetRelativeScale3D(Scale);
+		M->RegisterComponent();
+	}
+}
+
 void WRSkyParts::Bank(FCtx& C)
 {
-	// The Undercloud's bank (SKY 2.7): a cloud bank 1 km across at 500-600 m that never moves; from outside a white
-	// wall of cloud with the ocean showing round it; inside, fog (WRSky's look: vision 25 m). The gap in its top under
-	// the Kitefield's lip is the hole the Mistlarks dive into. Cloud cards (fx) round its rim and over its top.
+	// The Undercloud's bank (SKY 2.7): a cloud bank 1.3 km across at 500-600 m that never moves; from outside a white
+	// heap of cloud with the ocean showing round it; inside, fog (WRSky's look: vision 25 m). The gap in its top under
+	// the Kitefield's lip is the hole the Mistlarks dive into. (12-28: one sculpted bank, 650 m in radius with its gap at
+	// (130, 611) m; cloud cards round its rim read from half the island as a ring of white smoke hung in the sky.)
 	const FWRSkyIsleData& D = C.D;
-	for (int32 k = 0; k < 18; ++k)
-	{
-		const float Ang = 2.f * PI * k / 18.f;
-		C.B.Loop(TEXT("sky.cloudBank"), FVector(FMath::Cos(Ang) * D.UnderRadius * 0.92f, FMath::Sin(Ang) * D.UnderRadius * 0.92f, (D.UnderTop - D.UnderBottom) * 0.5f), FRotator(0.f, FMath::RadiansToDegrees(Ang), 0.f), 6.f);
-	}
-	for (int32 k = 0; k < 12; ++k)
-	{
-		const float Ang = 2.f * PI * (k + 0.5f) / 12.f;
-		const FVector P(FMath::Cos(Ang) * D.UnderRadius * 0.5f, FMath::Sin(Ang) * D.UnderRadius * 0.5f, D.UnderTop - D.UnderBottom - 500.f);
-		const FVector G(D.UnderGap - FVector2D(D.UnderAt), 0.f);
-		if (FVector::Dist2D(P, G) < 6000.f) continue;   // the gap stays open
-		C.B.Loop(TEXT("sky.cloudTop"), P, FRotator::ZeroRotator, 8.f);
-	}
+	const FVector2D G = D.UnderGap - FVector2D(D.UnderAt);
+	const float Yaw = G.IsNearlyZero() ? 0.f : float(FMath::RadiansToDegrees(FMath::Atan2(G.Y, G.X) - FMath::Atan2(611.0, 130.0)));
+	const float Wide = D.UnderRadius / 65000.f;
+	Cloud(C.A, TEXT("/Game/Art/Gen/SM_CloudBank_A.SM_CloudBank_A"), FVector::ZeroVector, Yaw, FVector(Wide, Wide, (D.UnderTop - D.UnderBottom) / 13000.f));
 }
 
 // ================================================================================================ landmarks
@@ -1125,9 +1142,8 @@ void WRSkyParts::GreatKite(FCtx& C)
 
 void WRSkyParts::RingSky(FCtx& C)
 {
-	// L1's sky: a lenticular cap of cloud over the Ring in calm weather, and the spore glow rising up the Flue's
-	// column to it at night. (The platforms, chains, wind-stones and braziers are the arena's: WRSkyBosses.)
-	C.B.Loop(TEXT("sky.lenticular"), FVector(0, 0, 9000.f), FRotator::ZeroRotator, 10.f);
+	// L1's sky: the spore glow rising up the Flue's column at night. (It had a lens of cloud over it, a sculpted mesh: from
+	// half the island it was a flat white saucer among the sky's own soft clouds, 12-28.) (The platforms, chains, wind-stones and braziers are the arena's: WRSkyBosses.)
 	C.B.Loop(TEXT("sky.flueSpores"), FVector(0, 0, -2000.f), FRotator::ZeroRotator, 2.f);
 	C.B.Lamp(FVector(0, 0, -1500.f), SkSRGB(0x39, 0xE6, 0xC2), 12000.f, 9000.f);
 }

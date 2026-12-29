@@ -41,7 +41,7 @@ namespace WRIsleV
 		FSurf Rope = FSurf::Cloth(Lin(120, 104, 80));
 		FSurf Clay = FSurf::Stone(Lin(138, 90, 58), 0.8f);
 		FSurf RimeBlack = FSurf::Glass(Lin(28, 36, 48), 0.f);     // the Rime-folk's blue-black spear stone
-		FSurf Moss = FSurf::Cloth(Lin(92, 107, 78));
+		FSurf Moss = FSurf::Moss(Lin(92, 107, 78));
 		FSurf Dark = FSurf::Stone(Lin(8, 7, 7), 0.98f);
 		FSurf Teal = FSurf::Glaze(Lin(79, 184, 168), 0.06f);
 	};

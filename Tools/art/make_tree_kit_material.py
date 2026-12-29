@@ -15,6 +15,7 @@ a cooked build only has the shaders for the usages saved here.
                  Eldest's base cracks. Emissive = colour x Tint x Glow (scalar, default 2); MIDs set Glow for night
                  and the Bloom (WRTreeKit::GlowMaterial).
 """
+import os
 import unreal
 
 mel = unreal.MaterialEditingLibrary
@@ -173,6 +174,49 @@ def vertex_surface():
     return rgb, mask(vc, "a")
 
 
+GEN = "/Game/Art/Gen/"
+
+
+def import_giant_bark(folder):
+    """giant_bark.py's pictures: the colour (shades the tree's own) and the height. Never streamed: the runtime-built kit
+    meshes give the streamer no measure of how close they are, and it kept the smallest mips."""
+    for name, asset, srgb in (("giant_bark_d", "T_GiantBark_D", True), ("giant_bark_h", "T_GiantBark_H", False)):
+        t = unreal.AssetImportTask()
+        t.set_editor_property("filename", os.path.join(folder, name + ".png"))
+        t.set_editor_property("destination_path", GEN[:-1])
+        t.set_editor_property("destination_name", asset)
+        t.set_editor_property("automated", True)
+        t.set_editor_property("replace_existing", True)
+        t.set_editor_property("save", False)
+        asset_tools.import_asset_tasks([t])
+        x = unreal.load_asset(GEN + asset)
+        x.set_editor_property("srgb", srgb)
+        x.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_DEFAULT if srgb else unreal.TextureCompressionSettings.TC_GRAYSCALE)
+        x.set_editor_property("never_stream", True)
+        eal.save_loaded_asset(x)
+
+
+if os.environ.get("WR_GIANTBARK"):
+    import_giant_bark(os.environ["WR_GIANTBARK"])
+
+
+def cross(a, b):
+    e = expr(unreal.MaterialExpressionCrossProduct)
+    link(a, e, "A")
+    link(b, e, "B")
+    return e
+
+
+def dot(a, b):
+    return op(unreal.MaterialExpressionDotProduct, a, b)
+
+
+def one(cls, a):
+    e = expr(cls)
+    mel.connect_material_expressions(a, "", e, "")
+    return e
+
+
 # ---------------------------------------------------------------- bark
 begin("/Game/Wildreach/Materials/M_TreeKit")
 rgb, rough = vertex_surface()
@@ -186,40 +230,50 @@ grit = noise(mul(uv, k=5.0))
 shade = add(lerp(const(0.72), const(1.14), grain), mul(add(grit, k=-0.5), k=0.14))
 old_base = mul(rgb, shade)
 old_rough = clamp(add(rough, mul(add(grain, k=-0.5), k=-0.12)), 0.1, 1.0)
-# (11-26) Scanned bark (WRTreeKit ScanBark, the round island: the hornbeam scans' tileable bark the forest's own trees
-# wear; Scan 0 everywhere else, the look above unchanged): its luminance carves the vertex colour (moss bands, cracks,
-# heartwood keep their colours), its normal the relief. Sampled (V, U) x BarkRepeats so the scan's grain runs up the
-# wood (U along it, V round it, both in 1.5 m units; the meshes lay a whole number of repeats round each part).
-HB = "/Game/Megascans/3D_Plants/EuropeanHornbeam/Textures/Tileable/T_EuropeanHornbeam_Tileable_"
-hb_albedo = unreal.load_asset(HB + "Albedo") if eal.does_asset_exist(HB + "Albedo") else None
-hb_normal = unreal.load_asset(HB + "Normal") if eal.does_asset_exist(HB + "Normal") else None
-srgb = hb_albedo.get_editor_property("srgb") if hb_albedo else True
+# (11-26) A real bark (WRTreeKit SetScanBark, the round island; Scan 0 everywhere else, the look above unchanged): its
+# brightness carves the vertex colour (moss bands, cracks, heartwood keep their colours). Sampled (V, U) x BarkRepeats so
+# the grain runs up the wood (U along it, V round it, both in 1.5 m units; the meshes lay a whole number of repeats round
+# each part). (12-28: our own long furrowed ridges, giant_bark.py: it was the hornbeam scan's, a smooth bark, and every
+# giant stood there like a length of pipe.) Smooth-barked kinds (roughness under 0.7: beech) keep most of their skin.
+alb = unreal.load_asset(GEN + "T_GiantBark_D")
+hgt = unreal.load_asset(GEN + "T_GiantBark_H")
 scan = scalar_p("Scan", 0.0)
 buv = expr(unreal.MaterialExpressionAppendVector)
 link(v, buv, "A")
 link(u, buv, "B")
-buv = mul(buv, scalar_p("BarkRepeats", 2.0))
-alb = mask(tex_param("BarkColor", "/Engine/EngineMaterials/DefaultDiffuse" if srgb else "/Engine/EngineMaterials/T_Default_Material_Grid_M", buv, hb_albedo), "r", "g", "b")
-lum_w = expr(unreal.MaterialExpressionConstant3Vector, constant=unreal.LinearColor(0.3, 0.59, 0.11, 0.0))
-lum = op(unreal.MaterialExpressionDotProduct, alb, lum_w)
-rel = op(unreal.MaterialExpressionDivide, lum, scalar_p("BarkMeanLum", 0.18))
-# (kept between 0.35 and 2: past its own contrast the scan's darkest pits went below nothing, black patches on every trunk)
-scan_shade = clamp(lerp(const(1.0), clamp(rel, 0.0, 3.0), scalar_p("BarkDetail", 0.8)), 0.35, 2.0)
+buv = mul(buv, scalar_p("BarkRepeats", 1.0))
+coarse = clamp(mul(add(rough, k=-0.62), k=5.0), 0.15, 1.0)
+rel = op(unreal.MaterialExpressionDivide, mask(tex_param("BarkColor", GEN + "T_GiantBark_D", buv, alb), "g"), scalar_p("BarkMeanLum", 0.30))
+scan_shade = clamp(lerp(const(1.0), clamp(rel, 0.0, 3.0), mul(coarse, scalar_p("BarkDetail", 1.0))), 0.12, 2.0)
 tint = expr(unreal.MaterialExpressionVectorParameter, parameter_name="Tint", default_value=unreal.LinearColor(1, 1, 1, 1))
-# (the grain and grit over it too: the scan alone, at a distance, read as smooth paint)
-base = mul(lerp(old_base, mul(old_base, scan_shade), scan), mask(tint, "r", "g", "b"))
-nrm = tex_param("BarkNormal", "/Engine/EngineMaterials/DefaultNormal", buv, hb_normal)
-# (the texture's X runs round the wood, its Y up it: the mesh's tangent is along U, so X and Y trade places)
-sw = expr(unreal.MaterialExpressionAppendVector)
-link(mask(nrm, "g"), sw, "A")
-link(mask(nrm, "r"), sw, "B")
-sw3 = expr(unreal.MaterialExpressionAppendVector)
-link(sw, sw3, "A")
-link(mask(nrm, "b"), sw3, "B")
-flat = expr(unreal.MaterialExpressionConstant3Vector, constant=unreal.LinearColor(0, 0, 1, 0))
-normal = lerp(flat, sw3, mul(scan, scalar_p("BarkNormalStrength", 1.0)))
-rough_scan = clamp(add(rough, mul(add(lum, k=-0.18), k=-0.6)), 0.25, 1.0)
-finish(base, lerp(old_rough, rough_scan, scan), specular=const(0.35), normal=normal)
+# (a slow change over the whole tree, so the repeats don't line up)
+wpos = expr(unreal.MaterialExpressionWorldPosition)
+slow = lerp(const(0.86), const(1.16), noise(mul(add(mask(wpos, "r", "g"), mul(mask(wpos, "g", "b"), k=0.63)), k=1.0 / 1700.0)))
+base = mul(lerp(old_base, mul(mul(old_base, scan_shade), slow), scan), mask(tint, "r", "g", "b"))
+
+
+def height(uv):
+    e = expr(unreal.MaterialExpressionTextureSample, texture=hgt, sampler_type=sampler_for(hgt), sampler_source=unreal.SamplerSourceMode.SSM_WRAP_WORLD_GROUP_SETTINGS)
+    link(uv, e, "UVs")
+    return mask(e, "r")
+
+
+# The relief, from the height itself in world space (the kit meshes' tangents don't carry a normal map: every trunk lit
+# near-black under one): how the height and the place change from this pixel to the next (Mikkelsen's surface gradient).
+mat.set_editor_property("tangent_space_normal", False)
+DX, DY = unreal.MaterialExpressionDDX, unreal.MaterialExpressionDDY
+nws = expr(unreal.MaterialExpressionVertexNormalWS)
+dpx, dpy = one(DX, wpos), one(DY, wpos)
+h0 = height(buv)
+depth = mul(mul(coarse, scan), scalar_p("BarkDepth", 4.0))
+hx = mul(op(unreal.MaterialExpressionSubtract, height(add(buv, one(DX, buv))), h0), depth)
+hy = mul(op(unreal.MaterialExpressionSubtract, height(add(buv, one(DY, buv))), h0), depth)
+r1, r2 = cross(dpy, nws), cross(nws, dpx)
+det = dot(dpx, r1)
+grad = mul(add(mul(r1, hx), mul(r2, hy)), one(unreal.MaterialExpressionSign, det))
+bent = one(unreal.MaterialExpressionNormalize, op(unreal.MaterialExpressionSubtract, mul(nws, one(unreal.MaterialExpressionAbs, det)), grad))
+normal = lerp(nws, bent, scan)
+finish(base, lerp(old_rough, clamp(add(rough, mul(h0, k=-0.06)), 0.3, 1.0), scan), specular=lerp(const(0.35), mul(clamp(mul(h0, k=1.6), 0.1, 1.0), k=0.3), scan), normal=normal)
 
 # ---------------------------------------------------------------- leaves
 begin("/Game/Wildreach/Materials/M_TreeKitLeaf")
@@ -240,7 +294,9 @@ finish(mul(rgb, k=0.4), clamp(rough, 0.2, 1.0), emissive=mul(mul(rgb, mask(tint,
 # ---------------------------------------------------------------- leaves, seen from far off only
 # The forest giants' crowns on the round island (WRWorldDressing): near you they are scanned hornbeam crowns (the
 # kit's leaf cards read as low-poly paper there); this draws the kit's own crown from FadeStart cm on, faded in over
-# FadeLength cm by a dither, so the skyline stays. Masked; the same look as M_TreeKitLeaf.
+# FadeLength cm by a dither, so the skyline stays. Masked. The cards wear T_LeafMass (paint_leafmass.py): boughs of
+# leaves laid on in the world (LeafTile cm a tile, along the card and up), the card's edge eaten into leaves by a cut that
+# climbs toward it. (12-28: as plain polygons in one flat green, the skyline's giants looked cut from paper.)
 begin("/Game/Wildreach/Materials/M_TreeKitLeafFar")
 mat.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
 rgb, rough = vertex_surface()
@@ -264,6 +320,23 @@ pix = expr(unreal.MaterialExpressionMultiply, const_b=1.0 / 64.0)
 link(spos, pix, "A", "PixelPosition")
 dn = noise(pix)
 dither = clamp(add(mul(op(unreal.MaterialExpressionSubtract, fade, dn), k=1000.0), k=0.5), 0.0, 1.0)
+tile = expr(unreal.MaterialExpressionScalarParameter, parameter_name="LeafTile", default_value=1500.0)
+along = op(unreal.MaterialExpressionDotProduct, wp, expr(unreal.MaterialExpressionVertexTangentWS))
+luv = expr(unreal.MaterialExpressionAppendVector)
+link(op(unreal.MaterialExpressionDivide, along, tile), luv, "A")
+link(mul(op(unreal.MaterialExpressionDivide, mask(wp, "b"), tile), k=-1.0), luv, "B")
+leaf = expr(unreal.MaterialExpressionTextureSample, texture=unreal.load_asset("/Game/Wildreach/Materials/T_LeafMass"),
+            sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_MASKS)
+link(luv, leaf, "UVs")
+card = expr(unreal.MaterialExpressionTextureCoordinate)
+out_r = expr(unreal.MaterialExpressionDistance)
+link(card, out_r, "A")
+link(expr(unreal.MaterialExpressionConstant2Vector, r=0.5, g=0.5), out_r, "B")
+edge = clamp(mul(add(out_r, k=-0.12), k=1.0 / 0.33), 0.0, 1.0)   # (0.5 is a lobe's tip)
+cut = lerp(scalar_p("LeafCut", 0.2), scalar_p("LeafCutEdge", 0.72), mul(edge, edge))
+leafy = clamp(add(mul(op(unreal.MaterialExpressionSubtract, mask(leaf, "r"), cut), k=6.0), k=0.5), 0.0, 1.0)
+dither = mul(dither, leafy)
+shade = mul(shade, mul(lerp(const(0.4), const(1.75), mask(leaf, "g")), lerp(const(0.86), const(1.14), mask(leaf, "b"))))
 # No shadow from these cards: in the shadow pass the camera is the light's, far off, so the fade let the whole kit crown
 # cast its shadow while hidden, and every scanned crown inside it stood in that shadow (navy, lit by the sky alone).
 # The scanned crowns near you cast the giants' shadows.

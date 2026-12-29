@@ -1174,6 +1174,8 @@ FString AWRRunbackStone::Bind(AWRCharacter* Who)
 	}
 	PS->BoundStones.AddUnique(this);
 	PS->RespawnPoint = this;
+	PS->StoneIds.AddUnique(BossId);
+	PS->WakeStone = BossId;
 	WRSound::Broadcast(Who, TEXT("discover"));
 	const FWRCreatureDef* Def = FWRCreatureRegistry::Get().Find(BossId);
 	// A stronghold's stone (WRStronghold) stands outside its ward's postern.

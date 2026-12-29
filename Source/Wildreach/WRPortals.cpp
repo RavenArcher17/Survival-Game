@@ -601,7 +601,7 @@ FString WRPortals::Command(AWRPlayerController* PC, const TArray<FString>& Args)
 	if (Verb == TEXT("leave")) return Sys->Leave(PC);
 	if (Verb == TEXT("act"))
 	{
-		const FVector At(FCString::Atof(*Arg(2)), FCString::Atof(*Arg(3)), FCString::Atof(*Arg(4)));
+		const FVector At(WRNumber(Arg(2)), WRNumber(Arg(3)), WRNumber(Arg(4)));
 		AWRFoldThing* Best = nullptr;
 		float BestD = 120.f;
 		for (TActorIterator<AWRFoldThing> It(PC->GetWorld()); It; ++It)

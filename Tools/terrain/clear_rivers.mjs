@@ -55,3 +55,16 @@ for (const [kind, a] of Object.entries(D.instances)) {
 }
 fs.writeFileSync(file, JSON.stringify(D));
 console.log("moved out of the water:", JSON.stringify(moved));
+// The forest floor's own pieces (fallen leaves, moss, low plants: drawing only, no save knows them) that lay on the water go.
+const gf = path.join(root, "Data/wildreach_forest_ground.json"), G = JSON.parse(fs.readFileSync(gf, "utf8")), gone = {};
+for (const [kind, a] of Object.entries(G.kinds)) {
+	const keep = [];
+	for (let i = 0; i + 6 < a.length; i += 7) {
+		const w = wet(a[i] / 100, a[i + 1] / 100);
+		if (w && w.level > ground(a[i] / 100, a[i + 1] / 100) + 0.05) gone[kind] = (gone[kind] || 0) + 1;
+		else for (let k = 0; k < 7; k++) keep.push(a[i + k]);
+	}
+	G.kinds[kind] = keep;
+}
+if (Object.keys(gone).length) fs.writeFileSync(gf, JSON.stringify(G));
+console.log("floor pieces taken off the water:", JSON.stringify(gone));

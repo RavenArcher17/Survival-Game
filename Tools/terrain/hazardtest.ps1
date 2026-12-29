@@ -40,7 +40,7 @@ $bots = @(
 	@{ N = 'Blaze';  P = 'fire';  Gap = 4; Lava = ('WRTeleport {0:F0} {1:F0}' -f $spots[1].x, $spots[1].y); Ice = 'WRTeleport 109000 4000' },
 	@{ N = 'Edgy';   P = 'frost'; Gap = 4; Lava = ('WRTeleport {0:F0} {1:F0}' -f $edge.x, $edge.y); Ice = 'WRTeleport 48400 4000' }
 )
-$s = Start-Process $ue -ArgumentList "`"$project`" /Game/Maps/L_Island -server -nullrhi -unattended -nosound -port=$Port -wrworld=hazardtest -wrstore=json -wrdefaultpreset=playtest -abslog=`"$out\server.log`"" -PassThru -WindowStyle Hidden
+$s = Start-Process $ue -ArgumentList "`"$project`" /Game/Maps/L_Island -server -wrtests -nullrhi -unattended -nosound -port=$Port -wrworld=hazardtest -wrstore=json -wrdefaultpreset=playtest -abslog=`"$out\server.log`"" -PassThru -WindowStyle Hidden
 Start-Sleep -Seconds 30
 $clients = foreach ($b in $bots) {
 	# Two readings in the lava Gap s apart, then one on the ice. (Lava burns 20 a second plus burn: a frost main lasts
@@ -66,7 +66,9 @@ function Show($r) { if ($r) { "{0} resist {1} slipping {2} friction {3} hp {4}" 
 $cells = Select-String -Path "$out\server.log" -Pattern 'HAZARDS loaded (\d+) lava and (\d+) ice cells' | Select-Object -First 1
 Check 'the island''s lava and ice cells load' ($cells -and [int]$cells.Matches[0].Groups[1].Value -gt 0 -and [int]$cells.Matches[0].Groups[2].Value -gt 0) $(if ($cells) { $cells.Line -replace '^.*HAZARDS ', '' })
 $frost = Readings 'Frosty'; $fire = Readings 'Blaze'
-Check 'lava burns a frost main' ($frost.Count -ge 2 -and $frost[0].kind -eq 'lava' -and -not $frost[0].resist -and $frost[0].hp -lt 100 -and $frost[1].hp -lt $frost[0].hp) "$(Show $frost[0]) / $(Show $frost[1])"
+# (On a busy machine the second reading can come after it has died: nothing else there kills a survivor.)
+$burnt = Select-String -Path "$out\server.log" -Pattern 'DEATH WRCharacter_\d+ killed by None' -Quiet
+Check 'lava burns a frost main' ($frost.Count -ge 2 -and $frost[0].kind -eq 'lava' -and -not $frost[0].resist -and $frost[0].hp -lt 100 -and ($frost[1].hp -lt $frost[0].hp -or $burnt)) "$(Show $frost[0]) / $(Show $frost[1])$(if ($burnt) { ', burnt to death' })"
 Check 'a fire main walks through lava unhurt (Burning blood)' ($fire.Count -ge 2 -and $fire[0].kind -eq 'lava' -and $fire[0].resist -and $fire[0].hp -eq 100 -and $fire[1].hp -eq 100) "$(Show $fire[0]) / $(Show $fire[1])"
 $edgy = Readings 'Edgy'
 Check 'beside the lava (just outside its drawn edge) doesn''t burn' ($edgy.Count -ge 2 -and $edgy[0].kind -eq 'none' -and $edgy[1].hp -eq 100) "$(Show $edgy[0]) / $(Show $edgy[1])"

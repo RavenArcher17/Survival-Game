@@ -45,6 +45,15 @@ Run: UnrealEditor-Cmd Wildreach.uproject -run=pythonscript -script="<full path>/
   The town (round 8, drawn as blocks: each fits a 100 cm box like the engine shapes): SM_Awning_A (a stall's canvas
                           sagging between its posts, a scalloped valance), SM_Haystack_A (a beehive of hay),
                           SM_Rowboat_A (a clinker rowboat, thwarts and keel).
+  Stores (12-28, the same way: EWRLookMesh::Barrel ..): SM_Barrel_A (staves) with SM_BarrelHoops_A (its iron),
+                          SM_Crate_A (slatted), SM_Cartwheel_A, SM_Sack_A (tied), SM_Basket_A (woven, open), SM_Jar_A;
+                          SM_MossPad_A (key moss: every thin slab of moss, FKit::Add).
+  The shrines (12-28, key shrine, EWRLookMesh::ShrineDais ..): SM_ShrineDais_A (three round tiers of dressed stones),
+                          SM_ShrinePillar_A, SM_ShrineBowl_A (beaten iron), SM_ShrineStep_A, SM_ShrineStone_A..B (standing
+                          stones with a dressed inner face) and SM_ShrineRunes_A..B (their runes, which glow).
+                          SM_LogEnd_A, SM_LogHeart_A (key logend: a fallen giant's broken end, WRForestKitImpl::DrawLog).
+                          SM_HollowStump_A, SM_HollowStumpIn_A (key stump: the Nurse Shrine's hollow log end, bark and burned
+                          inside).
   The fields (round 8): SM_WheatClump_A..B (~50 stalks with ears, 0.9 m across, a metre tall), SM_BarleyClump_A..B
                           (nodding bearded ears), SM_Cabbage_A..B (a head in a rosette of cupped leaves).
   The coast (round 7): SM_Pebbles_A..C (a patch of sea-worn pebbles 3.4 m across), SM_Driftwood_A..C (drift logs 4.6,
@@ -1017,6 +1026,123 @@ def giant_rib(name, seed, t0, t1, lying=False):
     save(raw.mesh(), name)
 
 
+# ---- the old sea's beasts (12-28): the desert's whales and the Leviathan were drums, cones and tubes. One set of bones,
+# the skull 6.5 m long, for all of them (scaled): the head's end is +X, up +Z.
+def fang(raw, p, w, h, up, back=0.35):
+    """A conical tooth from p, h long, hooked back a little."""
+    tube(raw, spline([(p[0] + 4, p[1], p[2] - 14 * up), (p[0], p[1], p[2] + h * 0.45 * up), (p[0] - h * back, p[1], p[2] + h * up)], 6),
+         lambda t: (max(0.8, w * (1 - t ** 1.6)), max(0.8, w * 0.85 * (1 - t ** 1.6))), na=8)
+
+
+def whale_skull(name, seed):
+    """A sea-beast's skull (Basilosaurus' plan): the braincase, a broad shield over the eyes, cheek arches bowed out to
+    the sides, a long snout drawn to a point, the blowhole on its top, fangs down both sides. Origin at the jaw's hinges'
+    middle, at the back; face to +X."""
+    raw = Raw()
+    E = lambda c, r: ellipsoid(raw, c, r, nu=14, nv=22)
+    flat = lambda p, T: (0.0, 1.0, 0.0)
+    E((45, 0, 62), (125, 112, 82))                  # braincase
+    E((-62, 0, 34), (34, 46, 30))                   # the knuckle the neck turns on
+    E((-5, 0, 100), (86, 70, 46))                   # the crest behind
+    E((205, 0, 84), (112, 150, 30))                 # the shield over the eyes
+    for s in (-1, 1):
+        E((0, s * 128, 14), (52, 44, 48))           # the hinge's block
+        tube(raw, spline([(0, s * 138, 14), (70, s * 178, 2), (170, s * 176, 4), (262, s * 122, 14)], 12), lambda t: (20, 24 - 6 * math.sin(math.pi * t)), na=10)
+        tube(raw, spline([(300, s * 74, 60), (440, s * 44, 44), (596, s * 13, 14)], 10), lambda t: (24 - 12 * t, 20 - 10 * t), na=10)   # the snout's upper edges
+    tube(raw, spline([(150, 0, 46), (300, 0, 36), (450, 0, 20), (622, 0, 4)], 18), lambda t: (104 - 84 * t ** 0.8, 46 - 33 * t), na=18, side=flat)
+    mesh = raw.mesh()
+    voxel(mesh, 6.0, close=18.0, smooth_n=3)
+    cut = Raw()
+    for s in (-1, 1):
+        ellipsoid(cut, (226, s * 128, 36), (56, 62, 36))         # the eye sockets under the shield
+        ellipsoid(cut, (92, s * 122, 78), (54, 34, 64))          # the gaps between braincase and cheek arch
+    ellipsoid(cut, (352, 0, 84), (66, 25, 46))                   # the blowhole
+    ellipsoid(cut, (-60, 0, 70), (40, 24, 22))                   # where the spine's cord went in
+    tool = cut.mesh()
+    voxel(tool, 5.0)
+    boolean(mesh, tool, unreal.GeometryScriptBooleanOperation.SUBTRACT)
+    rnd = random.Random(seed)
+    teeth = Raw()
+    for s in (-1, 1):
+        for k in range(13):
+            t = k / 12.0
+            if rnd.random() < 0.14:
+                continue
+            x = 285 + 318 * t
+            fang(teeth, (x, s * (50 * (1 - t) ** 0.85 + 10), 16 - 13 * t), 14 - 5 * t, (52 - 16 * t) * rnd.uniform(0.75, 1.1), -1)
+    append(mesh, teeth)
+    noise(mesh, 3.5, 0.02, seed)
+    noise(mesh, 1.2, 0.09, seed + 1)
+    save(mesh, name)
+
+
+def whale_jaw(name, seed):
+    """One side of its lower jaw (+Y; mirrored for the other): a deep plate at the hinge (the origin is the skull's), a
+    beam bowed out along the cheek and in to the chin, fangs up."""
+    raw = Raw()
+    path = spline([(-6, 150, -14), (50, 172, -52), (160, 160, -78), (320, 92, -74), (470, 44, -60), (604, 13, -44)], 30)
+    tube(raw, path, lambda t: (40 - 24 * t + 14 * math.exp(-((t - 0.16) / 0.12) ** 2), 13 - 4 * t), na=14, side=lambda p, T: (0.0, 0.0, 1.0),
+         disp=lambda p, t, th: 2.2 * fbm(p[0] / 50, p[1] / 50, p[2] / 50, seed))
+    ellipsoid(raw, (-8, 150, -12), (26, 30, 24))
+    tube(raw, spline([(40, 168, -34), (76, 166, 10), (92, 162, 30)], 8), lambda t: (30 - 16 * t, 11 - 4 * t), na=10, side=lambda p, T: (1.0, 0.0, 0.0))
+    mesh = raw.mesh()
+    voxel(mesh, 5.0, close=10.0, smooth_n=2)
+    rnd = random.Random(seed)
+    teeth = Raw()
+    for k in range(12):
+        t = k / 11.0
+        if rnd.random() < 0.14:
+            continue
+        x = 300 + 292 * t
+        fang(teeth, (x, 14 + 88 * (1 - t) ** 1.1, -42 + 6 * t), 13 - 5 * t, (46 - 14 * t) * rnd.uniform(0.75, 1.1), 1)
+    append(mesh, teeth)
+    noise(mesh, 2.0, 0.03, seed)
+    save(mesh, name)
+
+
+def whale_vertebra(name, seed):
+    """Its vertebra: a waisted drum along X (1.1 m), the arch over the cord, a tall blade of a spine leaning back to the
+    tail (-X), short broad wings, the joint pegs. Origin at the drum's middle."""
+    raw = Raw()
+    tube(raw, [(-55 + 11 * i, 0, 0) for i in range(11)], lambda t: (64 - 13 * math.sin(math.pi * t),) * 2, na=24)
+    for s in (-1, 1):
+        tube(raw, spline([(4, s * 34, 40), (0, s * 34, 78), (-6, s * 8, 104)], 8), lambda t: (30, 11), na=10, side=lambda p, T: (1.0, 0.0, 0.0))
+        tube(raw, spline([(2, s * 46, 6), (-6, s * 102, 10), (-20, s * 150, 2)], 8), lambda t: (32 - 6 * math.sin(math.pi * t), 12 - 5 * t), na=12, side=lambda p, T: (1.0, 0.0, 0.0))
+        tube(raw, spline([(24, s * 24, 88), (56, s * 26, 98), (78, s * 24, 110)], 6), lambda t: (12 - 6 * t, 9 - 4 * t), na=8)
+    tube(raw, spline([(-4, 0, 96), (-20, 0, 160), (-52, 0, 238)], 12), lambda t: (34 - 6 * t + 5 * math.exp(-((t - 1) / 0.2) ** 2), 11 - 4 * t), na=14, side=lambda p, T: (1.0, 0.0, 0.0))
+    mesh = raw.mesh()
+    voxel(mesh, 4.5, close=8.0, smooth_n=2)
+    noise(mesh, 2.2, 0.045, seed)
+    save(mesh, name)
+
+
+WHALE_RIB = [(0, 38, 14), (-8, 150, 34), (-22, 282, -28), (-36, 366, -164), (-48, 392, -330), (-56, 362, -480), (-60, 318, -590)]
+
+
+def whale_rib(name, seed, t0, t1, lying=False):
+    """Its rib (+Y side): from the spine (origin) out and down round the body, 5.9 m to its tip, flat and broad along the
+    body. t0..t1 the part of it, as giant_rib."""
+    rnd = random.Random(seed)
+    raw = Raw()
+    path = spline(WHALE_RIB, 45)[int(round(t0 * 44)): int(round(t1 * 44)) + 1]
+    flip = t0 > 0.0
+    if flip:
+        path = path[::-1]
+    at = (lambda t: t1 - (t1 - t0) * t) if flip else (lambda t: t0 + (t1 - t0) * t)
+    fat = lambda u: 0.72 + 0.5 * math.sin(math.pi * min(1.0, u * 1.25)) - 0.62 * max(0.0, u - 0.55)
+    tube(raw, path, lambda t: (27 * fat(at(t)), 15 * fat(at(t))), na=14, side=lambda p, T: (1.0, 0.0, 0.0),
+         disp=lambda p, t, th: 2.6 * fbm(p[0] / 40, p[1] / 40, p[2] / 40, seed), jag=(rnd, 16.0) if (t1 < 1.0 or flip) else None)
+    if t0 == 0.0:
+        ellipsoid(raw, (0, 40, 14), (30, 26, 24), nu=10, nv=16)
+    if lying:
+        pts = [(p[2], p[1], -p[0]) for p in raw.pts]
+        mx = (min(p[0] for p in pts) + max(p[0] for p in pts)) / 2
+        my = (min(p[1] for p in pts) + max(p[1] for p in pts)) / 2
+        mz = min(p[2] for p in pts)
+        raw.pts = [(p[0] - mx, p[1] - my, p[2] - mz - 7.0) for p in pts]
+    save(raw.mesh(), name)
+
+
 def giant_long_bone(name, seed):
     """A thigh bone of the giant, 15 m along X from the hip end (origin): a shaft narrowing to its middle, the ball on its
     neck and the knob below it at the hip end, two rounded knuckles at the knee end. (Scaled for the shin and the arm.)"""
@@ -1728,6 +1854,331 @@ def haystack(name, seed):
     save(raw.mesh(), name)
 
 
+def _lathe(raw, prof, na=36, disp=None, close=(True, True)):
+    """A turned shape round Z from (radius, z) points, foot to top; disp(a, i) scales a point's radius. Its ends closed."""
+    rings = []
+    for i, (r, z) in enumerate(prof):
+        rings.append([raw.pt((math.cos(2 * math.pi * j / na) * r * (disp(2 * math.pi * j / na, i) if disp else 1.0),
+                              math.sin(2 * math.pi * j / na) * r * (disp(2 * math.pi * j / na, i) if disp else 1.0), z)) for j in range(na)])
+    for i in range(len(prof) - 1):
+        dr, dz = prof[i + 1][0] - prof[i][0], prof[i + 1][1] - prof[i][1]
+        raw.grid([rings[i], rings[i + 1]], lambda c, dr=dr, dz=dz: (c[0] * dz, c[1] * dz, -dr * max(1.0, math.hypot(c[0], c[1]))))
+    if close[0]:
+        raw.fan(rings[0], (0.0, 0.0, prof[0][1]), (0.0, 0.0, -1.0))
+    if close[1]:
+        raw.fan(rings[-1], (0.0, 0.0, prof[-1][1]), (0.0, 0.0, 1.0))
+
+
+def _spline(pts, n):
+    """Points along a smooth curve through pts, n steps between each two (Catmull-Rom)."""
+    out = []
+    for i in range(len(pts) - 1):
+        p0, p1, p2, p3 = pts[max(0, i - 1)], pts[i], pts[i + 1], pts[min(len(pts) - 1, i + 2)]
+        for k in range(n):
+            u = k / n
+            out.append(tuple(0.5 * (2 * b + (c - a) * u + (2 * a - 5 * b + 4 * c - d) * u * u + (3 * b - a - 3 * c + d) * u ** 3) for a, b, c, d in zip(p0, p1, p2, p3)))
+    return out + [pts[-1]]
+
+
+def _barrel_r(z):
+    return 50.0 - 8.5 * (abs(z) / 50.0) ** 2.0
+
+
+def barrel(name, seed):
+    """A cooper's barrel: eighteen staves, each a flat face with a groove at its joint, bellied, the heads let in under
+    the chime. Its hoops are barrel_hoops (iron, their own mesh). Fits a 100 cm box, centred, standing on Z."""
+    rnd = random.Random(seed)
+    raw = Raw()
+    N, SUB = 18, 4
+    wide = [1.0 + rnd.uniform(-0.006, 0.006) for _ in range(N)]
+    na = N * SUB
+
+    def ring(r, z, groove):
+        ids = []
+        for j in range(na):
+            s, k = divmod(j, SUB)
+            a = 2 * math.pi * (s + k / SUB) / N
+            flat = math.cos(math.pi / N) / math.cos(a - 2 * math.pi * (s + 0.5) / N)      # a stave's flat face
+            q = r * (0.35 + 0.65 * flat) * wide[s] * ((1.0 - groove) if k == 0 else 1.0)
+            ids.append(raw.pt((math.cos(a) * q, math.sin(a) * q, z)))
+        return ids
+    zs = [-50.0 + 100.0 * i / 14 for i in range(15)]
+    outer = [ring(_barrel_r(z), z, 0.035) for z in zs]
+    raw.grid(outer, lambda c: (c[0], c[1], 0.0))
+    for sgn in (-1.0, 1.0):
+        rim = outer[0] if sgn < 0 else outer[-1]
+        r = _barrel_r(50.0)
+        lip = ring(r - 4.0, 49.6 * sgn, 0.0)
+        raw.grid([rim, lip], lambda c, s=sgn: (0.0, 0.0, s))
+        well = ring(r - 4.6, 44.0 * sgn, 0.0)
+        raw.grid([lip, well], lambda c: (-c[0], -c[1], 0.0))
+        raw.fan(well, (0.0, 0.0, 44.0 * sgn), (0.0, 0.0, sgn))
+    mesh = raw.mesh()
+    # the head's boards: battens of slightly different heights across it, and a bung on its belly
+    for sgn in (-1.0, 1.0):
+        for k in range(5):
+            y = -30.0 + 15.0 * k
+            half = math.sqrt(max(0.0, 36.0 ** 2 - (abs(y) + 7.0) ** 2))
+            GS.append_box(mesh, opts(), xf((0.0, y, 43.4 * sgn + rnd.uniform(-0.3, 0.3) - 0.9)), 2 * half, 14.4, 1.8, 1, 1, 1, unreal.GeometryScriptPrimitiveOriginMode.BASE)
+    GS.append_cylinder(mesh, opts(), xf((49.0, 0.0, 0.0), (90.0, 0.0, 0.0)), 3.4, 4.0, 12, 1, True, unreal.GeometryScriptPrimitiveOriginMode.CENTER)
+    save(mesh, name)
+
+
+def barrel_hoops(name, seed):
+    """The barrel's six iron hoops, each a band following its belly (same box as barrel)."""
+    raw = Raw()
+    for z0, h in ((-47.5, 6.0), (-34.0, 5.0), (-17.5, 5.0), (12.5, 5.0), (29.0, 5.0), (41.5, 6.0)):
+        z1 = z0 + h
+        _band = [(_barrel_r(z0) - 2.0, z0), (_barrel_r(z0) + 0.9, z0), (_barrel_r(z1) + 0.9, z1), (_barrel_r(z1) - 2.0, z1)]
+        _lathe(raw, _band, na=54, close=(False, False))
+    save(raw.mesh(), name)
+
+
+def crate(name, seed):
+    """A packing crate: slats with gaps between them on every side, corner posts and a frame outside them, one brace
+    across each long side. Fits a 100 cm box, centred."""
+    rnd = random.Random(seed)
+    mesh = unreal.DynamicMesh()
+
+    def box(c, s, rot=(0, 0, 0)):
+        GS.append_box(mesh, opts(), xf(c, rot), s[0], s[1], s[2], 1, 1, 1, unreal.GeometryScriptPrimitiveOriginMode.CENTER)
+    box((0.0, 0.0, 0.0), (88.0, 88.0, 88.0))                                    # (the dark inside, seen through the gaps)
+    n = 5
+    for k in range(n):
+        q = -42.0 + 84.0 * (k + 0.5) / n
+        w = 84.0 / n - 2.0
+        for s in (-1.0, 1.0):
+            j = [rnd.uniform(-0.5, 0.5) for _ in range(3)]
+            box((0.0, s * (45.4 + j[0] * 0.5), q + j[0]), (90.0, 2.4, w))                        # the long sides
+            box((s * (45.4 + j[1] * 0.5), 0.0, q + j[1]), (2.4, 90.0, w))
+            box((0.0, q + j[2], s * 46.0), (92.0, w, 2.4))                                        # the lid and the floor
+    for sx in (-1.0, 1.0):
+        for sy in (-1.0, 1.0):
+            box((sx * 46.6, sy * 46.6, 0.0), (6.6, 6.6, 97.0))                                    # the corner posts
+        for sz in (-1.0, 1.0):
+            box((sx * 48.0, 0.0, sz * 43.0), (3.6, 87.0, 9.0))
+            box((0.0, sx * 48.0, sz * 43.0), (87.0, 3.6, 9.0))
+        box((0.0, sx * 47.8, 0.0), (104.0, 3.2, 8.0), (41.0 * sx, 0.0, 0.0))                      # the brace
+        box((sx * 30.0, 0.0, 48.4), (8.0, 94.0, 2.8))                                             # the lid's battens
+    save(mesh, name)
+
+
+def cartwheel(name, seed):
+    """A cart's wheel: felloes, ten spokes dished to a turned hub. The rim in the XY plane, the axle on Z (as the engine
+    cylinder), a 100 cm box: 100 across, its Z scaled to its thickness."""
+    raw = Raw()
+    _lathe(raw, [(41.0, -26.0), (49.0, -26.0), (50.0, -20.0), (50.0, 20.0), (49.0, 26.0), (41.0, 26.0), (40.0, 20.0), (40.0, -20.0), (41.0, -26.0)], na=50, close=(False, False))
+    _lathe(raw, [(6.0, -50.0), (8.0, -47.0), (9.0, -30.0), (12.0, -18.0), (12.0, 18.0), (9.0, 30.0), (8.0, 47.0), (6.0, 50.0)], na=20)
+    for k in range(10):
+        a = 2 * math.pi * k / 10
+        d = (math.cos(a), math.sin(a), 0.0)
+        tube(raw, [v_add(v_mul(d, 9.0), (0.0, 0.0, 6.0)), v_add(v_mul(d, 26.0), (0.0, 0.0, 2.0)), v_mul(d, 42.0)],
+             lambda t: (2.6 - 0.6 * t, 13.0 - 3.0 * t), na=10, side=lambda p, tg, d=d: (-d[1], d[0], 0.0))
+    save(raw.mesh(), name)
+
+
+def sack(name, seed):
+    """A full sack, tied: slumped wide at its foot, folds running up into the neck, the cloth's ruff over the tie.
+    Fits a 100 cm box, centred."""
+    raw = Raw()
+    NU = 48
+    prof = [(40.0, -50.0), (48.0, -46.0), (50.0, -36.0), (49.0, -20.0), (46.0, -4.0), (41.0, 10.0), (32.0, 21.0), (20.0, 28.5), (11.5, 32.5), (9.5, 35.5),
+            (12.5, 39.0), (18.0, 44.0), (21.0, 49.0), (16.0, 47.0), (8.0, 41.0)]
+    prof = _spline(prof, 3)
+
+    def disp(a, i):
+        t = i / (len(prof) - 1)
+        fold = smooth(0.3, 0.62, t) * 0.13 * math.sin(a * 11.0 + 1.3 * math.sin(a * 3.0))
+        slump = (1.0 - smooth(0.2, 0.7, t)) * 0.075 * fbm(math.cos(a) * 1.4, math.sin(a) * 1.4, t * 3.0, seed, 2)
+        crease = (1.0 - smooth(0.45, 0.7, t)) * smooth(0.02, 0.1, t) * 0.03 * (1.0 - abs(fbm(math.cos(a) * 2.6, math.sin(a) * 2.6, t * 7.0, seed + 3, 2)) * 3.0)
+        return 1.0 + fold + slump + crease - 0.04
+    _lathe(raw, prof, na=NU, disp=disp)
+    save(raw.mesh(), name)
+
+
+def moss_pad(name, seed):
+    """A pad of moss: a ragged outline, cushions heaped on it, thin at its edge. Fits a 100 cm box, centred; the ground side
+    flat at -50."""
+    raw = Raw()
+    NR, NA = 13, 44
+    ids = []
+    for i in range(NR + 1):
+        r = (i / NR) ** 0.8
+        row = []
+        for j in range(NA):
+            a = 2 * math.pi * j / NA
+            c, s = math.cos(a), math.sin(a)
+            out = 1.0 / (abs(c) ** 2.6 + abs(s) ** 2.6) ** (1 / 2.6) / 1.16      # (between a disc and its box)
+            out *= 0.90 + 0.17 * fbm(c * 2.1, s * 2.1, 0.0, seed, 2) + 0.07 * fbm(c * 6.0, s * 6.0, 1.0, seed + 5, 2)
+            x, y = 50 * out * r * c, 50 * out * r * s
+            lump = 0.62 + 0.42 * fbm(x / 21.0, y / 21.0, 0.0, seed + 9, 2) + 0.20 * fbm(x / 9.0, y / 9.0, 3.0, seed + 11, 2)
+            row.append(raw.pt((max(-50.0, min(50.0, x)), max(-50.0, min(50.0, y)), -50.0 + 100.0 * max(0.02, min(1.0, lump)) * (1.0 - r ** 3.2) ** 0.7)))
+        ids.append(row)
+    raw.grid(ids, lambda p: (p[0] * 0.02, p[1] * 0.02, 1.0))
+    save(raw.mesh(), name)
+
+
+def ore_rock(name, vein, seed):
+    """A gathering boulder and the ore in it (12-28: every ore node was one near-black lump with a few chips on it): a
+    broken, faceted rock in a 100 cm box, seams opened across its faces; and the vein that fills them, the same rock a
+    little proud where a seam runs and sunk under it everywhere else, lumpy with nuggets. Both share one box, so they are
+    drawn with one transform; the rock alone (its seams empty) is plain stone."""
+    rnd = random.Random(seed)
+    planes = []
+    for k in range(17):
+        z = rnd.uniform(-0.55, 1.0)
+        a, q = 2.4 * k + rnd.uniform(-0.5, 0.5), math.sqrt(max(0.0, 1.0 - z * z))
+        planes.append(((q * math.cos(a), q * math.sin(a), z), rnd.uniform(0.70, 0.95)))
+    planes.append(((0.0, 0.0, -1.0), 0.62))
+    NT, NP = 96, 168
+    stone, ore = Raw(), Raw()
+    rows, vrows, raws = [], [], []
+    for i in range(NT + 1):
+        th = math.pi * (0.012 + 0.976 * i / NT)
+        row, vrow = [], []
+        for j in range(NP):
+            ph = 2 * math.pi * j / NP
+            d = (math.sin(th) * math.cos(ph), math.sin(th) * math.sin(ph), math.cos(th))
+            # the facets: the nearest plane along this way out, two close ones rounding their edge
+            acc = math.exp(-26.0 * 1.10)
+            for n, w in planes:
+                c = d[0] * n[0] + d[1] * n[1] + d[2] * n[2]
+                if c > 0.08:
+                    acc += math.exp(-26.0 * min(4.0, w / c))
+            r = -math.log(acc) / 26.0
+            p = [c * r for c in d]
+            r += 0.055 * fbm(p[0] * 2.6, p[1] * 2.6, p[2] * 2.6, seed + 3, 3) + 0.022 * fbm(p[0] * 9.0, p[1] * 9.0, p[2] * 9.0, seed + 5, 2)
+            s1 = abs(fbm(p[0] * 1.5 + 0.3, p[1] * 1.5, p[2] * 2.1, seed + 20, 2)) / 0.095
+            s2 = abs(fbm(p[0] * 2.3, p[1] * 2.3 + 0.7, p[2] * 1.9, seed + 31, 2)) / 0.060
+            band = max(1.0 - s1, 0.85 - s2)
+            nug = fbm(p[0] * 10.0, p[1] * 10.0, p[2] * 10.0, seed + 41, 2)
+            rock = r - 0.030 * smooth(-0.5, 0.4, band)
+            vr = r - 0.060 + 0.088 * smooth(-0.45, 0.45, band) * (0.90 + 0.34 * nug)
+            row.append(stone.pt(tuple(c * rock for c in d)))
+            vrow.append(ore.pt(tuple(c * vr for c in d)))
+        rows.append(row)
+        vrows.append(vrow)
+    for raw, ids in ((stone, rows), (ore, vrows)):
+        raw.grid(ids, lambda c: c)
+        for ring, z in ((ids[0], 1.0), (ids[-1], -1.0)):
+            c = [sum(raw.pts[k][m] for k in ring) / len(ring) for m in range(3)]
+            raw.fan(ring, tuple(c), (0.0, 0.0, z))
+    lo = [min(p[k] for p in stone.pts) for k in range(3)]
+    hi = [max(p[k] for p in stone.pts) for k in range(3)]
+    _boxed(stone, lo, hi)
+    _boxed(ore, lo, hi)
+    save(stone.mesh(), name, True)
+    save(ore.mesh(), vein, True)
+
+
+def wall_stone(name, seed):
+    """A field stone as a waller picks it (12-28: every dry-stone wall was laid of perfect boxes): a block with no true
+    side, its corners knocked off and its faces broken, in a 100 cm box. Laid by WRLookKit::FKit::Rubble."""
+    rnd = random.Random(seed)
+    planes = []
+    for ax in range(3):
+        for s in (-1.0, 1.0):
+            n = [rnd.uniform(-0.13, 0.13) for _ in range(3)]
+            n[ax] = s
+            q = math.sqrt(sum(c * c for c in n))
+            planes.append((tuple(c / q for c in n), rnd.uniform(0.92, 1.0)))
+    for sx in (-1.0, 1.0):
+        for sy in (-1.0, 1.0):
+            for sz in (-1.0, 1.0):
+                if rnd.random() < 0.8:      # a corner off
+                    n = (sx * rnd.uniform(0.7, 1.3), sy * rnd.uniform(0.7, 1.3), sz * rnd.uniform(0.7, 1.3))
+                    q = math.sqrt(sum(c * c for c in n))
+                    planes.append((tuple(c / q for c in n), rnd.uniform(1.22, 1.50)))
+    for k in range(5):                      # an edge or two
+        n = [rnd.choice((-1.0, 1.0)) * rnd.uniform(0.8, 1.2) for _ in range(3)]
+        n[k % 3] = rnd.uniform(-0.2, 0.2)
+        q = math.sqrt(sum(c * c for c in n))
+        planes.append((tuple(c / q for c in n), rnd.uniform(1.14, 1.32)))
+    NT, NP = 44, 72
+    raw, rows = Raw(), []
+    for i in range(NT + 1):
+        th = math.pi * (0.015 + 0.970 * i / NT)
+        row = []
+        for j in range(NP):
+            ph = 2 * math.pi * j / NP
+            d = (math.sin(th) * math.cos(ph), math.sin(th) * math.sin(ph), math.cos(th))
+            acc = 0.0
+            for n, w in planes:
+                c = d[0] * n[0] + d[1] * n[1] + d[2] * n[2]
+                if c > 0.08:
+                    acc += math.exp(-22.0 * min(4.0, w / c))
+            r = -math.log(acc) / 22.0
+            p = [c * r for c in d]
+            r += 0.050 * fbm(p[0] * 1.9, p[1] * 1.9, p[2] * 1.9, seed + 3, 3) + 0.018 * fbm(p[0] * 7.0, p[1] * 7.0, p[2] * 7.0, seed + 5, 2)
+            row.append(raw.pt(tuple(c * r for c in d)))
+        rows.append(row)
+    raw.grid(rows, lambda c: c)
+    for ring, z in ((rows[0], 1.0), (rows[-1], -1.0)):
+        c = [sum(raw.pts[k][m] for k in ring) / len(ring) for m in range(3)]
+        raw.fan(ring, tuple(c), (0.0, 0.0, z))
+    _boxed(raw, [min(p[k] for p in raw.pts) for k in range(3)], [max(p[k] for p in raw.pts) for k in range(3)])
+    save(raw.mesh(), name, True)
+
+
+def leaf(name):
+    """One leaf in a 100 cm box: its stalk end at (-50, 0, -50), arching up and over to its point at +X, folded along its
+    midrib; both sides. Long and thin it is a blade or a feather, small and white a petal."""
+    raw = Raw()
+    NX, NY = 12, 6
+    grid = []
+    for i in range(NX + 1):
+        t = i / NX
+        w = (math.sin(math.pi * t ** 0.82) ** 0.75 if 0.0 < t < 1.0 else 0.0) * 50.0 + 1.2 * (1.0 - t)
+        arch = -50.0 + 96.0 * math.sin(math.pi * min(1.0, t * 0.74)) ** 0.85
+        grid.append([(-50.0 + 100.0 * t, w * (2.0 * j / NY - 1.0), max(-50.0, min(50.0, arch - 12.0 + 12.0 * abs(2.0 * j / NY - 1.0) * w / 50.0))) for j in range(NY + 1)])
+    for side in (1.0, -1.0):
+        ids = [[raw.pt((p[0], p[1], p[2] - (0.0 if side > 0 else 1.2))) for p in row] for row in grid]
+        raw.grid(ids, lambda c: (0.0, 0.0, side), False)
+    save(raw.mesh(), name)
+
+
+def basket(name, seed):
+    """An open wicker basket: withies woven in and out of its stakes, a braided rim, a floor inside. A 100 cm box."""
+    raw = Raw()
+    STAKES, NU, ROWS = 14, 56, 11
+    outer = []
+    for i in range(ROWS * 3 + 1):
+        t = i / (ROWS * 3)
+        z = -50.0 + 92.0 * t
+        base = 36.0 + 11.0 * smooth(0.0, 0.8, t)
+        row, ph = divmod(i, 3)
+        ring = []
+        for j in range(NU):
+            a = 2 * math.pi * j / NU
+            weave = math.sin(a * STAKES + (math.pi if row % 2 else 0.0))
+            r = base + (1.7 * weave + 0.9 if ph else -1.4)
+            ring.append(raw.pt((math.cos(a) * r, math.sin(a) * r, z)))
+        outer.append(ring)
+    raw.grid(outer, lambda c: (c[0], c[1], 0.0))
+    raw.fan(outer[0], (0.0, 0.0, -50.0), (0.0, 0.0, -1.0))
+    _lathe(raw, [(46.0, 43.0), (43.0, 30.0), (36.0, -20.0), (30.0, -40.0)], na=NU, close=(False, False))
+    floor = [raw.pt((math.cos(2 * math.pi * j / NU) * 31.0, math.sin(2 * math.pi * j / NU) * 31.0, -40.0)) for j in range(NU)]
+    raw.fan(floor, (0.0, 0.0, -40.0), (0.0, 0.0, 1.0))
+    for ph in (0.0, math.pi):                                # the rim: two withies twisted round each other
+        path = []
+        for j in range(NU + 1):
+            a = 2 * math.pi * j / NU
+            r = 46.6 + 1.5 * math.cos(a * 14.0 + ph)
+            path.append((math.cos(a) * r, math.sin(a) * r, 45.6 + 1.7 * math.sin(a * 14.0 + ph)))
+        tube(raw, path, lambda t: (2.2, 2.2), na=8)
+    save(raw.mesh(), name)
+
+
+def jar(name, seed):
+    """A thrown jar: a foot, a full shoulder, a neck and a rolled lip, throwing lines round it, open. A 100 cm box."""
+    raw = Raw()
+    body = _spline([(25.0, -44.0), (34.0, -33.0), (43.0, -17.0), (49.0, 1.0), (48.5, 14.0), (41.0, 25.0), (29.0, 32.0), (23.0, 36.5), (22.5, 41.0)], 4)
+    prof = [(24.0, -50.0), (26.0, -47.0)] + [(r * (1.0 + 0.007 * math.sin(i * 2.1)), z) for i, (r, z) in enumerate(body)]
+    prof += [(28.0, 46.0), (29.0, 49.0), (26.5, 50.0), (22.0, 46.0), (19.0, 38.0), (24.0, 26.0)]
+    _lathe(raw, prof, na=40)
+    save(raw.mesh(), name)
+
+
 def rowboat(name, seed):
     """A rowboat moored at the jetty (round 8: it was three boxes): a clinker hull, its strakes lapped, sheer rising to a
     pointed bow (+X) and a small transom at the stern, open, two thwarts across it and a keel. Fits a 100 cm box,
@@ -1993,6 +2444,267 @@ def snow_bridge(name, seed, ice=False):
     save(raw.mesh(), name)
 
 
+# ---- the shrines (12-28): one carved set, each piece in a 100 cm box (EWRLookMesh::ShrineDais ..), in each land's own stone
+
+def _boxed(raw, lo, hi):
+    """The points moved so the box lo..hi becomes the 100 cm box centred on nought (FKit::Add scales it back)."""
+    raw.pts = [tuple((p[k] - (lo[k] + hi[k]) * 0.5) * 100.0 / (hi[k] - lo[k]) for k in range(3)) for p in raw.pts]
+
+
+def _laid(raw, corners, z0, z1, seed, bevel=3.0, step=9.0, wear=1.0, tilt=(0.0, 0.0)):
+    """One dressed stone on the outline `corners` (going round): its corners rounded, its top edge worn off, its faces
+    a little uneven, its top hollowed by feet; tilted as it settled."""
+    line = []
+    for i, a in enumerate(corners):
+        b = corners[(i + 1) % len(corners)]
+        n = max(2, int(math.hypot(b[0] - a[0], b[1] - a[1]) / step))
+        line += [(a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n) for k in range(n)]
+    for _ in range(2):
+        line = [((line[i - 1][0] + 2 * p[0] + line[(i + 1) % len(line)][0]) / 4, (line[i - 1][1] + 2 * p[1] + line[(i + 1) % len(line)][1]) / 4) for i, p in enumerate(line)]
+    cx, cy = sum(p[0] for p in line) / len(line), sum(p[1] for p in line) / len(line)
+    size = sum(math.hypot(p[0] - cx, p[1] - cy) for p in line) / len(line)
+
+    def ring(inset, z, top):
+        out = []
+        for x, y in line:
+            d = math.hypot(x - cx, y - cy)
+            k = max(0.0, 1.0 - inset / d)
+            push = (0.0 if top else 1.3 * wear * fbm(x / 16.0, y / 16.0, z / 16.0, seed, 2)) / d
+            px, py = cx + (x - cx) * (k + push), cy + (y - cy) * (k + push)
+            lift = 0.0
+            if top:
+                lift = wear * (0.9 * fbm(px / 18.0, py / 18.0, 0.0, seed + 3, 2) - 0.9 * (1.0 - min(1.0, math.hypot(px - cx, py - cy) / size)))
+            # (an edge chipped here and there)
+            chip = max(0.0, fbm(x / 11.0, y / 11.0, 7.0, seed + 6, 2) - 0.35) * 9.0 * wear if inset < bevel * 1.5 and z > z1 - bevel * 1.2 else 0.0
+            out.append(raw.pt((px, py, z + lift - chip + tilt[0] * (px - cx) + tilt[1] * (py - cy))))
+        return out
+    rows = [ring(0.0, z0, False)]
+    n = max(1, int((z1 - z0 - bevel) / 14.0))
+    rows += [ring(0.0, z0 + (z1 - bevel - z0) * k / n, False) for k in range(1, n + 1)]
+    rows += [ring(bevel * 0.3, z1 - bevel * 0.3, False), ring(bevel, z1, True), ring(bevel + (size - bevel) * 0.35, z1, True), ring(bevel + (size - bevel) * 0.7, z1, True)]
+    for i in range(len(rows) - 1):
+        low = i < n + 1
+        raw.grid([rows[i], rows[i + 1]], (lambda p: (p[0] - cx, p[1] - cy, 0.2)) if low else (lambda p: (0.0, 0.0, 1.0)))
+    raw.fan(rows[-1], (cx, cy, z1 - 0.9 * wear), (0.0, 0.0, 1.0))
+
+
+def _ring_stones(raw, rnd, seed, count, r0, r1, z0, z1, turn=0.0, gap=2.2, sunk=0.12):
+    """A ring of stones from r0 to r1, joints `gap` cm wide, no two quite the same, a few sunk or tipped."""
+    cuts = [turn + 2 * math.pi * (i + 0.16 * (rnd.random() - 0.5)) / count for i in range(count)]
+    for i in range(count):
+        a0, a1 = cuts[i], cuts[(i + 1) % count] + (2 * math.pi if i == count - 1 else 0.0)
+        at = lambda r, a: (r * math.cos(a), r * math.sin(a))
+        g = lambda r: gap * 0.5 / r
+        ro, ri = r1 - rnd.uniform(0.0, 2.5), r0 + gap * 0.5
+        mid = (a0 + a1) * 0.5
+        bulge = (ro / math.cos((a1 - a0) * 0.5) + ro) * 0.5 if count >= 8 else ro
+        bulge = min(bulge, r1)
+        drop = -rnd.uniform(1.5, 5.0) if rnd.random() < sunk else rnd.uniform(-0.7, 0.5)
+        t = 0.02 if rnd.random() < sunk else 0.006
+        _laid(raw, [at(ri, a0 + g(ri)), at(ro, a0 + g(ro)), at(bulge, mid), at(ro, a1 - g(ro)), at(ri, a1 - g(ri))] if r0 > 1.0 else [at(ro, 2 * math.pi * k / 24) for k in range(24)],
+              z0, z1 + drop, seed + i * 17, tilt=(rnd.uniform(-t, t), rnd.uniform(-t, t)))
+
+
+def shrine_dais(name, seed):
+    """Three round tiers of dressed stones, 6 m across, each a step up of 25 cm; the lowest goes 60 cm into the ground in two
+    courses. Box: +-300, -60..72."""
+    raw, rnd = Raw(), random.Random(seed)
+    _ring_stones(raw, rnd, seed, 19, 226.0, 298.0, -60.0, -19.0, 0.1, sunk=0.0)
+    _ring_stones(raw, rnd, seed + 1000, 20, 222.0, 300.0, -21.0, 20.0, 0.0)
+    _ring_stones(raw, rnd, seed + 2000, 16, 156.0, 234.0, 14.0, 45.0, 0.13)
+    _ring_stones(raw, rnd, seed + 3000, 12, 92.0, 168.0, 39.0, 70.0, 0.05)
+    _ring_stones(raw, rnd, seed + 4000, 7, 47.0, 92.0, 50.0, 70.0, 0.3)
+    # (the packed rubble under it, seen only down the joints)
+    _lathe(raw, [(286.0, -60.0), (286.0, 12.0), (222.0, 14.0), (222.0, 37.0), (156.0, 39.0), (156.0, 62.0), (40.0, 64.0)], na=48)
+    _boxed(raw, (-300.0, -300.0, -60.0), (300.0, 300.0, 72.0))
+    save(raw.mesh(), name, True)
+
+
+def shrine_step(name, seed):
+    """A long doorstep, hollowed in the middle by feet. Box: 60 x 190 x 70."""
+    raw, rnd = Raw(), random.Random(seed)
+    y = -95.0
+    for i, w in enumerate((68.0, 57.0, 63.0)):
+        _laid(raw, [(-30.0, y + 0.8), (29.0 + rnd.uniform(-1.5, 1.0), y + 0.8), (30.0 - rnd.uniform(0.0, 2.0), y + w - 0.8), (-30.0, y + w - 0.8)], -35.0, 34.0 + rnd.uniform(-1.0, 0.6), seed + 31 * i, bevel=3.5, step=7.0, wear=1.5)
+        y += w + 1.0
+    _boxed(raw, (-30.0, -95.0, -35.0), (30.0, 95.0, 35.0))
+    save(raw.mesh(), name, True)
+
+
+def shrine_pillar(name, seed):
+    """An eight-sided pillar on a stepped foot, a moulded head, worn bands cut round it. Box: +-44, 0..120."""
+    raw = Raw()
+    prof = [(44.0, 0.0), (44.0, 11.0), (42.5, 13.5), (38.0, 15.0), (37.0, 22.0), (34.5, 25.0), (31.5, 28.0), (30.0, 33.0), (29.2, 44.0), (28.6, 55.0), (28.4, 57.5), (26.6, 58.5), (26.6, 60.5), (28.2, 61.5),
+            (28.2, 65.0), (26.4, 66.0), (26.4, 68.0), (28.0, 69.0), (27.6, 80.0), (27.6, 92.0), (29.0, 95.0), (32.0, 98.0), (33.0, 101.0), (36.5, 104.5), (38.5, 107.5), (38.5, 116.0), (37.0, 119.0), (30.0, 120.0)]
+
+    def disp(a, i):
+        m = (a + math.pi / 8) % (math.pi / 4) - math.pi / 8
+        sides = 0.955 / math.cos(m)
+        x, y, z = math.cos(a) * prof[i][0], math.sin(a) * prof[i][0], prof[i][1]
+        chip = max(0.0, fbm(x / 9.0, y / 9.0, z / 9.0, seed + 4, 2) - 0.38) * 0.35
+        return min(1.0, sides) * (1.0 + 0.018 * fbm(x / 12.0, y / 12.0, z / 12.0, seed, 2)) - chip
+    _lathe(raw, prof, na=72, disp=disp)
+    _boxed(raw, (-44.0, -44.0, 0.0), (44.0, 44.0, 120.0))
+    save(raw.mesh(), name, True)
+
+
+def shrine_bowl(name, seed):
+    """The fire-bowl: beaten iron, a rolled lip, eight straps riveted up its side, four rings hanging. Box: +-66, -10..30."""
+    raw = Raw()
+    outer = [(24.0, -10.0), (27.0, -9.5), (29.0, -7.0), (38.0, -3.0), (47.0, 4.0), (53.0, 11.5), (57.0, 20.0), (58.5, 24.0), (61.5, 25.0), (62.8, 27.0), (61.5, 29.2), (58.5, 29.6), (56.0, 28.0), (54.0, 20.0), (49.0, 11.0), (39.0, 4.0), (26.0, 1.0)]
+    beat = lambda a, i: 1.0 + 0.009 * fbm(math.cos(a) * 7.0, math.sin(a) * 7.0, i * 0.9, seed, 2)
+    _lathe(raw, outer, na=72, disp=beat)
+    for s in range(8):
+        a = 2 * math.pi * (s + 0.5) / 8
+        c, d = math.cos(a), math.sin(a)
+        path = [(c * (r + 0.6), d * (r + 0.6), z) for r, z in outer[2:9]]
+        tube(raw, path, lambda t: (3.0, 1.1), na=8, side=lambda p, t, c=c, d=d: (-d, c, 0.0))
+        for r, z in ((40.0, -1.6), (51.0, 8.6), (58.2, 21.5)):
+            ellipsoid(raw, (c * (r + 1.9), d * (r + 1.9), z), (1.5, 1.5, 1.5), nu=5, nv=8)
+    for s in range(4):
+        a = 2 * math.pi * s / 4
+        c, d = math.cos(a), math.sin(a)
+        ellipsoid(raw, (c * 60.0, d * 60.0, 20.5), (3.2, 3.2, 2.6), nu=6, nv=10)
+        tube(raw, [(c * 62.6 - d * 7.0 * math.sin(u), d * 62.6 + c * 7.0 * math.sin(u), 13.0 + 7.0 * math.cos(u)) for u in [2 * math.pi * k / 18 for k in range(19)]], lambda t: (1.1, 1.1), na=7)
+    _boxed(raw, (-66.0, -66.0, -10.0), (66.0, 66.0, 30.0))
+    save(raw.mesh(), name, True)
+
+
+RUNES = (((0, 0, 0, 1), (0, 1, .8, .7), (0, .6, .8, .3)), ((.1, 0, .1, 1), (.1, 1, .85, .72), (.85, .72, .85, 0)), ((.5, 0, .5, 1), (.5, .55, 0, 1), (.5, .55, 1, 1)), ((.05, .5, .55, 1), (.05, .5, .55, 0), (.95, 1, .45, .5), (.95, 0, .45, .5)),
+         ((.5, 0, .5, 1), (.1, .72, .9, .42)), ((0, 0, 0, 1), (1, 0, 1, 1), (0, .72, 1, .3)), ((.15, 0, .15, 1), (.15, 1, .75, .75), (.75, .75, .15, .5), (.15, .5, .85, 0)), ((.1, 0, .9, 1), (.9, 0, .1, 1)), ((.5, 0, .5, 1), (.5, 1, 0, .68), (.5, 1, 1, .68)))
+
+
+def shrine_stone(name, runes, seed):
+    """A standing stone, rough on its back and sides, dressed flat on its inner face (-X) with a sunk panel; and the runes cut
+    there, a mesh of their own in the same box (they glow). Box 100, stood 40 cm deep, 74 wide, about 190 tall."""
+    raw, rnd = Raw(), random.Random(seed)
+    NZ, NA = 44, 64
+    slant, flip = rnd.uniform(9.0, 20.0), 1.0 if rnd.random() < 0.5 else -1.0
+    wide = lambda t: 50.0 * (0.90 + 0.10 * math.sin(math.pi * min(1.0, t * 1.5))) * (1.0 - 0.36 * max(0.0, t - 0.25) ** 1.5) * (1.0 if t < 0.86 else math.sqrt(max(0.0, 1.0 - ((t - 0.86) / 0.145) ** 2.4)))
+    rows = []
+    for i in range(NZ + 1):
+        t = i / NZ
+        row = []
+        for j in range(NA):
+            a = 2 * math.pi * j / NA
+            c, s = math.cos(a), math.sin(a)
+            k = 1.0 / (abs(c) ** 3.2 + abs(s) ** 3.2) ** (1 / 3.2)
+            b = wide(t)
+            y, x = b * k * s, 47.0 * (0.62 + 0.38 * b / 50.0) * k * c
+            z = -50.0 + 100.0 * t - slant * max(0.0, t - 0.55) / 0.45 * (0.5 + flip * y / 100.0)
+            n = 7.5 * fbm(x / 26.0, y / 30.0, z / 17.0, seed, 3) + 3.0 * abs(fbm(x / 9.0, y / 11.0, z / 6.0, seed + 5, 2))
+            x, y = x + n * c, y + n * 0.8 * s
+            face = smooth(0.25, 0.6, -c)
+            x = x * (1.0 - face) + face * max(x, -36.0 + 1.2 * fbm(0.0, y / 14.0, z / 8.0, seed + 8, 2))
+            panel = smooth(27.0, 24.5, abs(y)) * smooth(-37.0, -35.5, z) * smooth(29.0, 27.5, z)
+            row.append(raw.pt((max(-50.0, x + 5.0 * panel * face), max(-50.0, min(50.0, y)), z)))
+        rows.append(row)
+    for i in range(NZ):             # (wound alike all round: the panel's own sides face in toward it)
+        for j in range(NA):
+            a, b, c, d = rows[i][j], rows[i][(j + 1) % NA], rows[i + 1][(j + 1) % NA], rows[i + 1][j]
+            raw.tris += [(a, c, b), (a, d, c)]
+    raw.fan(rows[-1], (0.0, 0.0, 50.0 - slant * 0.5), (0.0, 0.0, 1.0))
+    save(raw.mesh(), name, True)
+    cut = Raw()
+    SY, SZ, z = 0.74, 1.9, 24.0
+    for g in rnd.sample(range(len(RUNES)), 5):
+        W, H = 21.0, 14.5           # (cm)
+        for x0, y0, x1, y1 in RUNES[g]:
+            A, B = ((x0 - 0.5) * W, (y0 - 1.0) * H), ((x1 - 0.5) * W, (y1 - 1.0) * H)
+            L = math.hypot(B[0] - A[0], B[1] - A[1])
+            d = ((B[0] - A[0]) / L, (B[1] - A[1]) / L)
+            m = (-d[1], d[0])
+            q = [(A[0] - d[0] * 0.9 + m[0] * 1.25, A[1] - d[1] * 0.9 + m[1] * 1.25), (B[0] + d[0] * 0.9 + m[0] * 0.7, B[1] + d[1] * 0.9 + m[1] * 0.7), (B[0] + d[0] * 0.9 - m[0] * 0.7, B[1] + d[1] * 0.9 - m[1] * 0.7), (A[0] - d[0] * 0.9 - m[0] * 1.25, A[1] - d[1] * 0.9 - m[1] * 1.25)]
+            f = [cut.pt((-33.6, -p[0] / SY, z + p[1] / SZ)) for p in q]
+            r = [cut.pt((-28.0, -p[0] / SY, z + p[1] / SZ)) for p in q]
+            ctr = (-30.0, sum(-p[0] for p in q) / 4 / SY, z + sum(p[1] for p in q) / 4 / SZ)
+            cut.face(f[0], f[1], f[2], (-1.0, 0.0, 0.0))
+            cut.face(f[0], f[2], f[3], (-1.0, 0.0, 0.0))
+            for k in range(4):
+                o = [(cut.pts[f[k]][n] + cut.pts[f[(k + 1) % 4]][n]) / 2 - ctr[n] for n in range(3)]
+                cut.face(f[k], f[(k + 1) % 4], r[(k + 1) % 4], (0.0, o[1], o[2]))
+                cut.face(f[k], r[(k + 1) % 4], r[k], (0.0, o[1], o[2]))
+        z -= (H + 6.0) / SZ
+    save(cut.mesh(), runes)
+
+
+def hollow_stump(name, inner, seed):
+    """The broken end of a giant log, rotted hollow, open at the front (-X): its bark outside, fluted and flaring into the
+    ground, broken off at all heights; and its inside, a mesh of its own (burned black) in the same box: +-120 of a 100
+    radius across, 0..100 up, boxed to 100."""
+    NA, NZ = 120, 26
+    open_ = math.radians(112.0)
+    top = lambda a: 62.0 + 16.0 * fbm(math.cos(a) * 2.2, math.sin(a) * 2.2, 0.0, seed, 2) + 26.0 * abs(fbm(math.cos(a) * 7.0, math.sin(a) * 7.0, 2.0, seed + 3, 2)) + 9.0 * fbm(a * 9.0, 0.0, 4.0, seed + 4, 1) - 24.0 * smooth(math.radians(80.0), open_, abs(a))
+
+    def shell(raw, r0, out, rough):
+        rows = []
+        for i in range(NZ + 1):
+            t = i / NZ
+            row = []
+            for j in range(NA + 1):
+                a = -open_ + 2 * open_ * j / NA
+                h = top(a)
+                z = h * t
+                flute = 3.6 * math.sin(a * 13.0 + 2.0 * fbm(a * 2.0, z / 60.0, 0.0, seed + 6, 2)) + 2.4 * fbm(a * 9.0, z / 30.0, 1.0, seed + 7, 2)
+                foot = 13.0 * (1.0 - smooth(0.0, 0.34, t)) ** 1.6 * (0.7 + 0.6 * abs(math.sin(a * 3.4 + 1.0))) if out else 0.0
+                r = r0 + (flute + foot) * (1.0 if out else 0.55) - (2.5 * t if out else -2.0 * t) + rough * fbm(a * 20.0, z / 9.0, 2.0, seed + 8, 2)
+                row.append(raw.pt((r * math.cos(a), r * math.sin(a), z)))
+            rows.append(row)
+        return rows
+    bark = Raw()
+    O, I = shell(bark, 100.0, True, 1.4), shell(bark, 84.0, False, 1.0)
+    bark.grid(O, lambda p: (p[0], p[1], 0.0), wrap=False)
+    bark.grid([O[-1], I[-1]], lambda p: (0.0, 0.0, 1.0), wrap=False)
+    for e, d in ((0, -1.0), (NA, 1.0)):                 # (its two broken edges)
+        a = d * open_
+        bark.grid([[r[e] for r in O], [r[e] for r in I]], lambda p, a=a, d=d: (-math.sin(a) * d, math.cos(a) * d, 0.0), wrap=False)
+    _boxed(bark, (-120.0, -120.0, 0.0), (120.0, 120.0, 100.0))
+    save(bark.mesh(), name, True)
+    dark = Raw()
+    dark.grid(shell(dark, 84.0, False, 1.0), lambda p: (-p[0], -p[1], 0.0), wrap=False)
+    _boxed(dark, (-120.0, -120.0, 0.0), (120.0, 120.0, 100.0))
+    save(dark.mesh(), inner, True)
+
+
+def log_end(name, heart, seed):
+    """The end of a giant that snapped: the wood torn into splinters along its grain (+X out), one side torn longer than the
+    other, and its amber heart, a mesh of its own in the same box: X -20..70 of a 100 radius, Y and Z +-104."""
+    def h(y, z):
+        r = math.hypot(y, z)
+        # (wood tears in blades: thin across the rings, wide along them)
+        a = abs(fbm(y / 44.0, z / 8.5, 0.0, seed, 2))
+        b = abs(fbm(y / 17.0, z / 5.0, 3.0, seed + 1, 2))
+        long = smooth(-70.0, 80.0, y * 0.8 + z * 0.6 + 26.0 * fbm(y / 40.0, z / 40.0, 5.0, seed + 2, 2))
+        return min(70.0, 2.0 + 9.0 * fbm(y / 30.0, z / 30.0, 1.0, seed + 3, 2) + long * (10.0 + 44.0 * a) + 11.0 * b + 6.0 * (1.0 - r / 100.0))
+    def sheet(raw, r0, r1, nr, na, lift):
+        rows = []
+        for i in range(nr + 1):
+            k = i / nr
+            r = r0 + (r1 - r0) * k
+            row = []
+            for j in range(na):
+                a = 2 * math.pi * (j + 0.5 * (i % 2)) / na
+                rr = r * (1.0 + (0.07 * fbm(math.cos(a) * 3.0, math.sin(a) * 3.0, 9.0, seed + 5, 2)) * (1.0 if lift else 0.4) * k)
+                y, z = rr * math.cos(a), rr * math.sin(a)
+                x = h(y, z) + lift(k)
+                row.append(raw.pt((max(-20.0, min(70.0, x)), y, z)))
+            rows.append(row)
+        return rows
+    wood = Raw()
+    rows = sheet(wood, 4.0, 98.0, 40, 150, lambda k: 0.0 if k < 0.97 else -10.0)
+    back = [wood.pt((-20.0, 97.0 * math.cos(2 * math.pi * j / 150), 97.0 * math.sin(2 * math.pi * j / 150))) for j in range(150)]
+    wood.grid(rows + [back], lambda p: (1.0, p[1] * 0.004, p[2] * 0.004))
+    wood.fan(rows[0], (h(0.0, 0.0), 0.0, 0.0), (1.0, 0.0, 0.0))
+    _boxed(wood, (-20.0, -104.0, -104.0), (70.0, 104.0, 104.0))
+    save(wood.mesh(), name, True)
+    core = Raw()
+    rows = sheet(core, 3.0, 47.0, 22, 90, lambda k: 3.2 * (1.0 - smooth(0.75, 1.0, k)) - 6.0 * smooth(0.85, 1.0, k))
+    core.grid(rows, lambda p: (1.0, 0.0, 0.0))
+    core.fan(rows[0], (h(0.0, 0.0) + 3.2, 0.0, 0.0), (1.0, 0.0, 0.0))
+    _boxed(core, (-20.0, -104.0, -104.0), (70.0, 104.0, 104.0))
+    save(core.mesh(), heart, True)
+
+
 def run(key, fn, *args):
     if want(key):
         try:
@@ -2041,6 +2753,12 @@ run("rib", giant_rib, "SM_GiantRib_A", 1104, 0.0, 1.0)
 run("rib", giant_rib, "SM_GiantRib_B", 1105, 0.0, 0.42)
 run("rib", giant_rib, "SM_GiantRib_C", 1106, 0.46, 1.0, True)
 run("longbone", giant_long_bone, "SM_GiantLongBone_A", 1107)
+run("whalebones", whale_skull, "SM_WhaleSkull_A", 1121)
+run("whalebones", whale_jaw, "SM_WhaleJaw_A", 1122)
+run("whalebones", whale_vertebra, "SM_WhaleVertebra_A", 1123)
+run("whalebones", whale_rib, "SM_WhaleRib_A", 1124, 0.0, 1.0)
+run("whalebones", whale_rib, "SM_WhaleRib_B", 1125, 0.0, 0.44)
+run("whalebones", whale_rib, "SM_WhaleRib_C", 1126, 0.47, 1.0, True)
 run("pelvis", giant_pelvis, "SM_GiantPelvis_A", 1108)
 run("longboat", longboat, "SM_Longboat_A", 1201)
 run("spire", wisp_spire, "SM_WispSpire_A", 1301)
@@ -2077,3 +2795,20 @@ for i, n in enumerate("AB"):
     run("crops", crop, "SM_WheatClump_" + n, 1801 + i, "wheat")
     run("crops", crop, "SM_BarleyClump_" + n, 1811 + i, "barley")
     run("crops", crop, "SM_Cabbage_" + n, 1821 + i, "cabbage")
+for fn, n, s in ((barrel, "SM_Barrel_A", 2201), (barrel_hoops, "SM_BarrelHoops_A", 2202), (crate, "SM_Crate_A", 2203), (cartwheel, "SM_Cartwheel_A", 2204),
+                 (sack, "SM_Sack_A", 2205), (basket, "SM_Basket_A", 2206), (jar, "SM_Jar_A", 2207)):
+    run("stores", fn, n, s)
+run("moss", moss_pad, "SM_MossPad_A", 2301)
+run("ore", ore_rock, "SM_OreRock_A", "SM_OreVein_A", 2701)
+run("ore", ore_rock, "SM_OreRock_B", "SM_OreVein_B", 2712)
+run("ore", leaf, "SM_Leaf_A")
+run("wallstone", wall_stone, "SM_WallStone_A", 2811)
+run("wallstone", wall_stone, "SM_WallStone_B", 2826)
+run("shrine", shrine_dais, "SM_ShrineDais_A", 2401)
+run("logend", log_end, "SM_LogEnd_A", "SM_LogHeart_A", 2601)
+run("stump", hollow_stump, "SM_HollowStump_A", "SM_HollowStumpIn_A", 2501)
+run("shrine", shrine_pillar, "SM_ShrinePillar_A", 2402)
+run("shrine", shrine_bowl, "SM_ShrineBowl_A", 2403)
+run("shrine", shrine_step, "SM_ShrineStep_A", 2404)
+run("shrine", shrine_stone, "SM_ShrineStone_A", "SM_ShrineRunes_A", 2405)
+run("shrine", shrine_stone, "SM_ShrineStone_B", "SM_ShrineRunes_B", 2412)

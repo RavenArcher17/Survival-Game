@@ -274,7 +274,6 @@ private:
 	void StepLights(float Dt);
 	void StepWaterLife(float Dt);
 	void StepServer(float Dt);
-	void StepNodeLooks(float Dt);
 	void SpawnCaveTides();
 	void SpawnStarts();
 	void SpawnNodes();
@@ -285,11 +284,9 @@ private:
 	bool bBuilt = false;
 	int32 WaitTries = 0;
 	float WaitClock = 0.f;
-	float NodeClock = 0.f;
 	float SwayTime = 0.f;
 	TMap<FName, TWeakObjectPtr<AWRSwampScenery>> SiteScenery;
 	TArray<TWeakObjectPtr<AWRSwampScenery>> KitScenery;
-	TSet<TWeakObjectPtr<AWRResourceNode>> Dressed;
 	TArray<TWeakObjectPtr<AWRSwampScenery>> Scenery;
 	TArray<TWeakObjectPtr<AWRWorldCache>> Caches;
 	TWeakObjectPtr<AWRSwampWaterMats> Mats;

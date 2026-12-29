@@ -25,6 +25,7 @@
 #include "WRSound.h"
 #include "WRSurvival.h"
 #include "WRTreeKit.h"
+#include "WRPerf.h"
 #include "WRTuning.h"
 #include "WRWorldDressing.h"
 #include "WRWorldSystems.h"
@@ -921,10 +922,9 @@ void UWRForestWorld::StepBuild()
 	}
 	if (!bSceneryDone)
 	{
-		const int32 PerFrame = FMath::Max(1, int32(WRTune(TEXT("forestWorld.buildPerFrame"), 6.f)));
 		FActorSpawnParameters P;
 		P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-		for (int32 n = 0; n < PerFrame && PiecesBuilt < Pieces.Num(); ++n, ++PiecesBuilt)
+		for (WRPerf::FBuildSlice Slice(World); PiecesBuilt < Pieces.Num() && Slice.MayGoOn(); ++PiecesBuilt)
 		{
 			const FPiece& Pc = Pieces[PiecesBuilt];
 			AWRForestScenery* A = World->SpawnActor<AWRForestScenery>(AWRForestScenery::StaticClass(), FTransform(FRotator(0.f, Pc.Yaw, 0.f), Pc.At), P);
@@ -1043,13 +1043,14 @@ void UWRForestWorld::BuildScenery()
 	UE_LOG(LogWildreach, Log, TEXT("FOREST scenery queued: %d places (%d sites, %d kit, %d logs, %d walkways, %d falls, %d shrines)"), Pieces.Num(), D.Sites.Num(), D.Kit.Num(), D.Fallen.Num(), D.Walkways.Num(), D.Falls.Num(), D.Shrines.Num());
 }
 
-void UWRForestWorld::SpawnCache(const FVector& At, float Yaw, const FString& Title, const TMap<FName, int32>& Items, const FString& Lore, float RefillHours)
+void UWRForestWorld::SpawnCache(const FVector& At, float Yaw, const FString& Title, const TMap<FName, int32>& Items, const FString& Lore, float RefillHours, float SettleWithin)
 {
 	UWorld* World = GetWorld();
 	const FTransform Tr(FRotator(0.f, Yaw, 0.f), At);
 	AWRWorldCache* C = World->SpawnActorDeferred<AWRWorldCache>(AWRWorldCache::StaticClass(), Tr, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
 	if (!C) return;
 	C->Kind = TEXT("chest");
+	C->SettleWithin = SettleWithin;
 	C->Biome = WRForestWorldImpl::ForestBiome();
 	C->Title = Title;
 	C->Items = Items;
@@ -1198,7 +1199,7 @@ void UWRForestWorld::SpawnServerActors()
 		const FVector Spot = S.Kind == TEXT("sky_larder")
 			? S.At + FRotator(0.f, S.Yaw, 0.f).RotateVector(FVector(0.f, 220.f, 0.f)) + FVector(0, 0, WRTune(TEXT("forestWorld.skyLarderZ"), 3500.f) + 40.f)
 			: Ground(World, At, TraceUp, 900.f) + FVector(0, 0, Off.Z);
-		SpawnCache(Spot, S.Yaw, S.Name.IsEmpty() ? S.Kind.ToString() : S.Name, Items, Lore, bOnce ? 0.f : Refill);
+		SpawnCache(Spot, S.Yaw, S.Name.IsEmpty() ? S.Kind.ToString() : S.Name, Items, Lore, bOnce ? 0.f : Refill, S.Kind == TEXT("antler_barrow") ? 60.f : S.Kind == TEXT("woodcutters_camp") ? 8.f : 220.f);
 	}
 	// Kit POIs that pay: a canopy platform's hunter's cache, an unlooted house-tree's shelf.
 	for (const FWRForestData::FSite& S : D.Kit)
@@ -1242,13 +1243,13 @@ void UWRForestWorld::SpawnServerActors()
 		}
 	}
 
-	// Heartwood at every fallen giant's broken end (the amber core: DC 2.7), a resin weep halfway along (the wound where
+	// Heartwood at every fallen giant's broken end, on the ground before it (the amber core: DC 2.7), a resin weep halfway along (the wound where
 	// it split), nodes = hits; the Nurse Log's is the richest (12). They come back in 3 game days.
 	const float HeartwoodRespawn = Day * WRTune(TEXT("forestWorld.heartwoodRespawnDays"), 3.f);
 	for (const FWRForestData::FLog& L : D.Fallen)
 	{
 		const FVector Dir = (L.B - L.A).GetSafeNormal2D();
-		SpawnNode(TEXT("heartwood"), L.B - Dir * 60.f + FVector(0, 0, L.Radius * 0.6f), TEXT("heartwood"), L.bNurse ? FMath::Max(L.Nodes, 12) : FMath::Clamp(L.Nodes, 4, 8), WRTune(TEXT("forestWorld.heartwoodPerHit"), 8.f), HeartwoodRespawn);
+		SpawnNode(TEXT("heartwood"), L.B + Dir * (L.Radius * 0.8f + 130.f) + FVector(0, 0, 150.f), TEXT("heartwood"), L.bNurse ? FMath::Max(L.Nodes, 12) : FMath::Clamp(L.Nodes, 4, 8), WRTune(TEXT("forestWorld.heartwoodPerHit"), 8.f), HeartwoodRespawn);
 		const FVector Side = FVector::CrossProduct(Dir, FVector::UpVector);
 		SpawnNode(TEXT("resin"), FMath::Lerp(L.A, L.B, 0.55f) + Side * (L.Radius + 30.f), TEXT("resin"), 3, 2.f, Day * WRTune(TEXT("forestWorld.resinRespawnDays"), 1.f));
 	}
@@ -1260,7 +1261,7 @@ void UWRForestWorld::SpawnServerActors()
 		for (const FWRForestData::FLog& L : D.Fallen) bHas |= FVector::Dist2D((L.A + L.B) * 0.5f, S.At) < 4000.f || FVector::Dist2D(L.B, S.At) < 2500.f;
 		if (bHas) continue;
 		const FVector Fwd = FRotator(0.f, S.Yaw, 0.f).Vector();
-		SpawnNode(TEXT("heartwood"), S.At + Fwd * (WRTune(TEXT("forestWorld.kitLogLength"), 4000.f) - 80.f), TEXT("heartwood"), 4 + S.Variant % 5, WRTune(TEXT("forestWorld.heartwoodPerHit"), 8.f), HeartwoodRespawn);
+		SpawnNode(TEXT("heartwood"), S.At + Fwd * (WRTune(TEXT("forestWorld.kitLogLength"), 4000.f) + 280.f), TEXT("heartwood"), 4 + S.Variant % 5, WRTune(TEXT("forestWorld.heartwoodPerHit"), 8.f), HeartwoodRespawn);
 	}
 	// The kit's and the hand sites' gatherables.
 	for (const FWRForestData::FSite& S : D.Kit)

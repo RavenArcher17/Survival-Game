@@ -35,6 +35,10 @@ public:
 
 	/** Server: the bed/bedroll this player wakes at by default (WRBeds; falls back to a camp). */
 	TWeakObjectPtr<AActor> RespawnPoint;
+	/** Server: the shrine-stones they have rested at, by their boss, and the one they rested at last (none once a bed is set
+	 *  after it). Kept in the save: the stones themselves may stand up in the world after their player is back in it. */
+	TArray<FName> StoneIds;
+	FName WakeStone;
 	/** Server: named bosses this player has felled (saved): each one's first-kill drop comes once. */
 	TSet<FName> BossKills;
 	/** Blueprints this survivor has read (saved; cooks/build-crafting.md 2.9): their recipes are open to them for good.

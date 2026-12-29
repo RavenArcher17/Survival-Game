@@ -73,7 +73,7 @@ foreach ($s in $seqs.GetEnumerator()) {
 }
 $cmds += 'WRClearCreatures', 'wait 2'
 
-$s = Start-Process $ue -ArgumentList "`"$project`" /Game/Maps/L_CombatArena -server -nullrhi -unattended -nosound -port=$Port -wrworld=animshots `"-LogCmds=LogWildreach Verbose`" -abslog=`"$logs\server.log`"" -PassThru -WindowStyle Hidden
+$s = Start-Process $ue -ArgumentList "`"$project`" /Game/Maps/L_CombatArena -server -wrtests -nullrhi -unattended -nosound -port=$Port -wrworld=animshots `"-LogCmds=LogWildreach Verbose`" -abslog=`"$logs\server.log`"" -PassThru -WindowStyle Hidden
 Start-Sleep -Seconds 20
 $bodyArg = if ($Body) { "?Body=$Body" } else { '' }
 $c = Start-Process $ue -ArgumentList "`"$project`" 127.0.0.1:${Port}?Path=fire?WRName=${name}$bodyArg -game -windowed -ResX=1280 -ResY=720 -unattended -nosound -wrbot `"-ExecCmds=t.MaxFPS 60`" `"-LogCmds=LogWildreach Verbose`" `"-wrbotcmds=$($cmds -join '|')`" -abslog=`"$logs\client.log`"" -PassThru

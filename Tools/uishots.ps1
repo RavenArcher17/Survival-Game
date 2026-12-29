@@ -136,7 +136,7 @@ if ($MainMenu) {
 	$front = ((Get-Content (Join-Path $root 'Config\DefaultEngine.ini') | Where-Object { $_ -match '^GameDefaultMap=' } | Select-Object -First 1) -replace '^GameDefaultMap=', '' -replace '\.\w+$', '').Trim()
 	$c = Start-Process $ue -ArgumentList "`"$project`" ${front}?Path=fire?WRName=${name}?Body=f -game -windowed -ResX=$ResX -ResY=$ResY -unattended -nosound -wrbot -wrworld=uishotsmenu -wrupdatefeed=http://127.0.0.1:$feedPort/latest `"-ini:GameUserSettings:[Wildreach.Menu]:Name=$name,[Wildreach.Menu]:Body=f,[Wildreach.Menu]:Path=fire`" `"-ExecCmds=t.MaxFPS 60`" `"-wrbotcmds=$($cmds -join '|')`" -abslog=`"$logs\client.log`"" -PassThru
 } else {
-	$s = Start-Process $ue -ArgumentList "`"$project`" /Game/Maps/L_Island -server -nullrhi -unattended -nosound -port=$Port -wrworld=uishots $tune -abslog=`"$logs\server.log`"" -PassThru -WindowStyle Hidden
+	$s = Start-Process $ue -ArgumentList "`"$project`" /Game/Maps/L_Island -server -wrtests -nullrhi -unattended -nosound -port=$Port -wrworld=uishots $tune -abslog=`"$logs\server.log`"" -PassThru -WindowStyle Hidden
 	Start-Sleep -Seconds 30
 	$c = Start-Process $ue -ArgumentList "`"$project`" 127.0.0.1:${Port}?Path=fire?WRName=${name}?Body=f -game -windowed -ResX=$ResX -ResY=$ResY -unattended -nosound -wrbot `"-ExecCmds=t.MaxFPS 60`" `"-wrbotcmds=$($cmds -join '|')`" -abslog=`"$logs\client.log`"" -PassThru
 }

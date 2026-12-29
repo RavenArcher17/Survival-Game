@@ -657,7 +657,7 @@ namespace WRMachineDetail
 	{
 		const APawn* Self = Player ? Player->GetPawn() : nullptr;
 		if (!Self || Args.Num() < 4) { OutWhy = TEXT("no machine there"); return nullptr; }
-		const FVector At(FCString::Atof(*Args[1]), FCString::Atof(*Args[2]), FCString::Atof(*Args[3]));
+		const FVector At(WRNumber(Args[1]), WRNumber(Args[2]), WRNumber(Args[3]));
 		for (TActorIterator<AWRBuildPiece> It(Player->GetWorld()); It; ++It)
 		{
 			if (It->bGhost || FVector::Dist(It->GetActorLocation(), At) > 60.f) continue;
@@ -939,6 +939,43 @@ bool UWRMachineSubsystem::HasOtherRift(const AWRBuildPiece* Piece) const
 		if (Other == Group) return true;
 	}
 	return false;
+}
+
+bool UWRMachineSubsystem::LeaveRift(const FString& Player)
+{
+	TArray<AWRBuildPiece*> Mine;
+	bool bOthers = false, bAny = false;
+	const FString Clan = FWRClans::Get().ClanOf(Player);
+	for (const TWeakObjectPtr<AWRBuildPiece>& W : Pieces)
+	{
+		AWRBuildPiece* P = W.Get();
+		if (!P || P->PieceId != TEXT("rift_chest")) continue;
+		if (P->OwnerName == Player) Mine.Add(P);
+		else bOthers |= !Clan.IsEmpty() && FWRClans::Get().ClanOf(P->OwnerName) == Clan;
+	}
+	if (!bOthers) return false;
+	for (AWRBuildPiece* P : Mine)
+	{
+		for (FWRItemStack& S : P->Storage) { bAny |= !S.IsEmpty(); S = FWRItemStack(); }
+	}
+	return bAny;
+}
+
+void UWRMachineSubsystem::JoinRift(const FString& Player)
+{
+	TArray<AWRBuildPiece*> Mine;
+	AWRBuildPiece* Theirs = nullptr;
+	const FString Clan = FWRClans::Get().ClanOf(Player);
+	for (const TWeakObjectPtr<AWRBuildPiece>& W : Pieces)
+	{
+		AWRBuildPiece* P = W.Get();
+		if (!P || P->PieceId != TEXT("rift_chest")) continue;
+		if (P->OwnerName == Player) Mine.Add(P);
+		else if (!Clan.IsEmpty() && FWRClans::Get().ClanOf(P->OwnerName) == Clan) Theirs = P;
+	}
+	if (!Theirs || Mine.Num() == 0) return;
+	AWRLootBag::Spill(GetWorld(), Mine[0]->GetActorLocation() + FVector(0.f, 0.f, 25.f), Player, Mine[0]->Storage, AWRLootBag::KindSpill);
+	SyncRift(Theirs);
 }
 
 void UWRMachineSubsystem::SyncRift(AWRBuildPiece* Changed)

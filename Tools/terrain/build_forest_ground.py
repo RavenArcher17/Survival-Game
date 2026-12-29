@@ -110,6 +110,10 @@ def mx(a, b):
     return op(unreal.MaterialExpressionMax, a, b)
 
 
+# How much brighter pale stony ground is drawn: the other layers' mean brightness over the stones' (texture means, 12-28).
+STONES_LIFT = 1.9
+
+
 def build_material(path="/Game/Terrain/M_ForestGround", strong_tint=False):
     begin(path)
     wp = expr(unreal.MaterialExpressionWorldPosition)
@@ -232,6 +236,27 @@ def build_material(path="/Game/Terrain/M_ForestGround", strong_tint=False):
         normal = add(normal, mul(norms[i], f[i]))
         rough = add(rough, mul(f[i], k=roughs[i]))
 
+    # ---- dry sand (12-28: the Desert's flats and every beach were one smooth sheet): wind ripples, a hand's breadth crest to
+    # crest, wandering and dying out in patches, over long low swells; gone with distance before they can shimmer
+    ripple = None
+    if strong_tint:
+        warm = sat(mul(add(sub(mask(rgb, "r"), mask(rgb, "b")), k=-0.03), k=14.0))
+        dry = mul(mul(f[5], warm), sub(const(1.0), sat(mul(mask(expr(unreal.MaterialExpressionTextureCoordinate, coordinate_index=0), "r"), k=3.0))))
+        near_r = sub(const(1.0), sat(mul(add(expr(unreal.MaterialExpressionPixelDepth), k=-1200.0), k=1.0 / 3800.0)))
+        lay = sat(mul(add(noise(mul(xy, k=1.0 / 3300.0)), k=-0.32), k=3.2))
+        ripple = mul(mul(dry, lay), near_r)
+        phase = add(add(mul(add(mul(wx, k=0.93), mul(wy, k=0.37)), k=1.0 / 2.9), mul(noise(mul(xy, k=1.0 / 1150.0)), k=34.0)), mul(noise(mul(xy, k=1.0 / 310.0)), k=6.0))
+        wave = unary(unreal.MaterialExpressionSine, phase, period=2.0 * math.pi)
+        slope = unary(unreal.MaterialExpressionCosine, phase, period=2.0 * math.pi)
+        # (a ripple is steeper on its lee)
+        slope = mul(slope, add(mul(slope, k=-0.25), k=0.8))
+        normal = add(normal, mul(const3((0.93, 0.37, 0.0)), mul(mul(slope, ripple), k=-0.34)))
+        # longer waves, 3-4 m apart, seen from further off
+        long_p = add(mul(add(mul(wx, k=0.80), mul(wy, k=-0.60)), k=1.0 / 58.0), mul(noise(mul(xy, k=1.0 / 5100.0)), k=22.0))
+        far_r = sub(const(1.0), sat(mul(add(expr(unreal.MaterialExpressionPixelDepth), k=-9000.0), k=1.0 / 22000.0)))
+        normal = add(normal, mul(const3((0.80, -0.60, 0.0)), mul(mul(unary(unreal.MaterialExpressionCosine, long_p, period=2.0 * math.pi), mul(dry, far_r)), k=-0.13)))
+        ripple = mul(wave, ripple)
+
     # ---- snow and ice (the island's bright ground: its land colour over ~0.4) wear the snow's own texture and wind
     # ripples (11-22: they were the sand's, tinted white, and read as flat white with grey smudges)
     if strong_tint:
@@ -325,6 +350,12 @@ def build_material(path="/Game/Terrain/M_ForestGround", strong_tint=False):
         # The island: the vertex colour is the land's colour; the textures give only their light and shade (their
         # brightness, about 0.25-0.4, scaled to about 0.65-1).
         shade = sat(mul(dot3(albedo, (0.299, 0.587, 0.114)), k=2.6))
+        # (12-28: the stones' texture is the darkest of the six, so pale stony ground (granite, a desert's gravel) came out
+        # as asphalt whatever colour the land gave it. On ground that isn't dark itself its brightness is made up.)
+        pale = sat(mul(add(dot3(rgb, (0.299, 0.587, 0.114)), k=-0.12), k=8.0))
+        shade = sat(mul(shade, add(mul(mul(f[4], pale), k=STONES_LIFT - 1.0), k=1.0)))
+        # (the sand's ripples: their crests a little paler)
+        shade = sat(mul(shade, add(mul(ripple, k=0.10), k=1.0)))
         # Bright ground (snow, glacier ice: linear brightness over ~0.35) keeps at least 0.55 of its own colour, so the dark
         # steep-rock texture under an ice cliff can't turn the cliff into a dark trench (at 0.8, 11-22, the cliffs read as
         # flat white walls with no rock in them).

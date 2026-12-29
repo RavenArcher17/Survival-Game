@@ -32,7 +32,7 @@ foreach ($w in $plan.walks) {
 $cmds += @('WRSay sd-frames', 'WRTeleport -238800 -241000', 'wait 15', 'WRLook 93 0', 'wait 3', 'wr.FrameStats 6', 'wait 8',
 	'WRTeleport -36600 -391700', 'wait 15', 'WRLook 259 -3', 'wait 3', 'wr.FrameStats 6', 'wait 8', 'WRSay sd-done', 'wait 3')
 
-$s = Start-Process $ue -ArgumentList "`"$project`" /Game/Maps/L_Wildreach -server -nullrhi -unattended -nosound -port=$Port -wrworld=sdtest -wrstore=json -wrdefaultpreset=playtest -abslog=`"$logs\server.log`"" -PassThru
+$s = Start-Process $ue -ArgumentList "`"$project`" /Game/Maps/L_Wildreach -server -wrtests -nullrhi -unattended -nosound -port=$Port -wrworld=sdtest -wrstore=json -wrdefaultpreset=playtest -abslog=`"$logs\server.log`"" -PassThru
 Start-Sleep -Seconds 30
 $w = Start-Process $ue -ArgumentList "`"$project`" 127.0.0.1:${Port}?Path=fire?WRName=Walker -game -windowed -ResX=1600 -ResY=900 -unattended -nosound -wrbot `"-ExecCmds=t.MaxFPS 0`" `"-wrbotcmds=$($cmds -join '|')`" -abslog=`"$logs\walker.log`"" -PassThru
 $deadline = (Get-Date).AddSeconds(2700)

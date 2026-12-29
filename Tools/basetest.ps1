@@ -10,7 +10,7 @@ param([int]$Port = 7896, [switch]$Shots, [string]$Out = '', [string]$Log = '')
 $name = 'Mason'
 $X = -132000; $Y = -56400; $G = 4794
 function Shot { if ($Shots) { @('wait 0.8', 'shot showui', 'wait 1.5') } else { @() } }
-$cmds = @('WRBotPause 1', 'WRFlow quiet on', 'WRFlow hints off', 'WRHour 11', 'wait 2', 'WRGive wood 300', 'WRGive stone 300', 'WRGive copper_ingot 12',
+$cmds = @('WRBotPause 1', 'waitready 120', 'WRFlow quiet on', 'WRFlow hints off', 'WRHour 11', 'wait 2', 'WRGive wood 300', 'WRGive stone 300', 'WRGive copper_ingot 12',
 	"WRTeleport $($X - 600) $Y", 'wait 8', 'WRClearCreatures', 'WRLook 0 -8') +
 	# The bar: Stations' first page and the arrow on, page two, the Claim tab.
 	@('WRKey B', 'wait 1.5', 'WRClick Stations', 'wait 1') + (Shot) + @('WRUIText', 'WRClick ›', 'wait 1') + (Shot) + @('WRUIText', 'WRClick Claim', 'wait 1') + (Shot) + @('WRUIText', 'WRKey B', 'wait 1') +

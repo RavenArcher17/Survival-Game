@@ -362,6 +362,7 @@ private:
 	bool bBuilt = false;
 	bool bServerSpawned = false;
 	float CreatureClock = 0.f;
+	double AnyoneAt = -1.0;   // when a survivor was last down here (its creatures are only there while its rooms are)
 	float ChimeShown = 0.f;
 	float BellShown = 0.f;
 	float ChimeCheck = 0.f;

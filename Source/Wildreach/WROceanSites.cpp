@@ -1114,7 +1114,7 @@ namespace WROceanParts
 			B.K.Add(FSurf::Stone(OcSRGB(0x30, 0x2C, 0x28) * 0.5f, 0.95f), FVector(110.f, 110.f, 4.f), Fire + FVector(0, 0, 1.f), FRotator::ZeroRotator, EWRLookMesh::Cylinder);
 			B.Limb(Fire + FVector(-40.f, -10.f, 6.f), Fire + FVector(50.f, 20.f, 10.f), 5.f, 3.f, OcSRGB(0x22, 0x1C, 0x16) * 0.6f, 5);
 			// a crate from the wreck, the line with a shirt drying on it
-			B.K.Add(OcTimber(0.7f), FVector(70.f, 50.f, 46.f), FVector(-260.f, 420.f, Gz(B, -260.f, 420.f) + 22.f), FRotator(0.f, 20.f, 0.f));
+			B.K.Add(OcTimber(0.7f), FVector(70.f, 50.f, 46.f), FVector(-260.f, 420.f, Gz(B, -260.f, 420.f) + 22.f), FRotator(0.f, 20.f, 0.f), EWRLookMesh::Crate);
 			for (int32 e = -1; e <= 1; e += 2) B.Limb(FVector(160.f, 420.f + e * 170.f, Gz(B, 160.f, 420.f + e * 170.f) - 20.f), FVector(160.f, 420.f + e * 170.f, Gz(B, 160.f, 420.f) + 170.f), 4.f, 3.f, Dw, 5);
 			B.Line(FVector(160.f, 250.f, Gz(B, 160.f, 420.f) + 165.f), FVector(160.f, 590.f, Gz(B, 160.f, 420.f) + 165.f), 0.8f, 12.f, OcSRGB(0x8C, 0x7A, 0x5A) * 0.6f, 6);
 			B.K.Add(FSurf::Cloth(OcSRGB(0x6E, 0x86, 0x9A) * 0.5f), FVector(4.f, 60.f, 70.f), FVector(160.f, 400.f, Gz(B, 160.f, 420.f) + 120.f), FRotator(0.f, 0.f, 4.f));

@@ -302,6 +302,8 @@ public:
 	/** Dev: log what's under the player and at the middle of the view (actor, component, material), and any big flat
 	 *  surface over this spot: for rendering faults such as ground that draws as something else. */
 	UFUNCTION(Exec) void WRProbe();
+	/** Logs "NEAR ...": the creatures within Metres (default 120), each kind's count and its nearest one's distance. */
+	UFUNCTION(Exec) void WRNear(float Metres = 120.f);
 	UFUNCTION(Exec) void WRGive(FName Item, int32 Count);
 	/** Testing (cooks/build-crafting.md): set the nearest Hearth to tech level 1-5 (steel at 4, starsteel at 5) by giving it
 	 *  that many different cores; the island's real cores stay first. */
@@ -309,6 +311,7 @@ public:
 	/** Ranged weapon (bots): out (1) / away (0), aim, fire, cycle ammo, face the nearest creature of an id. */
 	UFUNCTION(Exec) void WRRanged(int32 bOn);
 	UFUNCTION(Exec) void WRAim(int32 bOn);
+	UFUNCTION(Exec) void WRBody(FName Sex, int32 Face, int32 Build);
 	UFUNCTION(Exec) void WRFire();
 	UFUNCTION(Exec) void WRAmmo(int32 Dir);
 	UFUNCTION(Exec) void WRAimAt(FName Creature);
@@ -468,6 +471,10 @@ private:
 	TArray<FChatLine> Chat;
 	/** Server: the chat allowance (tokens, refilled chat.perSecond up to chat.burst) and who last whispered to this player. */
 	float ChatTokens = -1.f;
+	float CommandTokens = -1.f;              // server: how many more commands may come at once (net.commands)
+	double CommandTokensAt = 0.0, PinsAt = -10.0;
+	TArray<double> WrongCodes;               // server: when their last wrong door codes were
+	virtual void ServerExecRPC_Implementation(const FString& Msg) override;   // the engine runs any client's console line on the server
 	double ChatTokensAt = 0.0;
 	FString LastWhisperFrom;
 	int32 MenuIndex = 0;

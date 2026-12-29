@@ -4,6 +4,7 @@
 #include "WRFungalTypes.h"
 #include "WRDesertTypes.h"
 #include "WRForestTypes.h"
+#include "WRNodeLooks.h"
 #include "WRTreeKit.h"
 #include "WRResourceNode.h"
 #include "WRTuning.h"
@@ -165,7 +166,7 @@ void WRResourceLook::Apply(AWRResourceNode* Node, UStaticMeshComponent* Collider
 	// driftwood, kelp ash, bronze scrap, the caves' topaz (WROceanNodes.cpp models them).
 	// (look round 3: the rock salt of the Saltkin Mine, high in the Spine outside the Ocean's zones, drew as the caves' dark ore
 	// lump: rock salt is the Ocean's halite boss wherever the Desert doesn't model it)
-	const bool bOceanNode = WROcean::IsNodeItem(Item) && (WROcean::Contains(At) || (Item == TEXT("rock_salt") && !WRDesert::Contains(At)));
+	const bool bOceanNode = WROcean::IsNodeItem(Item) && (WROcean::Contains(At) || Item == TEXT("tidecoral") || (Item == TEXT("rock_salt") && !WRDesert::Contains(At)));
 	if (bOceanNode) Body = WROcean::NodeBody(Item);
 	// The Desert's (cooks/build-biome-desert.md 2.5): sunstone, sunglass, rock salt, nitre, clay, red ochre, gold flakes,
 	// the umbrella thorns, date palms and prickly pear (WRDesertNodes.cpp models them).
@@ -250,6 +251,8 @@ void WRResourceLook::Apply(AWRResourceNode* Node, UStaticMeshComponent* Collider
 	if (WRFungal::NodeLook(Node, Item, Seed)) return;
 	// The Desert's nodes are modelled in code too (WRDesert::NodeLook).
 	if (bDesertNode) { WRDesert::NodeLook(Node, Item, Seed); return; }
+	// Those no land models: heartwood, honey, resin, thorns .. (12-28: they all drew as the plain boulder at the end below).
+	if (!bOceanNode && WRNodeLooks::Build(Node, Item, Seed)) return;
 
 	UStaticMeshComponent* Look = Part<UStaticMeshComponent>(Node, Collider, TEXT("WRLook"));
 	UInstancedStaticMeshComponent* Bits = Part<UInstancedStaticMeshComponent>(Node, Collider, TEXT("WRLookBits"));
@@ -761,6 +764,8 @@ void WRResourceLook::Apply(AWRResourceNode* Node, UStaticMeshComponent* Collider
 	}
 	else
 	{
+		static TSet<FName> Bare;
+		if (!Bare.Contains(Item)) { Bare.Add(Item); UE_LOG(LogTemp, Log, TEXT("NODELOOK %s has no look of its own: a plain boulder"), *Id); }
 		Place(Fit(Main, FVector(200.f, 180.f, 130.f), 30.f));
 		Tint(RockMaterial(Node, bTundra ? FrostTint : BasaltTint));
 		Bits->SetStaticMesh(nullptr);

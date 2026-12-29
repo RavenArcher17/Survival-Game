@@ -22,12 +22,16 @@ design doc https://claude.ai/artifact/VQd91XUksbVNsMTZx8EP7k), which only Raven'
 read the live ones through the Claude Docs connector; elsewhere use the copies and ask for a fresh export before a big
 piece of work, since Raven keeps editing them.
 
-They're separate docs. **Scope = the build plan's First Playable tier: Fire and Frost only** (Volcanic + Frozen tundra).
-Don't build anything from the other 10 biomes/paths, or from the Full release / Dream list tiers, unless Raven asks.
+They're separate docs. **Scope = the full game: all 12 lands** (decided 2026-11-13). The build plan's "First Playable: Fire
+and Frost only" tier was finished long ago; don't hold new work to it.
+
+**What Raven is aiming for (2026-12-27):** a game that plays and feels like a $60 one from a big studio, ARK or Valheim. A
+Minecraft-style hotbar; gathering, creature spawns and caves in the manner of ARK; everything a player can walk up to
+finished, with no known rough edges.
 
 ## Things that are easy to miss
 - **Everything in the docs is a first draft**: names, perk effects, combos and starting numbers especially. They're meant to be tuned in playtests, not treated as final. Keep them in data files (`Data/*.json`, `Data/tuning.json`) so changing them never needs a code change, and don't over-engineer around a specific value.
-- **The Map tab layout isn't ready to build as-is.** Its note says the layout needs more planning toward a realistic landmass (coastlines, terrain, rivers, mountain range shape) first. M3 starts with that planning step and gets Raven's sign-off before any terrain is built.
+- **The map is the round island** (`L_Wildreach`, the default for new worlds): `Docs/design/round-island.md` says how it is laid out and in what order its scripts run. The Old Island (`L_Island`) still opens for worlds saved on it; build nothing new there.
 - **Playtests run with XP turned up.** At 1x a path takes ~80 h and a life skill ~50 h, so no one would reach the higher nodes. Playtest servers use the `Playtest` server preset (high XP/skill multipliers, see `Docs/plan/M7_server.md`), and debug commands can grant points directly.
 - Open inconsistencies between doc tabs are in `Docs/DESIGN_REVIEW.md`. Don't silently pick an answer: use the proposed default listed there and leave the item open for Raven.
 
@@ -36,10 +40,11 @@ Don't build anything from the other 10 biomes/paths, or from the Full release / 
 - `Docs/plan/M1_combat.md` ... `M7_server.md`: per-milestone tasks, gates, tests
 - `Docs/plan/DATA_SCHEMAS.md`: JSON formats for design content
 
-## Status (2026-11-08, v0.7.1)
-Every First Playable system is built and tested; released versions and what each changed are in `CHANGELOG.md`
-(newest first), what's still open is in `Docs/HANDOFF.md` ("Where the game stands"). The notes below are how the main
-systems are put together (written up to 0.4/0.5; the CHANGELOG has everything since).
+## Status (2026-12-28: v0.9.0 in the making, v0.8.2 is out)
+Every system and all 12 lands are built. 0.9.0 is the round island, with every creature and boss in its own body; it goes
+out when Raven is happy with a play test, not before. `CHANGELOG.md` has what changed and why (newest first),
+`Docs/HANDOFF.md` where the game stands and the traps. The notes below are how the main systems are put together; the
+older ones were written for the Old Island.
 
 - **Polish pass (0.4.0)**: sound and effects are named events (`WRSound::PlayAt/PlayOn/Voice/Broadcast`,
   `WRFx::SpawnAt/Broadcast/ShowHit`); what plays is data (`Data/Audio/sounds.json` + OGG files loaded at runtime,
@@ -64,11 +69,8 @@ systems are put together (written up to 0.4/0.5; the CHANGELOG has everything si
   (`WRUI::DrawBox`); a tiled `SImage` needs `DesiredSizeOverride(1,1)` or it sizes to the texture;
   `SetIgnoreLook/MoveInput` are counters (reset, then set once); unity builds join UI files, so share `WRUI::U` and keep
   helpers in named namespaces; screenshots of Slate need `shot showui` (HighResShot leaves UI out).
-- **First playable is feature-complete**; art pass 2026-10-24/25: every creature but the training dummy has art (AI
-  pipeline; the 3 humanoid bosses rigged on Mixamo, Ignessa a winged fae rig, the wisp a glowing orb), the player is a
-  Mixamo-rigged male or female survivor (menu choice, `Data/player_art.json`) with an AI sword and shield.
-- Every First Playable row of the build plan has a working version; what's left is playtesting/tuning, a packaged
-  dedicated server and HLODs.
+- **Clothes and armour are cut by our own tailoring tool** (`Tools/art/tailor/`, its README has the steps): never edit an
+  outfit mesh by hand, change its pattern in `sets*.py` and cut it again.
 - **M1 combat core: done.** **M2 paths: done** (persistence v1 = JSON per player). Paths menu (P) learns nodes.
   Built ability nodes: bolts/shards, weapon arts, Fire wall, Lava pool, Frost nova, Ice lance; other ability nodes
   (Meteor, Ice wall, Blizzard, Flurry...) show "[not built yet]" in the menu.
@@ -76,7 +78,7 @@ systems are put together (written up to 0.4/0.5; the CHANGELOG has everything si
   `Tools\package.ps1` packages a shareable Windows build (Development) with the launcher engine. A packaged
   dedicated server needs the source engine: `Tools\build_engine.ps1` (clears `NoDefaultCurrentDirectoryInExePath`,
   which otherwise breaks Epic's batch files), log `C:\Dev\UE5Source-build.log`.
-- M3: layout approved 2026-10-23; **`L_Island` built** (WP landscape, default map). Rebuild with `Tools/terrain/build_island.ps1 -Force` (runs in the full editor: the landscape's visible textures need the GPU layer update, which commandlets don't do).
+- The Old Island: **`L_Island`** (WP landscape). Rebuild with `Tools/terrain/build_island.ps1 -Force` (runs in the full editor: the landscape's visible textures need the GPU layer update, which commandlets don't do).
   Dressing/caves/lava+ice cells: `node Tools/terrain/dressing.mjs` -> `Data/island_dressing.json`, built at runtime by
   `UWRDressingSubsystem` (no map rebuild). Decoration culls at ~250 m (WP loading range). Next: HLODs.
   Materials (`M_IslandAuto`, `M_Rock`, `M_Lava`, `M_Ice`): `Tools/terrain/build_terrain_materials.py` (commandlet, rebuilds in place).
@@ -116,7 +118,9 @@ systems are put together (written up to 0.4/0.5; the CHANGELOG has everything si
 
 ## Build & test
 ```
-"C:\Program Files\Epic Games\UE_5.8\Engine\Build\BatchFiles\Build.bat" WildreachEditor Win64 Development -Project="C:\Dev\Wildreach\Wildreach.uproject" -WaitMutex
+Tools\build.ps1                     # build the editor target, print errors only (Tools\build.ps1 Wildreach = the game)
+Tools\look\look.ps1                 # the real game off screen, your commands, pictures back (skill: wildreach-look)
+Tools\alltests.ps1 [-Only a,b]      # every bot suite, about 2 hours; never build while it runs
 Tools\play.ps1 local -Clients 2     # dedicated server + 2 windowed clients
 Tools\make_map.ps1 [arena] [-Force] # regenerate a test map headless
 Tools\test.ps1                      # automation tests, must stay green

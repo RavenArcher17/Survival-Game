@@ -159,10 +159,18 @@ void FWRCreatureRegistry::SetMapRoam(FName Id, const TArray<FVector>& Roam)
 	for (FWRCreatureDef& D : Defs)
 	{
 		if (D.Id != Id) continue;
+		if (!OwnRoam.Contains(Id)) OwnRoam.Add(Id, D.Roam);
 		D.Roam = Roam;
 		MapRoamed.Add(Id);
 		return;
 	}
+}
+
+void FWRCreatureRegistry::ClearMapRoam()
+{
+	for (FWRCreatureDef& D : Defs) if (const TArray<FVector>* Own = OwnRoam.Find(D.Id)) D.Roam = *Own;
+	OwnRoam.Reset();
+	MapRoamed.Reset();
 }
 
 void FWRCreatureRegistry::Reload()
@@ -1665,7 +1673,8 @@ void AWRCreature::HuntFailed()
 {
 	if (HuntTarget.IsValid())
 	{
-		UE_LOG(LogWildreach, Log, TEXT("AI %s gives up on %s"), *GetName(), *GetNameSafe(HuntTarget.Get()));
+		UE_LOG(LogWildreach, Log, TEXT("AI %s (%s) gives up on %s, %.0f m from its pack or home, %.0f m from the prey"), *GetName(), *CreatureId.ToString(), *GetNameSafe(HuntTarget.Get()),
+			FVector::Dist(GetActorLocation(), Home) / 100.f, FVector::Dist(GetActorLocation(), HuntTarget->GetActorLocation()) / 100.f);
 	}
 	HuntTarget = nullptr;
 	HungryAt = GetWorld()->GetTimeSeconds() + WRTune(TEXT("creatureAI.huntRetrySeconds"), 45.f);
@@ -2145,6 +2154,7 @@ void AWRCreature::Dismount()
 	}
 	bClimbHeld = bDiveHeld = false;
 	GetCharacterMovement()->GravityScale = 1.f;
+	SetActorEnableCollision(true);   // (/ghost on its back turned it off)
 	if (GetCharacterMovement()->MovementMode == MOVE_Flying) GetCharacterMovement()->SetMovementMode(MOVE_Falling);
 	if (UWRCharacterMovementComponent* WRMove = Cast<UWRCharacterMovementComponent>(GetCharacterMovement())) WRMove->bWantsToSprint = false;
 	RecomputeStats();   // its own walking speeds again

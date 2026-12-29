@@ -47,7 +47,7 @@ $walker = @('WRBotPause 1', 'WRFlow quiet on', 'WRFlow hints off', 'wait 20', 'W
 $visitor = @('WRBotPause 1', 'WRFlow quiet on', 'WRFlow hints off', 'wait 25', 'WRTeleport 0 3000', 'wait 5', 'WRWalkTo 2600 -900', 'wait 25', 'WRSay visitor-here',
 	'waitchat walker-done', 'wait 1', 'WRSay visitor-done', 'wait 3')
 
-$s = Start-Process $ue -ArgumentList "`"$project`" /Game/Maps/L_Wildreach -server -nullrhi -unattended -nosound -port=$Port -wrworld=roundtest -wrstore=json -wrdefaultpreset=playtest -abslog=`"$logs\server.log`"" -PassThru -WindowStyle Hidden
+$s = Start-Process $ue -ArgumentList "`"$project`" /Game/Maps/L_Wildreach -server -wrtests -nullrhi -unattended -nosound -port=$Port -wrworld=roundtest -wrstore=json -wrdefaultpreset=playtest -abslog=`"$logs\server.log`"" -PassThru -WindowStyle Hidden
 Start-Sleep -Seconds 30
 $w = Start-Process $ue -ArgumentList "`"$project`" 127.0.0.1:${Port}?Path=fire?WRName=Walker -game -windowed -ResX=1600 -ResY=900 -unattended -nosound -wrbot `"-ExecCmds=t.MaxFPS 120`" `"-wrbotcmds=$($walker -join '|')`" -abslog=`"$logs\walker.log`"" -PassThru
 Start-Sleep -Seconds 12

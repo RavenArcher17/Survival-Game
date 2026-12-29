@@ -21,7 +21,7 @@ $cmds = @('WRBotPause 1', 'wait 3', 'WRCmd unhurt', 'WRGive wood 400', 'WRTelepo
 	'WRTeleport 0 6000', 'wait 45', 'WRSay far-side', 'WRTameStat', 'wait 1', $shot, 'WRSay done', 'wait 2'
 ) -join '|'
 
-$s = Start-Process $ue -ArgumentList "`"$project`" /Game/Maps/L_CombatArena -server -nullrhi -unattended -nosound -port=$Port -wrworld=followtest -wrstore=json -wrdefaultpreset=playtest $tune -abslog=`"$out\server.log`"" -PassThru -WindowStyle Hidden
+$s = Start-Process $ue -ArgumentList "`"$project`" /Game/Maps/L_CombatArena -server -wrtests -nullrhi -unattended -nosound -port=$Port -wrworld=followtest -wrstore=json -wrdefaultpreset=playtest $tune -abslog=`"$out\server.log`"" -PassThru -WindowStyle Hidden
 Start-Sleep -Seconds 20
 $view = if ($Shots) { '-windowed -ResX=1600 -ResY=900' } else { '-nullrhi' }
 $c = Start-Process $ue -ArgumentList "`"$project`" 127.0.0.1:$($Port)?Path=fire?WRName=Tamer -game $view -unattended -nosound -wrbot `"-ExecCmds=t.MaxFPS 60`" `"-wrbotcmds=$cmds`" -abslog=`"$out\client.log`"" -PassThru -WindowStyle $(if ($Shots) { 'Normal' } else { 'Hidden' })

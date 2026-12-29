@@ -8,6 +8,7 @@
 
 #include "WRForestSceneryKit.h"
 #include "WRLand.h"
+#include "WRFallSheet.h"
 
 namespace WRForestLmImpl
 {
@@ -284,13 +285,15 @@ void WRForestLook::FBuild::GreatFalls()
 	// The lip's overhang: a hard basalt cap the water has undercut (why falls retreat), jutting out over the grotto mouth.
 	const FVector Lip = Top + Flow * 40.f - FVector(0, 0, 90.f);
 	// (a rough rock, not a slab: the box read as a concrete beam across the falls, its moss a green board on top)
-	Rock(901, FVector(560.f, W * 1.45f, 200.f), Lip - Flow * 140.f - FVector(0, 0, 130.f), FRotator(0.f, FlowYaw, 0.f), FLinearColor(0.06f, 0.06f, 0.062f), true, 0.f);
-	Box(Lip - Flow * 120.f, FVector(260.f, W * 0.72f, 75.f), FRotator(0.f, FlowYaw, 0.f));
+	// (nor on the round island, whose own rock is the lip: it lay across the top there like a dark beam)
+	if (!WRLand::OwnLandMap()) Rock(901, FVector(560.f, W * 1.45f, 200.f), Lip - Flow * 140.f - FVector(0, 0, 130.f), FRotator(0.f, FlowYaw, 0.f), FLinearColor(0.06f, 0.06f, 0.062f), true, 0.f);
+	if (!WRLand::OwnLandMap()) Box(Lip - Flow * 120.f, FVector(260.f, W * 0.72f, 75.f), FRotator(0.f, FlowYaw, 0.f));
 
 	// The glowworm curtain under the overhang (night only): hundreds of sticky silk threads, each with its blue-green
 	// bead of light (Arachnocampa), hung from the dripping underside behind the water.
+	// (not on the round island: its scarp has no undercut to hang from, and the threads hung in the air before the water)
 	const FSurf Glowworm = FSurf::Lit(Rgb(120, 210, 235) * 0.6f, 1.6f);
-	for (int32 i = 0; i < 64; ++i)
+	for (int32 i = 0; i < (WRLand::OwnLandMap() ? 0 : 64); ++i)
 	{
 		const float Y = (Rand(i + 300) - 0.5f) * W * 1.35f;
 		const float X = -260.f + 260.f * Rand(i + 400);
@@ -299,7 +302,7 @@ void WRForestLook::FBuild::GreatFalls()
 		N.Rod(Glowworm.Dim(0.5f), Hang, Hang - FVector(0, 0, Len), 0.8f);
 		N.Add(Glowworm, FVector(4.f), Hang - FVector(0, 0, Len));
 	}
-	Lamp(Lip - Flow * 150.f - FVector(0, 0, 260.f), Rgb(120, 210, 235), WRTune(TEXT("forestWorld.glowwormLight"), 1400.f), 1600.f);
+	if (!WRLand::OwnLandMap()) Lamp(Lip - Flow * 150.f - FVector(0, 0, 260.f), Rgb(120, 210, 235), WRTune(TEXT("forestWorld.glowwormLight"), 1400.f), 1600.f);
 
 	// The pool's rim: mossy boulders round the plunge pool, open downstream where the Alder leaves it.
 	const float PoolR = FMath::Max(W * 0.9f, WRTune(TEXT("forestWorld.greatFallsPool"), 1300.f));
@@ -323,12 +326,11 @@ void WRForestLook::FBuild::GreatFalls()
 
 void WRForestLook::FBuild::Fall()
 {
-	// One forest.json "falls" row: the water from the lip (Extra) down the scarp face into the plunge pool (Extra2). The
-	// sheet hugs the rock where the rock is (traced in from the open air at each height) but never comes in closer than
-	// the arc a jet of water leaving the lip would draw, so it reads as falling, not running down a wall. The river
-	// material's flow runs along U, so the water scrolls down the sheet. Two sheets: the main curtain and a thinner,
-	// narrower one in front of it (the falls has depth). Spray and mist at the foot; foam on the pool. Walk-through (the
-	// grotto is behind it); the push is the hazards track's spate.
+	// One forest.json "falls" row: the water from the lip (Extra) down the scarp face into the plunge pool (Extra2). Each
+	// column of the sheet hugs the rock where the rock is, but never comes in closer than the arc a jet of water leaving
+	// the lip would draw, so it reads as falling, not running down a wall. Three sheets (the curtain and two thinner,
+	// narrower ones before it: the falls has depth), and where they land white water racing out over the pool, thinning away.
+	// Spray and mist at the foot. Walk-through (the grotto is behind it); the push is the hazards track's spate.
 	const FVector LipW = Act->Extra.IsNearlyZero() ? Act->GetActorLocation() + FVector(-1200.f, 0.f, 4500.f) : Act->Extra;
 	const FVector PlungeW = Act->Extra2.IsNearlyZero() ? Act->GetActorLocation() : Act->Extra2;
 	const FVector Lip = Local(LipW), Plunge = Local(PlungeW);
@@ -339,52 +341,101 @@ void WRForestLook::FBuild::Fall()
 	const float Drop = FMath::Max(200.f, float(Lip.Z - Plunge.Z));
 	const FVector FlowW = T.TransformVectorNoScale(Flow);
 
-	// The profile: (distance out from the lip along the flow, height).
-	TArray<FVector> Prof;
-	Prof.Add(Lip - Flow * 80.f);
-	Prof.Add(Lip + Flow * 60.f - FVector(0, 0, 25.f));
-	const float Throw = WRTune(TEXT("forestWorld.fallThrow"), 6.f);
-	const float StandOff = WRTune(TEXT("forestWorld.fallStandOff"), 120.f);
-	const int32 Steps = FMath::Clamp(FMath::CeilToInt(Drop / 300.f), 3, 40);
-	float LastOut = 60.f;
-	for (int32 i = 1; i <= Steps; ++i)
+	if (LipW.Z - PlungeW.Z < 150.f)
 	{
-		const float Z = FMath::Lerp(float(Lip.Z) - 60.f, float(Plunge.Z) - 30.f, float(i) / Steps);
-		const float Fallen = float(Lip.Z) - Z;
-		// A jet leaving the lip: out = v t, drop = g t^2 / 2, so out grows with the root of the drop.
-		float Out = 60.f + Throw * FMath::Sqrt(FMath::Max(0.f, Fallen));
-		FHitResult Hit;
-		FCollisionQueryParams Q(SCENE_QUERY_STAT(WRForestFall), false, Act);
-		const FVector Probe = T.TransformPosition(FVector(Lip.X, Lip.Y, Z));
-		// (On a map with a land of its own the rock is the land's height: its collision is built only near players.)
-		// The face is looked for from a little way in front of the jet only (Reach): from 60 m out the trace met the
-		// plunge bowl's own floor and far walls, and the sheet's foot ran out level over the pool as a long slab.
-		const float Reach = WRTune(TEXT("forestWorld.fallFaceReach"), 1200.f);
-		const FVector From = Probe + FlowW * (Out + Reach);
-		const bool bRock = WRLand::OwnLandMap()
-			? WRLand::RayToGround(From, Probe - FlowW * 2000.f, Hit.ImpactPoint, 50.f)
-			: Act->GetWorld()->LineTraceSingleByChannel(Hit, From, Probe - FlowW * 2000.f, ECC_WorldStatic, Q);
-		if (bRock)
+		// A step in a stream (the Otter Steps: Tools/terrain/otter_steps.mjs sets the stream's level by them): a sill of
+		// boulders across it, tops at and a little over the water, and the stream pouring between them.
+		const float Low = float(Plunge.Z), High = float(Lip.Z);
+		const int32 Stones = FMath::Max(4, FMath::RoundToInt(Wd / 105.f));
+		TArray<float> At;
+		for (int32 i = 0; i <= Stones; ++i)
 		{
-			const float RockOut = float(FVector::DotProduct(Local(Hit.ImpactPoint) - Lip, Flow));
-			Out = FMath::Max(Out, RockOut + StandOff);
+			const float S = (float(i) / Stones - 0.5f) * Wd * 1.25f + 24.f * (Rand(i + 40) - 0.5f);
+			At.Add(S);
+			const FVector C = Lip + Side * S + Flow * (30.f * (Rand(i + 60) - 0.5f) - 25.f * FMath::Cos(PI * float(i) / Stones));
+			const float Bed = FMath::Min(G(float(C.X), float(C.Y), Low - 60.f), Low - 30.f);
+			const float Tall = High - Bed + (i % 3 == 1 ? 6.f : 24.f + 26.f * Rand(i + 80));
+			Rock(i + 3, FVector(95.f + 55.f * Rand(i + 90), 80.f + 30.f * Rand(i + 100), Tall + 20.f), FVector(C.X, C.Y, Bed - 20.f), FRotator(0.f, Flow.Rotation().Yaw + 80.f * (Rand(i + 110) - 0.5f), 0.f), FLinearColor(0.1f, 0.1f, 0.095f), true, 30.f);
 		}
-		Out = FMath::Max(Out, LastOut);   // water doesn't fall back under itself
-		LastOut = Out;
-		const FVector P0 = Lip + Flow * Out;
-		Prof.Add(FVector(P0.X, P0.Y, Z));
+		FWRFallSheet Pour;
+		for (int32 i = 0; i < Stones; ++i)
+		{
+			const float S0 = At[i] + 22.f, S1 = At[i + 1] - 22.f;
+			if (S1 - S0 < 25.f) continue;
+			// From the pool's level over the sill, bent down, into the water below it.
+			const float Reach = 45.f + 30.f * Rand(i + 130);
+			TArray<FVector> P;
+			constexpr int32 Rows = 8, Cols = 5;
+			for (int32 r = 0; r < Rows; ++r)
+			{
+				const float K1 = float(r) / (Rows - 1);
+				const float X = FMath::Lerp(-45.f, Reach, K1), Fall = FMath::Clamp((X + 10.f) / (Reach + 10.f), 0.f, 1.f);
+				const float Z = FMath::Lerp(High + 7.f, Low - 14.f, FMath::Square(Fall));
+				for (int32 c = 0; c < Cols; ++c) P.Add(FVector(Lip.X, Lip.Y, Z) + Flow * X + Side * FMath::Lerp(S0, S1, float(c) / (Cols - 1)));
+			}
+			Pour.Add(P, Cols, Flow + FVector::UpVector, { 0.f, 0.5f, 0.9f }, 420.f, float(i));
+			Pour.Add(P, Cols, Flow + FVector::UpVector, { 0.f, 0.3f, 0.7f }, 420.f, i + 0.5f, 7.f, 0.15f, 0.85f);
+		}
+		if (UProceduralMeshComponent* Water = Pour.Finish(Act, WRTune(TEXT("forestWorld.stepOpacity"), 0.8f))) Water->SetCullDistance(20000.f);
+		Loop(TEXT("forest.spray"), FVector(Lip.X, Lip.Y, Low + 10.f) + Flow * 70.f, FRotator(0.f, Flow.Rotation().Yaw, 0.f), WRTune(TEXT("forestWorld.stepSpray"), 0.7f));
+		return;
 	}
 
-	// Foam on the pool where the water hits, spreading downstream.
-	const FSurf Foam = FSurf::Glaze(FLinearColor(0.7f, 0.74f, 0.76f), 0.6f);
-	const FVector Hit0 = Prof.Last();
-	for (int32 i = 0; i < 4; ++i)
+	const float Throw = WRTune(TEXT("forestWorld.fallThrow"), 6.f);
+	// (Round a cave the rock you see is the cave's own skin, roughened up to 2.2 m out from the land's height that the sheet is
+	// fitted to: behind the Great Falls it stood through the water in black shapes.)
+	const bool bByCave = WRLand::OwnLandMap() && WRLand::CaveAir(PlungeW + FVector(0.f, 0.f, 150.f)) < 45.f;
+	const float StandOff = bByCave ? WRTune(TEXT("forestWorld.fallCaveStandOff"), 290.f) : WRTune(TEXT("forestWorld.fallStandOff"), 95.f);
+	const float Reach = WRTune(TEXT("forestWorld.fallFaceReach"), 1200.f);
+	const int32 Steps = FMath::Clamp(FMath::CeilToInt(Drop / 110.f), 4, 60);
+	constexpr int32 Cols = 17;
+	// It leaves the lip as wide as the river and spreads as it falls.
+	const float LipWide = WRTune(TEXT("forestWorld.fallLipWidth"), 0.62f);
+	TArray<FVector> Sheet;
+	Sheet.SetNum((Steps + 2) * Cols);
+	FVector Foot = FVector::ZeroVector;
+	for (int32 c = 0; c < Cols; ++c)
 	{
-		K.Disc(Foam.Dim(1.f - 0.12f * i), FVector(Hit0.X, Hit0.Y, Plunge.Z + 4.f) + Flow * (90.f + 160.f * i) + Side * (Rand(i + 700) - 0.5f) * Wd * 0.3f,
-			FVector::UpVector, Wd * (1.0f - 0.18f * i), 5.f);
+		const float S = float(c) / (Cols - 1) - 0.5f;
+		float LastOut = 60.f;
+		for (int32 i = -1; i <= Steps; ++i)
+		{
+			const float K1 = FMath::Max(0.f, float(i) / Steps);
+			const FVector Across = Side * S * Wd * FMath::Lerp(LipWide, 1.f, FMath::SmoothStep(0.f, 0.5f, K1));
+			if (i < 0) { Sheet[c] = Lip + Across - Flow * 120.f + FVector(0, 0, 6.f); continue; }
+			const float Z = FMath::Lerp(float(Lip.Z) - 10.f, float(Plunge.Z) - 30.f, K1);
+			// A jet leaving the lip: out = v t, drop = g t^2 / 2, so out grows with the root of the drop.
+			float Out = 60.f + Throw * FMath::Sqrt(FMath::Max(0.f, float(Lip.Z) - Z));
+			FHitResult Hit;
+			FCollisionQueryParams Q(SCENE_QUERY_STAT(WRForestFall), false, Act);
+			const FVector Probe = T.TransformPosition(FVector(Lip.X, Lip.Y, Z) + Across);
+			// (On a map with a land of its own the rock is the land's height: its collision is built only near players.)
+			// The face is looked for from a little way in front of the jet only (Reach): from 60 m out the trace met the
+			// plunge bowl's own floor and far walls, and the sheet's foot ran out level over the pool as a long slab.
+			const FVector From = Probe + FlowW * (Out + Reach);
+			const bool bRock = i > 0 && (WRLand::OwnLandMap()
+				? WRLand::RayToGround(From, Probe - FlowW * 2000.f, Hit.ImpactPoint, 50.f)
+				: Act->GetWorld()->LineTraceSingleByChannel(Hit, From, Probe - FlowW * 2000.f, ECC_WorldStatic, Q));
+			if (bRock) Out = FMath::Max(Out, FMath::Min(LastOut + 500.f, float(FVector::DotProduct(Local(Hit.ImpactPoint) - Lip, Flow)) + StandOff));
+			Out = FMath::Max(Out, LastOut);   // water doesn't fall back under itself
+			LastOut = Out;
+			Sheet[(i + 1) * Cols + c] = FVector(Lip.X, Lip.Y, Z) + Across + Flow * Out;
+		}
+		Foot += Sheet[(Steps + 1) * Cols + c] / Cols;
 	}
-	Loop(TEXT("forest.falls_spray"), FVector(Hit0.X, Hit0.Y, Plunge.Z + 60.f) + Flow * 150.f, FRotator(0.f, Flow.Rotation().Yaw, 0.f), Wd / 1500.f);
-	Loop(TEXT("forest.falls_mist"), FVector(Hit0.X, Hit0.Y, Plunge.Z + 250.f) + Flow * 700.f, FRotator(0.f, Flow.Rotation().Yaw, 0.f), Wd / 1500.f);
+	// (a ledge under one column carries the water of the columns beside it out as well, then the row is eased: no less out
+	// than its own rock anywhere. Only eased, the rock stood through the sheet in holes.)
+	for (int32 r = 1; r < Steps + 2; ++r)
+	{
+		float Own[Cols], Wide[Cols];
+		for (int32 c = 0; c < Cols; ++c) Own[c] = float(FVector::DotProduct(Sheet[r * Cols + c] - Lip, Flow));
+		for (int32 c = 0; c < Cols; ++c) Wide[c] = FMath::Max3(Own[FMath::Max(0, c - 1)], Own[c], Own[FMath::Min(Cols - 1, c + 1)]);
+		for (int32 c = 0; c < Cols; ++c) Sheet[r * Cols + c] += Flow * (Wide[FMath::Max(0, c - 1)] * 0.25f + Wide[c] * 0.5f + Wide[FMath::Min(Cols - 1, c + 1)] * 0.25f - Own[c]);
+	}
+	const FVector Hit0 = Foot;
+	const float FlowYaw = Flow.Rotation().Yaw;
+	Loop(TEXT("forest.falls_spray"), FVector(Hit0.X, Hit0.Y, Plunge.Z + 60.f) + Flow * 150.f, FRotator(0.f, FlowYaw, 0.f), Wd / 1500.f);
+	Loop(TEXT("forest.falls_mist"), FVector(Hit0.X, Hit0.Y, Plunge.Z + 250.f) + Flow * 700.f, FRotator(0.f, FlowYaw, 0.f), Wd / 1500.f);
 	// A white curtain in the moonlight (DC 2.3 L3 night read): a cool light in front of the water's middle.
 	Lamp(FMath::Lerp(Lip, Hit0, 0.5f) + Flow * 600.f, FLinearColor(0.75f, 0.85f, 1.f), WRTune(TEXT("forestWorld.fallMoonLight"), 1500.f), Wd * 2.f);
 
@@ -393,78 +444,37 @@ void WRForestLook::FBuild::Fall()
 	if (Wd >= WRTune(TEXT("forestWorld.rainbowMinWidth"), 1200.f) || Drop >= WRTune(TEXT("forestWorld.rainbowMinDrop"), 3000.f))
 	{
 		Act->bRainbow = true;
-		Act->RainbowAt = FTransform(FRotator(0.f, Flow.Rotation().Yaw, 0.f), FVector(Hit0.X, Hit0.Y, Plunge.Z + 350.f) + Flow * 500.f, FVector(Wd / 1500.f));
+		Act->RainbowAt = FTransform(FRotator(0.f, FlowYaw, 0.f), FVector(Hit0.X, Hit0.Y, Plunge.Z + 350.f) + Flow * 500.f, FVector(Wd / 1500.f));
 	}
 
 	if (bServer) return;
-	// The sheets: two faces each (the river material is one-sided), three columns across so the middle bows forward.
-	TArray<FVector> Verts, Normals;
-	TArray<int32> Tris;
-	TArray<FVector2D> UVs;
-	TArray<FColor> Cols;
-	const float UvScale = WRTune(TEXT("forestWorld.fallUvScale"), 600.f);
-	// The water pack's waterfall (MIC_Waterfall_Arc: white aerated water streaming down, its foam lines tiled for a ~20 m
-	// fall) runs along V, across U; the river material (the fallback) along U.
-	UMaterialInterface* FallMat = LoadObject<UMaterialInterface>(nullptr, *FWRTuning::Get().Str(TEXT("forestWorld.fallMaterial"), TEXT("/Game/WaterMaterials/Materials/MIC_Waterfall_Arc.MIC_Waterfall_Arc")));
-	const bool bFallMat = FallMat != nullptr;
-	const float FallUvLen = WRTune(TEXT("forestWorld.fallUvLength"), 2200.f);
-	const auto Sheet = [&](float Forward, float WidthK)
+	FWRFallSheet Water;
+	Water.Add(Sheet, Cols, Flow + FVector::UpVector * 0.3f, { 0.35f, 1.f }, 2400.f, 0.f);
+	Water.Add(Sheet, Cols, Flow + FVector::UpVector * 0.3f, { 0.f, 0.7f, 1.f }, 2000.f, 1.f, 45.f, 0.18f, 0.86f);
+	Water.Add(Sheet, Cols, Flow + FVector::UpVector * 0.3f, { 0.f, 0.f, 0.6f, 1.f }, 1700.f, 2.f, 95.f, 0.36f, 0.7f);
+	// Where it lands: white water racing out over the pool from the curtain's foot, fanning and thinning to nothing.
 	{
-		for (int32 Face = 0; Face < 2; ++Face)
+		constexpr int32 Rows = 9;
+		const float Far = FMath::Clamp(Wd * 0.75f, 300.f, 1500.f);
+		for (int32 s = 0; s < 2; ++s)
 		{
-			const int32 Start = Verts.Num();
-			float Along = 0.f;
-			for (int32 i = 0; i < Prof.Num(); ++i)
+			TArray<FVector> P; TArray<float> A;
+			for (int32 r = 0; r < Rows; ++r)
 			{
-				const FVector Prev = Prof[FMath::Max(0, i - 1)], Next = Prof[FMath::Min(Prof.Num() - 1, i + 1)];
-				const FVector Tan = (Next - Prev).GetSafeNormal();
-				FVector Nrm = FVector::CrossProduct(Side, Tan).GetSafeNormal();
-				if (FVector::DotProduct(Nrm, Flow) < 0.f) Nrm = -Nrm;
-				if (i > 0) Along += FVector::Dist(Prof[i], Prof[i - 1]);
-				const float Wi = Wd * WidthK * FMath::Lerp(0.85f, 1.15f, float(i) / FMath::Max(1, Prof.Num() - 1));
-				for (int32 c = 0; c < 3; ++c)
+				const float K1 = float(r) / (Rows - 1);
+				A.Add(r == 0 ? 0.6f : FMath::Pow(1.f - K1, 1.4f));
+				for (int32 c = 0; c < Cols; ++c)
 				{
-					const float S = (c - 1) * 0.5f * Wi;
-					const float Bow = c == 1 ? 25.f : 0.f;
-					Verts.Add(Prof[i] + Side * S + Nrm * (Forward + Bow));
-					Normals.Add(Face == 0 ? Nrm : -Nrm);
-					UVs.Add(bFallMat ? FVector2D(c * 0.5f, Along / FallUvLen) : FVector2D(Along / UvScale, c * 0.5f));
-					Cols.Add(FColor::White);
+					const FVector F0 = Sheet[(Steps + 1) * Cols + c];
+					const float S = float(c) / (Cols - 1) - 0.5f;
+					const FVector Q = F0 + Flow * (Far * K1 * (1.f - 0.45f * FMath::Square(2.f * S)) - 90.f) + Side * S * Wd * 0.55f * K1;
+					P.Add(FVector(Q.X, Q.Y, Plunge.Z + 9.f + 5.f * s + 14.f * FMath::Square(1.f - K1)));
 				}
 			}
-			for (int32 i = 0; i + 1 < Prof.Num(); ++i)
-			{
-				for (int32 c = 0; c < 2; ++c)
-				{
-					const int32 V0 = Start + i * 3 + c, V1 = V0 + 1, V2 = V0 + 3, V3 = V0 + 4;
-					if (Face == 0) Tris.Append({ V0, V2, V1, V1, V2, V3 });
-					else Tris.Append({ V0, V1, V2, V1, V3, V2 });
-				}
-			}
+			Water.Add(P, Cols, FVector::UpVector, A, s ? 700.f : 1000.f, 3.f + s);
 		}
-	};
-	Sheet(0.f, 1.f);
-	Sheet(40.f, 0.6f);
-	UProceduralMeshComponent* Water = NewObject<UProceduralMeshComponent>(Act);
-	Water->SetupAttachment(Act->GetRootComponent());
-	Water->RegisterComponent();
-	Water->CreateMeshSection(0, Verts, Tris, Normals, UVs, Cols, TArray<FProcMeshTangent>(), false);
-	UMaterialInterface* Base = FallMat ? FallMat : LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/WaterMaterials/Materials/M_River.M_River"));
-	if (!Base) Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/WaterMaterials/Materials/M_Lake.M_Lake"));
-	if (Base)
-	{
-		UMaterialInstanceDynamic* Mi = UMaterialInstanceDynamic::Create(Base, Act);
-		if (bFallMat)
-		{
-			// (no vertex sway: the sheet is shaped to its rock; a little more body than the pack's thin arc)
-			Mi->SetScalarParameterValue(TEXT("WPO_Vertex_Intensity"), 0.f);
-			Mi->SetScalarParameterValue(TEXT("Opacity"), WRTune(TEXT("forestWorld.fallOpacity"), 0.5f));
-		}
-		Water->SetMaterial(0, Mi);
 	}
-	Water->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	Water->SetCastShadow(false);
-	Water->SetCullDistance(0.f);
+	if (UProceduralMeshComponent* W = Water.Finish(Act, WRTune(TEXT("forestWorld.fallOpacity"), 0.95f), WRTune(TEXT("forestWorld.fallGlow"), 0.1f))) W->SetCullDistance(0.f);
 }
 
 // ================================================================================================ L4 the Rotted Treant
@@ -1186,13 +1196,13 @@ void WRForestLook::FBuild::Ringfort()
 			K.Rod(Timber(), P(X, Y, -20.f), P(X, Y, X > 0.f ? 230.f : 260.f), 14.f, true);
 			Box(P(X, Y, 120.f), FVector(8.f, 8.f, 130.f), Face);
 		}
-		K.Add(Canvas(1.f), FVector(260.f, 340.f, 5.f), P(0.f, 0.f, 255.f), FRotator(-8.f, SYaw, 0.f));
+		K.Hang(Canvas(1.f), FVector(260.f, 340.f, 5.f), P(0.f, 0.f, 257.f), FRotator(-8.f, SYaw, 0.f), 26.f, true);
 		K.Add(Timber(0.9f), FVector(60.f, 290.f, 100.f), P(110.f, 0.f, 50.f), Face);
 		K.Add(Plank(0.9f), FVector(70.f, 300.f, 6.f), P(110.f, 0.f, 103.f), Face);
 		Box(P(110.f, 0.f, 50.f), FVector(30.f, 145.f, 50.f), Face);
-		for (int32 g = 0; g < 4; ++g) K.Add(Plank(0.75f + 0.1f * g), FVector(50.f, 50.f, 40.f), P(-40.f, -110.f + 70.f * g, 20.f + 40.f * (g % 2)), FRotator(0.f, SYaw + 8.f * g, 0.f));
-		K.Add(Timber(0.7f), FVector(60.f, 60.f, 90.f), P(-60.f, 120.f, 45.f), Face, EWRLookMesh::Cylinder);
-		for (int32 j = 0; j < 4; ++j) K.Add(Clay(), FVector(18.f, 18.f, 26.f), P(115.f, -100.f + 60.f * j, 119.f), Face, EWRLookMesh::Cylinder);
+		for (int32 g = 0; g < 4; ++g) K.Add(Plank(0.75f + 0.1f * g), FVector(50.f, 50.f, 40.f), P(-40.f, g == 3 ? -75.f : -110.f + 62.f * g, g == 3 ? 60.f : 20.f), FRotator(0.f, SYaw + 8.f * g, 0.f), EWRLookMesh::Crate);
+		K.Barrel(Plank(0.75f), Iron(), P(-60.f, 115.f, 0.f), 64.f, 90.f);
+		for (int32 j = 0; j < 4; ++j) K.Add(Clay(), FVector(20.f, 20.f, 28.f), P(115.f, -100.f + 60.f * j, 120.f), Face, EWRLookMesh::Jar);
 		K.Rod(Timber(0.85f), P(-100.f, -150.f, 200.f), P(-100.f, 150.f, 200.f), 8.f);
 		for (int32 h = 0; h < 3; ++h) K.Add(Hide(0.9f + 0.1f * h), FVector(4.f, 70.f, 110.f), P(-100.f, -100.f + 100.f * h, 140.f), Face);
 		const FVector Lantern = P(100.f, 160.f, 200.f);

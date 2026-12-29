@@ -29,6 +29,9 @@ public:
 	/** The fist's frame in a body mesh's component space from its reference pose (the weapon socket, turned so Y points
 	 *  along the fingers). Shared with AWRCharacter::FistFrame (how the weapon is held). */
 	static FTransform FistFrameOf(const USkeletalMesh* Mesh, FName Socket);
+	/** Where a closed hand holds a haft, in the hand bone's space: in the bend of the fingers, past the knuckles on the
+	 *  palm's side (the reference pose's knuckles; anim.grip in tuning.json). */
+	static FVector GripIn(const USkeletalMesh* Mesh, FName Hand);
 
 private:
 	struct FPath

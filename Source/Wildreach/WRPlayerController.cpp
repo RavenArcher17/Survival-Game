@@ -20,6 +20,7 @@
 #include "WRCombatLibrary.h"
 #include "WRLifeSkills.h"
 #include "WRWorldDressing.h"
+#include "WRWorldSystems.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "WRGameplayTags.h"
 #include "WRGameState.h"
@@ -52,6 +53,7 @@
 #include "WRPlayerUI.h"
 #include "WRPadInput.h"
 #include "WRReport.h"
+#include "WRPerf.h"
 #include "WRRaids.h"
 #include "WRUIFlow.h"
 #include "WRForestCreatures.h"
@@ -161,7 +163,7 @@ void AWRPlayerController::ServerChat_Implementation(const FString& Message)
 		}
 		else
 		{
-			ClientNotify(TEXT("Chat: /g everyone, /l nearby, /c your clan, /w name to whisper, /r to reply. /help lists the commands"));
+			ClientNotify(FString(TEXT("Chat: /g everyone, /l nearby, /c your clan, /w name to whisper, /r to reply.")) + (WRGod::IsOwnWorld(this) ? TEXT(" /help lists the commands") : TEXT("")));
 			return;
 		}
 		Clean = Rest.TrimStartAndEnd();
@@ -651,6 +653,7 @@ void AWRPlayerController::WRWalkTo(float X, float Y, float Radius)
 
 void AWRPlayerController::WRRanged(int32 bOn) { if (AWRCharacter* C = Cast<AWRCharacter>(GetPawn())) C->SetRangedMode(bOn != 0); }
 void AWRPlayerController::WRAim(int32 bOn) { if (AWRCharacter* C = Cast<AWRCharacter>(GetPawn())) C->SetAiming(bOn != 0); }
+void AWRPlayerController::WRBody(FName Sex, int32 Face, int32 Build) { if (AWRCharacter* C = Cast<AWRCharacter>(GetPawn())) C->TestLook(Sex, uint8(FMath::Clamp(Face, 0, 255)), uint8(FMath::Clamp(Build, 0, 2))); }
 void AWRPlayerController::WRFire() { if (AWRCharacter* C = Cast<AWRCharacter>(GetPawn())) C->FireRanged(); }
 void AWRPlayerController::WRAmmo(int32 Dir) { if (AWRCharacter* C = Cast<AWRCharacter>(GetPawn())) C->CycleAmmo(Dir); }
 void AWRPlayerController::WRHold(float Seconds) { ServerCommand(FString::Printf(TEXT("hold %.1f"), Seconds)); }
@@ -879,6 +882,17 @@ void AWRPlayerController::WRArtCam(FName Creature, float Yaw)
 		ArtCamTarget = GetPawn();  // the player's own body (art checks)
 		BestDist = 0.f;
 	}
+	if (Self && (Creature == TEXT("folk") || Creature == TEXT("walker")))   // the nearest townsperson, or the nearest one walking
+	{
+		for (TActorIterator<AWRWorldNpc> It(GetWorld()); It; ++It)
+		{
+			const float Dist = FVector::Dist(It->GetActorLocation(), Self->GetActorLocation());
+			if (Dist >= BestDist || (Creature == TEXT("walker") && It->GetVelocity().SizeSquared2D() < 2500.f)) continue;
+			BestDist = Dist;
+			ArtCamTarget = *It;
+		}
+		if (ArtCamTarget.IsValid()) BestDist = 0.f;
+	}
 	AWRCreature* AnyOfId = nullptr;
 	for (TActorIterator<AWRCreature> It(GetWorld()); It && Self && BestDist > 0.f; ++It)
 	{
@@ -1075,7 +1089,7 @@ AWRCharacterBase* AWRPlayerController::FindTarget(float MaxDistance, float MaxAn
 	for (TActorIterator<AWRCharacterBase> It(GetWorld()); It; ++It)
 	{
 		AWRCharacterBase* Other = *It;
-		if (!Self->IsHostileTo(Other) || !Other->IsAlive())
+		if (!Self->IsHostileTo(Other) || !Other->IsAlive() || Other->IsHidden())   // (hidden: gone underground)
 		{
 			continue;
 		}
@@ -1371,7 +1385,8 @@ void AWRPlayerController::UpdateLockOn(float DeltaTime)
 	const FString Lost = !Target->IsAlive() ? FString(TEXT("it died"))
 		: Me && !Me->IsAlive() ? FString(TEXT("you died"))
 		: Target->IsHidden() ? FString(TEXT("it went underground"))
-		: FVector::Dist(Target->GetActorLocation(), Self->GetActorLocation()) > WRTune(TEXT("camera.lockOnKeepRange"), 3500.f) ? FString(TEXT("too far")) : FString();
+		// (a hunting bot picks from further off than a lock holds: it would let go and lock again every frame)
+		: (!bBot || bBotPaused) && FVector::Dist(Target->GetActorLocation(), Self->GetActorLocation()) > WRTune(TEXT("camera.lockOnKeepRange"), 3500.f) ? FString(TEXT("too far")) : FString();
 	if (!Lost.IsEmpty())
 	{
 		UE_LOG(LogWildreach, Log, TEXT("LOCK lost: %s"), *Lost);
@@ -1456,8 +1471,30 @@ void AWRPlayerController::WRHeal() { ServerCommand(TEXT("heal")); }
 void AWRPlayerController::WRKillMe() { ServerCommand(TEXT("killme")); }
 void AWRPlayerController::WRStarve() { ServerCommand(TEXT("starve")); }
 
+void AWRPlayerController::ServerExecRPC_Implementation(const FString& Msg)
+{
+	if (IsLocalController() || WRGod::TestRun()) Super::ServerExecRPC_Implementation(Msg);
+	else UE_LOG(LogWildreach, Warning, TEXT("ACCESS refused console line '%s' from %s"), *Msg.Left(80), PlayerState ? *PlayerState->GetPlayerName() : TEXT("?"));
+}
+
 void AWRPlayerController::ServerCommand_Implementation(const FString& Command)
 {
+	// From another machine: no longer than any screen sends, and no faster than hands can (a flood would stall everyone).
+	if (!IsLocalController() && !WRGod::TestRun())
+	{
+		const double Now = FPlatformTime::Seconds();
+		const float Burst = WRTune(TEXT("net.commandBurst"), 80.f);
+		if (CommandTokens < 0.f) CommandTokens = Burst;
+		CommandTokens = FMath::Min(Burst, CommandTokens + float(Now - CommandTokensAt) * WRTune(TEXT("net.commandsPerSecond"), 25.f));
+		CommandTokensAt = Now;
+		if (CommandTokens < 1.f) return;
+		CommandTokens -= 1.f;
+		if (Command.Len() > 900)
+		{
+			UE_LOG(LogWildreach, Warning, TEXT("ACCESS dropped a command of %d letters from %s"), Command.Len(), PlayerState ? *PlayerState->GetPlayerName() : TEXT("?"));
+			return;
+		}
+	}
 	// The testers' god mode (WRGod): "god ..." re-checks the tester flag every time; the old testing commands need a
 	// verified tester too in a packaged game (editor runs and the test scripts keep them as before). Refused: logged.
 	{
@@ -1473,8 +1510,7 @@ void AWRPlayerController::ServerCommand_Implementation(const FString& Command)
 			WRGod::Quick(this, Command.TrimStart().RightChop(5));   // the ~ console's /fly and /ghost
 			return;
 		}
-#if !WITH_EDITOR
-		if (WRGod::IsDevCommand(Args))
+		if (!WRGod::TestRun() && WRGod::IsDevCommand(Args))
 		{
 			const FString Why = WRGod::Block(this);
 			if (!Why.IsEmpty())
@@ -1488,7 +1524,6 @@ void AWRPlayerController::ServerCommand_Implementation(const FString& Command)
 				GodWorld->Mark(PlayerState ? PlayerState->GetPlayerName() : FString(), God ? God->Label : FString(), true);
 			}
 		}
-#endif
 	}
 	// (0.8.2, wild-f35: players get the Shipping build now.) Shipping used to let through only an allow-list of gameplay
 	// verbs written long before most screens: deeds, portal, hearth, artifacts and the rest would have been dead there.
@@ -1516,6 +1551,10 @@ void AWRPlayerController::ServerMapPins_Implementation(const TArray<FWRSharedPin
 {
 	// The client already holds itself to the pin cap; a list far past it is dropped whole, never partly trusted.
 	if (!PlayerState || Pins.Num() > 4 * FMath::Max(1, static_cast<int32>(WRTune(TEXT("ui.pins.max"), 30.f)))) return;
+	// (their game sends one a second at most)
+	const double Now = FPlatformTime::Seconds();
+	if (!IsLocalController() && Now - PinsAt < 0.3) return;
+	PinsAt = Now;
 	WRClanPins::SetPlayerPins(GetWorld(), PlayerState->GetPlayerName(), Pins);
 }
 
@@ -1561,7 +1600,7 @@ void AWRPlayerController::RunServerCommand(const FString& Command)
 	else if (Cmd == TEXT("learnbp") && PS) { PS->KnownBlueprints.AddUnique(FName(*Arg(1))); Result = FString::Printf(TEXT("knows %s"), *Arg(1)); }
 	else if (Cmd == TEXT("souls") && ASC && PS->GetAttributes())
 	{
-		const float Souls = FMath::Clamp(FCString::Atof(*Arg(1)), 0.f, PS->GetAttributes()->GetMaxSouls());
+		const float Souls = FMath::Clamp(WRNumber(Arg(1)), 0.f, PS->GetAttributes()->GetMaxSouls());
 		ASC->SetNumericAttributeBase(UWRAttributeSet::GetSoulsAttribute(), Souls);
 		Result = FString::Printf(TEXT("%.0f Souls (of %.0f)"), Souls, PS->GetAttributes()->GetMaxSouls());
 	}
@@ -1578,7 +1617,7 @@ void AWRPlayerController::RunServerCommand(const FString& Command)
 		const int32 Count = FMath::Max(1, FCString::Atoi(*Arg(2)));
 		for (int32 i = 0; i < Count; ++i)
 		{
-			const float Ahead = Args.IsValidIndex(3) ? FCString::Atof(*Args[3]) : 700.f;   // (spawn <id> <count> [cm ahead]: a probe's creature by an altar)
+			const float Ahead = Args.IsValidIndex(3) ? WRNumber(Args[3]) : 700.f;   // (spawn <id> <count> [cm ahead]: a probe's creature by an altar)
 			const FVector At = Survivor->GetActorLocation() + Survivor->GetActorForwardVector() * Ahead + FVector(FMath::FRandRange(-200.f, 200.f), FMath::FRandRange(-200.f, 200.f), 0.f);
 			if (AWRCreature* Spawned = AWRCreature::SpawnCreature(GetWorld(), FName(*Arg(1)), At, FRotator(0.f, Survivor->GetActorRotation().Yaw + 180.f, 0.f)))
 			{
@@ -1677,7 +1716,7 @@ void AWRPlayerController::RunServerCommand(const FString& Command)
 			const float D = FVector::Dist(It->GetActorLocation(), GetPawn()->GetActorLocation());
 			if (It->IsAlive() && !It->IsA<AWRTrainingDummy>() && (Cmd == TEXT("tamestat") || !It->IsTamed()) && D < BestDist) { BestDist = D; Best = *It; }
 		}
-		if (Best && Cmd == TEXT("torpor")) Best->AddTorpor(FCString::Atof(*Arg(1)));
+		if (Best && Cmd == TEXT("torpor")) Best->AddTorpor(WRNumber(Arg(1)));
 		Result = Best ? FString::Printf(TEXT("%s torpor %.0f/%.0f tame %.0f%% eff %.0f%% stash %d %s%s rider %s bonus +%.0f%% hp %.0f at %s"), *Best->GetDisplayLabel(),
 			Best->Torpor, Best->MaxTorpor, Best->TameProgress * 100.f, Best->TameEffectiveness * 100.f, Best->TameFoodCount,
 			Best->IsUnconscious() ? TEXT("unconscious ") : TEXT(""), Best->TameOrder == EWRTameOrder::Stay ? TEXT("stay") : TEXT("follow"),
@@ -1716,7 +1755,7 @@ void AWRPlayerController::RunServerCommand(const FString& Command)
 			}
 			Result = FString::Printf(TEXT("bond %d"), Best->TameRep.Bond);
 		}
-		else if (Arg(1) == TEXT("grow")) { Best->TameRep.Growth = FMath::Clamp(FCString::Atof(*Arg(2)), 0.1f, 1.f); Best->SetActorScale3D(FVector(Best->TameRep.Growth)); Best->RecomputeStats(); Result = FString::Printf(TEXT("growth %.2f"), Best->TameRep.Growth); }
+		else if (Arg(1) == TEXT("grow")) { Best->TameRep.Growth = FMath::Clamp(WRNumber(Arg(2)), 0.1f, 1.f); Best->SetActorScale3D(FVector(Best->TameRep.Growth)); Best->RecomputeStats(); Result = FString::Printf(TEXT("growth %.2f"), Best->TameRep.Growth); }
 		else if (Arg(1) == TEXT("care")) { Best->AnswerCare(Me); Result = FString::Printf(TEXT("imprint %.0f%%"), Best->TameRep.Imprint * 100.f); }
 		else if (Arg(1) == TEXT("mate")) { Best->TameRep.bMating = true; Best->TameRep.MateBar = 0.99f; Result = TEXT("mating"); }
 		else Result = TEXT("tamedev now | bond N | grow X | care | mate | hatch");
@@ -1724,7 +1763,7 @@ void AWRPlayerController::RunServerCommand(const FString& Command)
 	}
 	else if (Cmd == TEXT("spawnat"))
 	{
-		FVector At(FCString::Atof(*Arg(2)), FCString::Atof(*Arg(3)), 5000.f);
+		FVector At(WRNumber(Arg(2)), WRNumber(Arg(3)), 5000.f);
 		FHitResult Ground;
 		if (GetWorld()->LineTraceSingleByChannel(Ground, At, At - FVector(0.f, 0.f, 10000.f), ECC_WorldStatic))
 		{
@@ -1810,7 +1849,7 @@ void AWRPlayerController::RunServerCommand(const FString& Command)
 			if (It->bRoams && It->IsActive() && It->NumAlive() > 0 && (Arg(1).IsEmpty() || Arg(1) == TEXT("any") || It->CreatureId == FName(*Arg(1))) && D < Best) { Best = D; Pack = *It; }
 		}
 		int32 Kills = FCString::Atoi(*Arg(2));
-		const float Share = Arg(3).IsEmpty() ? 1.f : FCString::Atof(*Arg(3));
+		const float Share = Arg(3).IsEmpty() ? 1.f : WRNumber(Arg(3));
 		int32 Left = 0;
 		for (TActorIterator<AWRCreature> It(GetWorld()); Pack && It; ++It)
 		{
@@ -1831,14 +1870,14 @@ void AWRPlayerController::RunServerCommand(const FString& Command)
 			if (It->IsAlive() && !It->IsTamed() && It->CreatureId == FName(*Arg(1)) && D < BestDist) { BestDist = D; Best = *It; }
 		}
 		UAbilitySystemComponent* CreatureASC = Best ? Best->GetAbilitySystemComponent() : nullptr;
-		if (CreatureASC && Best->GetAttributes() && FCString::Atof(*Arg(2)) <= 0.f)
+		if (CreatureASC && Best->GetAttributes() && WRNumber(Arg(2)) <= 0.f)
 		{
 			Best->Die(Survivor);  // 0: dead, down where it stands (a wild one stays down as a body)
 			Result = FString::Printf(TEXT("%s killed"), *Best->GetName());
 		}
 		else if (CreatureASC && Best->GetAttributes())
 		{
-			CreatureASC->SetNumericAttributeBase(UWRAttributeSet::GetHealthAttribute(), Best->GetAttributes()->GetMaxHealth() * FMath::Clamp(FCString::Atof(*Arg(2)), 0.01f, 1.f));
+			CreatureASC->SetNumericAttributeBase(UWRAttributeSet::GetHealthAttribute(), Best->GetAttributes()->GetMaxHealth() * FMath::Clamp(WRNumber(Arg(2)), 0.01f, 1.f));
 			Result = FString::Printf(TEXT("%s health %.0f"), *Best->GetName(), Best->GetAttributes()->GetHealth());
 		}
 		else
@@ -1857,8 +1896,8 @@ void AWRPlayerController::RunServerCommand(const FString& Command)
 			if (It->IsAlive() && It->CreatureId == FName(*Arg(1)) && D < BestDist) { BestDist = D; Best = *It; }
 		}
 		if (!Best) Result = TEXT("none found");
-		else if (Cmd == TEXT("creaturedrive")) Best->TestDrive(FCString::Atof(*Arg(2)), FCString::Atof(*Arg(3)), Args.IsValidIndex(4) ? FCString::Atof(*Arg(4)) : 0.4f);
-		else if (Cmd == TEXT("creatureface")) Best->TestFace(FCString::Atof(*Arg(2)));
+		else if (Cmd == TEXT("creaturedrive")) Best->TestDrive(WRNumber(Arg(2)), WRNumber(Arg(3)), Args.IsValidIndex(4) ? WRNumber(Arg(4)) : 0.4f);
+		else if (Cmd == TEXT("creatureface")) Best->TestFace(WRNumber(Arg(2)));
 		else if (Cmd == TEXT("creatureattack")) Result = Best->TestAttack() ? TEXT("biting") : TEXT("can't bite now");
 		else if (Cmd == TEXT("creatureflinch")) Best->TestFlinch();
 		else Best->TestRelease();
@@ -1868,7 +1907,7 @@ void AWRPlayerController::RunServerCommand(const FString& Command)
 	{
 		if (AWRGameState* State = GetWorld()->GetGameState<AWRGameState>())
 		{
-			State->SetHour(FCString::Atof(*Arg(1)));
+			State->SetHour(WRNumber(Arg(1)));
 			Result = FString::Printf(TEXT("day %d %05.2f%s"), State->GetDay(), State->GetHour(), State->IsNight() ? TEXT(" (night)") : TEXT(""));
 		}
 	}
@@ -1893,7 +1932,7 @@ void AWRPlayerController::RunServerCommand(const FString& Command)
 			}
 			else if (It->IsAlive() && It->Status)
 			{
-				It->Status->ApplyStatus(WRTags::Status_Rooted, FMath::Max(1.f, FCString::Atof(*Arg(1))));
+				It->Status->ApplyStatus(WRTags::Status_Rooted, FMath::Max(1.f, WRNumber(Arg(1))));
 				++Count;
 			}
 		}
@@ -1907,7 +1946,7 @@ void AWRPlayerController::RunServerCommand(const FString& Command)
 		{
 			FWRHit Hit;
 			Hit.Instigator = Survivor;
-			Hit.Damage = FCString::Atof(*Arg(1)) * (Arg(1).EndsWith(TEXT("%")) ? Boss->GetAttributes()->GetMaxHealth() / 100.f : 1.f);
+			Hit.Damage = WRNumber(Arg(1)) * (Arg(1).EndsWith(TEXT("%")) ? Boss->GetAttributes()->GetMaxHealth() / 100.f : 1.f);
 			Hit.Element = Arg(2) == TEXT("fire") ? WRTags::Element_Fire : Arg(2) == TEXT("frost") ? WRTags::Element_Frost : WRTags::Element_Physical;
 			Hit.Origin = Boss->GetActorLocation();
 			UWRCombatLibrary::ApplyHit(Boss, Hit);
@@ -1921,7 +1960,7 @@ void AWRPlayerController::RunServerCommand(const FString& Command)
 	{
 		UWRLifeSkillsComponent* Skills = PS->GetLifeSkills();
 		if (Cmd == TEXT("skill")) Skills->DevSetLevel(FName(*Arg(1)), FCString::Atoi(*Arg(2)));
-		else Skills->AwardXP(FName(*Arg(1)), FCString::Atof(*Arg(2)));
+		else Skills->AwardXP(FName(*Arg(1)), WRNumber(Arg(2)));
 		const FWRSkillProgress* P = Skills->FindProgress(FName(*Arg(1)));
 		Result = P ? FString::Printf(TEXT("%s level %d (%d xp)"), *Arg(1), P->Level, P->XP) : TEXT("unknown skill");
 		ClientNotify(Result);
@@ -1935,7 +1974,7 @@ void AWRPlayerController::RunServerCommand(const FString& Command)
 		}
 		FWRHit Hit;
 		Hit.Instigator = Survivor;
-		Hit.Damage = FCString::Atof(*Arg(2));
+		Hit.Damage = WRNumber(Arg(2));
 		Hit.Origin = Survivor->GetActorLocation();
 		Result = Victim ? FString::Printf(TEXT("hit %s: %s"), *Arg(1), UWRCombatLibrary::ResultName(UWRCombatLibrary::ApplyHit(Victim, Hit))) : TEXT("no such player");
 		ClientNotify(Result);
@@ -1990,7 +2029,7 @@ void AWRPlayerController::RunServerCommand(const FString& Command)
 	else if (Cmd == TEXT("wear") && PS)
 	{
 		// Testing aid (WRCmd wear N): wear the item in the weapon hand down by N (tool durability, breaking).
-		PS->GetInventory()->WearEquipped(EWREquipSlot::Weapon, FCString::Atof(*Arg(1)));
+		PS->GetInventory()->WearEquipped(EWREquipSlot::Weapon, WRNumber(Arg(1)));
 		const FWRItemStack& Held = PS->GetInventory()->GetEquipped(EWREquipSlot::Weapon);
 		Result = Held.IsEmpty() ? FString(TEXT("nothing held")) : FString::Printf(TEXT("%s durability %.0f"), *Held.ItemId.ToString(), Held.Durability);
 		ClientNotify(Result);
@@ -2023,7 +2062,7 @@ void AWRPlayerController::RunServerCommand(const FString& Command)
 	{
 		// Drop onto whatever is below (landscape or floor); tp x y z drops from z instead (a room under the ground).
 		const bool bFromZ = !Arg(3).IsEmpty();
-		const FVector Top(FCString::Atof(*Arg(1)), FCString::Atof(*Arg(2)), bFromZ ? FCString::Atof(*Arg(3)) : 200000.f);
+		const FVector Top(WRNumber(Arg(1)), WRNumber(Arg(2)), bFromZ ? WRNumber(Arg(3)) : 200000.f);
 		FHitResult Ground;
 		FCollisionQueryParams Query(SCENE_QUERY_STAT(WRTeleport), false, Survivor);
 		bool bHit = GetWorld()->LineTraceSingleByChannel(Ground, Top, Top - FVector(0.f, 0.f, 400000.f), ECC_WorldStatic, Query);
@@ -2040,8 +2079,8 @@ void AWRPlayerController::RunServerCommand(const FString& Command)
 		// Testing aid: "floorscan x y z [half-width m] [step m]": over a grid round (x, y), a ray and a body-sized sweep
 		// straight down from z, 8 m deep; logs each point where the ray finds a floor the body would pass through (a
 		// collision hole: the ray meets a surface whichever way it faces, the body only one that faces it).
-		const FVector C(FCString::Atof(*Arg(1)), FCString::Atof(*Arg(2)), FCString::Atof(*Arg(3)));
-		const float Half = (Arg(4).IsEmpty() ? 6.f : FCString::Atof(*Arg(4))) * 100.f, Step = (Arg(5).IsEmpty() ? 0.5f : FCString::Atof(*Arg(5))) * 100.f;
+		const FVector C(WRNumber(Arg(1)), WRNumber(Arg(2)), WRNumber(Arg(3)));
+		const float Half = (Arg(4).IsEmpty() ? 6.f : WRNumber(Arg(4))) * 100.f, Step = FMath::Max(5.f, (Arg(5).IsEmpty() ? 0.5f : WRNumber(Arg(5))) * 100.f);
 		const FCollisionShape Body = FCollisionShape::MakeCapsule(Survivor->GetSimpleCollisionRadius() * 0.5f, Survivor->GetSimpleCollisionRadius() * 0.5f);
 		FCollisionQueryParams Q(SCENE_QUERY_STAT(WRFloorScan), false, Survivor);
 		int32 Points = 0, Holes = 0;
@@ -2073,7 +2112,7 @@ void AWRPlayerController::RunServerCommand(const FString& Command)
 			const float D = FVector::Dist(It->GetActorLocation(), Survivor->GetActorLocation());
 			if (It->IsAlive() && D < Best) { Best = D; Holder = *It; }
 		}
-		const FVector At(FCString::Atof(*Arg(1)), FCString::Atof(*Arg(2)), FCString::Atof(*Arg(3)));
+		const FVector At(WRNumber(Arg(1)), WRNumber(Arg(2)), WRNumber(Arg(3)));
 		Survivor->SetActorEnableCollision(false);
 		Survivor->GetCharacterMovement()->DisableMovement();
 		Survivor->SetActorLocation(At, false, nullptr, ETeleportType::TeleportPhysics);
@@ -2119,9 +2158,9 @@ void AWRPlayerController::RunServerCommand(const FString& Command)
 	else if (Cmd == TEXT("weather") && Args.Num() >= 3 && GetWorld()->GetSubsystem<UWRWeatherSubsystem>())
 	{
 		// weather <biome> <kind> [minutes] (kind "clear" ends it): start a weather now, for trying its look and counters.
-		GetWorld()->GetSubsystem<UWRWeatherSubsystem>()->Force(FName(*Args[1]), FName(*Args[2]), Args.Num() >= 4 ? FCString::Atof(*Args[3]) : 10.f);
+		GetWorld()->GetSubsystem<UWRWeatherSubsystem>()->Force(FName(*Args[1]), FName(*Args[2]), Args.Num() >= 4 ? WRNumber(Args[3]) : 10.f);
 	}
-	else if (Cmd == TEXT("corruption") && Args.Num() >= 2 && PS && PS->GetSurvival()) { PS->GetSurvival()->AddCorruption(FCString::Atof(*Args[1])); }
+	else if (Cmd == TEXT("corruption") && Args.Num() >= 2 && PS && PS->GetSurvival()) { PS->GetSurvival()->AddCorruption(WRNumber(Args[1])); }
 	else { Result = TEXT("unknown command or no pawn"); }
 
 	UE_LOG(LogWildreach, Log, TEXT("CMD %s: %s -> %s"), *GetNameSafe(PS), *Command, Result.IsEmpty() ? TEXT("ok") : *Result);
@@ -2398,10 +2437,11 @@ void AWRPlayerController::TickBot(float DeltaTime)
 		if (Cmd.StartsWith(TEXT("waitready")))
 		{
 			// Until the loading cover is gone (the island in, its art unpacked, the shaders made), at most N s: pictures
-			// taken on fixed waits caught the loading screen at 1280x720 (uishots' first four, 12-07).
+			// taken on fixed waits caught the loading screen at 1280x720 (uishots' first four, 12-07). And until the lands
+			// stand: a test's game without graphics has no cover, and builds them at a few frames a second (12-28).
 			if (WaitWalkUntil < 0.f) WaitWalkUntil = BotClock + FMath::Max(1.f, FCString::Atof(*Cmd.RightChop(9)));
 			const FWRFlow* Flow = UI.IsValid() ? UI->GetFlow() : nullptr;
-			if (Flow && Flow->GetCover() != FWRFlow::ECover::None && BotClock < WaitWalkUntil)
+			if (Flow && (Flow->GetCover() != FWRFlow::ECover::None || WRPerf::SinceBuilding() < 3.0) && BotClock < WaitWalkUntil)
 			{
 				BotCmdQueue.Insert(Cmd, 0);
 				BotCmdResume = BotClock + 0.25f;

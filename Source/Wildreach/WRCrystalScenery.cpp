@@ -83,7 +83,7 @@ namespace WRCrystalSurf
 		const FData& D = FData::Get();
 		const FData::FSite* S = D.FindSite(A->SiteId);
 		if (!S) return;
-		const int32 Seed = int32(GetTypeHash(A->SiteId) % 997u);
+		const int32 Seed = int32(GetTypeHash(A->SiteId.ToString()) % 997u);
 		// The fire: a ring of beach stones, embers that glow at night, a driftwood spit.
 		const float G0 = B.G(0.f, 0.f);
 		for (int32 i = 0; i < 10; ++i)
@@ -371,7 +371,7 @@ namespace WRCrystalSurf
 		const FData& D = FData::Get();
 		const FData::FDescent* Dn = D.Descents.FindByPredicate([A](const FData::FDescent& X) { return X.Id == A->SiteId; });
 		if (!Dn) return;
-		const int32 Seed = int32(GetTypeHash(A->SiteId) % 991u);
+		const int32 Seed = int32(GetTypeHash(A->SiteId.ToString()) % 991u);
 		const FData::FHall* H = D.FindHall(Dn->Hall);
 		const float Lip = B.G(Dn->R + 300.f, 0.f);
 		if (Dn->How == TEXT("rind_ramp"))

@@ -204,6 +204,9 @@ namespace WRGod
 	WILDREACH_API bool Quick(AWRPlayerController* PC, const FString& Line, bool bFromChat = false);
 	/** Server: this player hosts the world they're in (their own machine runs it). */
 	WILDREACH_API bool IsOwnWorld(const APlayerController* PC);
+	/** The editor's binary, where the bots' testing commands work for everyone: but not on a dedicated server (which runs on
+	 *  that binary for now) unless it was started for a test (-wrtests). A packaged game: never. */
+	WILDREACH_API bool TestRun();
 	/** Server: a verified tester in god mode (moderation on any world). */
 	WILDREACH_API bool IsModerator(const APlayerController* PC);
 

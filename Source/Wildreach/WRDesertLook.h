@@ -171,8 +171,34 @@ namespace WRDesertLook
 	/** A date palm (Phoenix dactylifera, research: 15-25 m, a trunk of diamond leaf-base scars, a crown of 20-30 arching
 	 *  fronds 4-6 m, orange date bunches under them). Scale 1 = 16 m. The trunk leans and curves a little with the wind.
 	 *  bDates: bunches hang (a fruiting palm). */
+	/** One of the grown plants (12-28, Tools/art/conifers.py, waterside.py, dryland.py: SM_<Kind>_A..C) standing at Base, its
+	 *  own size times Scale; false when it isn't installed. */
+	inline bool DsGrown(FBuild& B, const TCHAR* Kind, int32 Var, const FVector& Base, float Yaw, const FVector& Scale, float Tip, float MinCull)
+	{
+		if (B.bServer) return true;
+		const TCHAR L = TEXT("ABC")[((Var % 3) + 3) % 3];
+		UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Art/Gen/SM_%s_%c.SM_%s_%c"), Kind, L, Kind, L));
+		if (!Mesh) return false;
+		// (one instanced part a kind and actor: a cell of the desert holds dozens of each)
+		UInstancedStaticMeshComponent*& Part = B.MossParts.FindOrAdd(Mesh);
+		if (!Part)
+		{
+			Part = NewObject<UInstancedStaticMeshComponent>(B.Act);
+			Part->SetStaticMesh(Mesh);
+			Part->SetupAttachment(B.Act->GetRootComponent());
+			Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			Part->SetCanEverAffectNavigation(false);
+			Part->SetCullDistances(0, int32(FMath::Max(B.Cull, MinCull)));
+			Part->RegisterComponent();
+		}
+		Part->AddInstance(FTransform(FRotator(Tip * (B.Rand(Var * 7 + 3) - 0.5f), Yaw, Tip * (B.Rand(Var * 11 + 5) - 0.5f)), Base, Scale));
+		return true;
+	}
+
 	inline void DsPalm(FBuild& B, const FVector& Base, float Yaw, float Scale, int32 Seed, bool bDates = true, float Collide = 1.f)
 	{
+		if (Collide > 0.f) B.Box(Base + FVector(0, 0, 300.f), FVector(24.f * Scale + 8.f, 24.f * Scale + 8.f, 300.f));
+		if (DsGrown(B, TEXT("DatePalm"), Seed, Base, Yaw, FVector(1.15f, 1.15f, 1.1f + 0.15f * B.Rand(Seed * 17)) * Scale, 2.f, 60000.f)) return;
 		const float H = 1600.f * Scale;
 		const FVector Lean = FRotator(-6.f - 6.f * B.Rand(Seed), Yaw, 0.f).RotateVector(FVector(0, 0, 1));
 		TArray<FVector> Spine;
@@ -255,13 +281,15 @@ namespace WRDesertLook
 				DsBlob(B, Hang - FVector(0, 0, 40.f * Scale), 34.f * Scale, DsDateC(), 0.6f, 1.6f);
 			}
 		}
-		if (Collide > 0.f) B.Box(Base + FVector(0, 0, 300.f), FVector(24.f * Scale + 8.f, 24.f * Scale + 8.f, 300.f));
 	}
 
 	/** An umbrella thorn (Vachellia tortilis, research: 4-15 m, a flat umbrella crown, twisting trunks, white thorns).
 	 *  Scale 1 = 8 m. Two or three forked trunks lean out from one root, their limbs carrying a flat, layered crown. */
 	inline void DsAcacia(FBuild& B, const FVector& Base, float Yaw, float Scale, int32 Seed)
 	{
+		// (12-28: its crown was a stack of flat green discs)
+		B.Box(Base + FVector(0, 0, 140.f * Scale), FVector(22.f * Scale, 22.f * Scale, 140.f * Scale), FRotator(0.f, Yaw, 0.f));
+		if (DsGrown(B, TEXT("Thorn"), Seed, Base - FVector(0, 0, 12.f), Yaw, FVector(1.2f, 1.2f, 1.12f + 0.2f * B.Rand(Seed * 13)) * Scale, 3.f, 40000.f)) return;
 		const float H = 800.f * Scale;
 		const int32 NT = 2 + (Seed % 2);
 		TArray<FVector> Tops;
@@ -299,6 +327,7 @@ namespace WRDesertLook
 	 *  top rims, yellow flowers now and then. Scale 1 = 1.6 m. */
 	inline void DsPear(FBuild& B, const FVector& Base, float Yaw, float Scale, int32 Seed)
 	{
+		if (DsGrown(B, TEXT("Pear"), Seed, Base, Yaw, FVector(Scale), 0.f, 9000.f)) return;
 		struct FPad { FVector At; float Yaw; float Tilt; int32 Gen; };
 		TArray<FPad> Pads;
 		Pads.Add({ Base + FVector(0, 0, 30.f * Scale), Yaw, 0.f, 0 });
@@ -332,6 +361,7 @@ namespace WRDesertLook
 	/** A tuft of sea-grass on the strand's dunes (marram-like blades leaning with the east wind). */
 	inline void DsGrassTuft(FBuild& B, const FVector& P, float Scale, int32 n)
 	{
+		if (DsGrown(B, TEXT("Marram"), n, P, 137.f * n, FVector(0.6f * Scale), 4.f, 7000.f)) return;
 		for (int32 b = 0; b < 7; ++b) B.K.Spike(FSurf::Cloth(DsRGB(0x8F, 0xA0, 0x5A) * (0.42f + 0.1f * B.Rand(n * 7 + b))), P + FVector((b - 3) * 4.f, (b % 2) * 4.f, -2.f), FVector(-0.3f + 0.1f * (b - 3), 0.08f * (b % 3), 1.f), 3.f, 50.f * Scale + 12.f * B.Rand(b + n));
 	}
 
@@ -364,52 +394,69 @@ namespace WRDesertLook
 		if (bCollide) B.Box(Base + FVector(0, 0, Height * 0.5f), FVector(R * 0.8f, R * 0.8f, Height * 0.5f + 40.f));
 	}
 
-	/** A whale skeleton on the old sea floor (research: Wadi Al-Hitan), Len long, half in the sand along Yaw: the skull
-	 *  (rostrum, braincase), a line of vertebrae as discs half buried, the ribs as arcs rising from the sand, a flipper's
-	 *  bones. Bury 0..1: how deep the sand has it. */
+	/** The old sea's beasts are one set of bones (12-28, make_meshes.py whale_*: they were drums, cones and tubes): the
+	 *  skull with its jaws, its hinge at At, facing Face (a direction), Gape degrees open, S its scale (6.5 m long at 1). */
+	inline void DsBeastSkull(FBuild& B, const FVector& At, const FRotator& Face, float S, float Gape, const FSurf& Bone)
+	{
+		B.Shape(TEXT("SM_WhaleSkull_A"), Bone, At, Face, FVector(S));
+		const FRotator Jaw = (Face.Quaternion() * FQuat(FRotator(-Gape, 0.f, 0.f))).Rotator();
+		for (const float Sd : { -1.f, 1.f }) B.Shape(TEXT("SM_WhaleJaw_A"), Bone.Dim(0.96f), At, Jaw, FVector(S, Sd * S, S));
+	}
+
+	/** A whale skeleton on the old sea floor (research: Wadi Al-Hitan), Len long, sunk in the sand along Yaw: the skull
+	 *  and its fanged jaws, the spine's line dipping from the chest to the tail tip, the ribs coming down either side into
+	 *  the sand, some snapped with their ends lying by, a flipper's bones. Bury 0..1: how deep the sand has it. */
 	inline void DsWhale(FBuild& B, const FVector& Base, float Yaw, float Len, int32 Seed, float Bury = 0.5f)
 	{
 		const FRotator R(0.f, Yaw, 0.f);
 		const FVector Fw = R.Vector(), Side = FRotator(0.f, Yaw + 90.f, 0.f).Vector();
-		const float Sink = 40.f + 120.f * Bury;
-		// The skull: a long rostrum tapering forward, the braincase a dome behind it.
-		const FVector Head = Base + Fw * Len * 0.45f;
-		B.M.Lathe(Head - FVector(0, 0, Sink * 0.6f), Fw, Len * 0.2f, { FVector(0.f, Len * 0.05f, Len * 0.035f), FVector(0.5f, Len * 0.04f, Len * 0.025f), FVector(1.f, Len * 0.012f, Len * 0.01f) }, 10, DsBoneC(), 0.75f);
-		B.Ball(Head - Fw * Len * 0.03f + FVector(0, 0, Len * 0.01f - Sink * 0.4f), Len * 0.06f, DsBoneC() * 0.95f, 0.75f, 0.7f);
-		// The jaw bones lying apart on the sand like two curved beams.
-		for (int32 sd = -1; sd <= 1; sd += 2) B.Limb(Head + Side * sd * Len * 0.05f - FVector(0, 0, Sink * 0.7f), Head + Fw * Len * 0.22f + Side * sd * Len * 0.09f - FVector(0, 0, Sink * 0.7f), Len * 0.012f, Len * 0.006f, DsBoneOldC(), 6);
-		// The vertebrae: discs from the skull back to the tail, smaller toward the tail, half buried.
-		const int32 NV = 34;
-		for (int32 v = 0; v < NV; ++v)
+		const float S = Len / 2900.f, Chest = 590.f * S * (0.8f - 0.62f * Bury);     // (the spine's height over the ribs)
+		const auto Sand = [&](const FVector& P) { return FVector(P.X, P.Y, B.G(P.X, P.Y, Base.Z)); };
+		const FVector Head = Base + Fw * Len * 0.28f;
+		DsBeastSkull(B, Sand(Head) + FVector(0, 0, (60.f - 60.f * Bury) * S), FRotator(4.f, Yaw + 14.f * (B.Rand(Seed) - 0.5f), 7.f * (B.Rand(Seed + 2) - 0.5f)), S, 9.f, DsBone(1.f));
+		// The spine, each bone as big as its place in it; the height it stands at over the sand.
+		float D = 90.f * S;
+		TArray<FVector> Line;
+		for (int32 v = 0; v < 60 && D < Len * 0.8f; ++v)
 		{
-			const float T = float(v) / NV;
-			const FVector P = Head - Fw * (Len * 0.06f + Len * 0.85f * T) + Side * FMath::Sin(T * 3.f + Seed) * Len * 0.03f;
-			const float Rd = Len * (0.022f - 0.016f * T);
-			B.K.Disc(DsBone(0.9f + 0.1f * B.Rand(v + Seed)), P - FVector(0, 0, Sink * 0.6f - Rd * 0.6f), Fw, Rd * 2.f, Rd * 0.9f);
-			if (v % 2 == 0) B.K.Spike(DsBone(0.85f), P + FVector(0, 0, Rd * 0.6f - Sink * 0.6f), FVector(0, 0, 1), Rd * 0.4f, Rd * 1.6f);
-		}
-		// The ribs: arcs from the spine's sides curving up and out, then down into the sand (the long ones first).
-		for (int32 r = 0; r < 14; ++r)
-		{
-			const float T = 0.06f + r * 0.028f;
-			const FVector P = Head - Fw * (Len * 0.08f + Len * 0.85f * T) - FVector(0, 0, Sink * 0.6f);
-			const float Rl = Len * (0.13f - 0.006f * r) * (0.85f + 0.3f * B.Rand(Seed + r));
-			for (int32 sd = -1; sd <= 1; sd += 2)
+			const float T = D / (Len * 0.8f), Sv = S * FMath::Lerp(1.05f, 0.26f, FMath::Pow(T, 1.2f));
+			const float H = Chest * FMath::SmoothStep(0.f, 0.1f, T) * (1.f - FMath::SmoothStep(0.3f, 0.62f, T)) + (30.f - 45.f * Bury) * Sv;
+			const float Off = Len * 0.03f * FMath::Sin(T * 5.f + Seed);
+			const FVector P = Sand(Head - Fw * D + Side * Off) + FVector(0, 0, H);
+			Line.Add(P);
+			const bool bFell = T > 0.5f && B.Rand(Seed * 7 + v) < 0.12f;          // (rolled out of the line)
+			B.Shape(TEXT("SM_WhaleVertebra_A"), DsBone(0.9f + 0.14f * B.Rand(v + Seed)), P + (bFell ? Side * 90.f * Sv : FVector::ZeroVector),
+				FRotator(5.f * (B.Rand(v * 3 + Seed) - 0.5f), Yaw + (bFell ? 60.f : 7.f * (B.Rand(v * 5 + Seed) - 0.5f)), bFell ? 74.f : 9.f * (B.Rand(v * 7 + Seed) - 0.5f)), FVector(Sv));
+			if (v >= 1 && T < 0.5f && v % 2 == 1)
 			{
-				if (B.Rand(Seed * 13 + r * 2 + sd) < 0.18f) continue;          // some taken by the sand or broken
-				TArray<FVector> Arc;
-				for (int32 k = 0; k <= 6; ++k)
+				// (as long as the spine is high, plus what the sand has of it; gone short toward the tail)
+				const float Sr = S * (0.55f + 0.45f * FMath::Sin(PI * FMath::Clamp(0.15f + T * 1.7f, 0.f, 1.f)));
+				for (const float Sd : { -1.f, 1.f })
 				{
-					const float A = k / 6.f * 1.9f;
-					Arc.Add(P + Side * sd * FMath::Sin(A) * Rl * 0.75f + FVector(0, 0, FMath::Cos(A) * Rl * 0.55f + Rl * 0.15f) - Fw * k * 6.f);
+					const int32 Salt = Seed * 13 + v * 2 + (Sd > 0.f ? 1 : 0);
+					const float Luck = B.Rand(Salt);
+					if (Luck < 0.12f) continue;                                    // taken by the sand
+					const FRotator Rr(4.f * (B.Rand(Salt + 5) - 0.5f), Yaw + 8.f * (B.Rand(Salt + 6) - 0.5f), 0.f);
+					B.Shape(Luck < 0.3f ? TEXT("SM_WhaleRib_B") : TEXT("SM_WhaleRib_A"), DsBone(0.88f + 0.16f * B.Rand(Salt + 9)), P, Rr, FVector(Sr, Sd * Sr, Sr));
+					if (Luck < 0.3f)
+					{
+						const FVector L = Sand(P + Side * Sd * 520.f * Sr);
+						B.Shape(TEXT("SM_WhaleRib_C"), DsBone(0.84f), L, FRotator(0.f, Yaw + 50.f * (B.Rand(Salt + 11) - 0.5f) + (Sd > 0.f ? 0.f : 180.f), 0.f), FVector(Sr));
+					}
 				}
-				B.M.Tube(Arc, Len * 0.005f + 4.f, 6, DsBoneC() * (0.92f + 0.1f * B.Rand(r)), 0.78f);
 			}
+			D += 122.f * Sv;
 		}
+		for (int32 v = 0; v + 1 < Line.Num(); v += 4) B.SegBox(Line[v], Line[FMath::Min(v + 4, Line.Num() - 1)], 55.f * S, 60.f * S);
 		// A flipper's bones fanned out on the sand.
-		const FVector Fl = Head - Fw * Len * 0.18f + Side * Len * 0.12f - FVector(0, 0, Sink * 0.5f);
-		for (int32 d = 0; d < 5; ++d) B.Limb(Fl, Fl + FRotator(0.f, Yaw + 60.f + d * 12.f, 0.f).Vector() * Len * (0.05f + 0.01f * d), Len * 0.006f, Len * 0.003f, DsBoneOldC(), 5);
-		B.Box(Head + FVector(0, 0, Len * 0.02f - Sink * 0.4f), FVector(Len * 0.12f, Len * 0.06f, Len * 0.04f), R);
+		const FVector Fl = Head - Fw * Len * 0.1f + Side * Len * 0.16f;
+		for (int32 d = 0; d < 5; ++d)
+		{
+			const FVector Dir = FRotator(0.f, Yaw + 60.f + d * 12.f, 0.f).Vector();
+			const float L = Len * (0.05f + 0.01f * d);
+			B.Shape(TEXT("SM_GiantLongBone_A"), DsBone(0.84f), Sand(Fl + Dir * Len * 0.01f) + FVector(0, 0, 2.f), FRotator(0.f, Yaw + 60.f + d * 12.f, 0.f), FVector(L / 1500.f, L / 1100.f, L / 1100.f));
+		}
+		B.Box(Sand(Head + Fw * 280.f * S) + FVector(0, 0, 40.f * S), FVector(300.f, 110.f, 90.f) * S, R);
 	}
 
 	/** A hull. Kind 0: a newcomer's carvel-planked ship (tarred, masts and rigging); 1: a Sunwatch sun-barque (cedar, high
@@ -509,16 +556,33 @@ namespace WRDesertLook
 		const FRotator R(0.f, Yaw, 0.f);
 		const FVector Fw = R.Vector(), Side = FRotator(0.f, Yaw + 90.f, 0.f).Vector();
 		const FVector O = Base - FVector(0, 0, Sink);
-		for (int32 r = 0; r < 8; ++r)
+		// (12-28: the ribs were thin hoops, the neck a row of balls) the old sea beasts' bones, small: a spine lying on the
+		// sand, its ribs down either side, the neck's arch of bones and the long skull.
+		const FSurf Bn = DsBone(0.92f);
+		for (int32 r = 0; r < 9; ++r)
 		{
-			const FVector P = O - Fw * (r * 22.f - 60.f);
-			for (int32 sd = -1; sd <= 1; sd += 2) { TArray<FVector> Arc; for (int32 k = 0; k <= 4; ++k) { const float A = k / 4.f * 1.6f; Arc.Add(P + Side * sd * FMath::Sin(A) * 55.f + FVector(0, 0, FMath::Cos(A) * 45.f + 20.f)); } B.M.Tube(Arc, 3.f, 4, DsBoneC(), 0.8f); }
+			const FVector P = O - Fw * (r * 21.f - 60.f) + FVector(0, 0, 58.f + 6.f * FMath::Sin(r * 0.5f));
+			B.Shape(TEXT("SM_WhaleVertebra_A"), Bn, P, FRotator(0.f, Yaw + 8.f * (B.Rand(Seed + r) - 0.5f), 6.f * (B.Rand(Seed + r + 9) - 0.5f)), FVector(0.17f));
+			for (const float Sd : { -1.f, 1.f })
+			{
+				if (r > 7 || B.Rand(Seed * 3 + r * 2 + int32(Sd)) < 0.12f) continue;
+				const float Sr = 0.135f - 0.004f * r;
+				B.Shape(TEXT("SM_WhaleRib_A"), Bn.Dim(0.97f), P, FRotator(0.f, Yaw, 0.f), FVector(Sr * 1.2f, Sd * Sr * 1.15f, Sr));
+			}
 		}
-		TArray<FVector> Neck;
-		for (int32 k = 0; k <= 6; ++k) Neck.Add(O + Fw * (90.f + k * 26.f) + FVector(0, 0, 15.f + 40.f * FMath::Sin(k / 6.f * 2.4f)));
-		for (int32 k = 0; k <= 6; ++k) B.Ball(Neck[k], 9.f, DsBoneC(), 0.8f, 0.8f);
-		B.M.Lathe(Neck.Last(), (Fw + FVector(0, 0, -0.3f)).GetSafeNormal(), 55.f, { FVector(0.f, 13.f, 15.f), FVector(0.6f, 10.f, 11.f), FVector(1.f, 4.f, 5.f) }, 8, DsBoneC(), 0.75f);
-		for (int32 l = 0; l < 4; ++l) B.Limb(O + Fw * (l < 2 ? 60.f : -100.f) + Side * (l % 2 ? 30.f : -30.f), O + Fw * (l < 2 ? 140.f : -40.f) + Side * (l % 2 ? 80.f : -90.f), 5.f, 4.f, DsBoneOldC(), 5);
+		FVector Last = O;
+		for (int32 k = 0; k <= 7; ++k)
+		{
+			const FVector P = O + Fw * (84.f + k * 21.f) + FVector(0, 0, 40.f + 26.f * FMath::Sin(k / 7.f * 2.6f) - 2.f * k);
+			B.Shape(TEXT("SM_WhaleVertebra_A"), Bn, P, FRotator(k < 3 ? 16.f : -14.f, Yaw, 0.f), FVector(0.17f, 0.11f, 0.075f));
+			Last = P;
+		}
+		B.Shape(TEXT("SM_WhaleSkull_A"), Bn, Last + Fw * 12.f, FRotator(-16.f, Yaw + 9.f, 12.f), FVector(0.095f, 0.095f, 0.12f));
+		for (int32 l = 0; l < 4; ++l)
+		{
+			const FVector A = O + Fw * (l < 2 ? 60.f : -100.f) + Side * (l % 2 ? 30.f : -30.f), E = O + Fw * (l < 2 ? 140.f : -40.f) + Side * (l % 2 ? 80.f : -90.f);
+			B.Shape(TEXT("SM_GiantLongBone_A"), DsBone(0.84f), FVector(A.X, A.Y, Base.Z + 2.f), FVector(E.X - A.X, E.Y - A.Y, 0.f).Rotation(), FVector(0.066f, 0.085f, 0.085f));
+		}
 		if (bPack)
 		{
 			B.K.Add(DsHide(0.9f), FVector(120.f, 140.f, 70.f), O + FVector(0, 0, 80.f), R + FRotator(0.f, 0.f, 12.f));

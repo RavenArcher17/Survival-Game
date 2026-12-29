@@ -21,7 +21,7 @@ Remove-Item (Join-Path $db 'world.json') -ErrorAction SilentlyContinue
 
 $plan = node (Join-Path $PSScriptRoot 'terrain\gwtest_points.mjs') | ConvertFrom-Json
 # (WRCmd unhurt: the walker takes no harm and nothing hunts it: the bosses that roam here killed it, 12-07.)
-$cmds = @('WRBotPause 1', 'WRFlow quiet on', 'WRFlow hints off', 'wait 20', 'WRCmd unhurt', 'WRHour 12', 'WRCmd weather graveyard clear', 'WRCmd weather wasteland clear', 'stat unit', 'wait 2')
+$cmds = @('WRBotPause 1', 'WRFlow quiet on', 'WRFlow hints off', 'waitready 120', 'wait 5', 'WRCmd unhurt', 'WRHour 12', 'WRCmd weather graveyard clear', 'WRCmd weather wasteland clear', 'stat unit', 'wait 2')
 $i = 0
 foreach ($w in $plan.walks) {
 	$cmds += @("WRSay gw-walk-$i", "WRTeleport $($w.start)", 'wait 15', 'WRCmd heal')
@@ -34,7 +34,7 @@ $cmds += @('WRSay gw-frames')
 foreach ($f in $plan.frames) { $cmds += @("WRTeleport $($f.at)", 'wait 15', "WRLook $($f.look)", 'wait 3', 'wr.FrameStats 6', 'wait 8') }
 $cmds += @('WRSay gw-done', 'wait 3')
 
-$s = Start-Process $ue -ArgumentList "`"$project`" /Game/Maps/L_Wildreach -server -nullrhi -unattended -nosound -port=$Port -wrworld=gwtest -wrstore=json -wrdefaultpreset=playtest -abslog=`"$logs\server.log`"" -PassThru
+$s = Start-Process $ue -ArgumentList "`"$project`" /Game/Maps/L_Wildreach -server -wrtests -nullrhi -unattended -nosound -port=$Port -wrworld=gwtest -wrstore=json -wrdefaultpreset=playtest -abslog=`"$logs\server.log`"" -PassThru
 Start-Sleep -Seconds 30
 $w = Start-Process $ue -ArgumentList "`"$project`" 127.0.0.1:${Port}?Path=fire?WRName=Walker -game -windowed -ResX=1600 -ResY=900 -unattended -nosound -wrbot `"-ExecCmds=t.MaxFPS 0`" `"-wrbotcmds=$($cmds -join '|')`" -abslog=`"$logs\walker.log`"" -PassThru
 $deadline = (Get-Date).AddSeconds(2700)

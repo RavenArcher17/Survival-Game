@@ -160,7 +160,7 @@ bool WRSkyParts::Site(FCtx& C)
 		// The lean-to against the windbreak.
 		const FVector Lt = C.At(500.f, 250.f);
 		for (int32 e = -1; e <= 1; e += 2) C.B.K.Rod(SkCedar(0.8f), Lt + FVector(-150.f, 150.f * e, 0), Lt + FVector(-150.f, 150.f * e, 200.f), 8.f);
-		C.B.K.Add(FSurf::Cloth(SkSRGB(0x8A, 0x6A, 0x4A) * 0.5f), FVector(340.f, 330.f, 4.f), Lt + FVector(40.f, 0, 120.f), FRotator(-35.f, 0.f, 0.f));
+		C.B.K.Hang(FSurf::Cloth(SkSRGB(0x8A, 0x6A, 0x4A) * 0.5f), FVector(340.f, 330.f, 4.f), Lt + FVector(40.f, 0, 120.f), FRotator(-35.f, 0.f, 0.f), 18.f, true);
 		C.B.K.Add(FSurf::Cloth(SkSRGB(0x6A, 0x5A, 0x48) * 0.5f), FVector(190.f, 80.f, 10.f), Lt + FVector(60.f, -60.f, 6.f), FRotator::ZeroRotator);
 		// Spare chain coiled, a crate of lift parts (a sheave pin, pawl teeth).
 		for (int32 r = 0; r < 4; ++r)
@@ -169,7 +169,7 @@ bool WRSkyParts::Site(FCtx& C)
 			for (int32 k = 0; k <= 16; ++k) { const float Ang = 2.f * PI * k / 16.f; Coil.Add(C.At(-300.f, -350.f) + FVector(FMath::Cos(Ang) * (50.f - r * 6.f), FMath::Sin(Ang) * (50.f - r * 6.f), 8.f + r * 9.f)); }
 			C.B.M.Tube(Coil, 6.f, 6, SkChainC(), 0.7f);
 		}
-		C.B.K.Add(SkPlank(0.85f), FVector(110.f, 70.f, 60.f), C.At(-150.f, -420.f, 30.f), FRotator(0.f, 20.f, 0.f));
+		C.B.K.Add(SkPlank(0.85f), FVector(110.f, 70.f, 60.f), C.At(-150.f, -420.f, 30.f), FRotator(0.f, 20.f, 0.f), EWRLookMesh::Crate);
 		C.B.Box(C.At(-150.f, -420.f, 30.f), FVector(55.f, 35.f, 30.f), FRotator(0.f, 20.f, 0.f));
 		C.B.K.Disc(SkRustIron(), C.At(-150.f, -420.f, 66.f), FVector::UpVector, 60.f, 8.f);
 		SkWindPole(C.B, C.At(-500.f, 100.f), Var, true);
@@ -449,9 +449,7 @@ bool WRSkyParts::Site(FCtx& C)
 		{
 			const float Ang = s * 2.f * PI / 6.f;
 			const FVector Sk = N0 + FVector(FMath::Cos(Ang) * 720.f, FMath::Sin(Ang) * 720.f, 110.f);
-			C.B.Ball(Sk, 22.f, SkBoneC(), 0.8f, 1.3f);
-			C.B.K.Spike(SkBone(), Sk + FVector(0, 0, 18.f), FVector(FMath::Cos(Ang) * 0.3f, FMath::Sin(Ang) * 0.3f + 0.4f, 1.f).GetSafeNormal(), 8.f, 70.f);
-			C.B.K.Spike(SkBone(), Sk + FVector(0, 0, 18.f), FVector(FMath::Cos(Ang) * 0.3f, FMath::Sin(Ang) * 0.3f - 0.4f, 1.f).GetSafeNormal(), 8.f, 70.f);
+			SkBeastSkull(C.B, Sk - FVector(0, 0, 10.f), FMath::RadiansToDegrees(Ang) + 40.f * (C.Rand(s + 61) - 0.5f), 1.15f + 0.3f * C.Rand(s + 71), s * 5 + 3);
 		}
 		return true;
 	}

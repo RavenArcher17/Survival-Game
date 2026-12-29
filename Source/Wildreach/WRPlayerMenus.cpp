@@ -15,6 +15,7 @@
 #include "WRDesertCreatures.h"
 #include "WRRaiding.h"
 #include "WRPortals.h"
+#include "WRMachine.h"
 #include "WRArtifacts.h"
 #include "WRWorldSystems.h"
 #include "WRTaming.h"
@@ -927,10 +928,16 @@ bool AWRPlayerController::RunGameplayCommand(const TArray<FString>& Args, FStrin
 		for (int32 i = 2; i < Args.Num(); ++i) Rest.Add(Args[i]);
 		const FString Name = FString::Join(Rest, TEXT(" ")).TrimStartAndEnd();
 		const FString Before = Clans.ClanOf(Who);
+		// The clan's rift chests share one lot of slots: whoever goes leaves it with the clan (WRMachine).
+		UWRMachineSubsystem* Machines = UWRMachineSubsystem::Get(this);
+		const FString Going = A == TEXT("leave") ? Who : A == TEXT("kick") && Arg(2) != Who && !Before.IsEmpty() && Clans.LeaderOf(Before) == Who && Clans.ClanOf(Arg(2)) == Before ? Arg(2) : FString();
+		const bool bLeft = Machines && !Going.IsEmpty() && Machines->LeaveRift(Going);
 		OutResult = A == TEXT("create") ? Clans.Create(Who, Name) : A == TEXT("invite") ? Clans.Invite(Who, Arg(2)) : A == TEXT("join") ? Clans.Join(Who, Name)
 			: A == TEXT("leave") ? Clans.Leave(Who) : A == TEXT("kick") ? Clans.Kick(Who, Arg(2)) : A == TEXT("decline") ? Clans.Decline(Who, Name)
 			: A == TEXT("uninvite") ? Clans.Uninvite(Who, Arg(2)) : Clans.Describe(Who);
-		Clans.RefreshPlayerStates(GetWorld());
+		if (Machines && A == TEXT("join") && OutResult.StartsWith(TEXT("Joined"))) Machines->JoinRift(Who);
+		if (bLeft && Going == Who) OutResult += TEXT(". What was in your rift chest stays with the clan");
+		if (A != TEXT("info")) Clans.RefreshPlayerStates(GetWorld());
 		ClientNotify(OutResult);
 		// Tell the others it touches who are on: the one invited or kicked, the clan someone joined or left.
 		const auto Tell = [this](const FString& Target, const FString& Message)
@@ -999,7 +1006,7 @@ bool AWRPlayerController::RunGameplayCommand(const TArray<FString>& Args, FStrin
 	{
 		// The tame card (WRUITameCard): "tamecard <x> <y> <z> learn 2", "... saddle 5", "... care": the card's tame is the
 		// one of yours (or your clan's) nearest where the card says it stands, within reach of you.
-		const FVector At(FCString::Atof(*Arg(1)), FCString::Atof(*Arg(2)), FCString::Atof(*Arg(3)));
+		const FVector At(WRNumber(Arg(1)), WRNumber(Arg(2)), WRNumber(Arg(3)));
 		const FString Me = PS ? PS->GetPlayerName() : FString();
 		AWRCreature* Tame = nullptr;
 		float Best = 600.f;
@@ -1018,7 +1025,7 @@ bool AWRPlayerController::RunGameplayCommand(const TArray<FString>& Args, FStrin
 	if (Cmd == TEXT("stable"))
 	{
 		// "stable <x> <y> <z> store <tx> <ty> <tz>" / "... out <i>": the stable standing there, within reach of you.
-		const FVector At(FCString::Atof(*Arg(1)), FCString::Atof(*Arg(2)), FCString::Atof(*Arg(3)));
+		const FVector At(WRNumber(Arg(1)), WRNumber(Arg(2)), WRNumber(Arg(3)));
 		AWRBuildPiece* Piece = nullptr;
 		for (TActorIterator<AWRBuildPiece> It(GetWorld()); It; ++It)
 		{
@@ -1035,7 +1042,7 @@ bool AWRPlayerController::RunGameplayCommand(const TArray<FString>& Args, FStrin
 	if (Cmd == TEXT("incubator"))
 	{
 		// "incubator <x> <y> <z> in 5": the incubator standing there, within reach of you.
-		const FVector At(FCString::Atof(*Arg(1)), FCString::Atof(*Arg(2)), FCString::Atof(*Arg(3)));
+		const FVector At(WRNumber(Arg(1)), WRNumber(Arg(2)), WRNumber(Arg(3)));
 		AWRBuildPiece* Piece = nullptr;
 		for (TActorIterator<AWRBuildPiece> It(GetWorld()); It; ++It)
 		{
@@ -1388,6 +1395,39 @@ void AWRPlayerController::WRWheel(int32 Which, int32 Hover)
 void AWRPlayerController::WRHelp()
 {
 	if (UI) UI->ToggleHelp();
+}
+
+void AWRPlayerController::WRNear(float Metres)
+{
+	const APawn* P = GetPawn();
+	if (!P) return;
+	const float Reach = (Metres > 0.f ? Metres : 120.f) * 100.f;
+	TMap<FName, FIntVector> Kinds;   // how many, the nearest (cm), the furthest from its home (cm)
+	int32 Total = 0;
+	for (TActorIterator<AWRCreature> It(GetWorld()); It; ++It)
+	{
+		const float D = FVector::Dist2D(It->GetActorLocation(), P->GetActorLocation());
+		if (D > Reach) continue;
+		FIntVector& K = Kinds.FindOrAdd(It->CreatureId, FIntVector(0, MAX_int32, 0));
+		++K.X;
+		K.Y = FMath::Min(K.Y, int32(D));
+		K.Z = FMath::Max(K.Z, int32(FVector::Dist(It->GetActorLocation(), It->GetHome())));
+		++Total;
+	}
+	// Anything a long way from its home, wherever it is: one that fell out of where it lives, say.
+	TArray<FString> Strays;
+	int32 All = 0;
+	for (TActorIterator<AWRCreature> It(GetWorld()); It; ++It)
+	{
+		++All;
+		const float Off = FVector::Dist(It->GetActorLocation(), It->GetHome());
+		if (Off > 20000.f && !It->IsTamed()) Strays.Add(FString::Printf(TEXT("%s %.0f m off at %s"), *It->CreatureId.ToString(), Off / 100.f, *It->GetActorLocation().ToCompactString()));
+	}
+	UE_LOG(LogWildreach, Log, TEXT("NEAR %d creatures in the world, %d far from home: %s"), All, Strays.Num(), *FString::Join(Strays, TEXT("; ")));
+	Kinds.ValueSort([](const FIntVector& A, const FIntVector& B) { return A.Y < B.Y; });
+	TArray<FString> Each;
+	for (const TPair<FName, FIntVector>& K : Kinds) Each.Add(FString::Printf(TEXT("%s x%d (%d m; home %d m)"), *K.Key.ToString(), K.Value.X, K.Value.Y / 100, K.Value.Z / 100));
+	UE_LOG(LogWildreach, Log, TEXT("NEAR %d creatures within %.0f m of %.0f %.0f: %s"), Total, Reach / 100.f, P->GetActorLocation().X, P->GetActorLocation().Y, Each.Num() ? *FString::Join(Each, TEXT(", ")) : TEXT("none"));
 }
 
 void AWRPlayerController::WRProbe()

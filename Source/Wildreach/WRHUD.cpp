@@ -30,6 +30,10 @@
 #include "WRWater.h"
 #include "AbilitySystemComponent.h"
 #include "Engine/Canvas.h"
+#include "CanvasItem.h"
+#include "WRUIStyle.h"
+#include "Framework/Application/SlateApplication.h"
+#include "Fonts/FontMeasure.h"
 #include "EngineUtils.h"
 #include "WRFxSystem.h"
 
@@ -433,16 +437,69 @@ void AWRHUD::DrawBar(const FString& Label, float Value, float Max, const FLinear
 
 void AWRHUD::DrawCentred(const FString& Text, const FLinearColor& Color, float CentreX, float Y, float Scale)
 {
-	float W = 0.f, H = 0.f;
-	GetTextSize(Text, W, H, nullptr, Scale);
-	DrawText(Text, Color, CentreX - W * 0.5f, Y, nullptr, Scale);
+	if (!Canvas || !FSlateApplication::IsInitialized() || !FSlateApplication::Get().GetRenderer())
+	{
+		return;
+	}
+	FSlateFontInfo Font = WRUI::Body(FMath::Max(7, FMath::RoundToInt(13.5f * Scale * Canvas->ClipY / 1080.f)), 700);
+	Font.OutlineSettings.OutlineSize = 1;
+	Font.OutlineSettings.OutlineColor = FLinearColor(0.f, 0.f, 0.f, 0.75f * Color.A);
+	const FVector2D Size = FSlateApplication::Get().GetRenderer()->GetFontMeasureService()->Measure(Text, Font);
+	FCanvasTextItem Item(FVector2D(FMath::RoundToFloat(CentreX - Size.X * 0.5f), FMath::RoundToFloat(Y)), FText::FromString(Text), Font, Color);
+	Item.BlendMode = SE_BLEND_Translucent;
+	Canvas->DrawItem(Item);
+}
+
+float AWRHUD::PlateShow(const AWRCharacterBase* Self, const AWRCharacterBase* Other, float Dist, float Fill)
+{
+	// Names and bars over everything in reach, through walls and all, read as a test build (12-28). A creature wears its
+	// plate when you look at it, when it's hurt, when it's after you or while you work on taming it; never through a wall.
+	FBarTrail& Tr = BarTrails.FindOrAdd(Other);
+	const double Now = GetWorld()->GetTimeSeconds();
+	const APlayerCameraManager* Cam = PlayerOwner ? PlayerOwner->PlayerCameraManager : nullptr;
+	const FVector Eye = Cam ? Cam->GetCameraLocation() : Self->GetActorLocation();
+	const FVector Middle = Other->GetActorLocation();
+	const AWRCreature* Creature = Cast<AWRCreature>(Other);
+	bool bWant = Fill < 0.999f || (Creature && (Creature->GetAggroRep() == Self || Creature->Torpor > 0.f || Creature->TameProgress > 0.f));
+	for (int32 i = 0; !bWant && i < Other->BuildupPct.Num(); ++i) bWant = Other->BuildupPct[i] > 0;
+	if (!bWant && Cam)
+	{
+		// (the creature's own size on the screen, and a little more)
+		const float Away = FMath::Max(1.f, float(FVector::Dist(Eye, Middle)));
+		const float Half = FMath::Max(Other->GetSimpleCollisionRadius(), Other->GetSimpleCollisionHalfHeight());
+		const float Angle = FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(float(FVector::DotProduct(Cam->GetCameraRotation().Vector(), (Middle - Eye).GetSafeNormal())), -1.f, 1.f)));
+		bWant = Angle < FMath::RadiansToDegrees(FMath::Atan2(Half, Away)) + WRTune(TEXT("ui.names.lookDegrees"), 4.f);
+	}
+	if (bWant && Now - Tr.SightAt > 0.2)
+	{
+		Tr.SightAt = Now + FMath::FRand() * 0.05;
+		FCollisionQueryParams Query(SCENE_QUERY_STAT(WRPlateSight), false, Self);
+		Query.AddIgnoredActor(Other);
+		// (any of its middle and its head in the open will do)
+		const FVector Head = Middle + FVector(0.f, 0.f, Other->GetSimpleCollisionHalfHeight() * 0.8f);
+		Tr.bInSight = !GetWorld()->LineTraceTestByChannel(Eye, Head, ECC_Visibility, Query) || !GetWorld()->LineTraceTestByChannel(Eye, Middle, ECC_Visibility, Query);
+	}
+	const float Dt = GetWorld()->GetDeltaSeconds();
+	Tr.Show = FMath::FInterpConstantTo(Tr.Show, bWant && Tr.bInSight ? 1.f : 0.f, Dt, bWant && Tr.bInSight ? 8.f : 3.f);
+	return Tr.Show;
 }
 
 void AWRHUD::DrawWorldBars(const AWRCharacterBase* Self)
 {
+	// Nearest first: where two plates would lie over each other the farther one moves up out of the way, or waits.
+	TArray<TPair<float, const AWRCharacterBase*>> Near;
+	const float Farthest = FMath::Max3(WRTune(TEXT("ui.names.barCm"), 2500.f), WRTune(TEXT("ui.names.farCm"), 8000.f), WRTune(TEXT("ui.names.townCm"), 800.f));
 	for (TActorIterator<AWRCharacterBase> It(GetWorld()); It; ++It)
 	{
-		const AWRCharacterBase* Other = *It;
+		const float D = FVector::Dist(It->GetActorLocation(), Self->GetActorLocation());
+		if (*It != Self && D <= Farthest) Near.Emplace(D, *It);
+	}
+	Near.Sort([](const TPair<float, const AWRCharacterBase*>& L, const TPair<float, const AWRCharacterBase*>& R) { return L.Key < R.Key; });
+	TArray<FBox2D> Used;
+	const float Unit = Canvas->ClipY / 1080.f;
+	for (const TPair<float, const AWRCharacterBase*>& Pair : Near)
+	{
+		const AWRCharacterBase* Other = Pair.Value;
 		const UWRAttributeSet* A = Other->GetAttributes();
 		if (Other == Self || !A || Other->IsHidden())
 		{
@@ -469,13 +526,34 @@ void AWRHUD::DrawWorldBars(const AWRCharacterBase* Self)
 		{
 			continue;
 		}
-		const FVector Screen = Project(Other->GetActorLocation() + FVector(0.f, 0.f, Other->GetSimpleCollisionHalfHeight() + 30.f), true);
+		const float Fill = FMath::Clamp(A->GetHealth() / FMath::Max(1.f, A->GetMaxHealth()), 0.f, 1.f);
+		const bool bBody = Cast<AWRCreature>(Other) && Cast<AWRCreature>(Other)->IsHarvestableBody();
+		if (!bPlayer && !bBody && !Other->IsAlive())
+		{
+			continue;   // dead, its body not down yet
+		}
+		const float Show = bPlayer || bTown ? 1.f : PlateShow(Self, Other, Dist, bBody ? 1.f : Fill);
+		if (Show <= 0.02f)
+		{
+			continue;
+		}
+		FVector Screen = Project(Other->GetActorLocation() + FVector(0.f, 0.f, Other->GetSimpleCollisionHalfHeight() + 30.f), true);
 		if (Screen.Z <= 0.f)
 		{
 			continue;
 		}
-		const float W = 80.f;
+		{
+			const auto Plate = [&Screen, Unit]() { return FBox2D(FVector2D(Screen.X - 58.f * Unit, Screen.Y - 32.f * Unit), FVector2D(Screen.X + 58.f * Unit, Screen.Y - 2.f * Unit)); };
+			int32 Moves = 0;
+			while (Moves < 3 && Used.ContainsByPredicate([&](const FBox2D& Q) { return Q.Intersect(Plate()); })) { Screen.Y -= 32.f * Unit; ++Moves; }
+			if (Moves == 3) continue;
+			Used.Add(Plate());
+		}
+		const float W = 84.f * Unit;
 		const float BX = Screen.X - W * 0.5f;
+		const AWRCreature* Wild = Cast<AWRCreature>(Other);
+		FLinearColor NameColor = Wild && Wild->IsTamed() ? FLinearColor(0.72f, 0.9f, 0.66f) : Wild && Wild->GetAggroRep() == Self ? FLinearColor(1.f, 0.62f, 0.5f) : FLinearColor(0.94f, 0.92f, 0.87f);
+		NameColor.A = Show;
 		if (const AWRCreature* Body = Cast<AWRCreature>(Other); Body && Body->IsHarvestableBody())
 		{
 			// A kill's body (WRCarcass.cpp): what's left to cut, not an empty health bar, just over where it lies (its capsule
@@ -483,8 +561,8 @@ void AWRHUD::DrawWorldBars(const AWRCharacterBase* Self)
 			const FVector Low = Project(Other->GetActorLocation() + FVector(0.f, 0.f, 40.f), true);
 			if (Low.Z > 0.f)
 			{
-				DrawCentred(FString::Printf(TEXT("%s (body)"), *Other->GetDisplayLabel()), FLinearColor(0.9f, 0.82f, 0.68f), Low.X, Low.Y - 30.f, 0.9f);
-				DrawCentred(FString::Printf(TEXT("hit to harvest: %d left"), Body->GetBodyHitsLeft()), FLinearColor(0.75f, 0.7f, 0.62f), Low.X, Low.Y - 13.f, 0.75f);
+				DrawCentred(FString::Printf(TEXT("%s (body)"), *Other->GetDisplayLabel()), FLinearColor(0.9f, 0.82f, 0.68f, Show), Low.X, Low.Y - 30.f * Unit, 0.95f);
+				DrawCentred(FString::Printf(TEXT("hit to harvest: %d left"), Body->GetBodyHitsLeft()), FLinearColor(0.75f, 0.7f, 0.62f, Show), Low.X, Low.Y - 13.f * Unit, 0.8f);
 			}
 			continue;
 		}
@@ -494,14 +572,14 @@ void AWRHUD::DrawWorldBars(const AWRCharacterBase* Self)
 		if (const UWRGodComponent* God = bName && bPlayer ? UWRGodComponent::For(Other) : nullptr; God && God->AnyOn())
 		{
 			const bool bTitled = Deeds && !Deeds->ActiveTitle.IsEmpty();
-			DrawCentred(FString::Printf(TEXT("GOD  ·  %s"), *God->Label), FLinearColor(1.f, 0.42f, 0.18f), Screen.X, Screen.Y - (bTitled ? 62.f : 46.f), 0.72f);
+			DrawCentred(FString::Printf(TEXT("GOD  ·  %s"), *God->Label), FLinearColor(1.f, 0.42f, 0.18f), Screen.X, Screen.Y - (bTitled ? 62.f : 46.f) * Unit, 0.75f);
 		}
 		if (bName && Deeds && !Deeds->ActiveTitle.IsEmpty())
 		{
-			DrawCentred(Other->GetDisplayLabel(), FLinearColor::White, Screen.X, Screen.Y - 45.f, 0.9f);
-			DrawCentred(Deeds->ActiveTitle, FLinearColor(0.86f, 0.74f, 0.5f), Screen.X, Screen.Y - 29.f, 0.72f);
+			DrawCentred(Other->GetDisplayLabel(), FLinearColor::White, Screen.X, Screen.Y - 45.f * Unit, 1.f);
+			DrawCentred(Deeds->ActiveTitle, FLinearColor(0.86f, 0.74f, 0.5f), Screen.X, Screen.Y - 29.f * Unit, 0.78f);
 		}
-		else if (bName) DrawCentred(Other->GetDisplayLabel(), FLinearColor::White, Screen.X, Screen.Y - 30.f, 0.9f);
+		else if (bName) DrawCentred(Other->GetDisplayLabel(), NameColor, Screen.X, Screen.Y - 31.f * Unit, 1.f);
 		if (!bBar)
 		{
 			continue;   // a far player's name alone
@@ -509,8 +587,8 @@ void AWRHUD::DrawWorldBars(const AWRCharacterBase* Self)
 		// Gnomon Eye (artifact): no enemy health bars; names and statuses still show.
 		if (!(PlayerOwner.Get() && WRArtifacts::Has(PlayerOwner->PlayerState.Get(), TEXT("no_enemy_bars")) && !Other->GetPlayerState()))
 		{
-			DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.6f), BX, Screen.Y - 12.f, W, 6.f);
-			const float Fill = FMath::Clamp(A->GetHealth() / FMath::Max(1.f, A->GetMaxHealth()), 0.f, 1.f);
+			const float BarY = Screen.Y - 12.f * Unit, BarH = FMath::Max(4.f, 6.f * Unit);
+			DrawRect(FLinearColor(0.01f, 0.01f, 0.012f, 0.72f * Show), BX - 1.5f, BarY - 1.5f, W + 3.f, BarH + 3.f);
 			// What a blow took stays as a pale chunk, holds, then drains (cookpass-combat 3.3); a heal clears it.
 			{
 				const double Now = GetWorld()->GetTimeSeconds();
@@ -526,20 +604,23 @@ void AWRHUD::DrawWorldBars(const AWRCharacterBase* Self)
 				else if (Fill < Tr.Last - 0.0005f) { Tr.Top = FMath::Max(Tr.Top, Tr.Last); Tr.DropAt = Now; }
 				Tr.Last = Fill;
 				if (Now - Tr.DropAt > WRTune(TEXT("ui.bar.trailHold"), 0.5f)) Tr.Top = FMath::Max(Fill, Tr.Top - WRTune(TEXT("ui.bar.trailDrain"), 1.2f) * Dt);
-				if (Tr.Top > Fill + 0.001f) DrawRect(FLinearColor(0.95f, 0.78f, 0.7f, 0.85f), BX + W * Fill, Screen.Y - 12.f, W * (Tr.Top - Fill), 6.f);
+				if (Tr.Top > Fill + 0.001f) DrawRect(FLinearColor(0.95f, 0.78f, 0.7f, 0.85f * Show), BX + W * Fill, BarY, W * (Tr.Top - Fill), BarH);
 			}
-			DrawRect(FLinearColor(0.85f, 0.15f, 0.15f), BX, Screen.Y - 12.f, W * Fill, 6.f);
+			// (the vitals' own red, lit along its top)
+			const FLinearColor Red = Wild && Wild->IsTamed() ? WRUI::Stamina : WRUI::Hp;
+			DrawRect(WRUI::Alpha(Red, Show), BX, BarY, W * Fill, BarH);
+			DrawRect(FLinearColor(1.f, 1.f, 1.f, 0.16f * Show), BX, BarY, W * Fill, FMath::Max(1.f, BarH * 0.35f));
 			// Your running damage on it at the bar's right end while your blows keep landing.
 			if (const UWRFxSubsystem* Fx = UWRFxSubsystem::Get(this); Fx && Fx->TallyTarget.Get() == Other && Fx->Tally >= 1.f
 				&& GetWorld()->GetTimeSeconds() - Fx->TallyTime <= WRTune(TEXT("fx.hud.tallySeconds"), 2.5f))
 			{
-				DrawText(FString::FromInt(FMath::RoundToInt(Fx->Tally)), FLinearColor(0.92f, 0.88f, 0.8f), BX + W + 5.f, Screen.Y - 17.f, nullptr, 0.8f);
+				DrawCentred(FString::FromInt(FMath::RoundToInt(Fx->Tally)), FLinearColor(0.92f, 0.88f, 0.8f), BX + W + 18.f * Unit, Screen.Y - 19.f * Unit, 0.9f);
 			}
 		}
 		// Buildup meters under the health bar: one thin row per status filling, in its colour (combat.md 2.11; bleed a
 		// dark red, never the crimson of an unblockable blow).
 		{
-			float RowY = Screen.Y - 5.f;
+			float RowY = Screen.Y - 12.f * Unit + FMath::Max(4.f, 6.f * Unit) + 2.f;
 			for (int32 i = 0; i < Other->BuildupPct.Num() && i < WRStatus::Count; ++i)
 			{
 				if (Other->BuildupPct[i] == 0) continue;

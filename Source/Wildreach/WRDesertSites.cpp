@@ -79,7 +79,7 @@ namespace WRDesertParts
 			const FVector O = Base - FVector(0, 0, Bury);
 			for (int32 e = -1; e <= 1; e += 2) B.K.Rod(DsSunBleach(0.7f), O + R.RotateVector(FVector(e * 160.f, 0, 0)), O + R.RotateVector(FVector(e * 160.f, 0, 190.f)), 5.f);
 			B.K.Rod(DsSunBleach(0.7f), O + R.RotateVector(FVector(-170.f, 0, 190.f)), O + R.RotateVector(FVector(170.f, 0, 190.f)), 5.f);
-			for (int32 sd = -1; sd <= 1; sd += 2) B.K.Add(DsLinen(0.75f + 0.1f * B.Rand(Seed + sd)), FVector(330.f, 6.f, 230.f), O + R.RotateVector(FVector(0, sd * 80.f, 95.f)), R + FRotator(0.f, 0.f, sd * 34.f));
+			for (int32 sd = -1; sd <= 1; sd += 2) B.K.Hang(DsLinen(0.75f + 0.1f * B.Rand(Seed + sd)), FVector(330.f, 230.f, 5.f), O + R.RotateVector(FVector(0, sd * 80.f, 95.f)), R + FRotator(0.f, 0.f, sd * 34.f + 90.f), 11.f, true);
 			for (int32 g = 0; g < 4; ++g) B.Line(O + R.RotateVector(FVector(g < 2 ? -170.f : 170.f, 0, 190.f)), Base + R.RotateVector(FVector(g < 2 ? -320.f : 320.f, g % 2 ? 160.f : -160.f, 0.f)), 1.f, 6.f, DsRGB(0x9C, 0x84, 0x60) * 0.45f, 4);
 			DsDrift(B.K, DsSandFill(0.95f), FVector(360.f, 200.f, 120.f), Base + R.RotateVector(FVector(0, 140.f, -20.f)), R);
 		}
@@ -682,7 +682,24 @@ namespace WRDesertParts
 			// Bones: a whale (0), a Dromad (1), a giant's (2: a ribcage 6 m tall).
 			if (V == 0) DsWhale(B, FVector(0, 0, G), 200.f, 1800.f + 600.f * B.Rand(Seed), Seed, 0.6f);
 			else if (V == 1) DsDromadBones(B, FVector(0, 0, G), 0.f, false, Seed, 30.f);
-			else for (int32 r = 0; r < 10; ++r) { TArray<FVector> Arc; for (int32 k = 0; k <= 6; ++k) { const float A = k / 6.f * 2.f; Arc.Add(FVector(-450.f + r * 100.f, FMath::Sin(A) * 300.f * (r % 2 ? 1.f : -1.f), G - 40.f + FMath::Cos(A) * 500.f + 100.f)); } B.M.Tube(Arc, 12.f, 6, DsBoneC(), 0.75f); }
+			else
+			{
+				// (the giant on its back, as the Volcanic's fallen smith: six ribs a side over a line of vertebrae)
+				for (int32 r = 0; r < 8; ++r)
+				{
+					const FVector Vp(-490.f + r * 140.f, 14.f * FMath::Sin(r * 1.3f), 0.f);
+					const float Gr = B.G(Vp.X, Vp.Y, G);
+					B.Shape(TEXT("SM_GiantVertebra_A"), DsBone(0.95f), FVector(Vp.X, Vp.Y, Gr - 12.f), FRotator(0.f, 6.f * (B.Rand(Seed + r) - 0.5f), 7.f * (B.Rand(Seed + r + 9) - 0.5f)), FVector(0.72f, 0.6f, 0.6f));
+					if (r > 5) continue;
+					for (const float Sd : { -1.f, 1.f })
+					{
+						const bool bBroken = B.Rand(Seed * 3 + r * 2 + int32(Sd)) < 0.25f;
+						const float Sr = 0.5f + 0.14f * FMath::Sin(PI * (r + 0.5f) / 6.f);
+						B.Shape(bBroken ? TEXT("SM_GiantRib_B") : TEXT("SM_GiantRib_A"), DsBone(0.98f), FVector(Vp.X + 60.f, Vp.Y, Gr - 60.f), FRotator(0.f, 5.f * (B.Rand(Seed + r * 5) - 0.5f), 0.f), FVector(Sr, Sd * Sr, Sr));
+						B.Box(FVector(Vp.X + 40.f, Vp.Y + Sd * 370.f * Sr / 0.6f, Gr + 150.f), FVector(26.f, 40.f, 170.f));
+					}
+				}
+			}
 			return true;
 		}
 		return false;

@@ -160,6 +160,11 @@ public:
 	void SyncRift(AWRBuildPiece* Changed);
 	/** Another rift chest of this one's clan (or owner) still stands (breaking one then spills nothing). */
 	bool HasOtherRift(const AWRBuildPiece* Piece) const;
+	/** Before they leave the clan: the shared slots stay with the clan's other rift chests, theirs empty (or both would keep
+	 *  the whole lot). True if there was anything to leave. */
+	bool LeaveRift(const FString& Player);
+	/** Just joined a clan with rift chests of its own: what theirs held comes out in a bag, then they share the clan's. */
+	void JoinRift(const FString& Player);
 	/** A machine was changed by a command (on/off, items in): look again now. */
 	void Touch() { bDirty = true; }
 	/** Updraft lifts: Link (the first marks the lift, the second links the pair) and Send (its platform goes over). */

@@ -243,21 +243,121 @@ namespace WRSkyLook
 		}
 	}
 
-	/** A diamond (rokkaku-ish) Kitewright kite: a cedar cross frame, cloth in two faded colours, a bone tube at its foot. */
+	/**
+	 * A Kitewright kite: six-cornered silk bowed back over a cedar cross, sewn from two faded colours with a pale hem and a
+	 * band across its shoulders, a tail with knotted bows. Rotted: the silk ripped through in places, its colours gone, or
+	 * only the frame left. (12-28: it was two flat boards: from below, dark squares against the cloud.)
+	 */
 	inline void SkKite(FBuild& B, const FVector& C, float Size, float Yaw, float Tilt, int32 Var, bool bRotted)
 	{
 		const FRotator R(Tilt, Yaw, 0.f);
-		const FVector Up = R.RotateVector(FVector(0, 0, 1)), Side = R.RotateVector(FVector(0, 1, 0));
-		B.K.Rod(SkCedar(0.8f), C - Up * Size * 0.6f, C + Up * Size * 0.6f, 3.f);
-		B.K.Rod(SkCedar(0.8f), C - Side * Size * 0.45f + Up * Size * 0.15f, C + Side * Size * 0.45f + Up * Size * 0.15f, 3.f);
-		if (!bRotted || B.Rand(Var) > 0.4f)
+		const FVector Fw = R.RotateVector(FVector(1, 0, 0)), Up = R.RotateVector(FVector(0, 0, 1)), Side = R.RotateVector(FVector(0, 1, 0));
+		const float Rod = FMath::Max(1.6f, Size * 0.012f), Bow = Size * 0.13f;
+		// (half its width at a height, -0.6..0.6 of its size: a point at each end, straight sides between hip and shoulder)
+		const auto Half = [](float V) { return 0.45f * FMath::Clamp(V > 0.24f ? (0.6f - V) / 0.36f : V < -0.22f ? (V + 0.6f) / 0.38f : 1.f, 0.f, 1.f); };
+		const auto At = [&](float U, float V)   // U -1..1 across, V up; the silk bellies between the sticks
 		{
-			for (int32 h = 0; h < 2; ++h)
+			const float X = U * Half(V);
+			const float Back = Bow * FMath::Square(X / 0.45f) + Size * 0.03f * FMath::Sin(PI * FMath::Abs(U)) * (1.f - FMath::Abs(V));
+			return C + Side * (X * Size) + Up * (V * Size) + Fw * Back;
+		};
+		B.K.Rod(SkCedar(0.8f), C - Up * Size * 0.62f, C + Up * Size * 0.62f, Rod);
+		for (const float V : { 0.24f, -0.22f })
+		{
+			for (int32 s = 0; s < 6; ++s) B.K.Rod(SkCedar(0.8f), At(-1.f + s / 3.f, V), At(-1.f + (s + 1) / 3.f, V), Rod * 0.8f);
+		}
+		if (B.bServer || (bRotted && B.Rand(Var) < 0.25f)) return;
+		const FLinearColor A = SkCloth(Var, bRotted ? 0.62f : 1.f).Color, D = SkCloth(Var + 2, bRotted ? 0.62f : 1.f).Color, Pale = SkCloth(1, bRotted ? 0.6f : 0.95f).Color;
+		constexpr int32 NU = 8, NV = 10;
+		const FVector2D Uv(0.f, 0.f);
+		const auto Cloth = [&](const FVector& P0, const FVector& P1, const FVector& P2, const FLinearColor& Col)
+		{
+			// (the sun shines through it: seen from below it glows in its own colours)
+			const FColor Dyed = FWRToolMesh::Pack(Col, 0.85f);
+			B.MC.Tri(P0, P1, P2, Dyed, Uv, Uv, Uv);
+			B.MC.Tri(P0, P2, P1, Dyed, Uv, Uv, Uv);
+		};
+		for (int32 v = 0; v < NV; ++v)
+		{
+			for (int32 u = 0; u < NU; ++u)
 			{
-				const FVector Mid = C + Side * Size * 0.22f * (h ? 1.f : -1.f) + Up * Size * 0.05f;
-				B.K.Add(SkCloth(Var + h * 2, bRotted ? 0.65f : 0.95f), FVector(1.5f, Size * 0.44f, Size * (bRotted ? 0.6f : 1.05f)), Mid, R);
+				const float V0 = -0.6f + 1.2f * v / NV, V1 = -0.6f + 1.2f * (v + 1) / NV, U0 = -1.f + 2.f * u / NU, U1 = -1.f + 2.f * (u + 1) / NU;
+				const float Vm = (V0 + V1) * 0.5f, Um = (U0 + U1) * 0.5f;
+				const bool bHem = u == 0 || u == NU - 1 || v == 0 || v == NV - 1;
+				if (bRotted)
+				{
+					// Ripped from its lower edge up, and a hole or two.
+					const float N = B.Rand(Var * 131 + u * 17 + v * 7), Rip = B.Rand(Var * 53 + u * 5);
+					if (N < 0.10f || Vm < -0.6f + 0.55f * Rip * Rip || (bHem && N < 0.3f)) continue;
+				}
+				FLinearColor Col = FMath::Abs(Vm - 0.18f) < 0.07f || bHem ? Pale : (Um < 0.f) == (Vm < 0.f) ? A : D;
+				Col *= 0.9f + 0.18f * B.Rand(Var * 71 + u * 3 + v * 29);
+				const FVector P00 = At(U0, V0), P10 = At(U1, V0), P01 = At(U0, V1), P11 = At(U1, V1);
+				if (Half(V1) > 0.001f) Cloth(P00, P11, P01, Col);
+				if (Half(V0) > 0.001f) Cloth(P00, P10, P11, Col);
 			}
 		}
+		// The tail: a cord curling downwind and down, a bow of cloth every so often.
+		const FVector Wind = FVector(Fw.X, Fw.Y, 0.f).GetSafeNormal();
+		const float Long = Size * (bRotted ? 0.9f : 2.2f);
+		FVector Prev = C - Up * Size * 0.6f;
+		const int32 Links = 9;
+		for (int32 k = 1; k <= Links; ++k)
+		{
+			const float T = float(k) / Links;
+			const FVector P = C - Up * Size * 0.6f + Wind * (Long * 0.55f * T) - FVector(0, 0, Long * (0.85f * T - 0.2f * T * T)) + FVector::CrossProduct(Wind, FVector::UpVector) * (Size * 0.14f * FMath::Sin(T * 7.f + Var));
+			B.K.Rod(SkRope(), Prev, P, FMath::Max(0.5f, Size * 0.004f));
+			if (k % 2 == 0 && !(bRotted && B.Rand(Var * 7 + k) < 0.5f))
+			{
+				const FLinearColor Col = SkCloth(Var + k, bRotted ? 0.6f : 1.f).Color;
+				const FVector Ac = FVector::CrossProduct(Wind, FVector::UpVector).RotateAngleAxis(50.f * FMath::Sin(k * 2.1f + Var), FVector::UpVector);
+				const float W = Size * 0.13f, H = Size * 0.055f;
+				for (const float S : { -1.f, 1.f }) Cloth(P, P + Ac * (S * W) + FVector(0, 0, H), P + Ac * (S * W) - FVector(0, 0, H), Col);
+			}
+			Prev = P;
+		}
+	}
+
+	/** A Windmane's skull lying on its jaw, its nose along Yaw, about 60 cm long (S 1): braincase and muzzle, the sockets, the
+	 *  nose's slot, cheek teeth, a pair of horns swept back. (12-28: it was a ball with two spikes.) */
+	inline void SkBeastSkull(FBuild& B, const FVector& At, float Yaw, float S, int32 Salt)
+	{
+		if (B.bServer) return;
+		const FRotator R(-4.f + 10.f * (B.Rand(Salt) - 0.5f), Yaw, 24.f * (B.Rand(Salt + 1) - 0.5f));
+		const auto P = [&](float X, float Y, float Z) { return At + R.RotateVector(FVector(X, Y, Z) * S); };
+		const auto D = [&](float X, float Y, float Z) { return R.RotateVector(FVector(X, Y, Z)).GetSafeNormal(); };
+		const auto Pr = [S](float T, float Y, float Z) { return FVector(T, Y * S, Z * S); };
+		const FLinearColor Bone = SkBoneC() * (0.85f + 0.2f * B.Rand(Salt + 2)), Dark = SkBoneC() * 0.10f;
+		const bool bWas = B.M.bProfileNormals;
+		B.M.bProfileNormals = true;
+		// The braincase running down into the long muzzle; the brow over it; the two halves of the jaw under it.
+		B.M.Lathe(P(-20.f, 0, 17.f), D(1, 0, -0.10f), 62.f * S, { Pr(0.f, 3.f, 3.f), Pr(0.05f, 8.f, 8.f), Pr(0.18f, 11.f, 11.f), Pr(0.34f, 11.5f, 11.f), Pr(0.48f, 8.f, 9.f),
+			Pr(0.68f, 5.6f, 7.f), Pr(0.88f, 5.2f, 5.f), Pr(0.97f, 4.4f, 3.4f), Pr(1.f, 1.f, 1.f) }, 12, Bone, 0.75f);
+		B.M.Lathe(P(-2.f, -13.f, 23.f), D(0, 1, 0), 26.f * S, { Pr(0.f, 1.f, 1.f), Pr(0.2f, 4.f, 3.2f), Pr(0.5f, 4.6f, 3.4f), Pr(0.8f, 4.f, 3.2f), Pr(1.f, 1.f, 1.f) }, 8, Bone, 0.75f);
+		for (const float Y : { -1.f, 1.f })
+		{
+			B.M.Lathe(P(-10.f, Y * 8.5f, 8.f), D(1, -Y * 0.10f, -0.07f), 48.f * S, { Pr(0.f, 1.2f, 4.f), Pr(0.15f, 1.7f, 5.5f), Pr(0.4f, 1.5f, 3.4f), Pr(0.8f, 1.4f, 2.2f), Pr(1.f, 1.f, 1.f) }, 8, Bone * 0.94f, 0.8f);
+			// The cheekbone's bar under the socket, and the socket.
+			B.M.Lathe(P(-8.f, Y * 11.5f, 15.f), D(1, -Y * 0.22f, -0.05f), 24.f * S, { Pr(0.f, 1.f, 1.f), Pr(0.3f, 1.8f, 2.4f), Pr(0.75f, 1.8f, 2.6f), Pr(1.f, 1.f, 1.f) }, 6, Bone, 0.75f);
+			B.M.Lathe(P(5.f, Y * 6.f, 19.5f), D(0.12f, Y, 0.12f), 5.6f * S, { Pr(0.f, 4.4f, 4.4f), Pr(0.9f, 4.2f, 4.2f), Pr(1.f, 3.6f, 3.6f) }, 10, Dark, 0.95f);
+			B.M.Lathe(P(33.f, Y * 1.6f, 17.6f), D(0.95f, Y * 0.12f, -0.22f), 8.f * S, { Pr(0.f, 0.6f, 0.6f), Pr(0.4f, 1.5f, 1.3f), Pr(1.f, 0.8f, 0.8f) }, 6, Dark, 0.95f);
+			for (int32 k = 0; k < 6; ++k) B.M.Lathe(P(10.f + k * 3.2f, Y * (6.2f - k * 0.3f), 11.8f - k * 0.3f), D(0, 0, -1), 3.4f * S, { Pr(0.f, 1.2f, 1.4f), Pr(1.f, 0.9f, 1.1f) }, 5, Bone * 1.06f, 0.5f);
+			// The horn: out, back and up at its end, ringed near its root.
+			FVector H = P(-9.f, Y * 7.5f, 26.f);
+			FVector Dir(-0.35f, Y * 0.62f, 0.7f);
+			const int32 Segs = 9;
+			for (int32 s = 0; s < Segs; ++s)
+			{
+				const float T0 = float(s) / Segs, T1 = float(s + 1) / Segs, L = 7.2f * S;
+				const FVector Dw = D(Dir.X, Dir.Y, Dir.Z);
+				const float R0 = FMath::Lerp(3.6f, 0.4f, T0) * S * (s % 2 && s < 6 ? 1.08f : 1.f), R1 = FMath::Lerp(3.6f, 0.4f, T1) * S;
+				B.M.Lathe(H - Dw * 0.5f * S, Dw, L + 1.f * S, { FVector(0.f, R0, R0), FVector(1.f, R1, R1) }, 7, SkSRGB(0x5E, 0x54, 0x46) * FMath::Lerp(0.55f, 0.95f, T0), 0.6f);
+				H += Dw * L;
+				Dir += FVector(-0.20f, -Y * 0.02f, s < 5 ? -0.12f : 0.16f);
+				Dir.Normalize();
+			}
+		}
+		B.M.bProfileNormals = bWas;
 	}
 
 	/** A brazier on a stone foot: a bronze bowl, its fire lit at night (a real light near the viewer). */

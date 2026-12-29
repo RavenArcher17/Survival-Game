@@ -888,6 +888,15 @@ void WRReport::HostReceive(APlayerController* From, int32 Id, int32 Part, int32 
 	const FString Stamp = FDateTime::Now().ToString(TEXT("%Y-%m-%d_%H-%M-%S"));
 	const FString Name = FString::Printf(TEXT("%s_%s_from-client"), *Stamp, *Safe(Player));
 	IFileManager::Get().MakeDirectory(*ReportsDir(), true);
+	// (nobody fills the host's disk: past this many from others waiting there, no more)
+	TArray<FString> Waiting;
+	IFileManager::Get().FindFiles(Waiting, *(ReportsDir() / TEXT("*_from-client.json")), true, false);
+	if (Waiting.Num() >= 300)
+	{
+		UE_LOG(LogWildreach, Warning, TEXT("REPORT from %s not kept: %d from players are waiting in %s"), *Player, Waiting.Num(), *ReportsDir());
+		FromClients.Remove(Key);
+		return;
+	}
 	FFileHelper::SaveArrayToFile(A->Json, *(ReportsDir() / (Name + TEXT(".json"))));
 	if (A->Jpeg.Num() > 0) FFileHelper::SaveArrayToFile(A->Jpeg, *(ReportsDir() / (Name + TEXT(".jpg"))));
 	FromClients.Remove(Key);

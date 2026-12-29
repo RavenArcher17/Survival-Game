@@ -26,11 +26,11 @@ struct WILDREACH_API FWRToolMesh
 	/** Lathe's normals lean with the profile's slope (a dome's, a cap's, a bulb's: lit as the surface they are). Off, they
 	 *  lie square to the axis (every turned part lit as a cylinder: the tools and props drawn so far). */
 	bool bProfileNormals = false;
+	/** Added to V of what is built next: how M_HeldWeapon takes it (0 plain, 10 metal, 20 glowing; WRWeaponMesh). */
+	float Finish = 0.f;
 
 	/** What to build: "hatchet" / "pick" / "rod" (Kind), crude or stone (bCrude), its head colour (linear). */
 	static FWRToolMesh Tool(FName Kind, bool bCrude, const FLinearColor& Head, float Length, float Back, float Thick, float HeadScale);
-	/** A weapon of a class beyond the sword (dagger, spear, greatsword, great_hammer, scythe) in its metal. */
-	static FWRToolMesh Weapon(FName Class, const FLinearColor& Metal, float Scale = 1.f);
 	/** The fishing float, centred on its waterline: the red cap up +Z. */
 	static FWRToolMesh Float();
 	/** The hand torch (WRSurvival): an ash haft from the fist (0) up +X, a pitch-soaked rag head bound with cord, its

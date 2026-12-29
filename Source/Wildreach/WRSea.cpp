@@ -260,7 +260,7 @@ namespace WRSeaDetail
 		}
 		for (TActorIterator<AWRSea> It(World); It; ++It)
 		{
-			It->SetMaterialScalar(FName(*Args[0]), FCString::Atof(*Args[1]));
+			It->SetMaterialScalar(FName(*Args[0]), WRNumber(Args[1]));
 		}
 	}
 	/** wr.SeaColour <material colour> r g b (sRGB 0-255): one of the sea material's colours live. */

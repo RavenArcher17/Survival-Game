@@ -1188,7 +1188,7 @@ void AWRHollowRoot::BuildRoom(int32 Index, bool bDraw)
 	const FVector Ax = Yaw.Vector(), Ay = FRotator(0.f, R.Yaw + 90.f, 0.f).Vector();
 	const auto At = [&](float LX, float LY, float Lift) { return Floor(W, R.World(FVector2D(LX, LY)), R.Floor) + FVector(0, 0, Lift); };
 	FWRToolMesh M, G, Amb;   // M bark/bone/clay, G foxfire green, Amb amber sap
-	FRandomStream Rs(int32(GetTypeHash(R.Id)) & 0x7fffffff);
+	FRandomStream Rs(int32(GetTypeHash(R.Id.ToString())) & 0x7fffffff);
 
 	if (!bOpen)
 	{
@@ -1689,8 +1689,25 @@ void AWRHollowRoot::BuildGlows(bool bDraw)
 		else if (S.Kind == TEXT("glowworm"))
 		{
 			// Hung from a root bracket 2.5 m up (an overhang's lip, a bank's root).
-			const FVector Top = S.At + FVector(0, 0, Tn(TEXT("curtainLift"), 250.f));
-			const FVector Dir = FRotator(0.f, S.Yaw, 0.f).Vector();
+			FVector Top = S.At + FVector(0, 0, Tn(TEXT("curtainLift"), 250.f));
+			FVector Dir = FRotator(0.f, S.Yaw, 0.f).Vector();
+			if (WRLand::OwnLandMap() && !WRForestHollowContains(Top) && WRLand::CaveAir(S.At) > 0.5f)
+			{
+				// (12-28: on the round island's open ground the bracket hung in the air, metres off the scarp) Grown out of
+				// the nearest rock at its height, the curtain a stride before it; with no rock near, none.
+				const auto Rock = [](const FVector& P) { float Z = 0.f; return WRLand::GroundUnder(P, Z) && Z > P.Z + 60.f; };
+				float Best = 900.f;
+				FVector In = FVector::ZeroVector;
+				if (Rock(Top)) Top += FVector(0, 0, 200.f);
+				for (int32 a = 0; a < 24 && !Rock(Top); ++a)
+				{
+					const FVector D2 = FRotator(0.f, a * 15.f, 0.f).Vector();
+					for (float X = 40.f; X < Best; X += 30.f) if (Rock(Top + D2 * X)) { Best = X; In = D2; break; }
+				}
+				if (In.IsNearlyZero()) continue;
+				Top += In * (Best - 110.f);
+				Dir = In;
+			}
 			Root(M, { Top + Dir * 160.f + FVector(0, 0, 30.f), Top + FVector(0, 0, 8.f), Top - Dir * 60.f }, 14.f, 6.f, RootBark);
 			Curtains.Add(MakeCurtain(this, Top, FMath::Max(80.f, S.R * 0.5f), 300 + n));
 			CurtainPhase.Add(n * 0.37f);

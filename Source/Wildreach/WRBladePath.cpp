@@ -28,6 +28,23 @@ FWRBladePaths& FWRBladePaths::Get()
 	return Instance;
 }
 
+FVector FWRBladePaths::GripIn(const USkeletalMesh* Mesh, FName Hand)
+{
+	if (!Mesh) return FVector::ZeroVector;
+	const FReferenceSkeleton& Ref = Mesh->GetRefSkeleton();
+	const FString Side = Hand.ToString().Right(2);
+	const int32 H = Ref.FindBoneIndex(Hand);
+	const auto Index = [&](const TCHAR* Finger) { return Ref.FindBoneIndex(FName(*(FString(Finger) + Side))); };
+	const int32 I1 = Index(TEXT("index_01")), P1 = Index(TEXT("pinky_01")), M1 = Index(TEXT("middle_01")), M2 = Index(TEXT("middle_02")), M3 = Index(TEXT("middle_03"));
+	if (H == INDEX_NONE || I1 == INDEX_NONE || P1 == INDEX_NONE || M1 == INDEX_NONE || M2 == INDEX_NONE || M3 == INDEX_NONE) return FVector::ZeroVector;
+	const FTransform HandCS = FAnimationRuntime::GetComponentSpaceTransformRefPose(Ref, H);
+	const auto At = [&](int32 B) { return HandCS.InverseTransformPosition(FAnimationRuntime::GetComponentSpaceTransformRefPose(Ref, B).GetLocation()); };
+	const FVector A = (At(M2) - At(M1)).GetSafeNormal(), B = (At(M3) - At(M2)).GetSafeNormal(), Across = (At(I1) - At(P1)).GetSafeNormal();
+	const FVector Palm = FVector::VectorPlaneProject(B - A * (B | A), Across).GetSafeNormal();   // the way the reference fingers already bend
+	const FWRTuning& T = FWRTuning::Get();
+	return (At(I1) + At(P1)) * 0.5 + A * T.Num(TEXT("anim.grip.holdForward"), 0.7f) + Palm * T.Num(TEXT("anim.grip.holdPalm"), 2.7f);
+}
+
 FTransform FWRBladePaths::FistFrameOf(const USkeletalMesh* Mesh, FName SocketName)
 {
 	// The weapon socket's own frame: X out of the fist (index side); Y turned toward the fingers (the knuckles' way).
@@ -52,7 +69,10 @@ FTransform FWRBladePaths::FistFrameOf(const USkeletalMesh* Mesh, FName SocketNam
 	{
 		Y = FVector::YAxisVector;
 	}
-	return FTransform(FQuat(FRotationMatrix::MakeFromXY(FVector::XAxisVector, Y)), FVector::ZeroVector);
+	// (12-28) The socket itself sits back by the wrist: a sword drawn there lay across the heel of the hand, the fingers
+	// closed on air.
+	const FVector Hold = SocketCS.InverseTransformPosition(FAnimationRuntime::GetComponentSpaceTransformRefPose(Ref, Bone).TransformPosition(GripIn(Mesh, Socket->BoneName)));
+	return FTransform(FQuat(FRotationMatrix::MakeFromXY(FVector::XAxisVector, Y)), Hold);
 }
 
 bool FWRBladePaths::Build(FName Sex, FName Key, int32 Variant, FPath& Out) const

@@ -21,7 +21,7 @@ function Local2([double]$lx, [double]$ly) { '{0:0} {1:0}' -f ($X2 + $lx * $c30 -
 
 # (wait 20: a joining client builds every land's ground at a few frames a second, and the server's teleport reaches its
 # view of the survivor only seconds later; before, the free ghosts showed at the camp it woke in, in its safe zone.)
-$cmds = @('WRBotPause 1', 'wait 20', 'WRGive wood 2000', 'WRGive stone 500', 'WRGive hide 50', 'WRGive fiber 50', 'WRGive copper_ore 20', 'WRGive copper_ingot 20', 'WRView fp',
+$cmds = @('WRBotPause 1', 'wait 3', 'waitready 120', 'wait 3', 'WRGive wood 2000', 'WRGive stone 500', 'WRGive hide 50', 'WRGive fiber 50', 'WRGive copper_ore 20', 'WRGive copper_ingot 20', 'WRView fp',
 	# Free, on open ground: it faces the way you look; the rotate key and the wheel turn it from there.
 	'WRSay phase-free', 'WRSnap off', "WRTeleport $($X - 500) $Y", 'wait 2', 'WRLook 0 -30', 'WRGhost bed', 'wait 1', 'WRGhostInfo',
 	'WRLook 40 -30', 'wait 0.4', 'WRGhostInfo', 'WRLook 123 -30', 'wait 0.4', 'WRGhostInfo',
@@ -47,10 +47,10 @@ $cmds = @('WRBotPause 1', 'wait 20', 'WRGive wood 2000', 'WRGive stone 500', 'WR
 	'WRGhost wood_foundation', "WRLookAt $(Local2 -400 0) $($Z2 + 60)", 'wait 0.6', 'WRGhostPlace', 'wait 1',
 	'WRSay buildaim-done', 'wait 1') -join '|'
 
-$s = Start-Process $ue -ArgumentList "`"$project`" /Game/Maps/L_Island -server -nullrhi -wrworld=buildaimtest -wrstore=json -wrdefaultpreset=playtest -wrtune=wildlife.enabled:0 -unattended -nosound -port=$Port -abslog=`"$out\server.log`"" -PassThru -WindowStyle Hidden
+$s = Start-Process $ue -ArgumentList "`"$project`" /Game/Maps/L_Island -server -wrtests -nullrhi -wrworld=buildaimtest -wrstore=json -wrdefaultpreset=playtest -wrtune=wildlife.enabled:0 -unattended -nosound -port=$Port -abslog=`"$out\server.log`"" -PassThru -WindowStyle Hidden
 Start-Sleep -Seconds 30
 $c = Start-Process $ue -ArgumentList "`"$project`" 127.0.0.1:$($Port)?Path=fire?WRName=Placer -game -nullrhi -unattended -nosound -wrbot `"-ExecCmds=t.MaxFPS 60`" `"-wrbotcmds=$cmds`" -abslog=`"$out\client.log`"" -PassThru -WindowStyle Hidden
-$deadline = (Get-Date).AddSeconds(160)
+$deadline = (Get-Date).AddSeconds(220)
 while ((Get-Date) -lt $deadline -and -not (Select-String -Path "$out\server.log" -Pattern 'CHAT .*buildaim-done' -Quiet)) { Start-Sleep -Seconds 3 }
 Start-Sleep -Seconds 2
 foreach ($p in $c, $s) { if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force } }

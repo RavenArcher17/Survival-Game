@@ -1402,7 +1402,7 @@ FString FWRSiege::Command(AWRPlayerController* PC, const TArray<FString>& Args)
 	if (Sub == TEXT("leave")) { On->ServerLeave(Who); return FString(); }
 	if (Sub == TEXT("move")) { On->ServerMove(Who, FCString::Atoi(*Arg(1)), FCString::Atoi(*Arg(2))); return FString(); }
 	if (Sub == TEXT("act")) { On->ServerAct(Who, FCString::Atoi(*Arg(1)) != 0); return FString(); }
-	if (Sub == TEXT("aim")) { On->ServerAim(Who, FCString::Atof(*Arg(1)), FCString::Atof(*Arg(2))); return FString(); }
+	if (Sub == TEXT("aim")) { On->ServerAim(Who, WRNumber(Arg(1)), WRNumber(Arg(2))); return FString(); }
 	if (Sub == TEXT("packbegin")) return On->ServerPackBegin(Who);
 	if (Sub == TEXT("pack")) return On->ServerPack(Who);
 	if (Sub == TEXT("packcancel")) { On->ServerPackCancel(Who); return FString(); }

@@ -29,7 +29,7 @@ if ($Scenario -eq 'pve') {
 
 $procs = @()
 $serverLog = Join-Path $out 'server.log'
-$procs += Start-Process $ue -ArgumentList "`"$project`" $Map -server -nullrhi -unattended -nosound -port=$Port -wrworld=mptest -wrstore=json -wrdefaultpreset=playtest -wrpreset=pvp_standard `"-ExecCmds=p.NetShowCorrections 1`" `"-LogCmds=LogWildreach Verbose`" -abslog=`"$serverLog`"" -PassThru -WindowStyle Hidden
+$procs += Start-Process $ue -ArgumentList "`"$project`" $Map -server -wrtests -nullrhi -unattended -nosound -port=$Port -wrworld=mptest -wrstore=json -wrdefaultpreset=playtest -wrpreset=pvp_standard `"-ExecCmds=p.NetShowCorrections 1`" `"-LogCmds=LogWildreach Verbose`" -abslog=`"$serverLog`"" -PassThru -WindowStyle Hidden
 Start-Sleep -Seconds 20
 foreach ($b in $bots) {
 	$log = Join-Path $out "$($b.Name).log"
@@ -84,15 +84,24 @@ Check "path abilities are granted" ($n.applies -ge 2) "$($n.applies) applies"
 # Knockback, staggers and the 80 ms lag bot give a few dozen corrections a run (13-56 seen before 0.8); a broken sync gives
 # hundreds. Since 0.8's combat a backstab's warp and a swing's step-in aim at where each machine sees the target, 80 ms
 # apart, and each mismatch is corrected for several server frames running (9-16 lines). So the mismatches are counted as
-# bursts (a character's corrections under 0.4 s apart), a third of the seconds at most, and the lines twice the seconds.
-$bursts = 0; $lastAt = @{}
-foreach ($m in @(Select-String -Path $serverLog -Pattern '^\[[\d.]+-(\d+)\.(\d+)\.(\d+):(\d+)\].*\*\*\* Server: Error for (\S+)' -ErrorAction SilentlyContinue)) {
+# bursts (a character's corrections under 0.4 s apart). A blow, a stagger and its end reach the player's own machine a
+# moment after the server has already moved or stopped them, so the burst right after one (0.7 s) is how it should work,
+# and how many there are is only how often the bot was hit: those are told apart and not counted (12-28). Of the rest, a
+# quarter of the seconds at most, and the lines twice the seconds.
+$bursts = 0; $lines = 0; $knocks = 0; $lastAt = @{}; $knockAt = @{}; $byKnock = @{}
+foreach ($m in @(Select-String -Path $serverLog -Pattern '^\[[\d.]+-(\d+)\.(\d+)\.(\d+):(\d+)\].*(?:\*\*\* Server: Error for (\S+)|COMBAT \S+ -> (WRCharacter_\d+) .*result=(?:hit|guardbroken|blocked)|STATUS (WRCharacter_\d+) [+-]Status\.(?:Staggered|Frozen))' -ErrorAction SilentlyContinue)) {
 	$g = $m.Matches[0].Groups
 	$at = [int]$g[1].Value * 3600 + [int]$g[2].Value * 60 + [int]$g[3].Value + [int]$g[4].Value / 1000
-	if (-not $lastAt.ContainsKey($g[5].Value) -or $at - $lastAt[$g[5].Value] -gt 0.4) { $bursts++ }
-	$lastAt[$g[5].Value] = $at
+	if (-not $g[5].Success) { $knockAt[$g[6].Value + $g[7].Value] = $at; continue }
+	$who = $g[5].Value
+	if (-not $lastAt.ContainsKey($who) -or $at - $lastAt[$who] -gt 0.4) {
+		$byKnock[$who] = $knockAt.ContainsKey($who) -and $at - $knockAt[$who] -le 0.7
+		if ($byKnock[$who]) { $knocks++ } else { $bursts++ }
+	}
+	if (-not $byKnock[$who]) { $lines++ }
+	$lastAt[$who] = $at
 }
-Check "movement stays in sync (no saved-move overflow, few corrections)" ($n.overflow -eq 0 -and $bursts -le $Seconds / 3 -and $n.corrections -le 2 * $Seconds) "$($n.corrections) corrections in $bursts bursts, $($n.overflow) overflows"
+Check "movement stays in sync (no saved-move overflow, few corrections)" ($n.overflow -eq 0 -and $bursts -le $Seconds / 4 -and $lines -le 2 * $Seconds) "$lines corrections in $bursts bursts, and $knocks right after a blow or a stagger, $($n.overflow) overflows"
 $logs = @($serverLog) + @($bots | ForEach-Object { Join-Path $out "$($_.Name).log" })
 $errors = @(Select-String -Path $logs -Pattern 'Error:|Ensure condition failed|Accessed None|Fatal error' -ErrorAction SilentlyContinue)
 # The engine's Dataflow plugin logs a struct warning as an error on some starts: not the game's.

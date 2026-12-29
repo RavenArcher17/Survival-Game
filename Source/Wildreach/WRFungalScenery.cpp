@@ -152,7 +152,7 @@ namespace WRFungalSurf
 	{
 		const FData::FSite* S = SiteOf(A);
 		if (!S) return;
-		const int32 Sd = int32(GetTypeHash(A->SiteId) % 997u);
+		const int32 Sd = int32(GetTypeHash(A->SiteId.ToString()) % 997u);
 		// The camp on the rim of its sinkhole (the bowl glows at night: a cap meadow in its floor), facing the cove's gully.
 		Fire(F, F.B.At(0.f, 0.f), Sd);
 		// A driftwood lean-to with sailcloth over it, a sea chest, a water skin on a post.
@@ -160,7 +160,7 @@ namespace WRFungalSurf
 		F.B.K.Rod(Drift(), Le, Le + FVector(0, 0, 210.f), 9.f);
 		F.B.K.Rod(Drift(), Le + FVector(0, 300.f, 0.f), Le + FVector(0, 300.f, 210.f), 9.f);
 		F.B.K.Rod(Drift(), Le + FVector(0, 0, 210.f), Le + FVector(0, 300.f, 210.f), 8.f);
-		F.B.K.Add(Sailcloth(), FVector(240.f, 330.f, 3.f), Le + FVector(-100.f, 150.f, 120.f), FRotator(-52.f, 0.f, 0.f));
+		F.B.K.Hang(Sailcloth(), FVector(240.f, 330.f, 3.f), Le + FVector(-100.f, 150.f, 120.f), FRotator(-52.f, 0.f, 0.f), 15.f);
 		F.B.K.Add(Timber(0.9f), FVector(90.f, 54.f, 50.f), F.B.At(-160.f, -150.f, 25.f), FRotator(0.f, 20.f, 0.f));
 		F.B.K.Add(Bronze(0.7f), FVector(92.f, 6.f, 6.f), F.B.At(-160.f, -150.f, 50.f), FRotator(0.f, 20.f, 0.f));
 		F.B.Box(F.B.At(-160.f, -150.f, 25.f), FVector(45.f, 27.f, 25.f), FRotator(0.f, 20.f, 0.f));
@@ -320,26 +320,40 @@ namespace WRFungalSurf
 		const FData& D = FData::Get();
 		const float H = 9000.f, StemR = 450.f, CapR = 3000.f;
 		const FVector Base(0.f, 0.f, -60.f);
-		F.B.M.Lathe(Base, FVector::UpVector, H, { FVector(0.f, StemR * 2.1f, StemR * 2.1f), FVector(0.04f, StemR * 1.45f, StemR * 1.45f), FVector(0.12f, StemR * 1.1f, StemR * 1.1f), FVector(0.5f, StemR, StemR), FVector(0.86f, StemR * 0.92f, StemR * 0.92f), FVector(0.97f, StemR * 1.3f, StemR * 1.3f), FVector(1.f, StemR * 1.7f, StemR * 1.7f) }, 28, Rgb(226, 206, 160) * 0.6f, 0.75f, 0.04f, 7.f);
+		WRMushroom::FStipeDef S;
+		S.Foot = Base;
+		S.H = H;
+		S.R = StemR;
+		S.Bulb = 2.1f;
+		S.Flare = 1.7f;
+		S.Colour = Rgb(226, 206, 160) * 0.6f;
+		S.Soil = Rgb(120, 96, 66) * 0.42f;
+		S.Seed = 7;
+		WRMushroom::Stipe(F.Skin, S);
 		for (int32 f = 0; f < 9; ++f)
 		{
 			const float Ang = 2.f * PI * (f + 0.3f * FgH(9, f)) / 9.f;
 			const FVector Dir(FMath::Cos(Ang), FMath::Sin(Ang), 0.f);
 			TArray<FVector> Root;
 			for (int32 k = 0; k <= 6; ++k) { const float T = k / 6.f; Root.Add(Dir * (StemR * 0.8f + T * StemR * 3.2f) + FVector(0, 0, 900.f * FMath::Square(1.f - T) - 80.f)); }
-			F.B.M.Tube(Root, StemR * 0.32f, 9, Rgb(200, 176, 128) * 0.55f, 0.8f);
+			F.Skin.Tube(Root, StemR * 0.32f, 12, Rgb(200, 176, 128) * 0.5f, 0.1f);
 		}
 		// The cap: honey-gold above, a deep fan of cyan gills below; a torn ring under it.
 		const FVector CapBase = Base + FVector(0, 0, H - 600.f);
-		F.B.M.Lathe(CapBase, FVector::UpVector, 1700.f, { FVector(0.f, CapR, CapR), FVector(0.25f, CapR * 0.95f, CapR * 0.95f), FVector(0.6f, CapR * 0.66f, CapR * 0.66f), FVector(0.88f, CapR * 0.3f, CapR * 0.3f), FVector(1.f, 10.f, 10.f) }, 40, Rgb(214, 162, 72) * 0.6f, 0.7f);
-		F.Glow.Lathe(CapBase - FVector(0, 0, 420.f), FVector::UpVector, 440.f, { FVector(0.f, StemR * 1.6f, StemR * 1.6f), FVector(0.55f, CapR * 0.62f, CapR * 0.62f), FVector(1.f, CapR * 0.97f, CapR * 0.97f) }, 40, CyanC(), 0.95f);
-		for (int32 g = 0; g < 72; ++g)
-		{
-			const float Ang = 2.f * PI * g / 72.f;
-			const FVector Dir(FMath::Cos(Ang), FMath::Sin(Ang), 0.f);
-			F.Glow.Lathe(CapBase - FVector(0, 0, 300.f) + Dir * StemR * 1.7f, Dir, CapR * 0.9f, { FVector(0.f, 6.f, 160.f), FVector(1.f, 4.f, 30.f) }, 4, CyanC() * 0.9f, 1.f);
-		}
-		F.B.M.Lathe(Base + FVector(0, 0, H * 0.78f), FVector::UpVector, 500.f, { FVector(0.f, StemR * 1.02f, StemR * 1.02f), FVector(0.3f, StemR * 2.2f, StemR * 2.2f), FVector(1.f, StemR * 1.05f, StemR * 1.05f) }, 24, Rgb(236, 226, 206) * 0.6f, 0.9f);
+		WRMushroom::FCapDef C;
+		C.At = CapBase;
+		C.R = CapR;
+		C.H = 1700.f;
+		C.Top = Rgb(214, 162, 72) * 0.6f;
+		C.Centre = Rgb(140, 84, 36) * 0.5f;
+		C.Rim = Rgb(236, 206, 140) * 0.6f;
+		C.Fleck = Rgb(120, 76, 36) * 0.5f;
+		C.Flecks = 0.5f;
+		C.Wave = 0.05f;
+		C.Seed = 91;
+		WRMushroom::Cap(F.Skin, C);
+		WRMushroom::Gills(F.Glow, C, StemR * 1.6f, CyanC(), 1.f, 0.16f);
+		WRMushroom::Skirt(F.Skin, Base + FVector(0, 0, H * 0.8f), FVector::UpVector, StemR, StemR * 1.6f, 2.3f, Rgb(236, 226, 206) * 0.6f, 17);
 		F.B.SegBox(Base, Base + FVector(0, 0, H), StemR * 0.9f, StemR * 0.9f);
 		F.B.Lamp(CapBase - FVector(0, 0, 900.f), CyanC(), 60000.f, CapR * 2.6f);
 		F.B.Lamp(CapBase + FVector(0, 0, 1600.f), GoldC(), 30000.f, CapR * 1.8f);
@@ -997,7 +1011,7 @@ namespace WRFungalSurf
 		const FData::FSite* S = SiteOf(A);
 		if (!S) return;
 		const FData::FHall* H = D.FindHall(S->Hall);
-		const int32 Sd = int32(GetTypeHash(A->SiteId) % 997u);
+		const int32 Sd = int32(GetTypeHash(A->SiteId.ToString()) % 997u);
 		const FName How = S->How;
 		// Every descent's waymark: a glow-cap ring at its lip (the Deepfarmer kind).
 		const auto RingAt = [&](float R) { const FVector P = F.B.At(R, 0.f); GlowRing(F, P, Sd); };

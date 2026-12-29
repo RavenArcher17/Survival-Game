@@ -32,6 +32,7 @@
 #include "WRLand.h"
 #include "ProceduralMeshComponent.h"
 #include "WRGroundTrail.h"
+#include "WRFallSheet.h"
 #include "AbilitySystemComponent.h"
 #include "Components/BoxComponent.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
@@ -861,7 +862,7 @@ void AWRStormScenery::Build()
 			K.Rod(Wood(), L + FVector(150.f, Y, 0), L + FVector(0, Y, 220.f), 9.f);
 		}
 		K.Rod(Wood(), L + FVector(0, -170.f, 222.f), L + FVector(0, 170.f, 222.f), 8.f);
-		K.Add(FSurf::Cloth(FLinearColor(0.16f, 0.1f, 0.06f)), FVector(260.f, 320.f, 4.f), L + FVector(-75.f, 0, 112.f), FRotator(56.f, 0.f, 0.f));
+		K.Hang(FSurf::Cloth(FLinearColor(0.16f, 0.1f, 0.06f)), FVector(260.f, 320.f, 4.f), L + FVector(-75.f, 0, 112.f), FRotator(56.f, 0.f, 0.f), 15.f, true);
 		K.Add(FSurf::Cloth(FLinearColor(0.12f, 0.12f, 0.15f)), FVector(70.f, 190.f, 12.f), L + FVector(-60.f, 0, 6.f));
 		for (int32 i = 0; i < 9; ++i) K.Add(Stone(Slate), FVector(24.f, 18.f, 14.f), L + FVector(260.f, 0, 6.f) + FRotator(0.f, 40.f * i, 0.f).Vector() * 55.f, FRotator(0.f, 40.f * i, 0.f));
 		K.Add(Stone(CharBlack), FVector(60.f, 60.f, 5.f), L + FVector(260.f, 0, 3.f));
@@ -999,18 +1000,56 @@ void AWRStormScenery::Build()
 			}
 			if (FallPath.Num() > 1)
 			{
+				// The rock either side of the water, stained verdigris by the copper in it.
 				FWRTrailLook Wet;
-				Wet.Colour = FLinearColor(FColor(34, 70, 64));
+				Wet.Colour = FLinearColor(FColor(46, 104, 92));
 				const float Mix[6] = { 0.f, 0.f, 0.f, 0.f, 0.85f, 0.15f };
 				for (int32 k = 0; k < 6; ++k) Wet.Layers[k] = Mix[k];
-				Wet.Rough = 0.08f;
+				Wet.Rough = 0.25f;
+				Wet.Strength = 0.85f;
 				TArray<FVector2D> Way;
 				for (const FVector2D& P : FallPath) { const FVector W3 = GetActorTransform().TransformPosition(FVector(P.X, P.Y, 0.f)); Way.Add(FVector2D(W3.X, W3.Y)); }
-				WRGroundTrail::Path(this, RootComponent, Way, Width * 0.3f, Wet, 91);
+				WRGroundTrail::Path(this, RootComponent, Way, Width * 0.95f, Wet, 91);
+				// (12-28: with only the wet rock there was no waterfall to see) The water itself: white, streaming down its way
+				// over the rock, three sheets deep, narrow at the lip and wider down the face, thinning out in the bowl.
+				TArray<FVector2D> Fine;
+				for (int32 pass = 0; pass < 2; ++pass)
+				{
+					const TArray<FVector2D> P = pass ? Fine : FallPath;
+					Fine.Reset();
+					Fine.Add(P[0]);
+					for (int32 i = 0; i + 1 < P.Num(); ++i) { Fine.Add(FMath::Lerp(P[i], P[i + 1], 0.25f)); Fine.Add(FMath::Lerp(P[i], P[i + 1], 0.75f)); }
+					Fine.Add(P.Last());
+				}
+				// (from a little way back over the lip)
+				Fine.Insert(Fine[0] - (Fine[1] - Fine[0]).GetSafeNormal() * 500.f, 0);
+				constexpr int32 Cols = 9;
+				TArray<FVector> Sheet;
+				TArray<float> Thick;
+				for (int32 i = 0; i < Fine.Num(); ++i)
+				{
+					const FVector2D D = (Fine[FMath::Min(i + 1, Fine.Num() - 1)] - Fine[FMath::Max(i - 1, 0)]).GetSafeNormal(), Sd(-D.Y, D.X);
+					const float F = float(i) / (Fine.Num() - 1);
+					const float Wide = Width * FMath::Lerp(0.55f, 1.15f, F) * (1.f + 0.12f * FMath::Sin(i * 0.8f));
+					Thick.Add(FMath::SmoothStep(0.f, 0.05f, F) * (1.f - FMath::SmoothStep(0.86f, 1.f, F)));
+					for (int32 c = 0; c < Cols; ++c)
+					{
+						const FVector2D Q = Fine[i] + Sd * (float(c) / (Cols - 1) - 0.5f) * Wide;
+						Sheet.Add(FVector(Q.X, Q.Y, G(Q.X, Q.Y)));
+					}
+				}
+				const FVector2D Way2 = (FallPath.Last() - FallPath[0]).GetSafeNormal();
+				const FVector Face(Way2.X, Way2.Y, 1.f);
+				FWRFallSheet Water;
+				Water.Add(Sheet, Cols, Face, Thick, 2400.f, 0.f, 45.f);
+				Water.Add(Sheet, Cols, Face, Thick, 2000.f, 1.f, 85.f, 0.15f, 0.88f);
+				Water.Add(Sheet, Cols, Face, Thick, 1700.f, 2.f, 130.f, 0.32f, 0.7f);
+				if (UProceduralMeshComponent* W = Water.Finish(this, WRTune(TEXT("storm.copperfallOpacity"), 0.95f))) W->SetCullDistance(0.f);
 			}
 			UE_LOG(LogWildreach, Log, TEXT("STORM copperfall: its water %d steps down from the lip, %.0f m"), FallPath.Num(), FallPath.Num() > 1 ? float(FVector2D::Distance(FallPath[0], FallPath.Last())) / 100.f : 0.f);
 			const FVector2D Foot = FallPath.Last();
 			if (USceneComponent* Spray = WRFx::Attach(RootComponent, TEXT("storm.spray"))) Spray->SetRelativeLocation(FVector(Foot.X, Foot.Y, G(Foot.X, Foot.Y) + 50.f));
+			if (FallPath.Num() > 6) if (USceneComponent* Mid = WRFx::Attach(RootComponent, TEXT("storm.spray"), NAME_None, 0.6f)) { const FVector2D M = FallPath[FallPath.Num() * 2 / 3]; Mid->SetRelativeLocation(FVector(M.X, M.Y, G(M.X, M.Y) + 80.f)); }
 		}
 		else if (!bServer)
 		{
@@ -1062,22 +1101,35 @@ void AWRStormScenery::Build()
 		// L8: the 400 m groove of fused glass down the granite slab where the Great Storm always strikes first; it holds
 		// a violet glow for 2 game hours after any storm (UWRStormWorld wakes StormGlow).
 		const FVector A = T.InverseTransformPosition(FVector(Extra.X, Extra.Y, 0.f)), B = T.InverseTransformPosition(FVector(Extra2.X, Extra2.Y, 0.f));
-		const int32 N = FMath::Max(2, FMath::RoundToInt(FVector::Dist2D(A, B) / 450.f));
+		const int32 N = FMath::Max(2, FMath::RoundToInt(FVector::Dist2D(A, B) / 210.f));
 		// Down the groove from its top to its foot (the Old Island's ran due +Y; a map file's turns with the map), its
 		// waver and the burn ferns off to the side across it.
 		const bool bMapScar = FWRStormData::Get().bMapFile;
 		const FVector Along = bMapScar ? (B - A).GetSafeNormal2D() : FVector(0.f, 1.f, 0.f);
 		const FVector Across(Along.Y, -Along.X, 0.f);
-		const float ScarYaw = bMapScar ? float(Along.Rotation().Yaw) : 90.f;
 		for (int32 i = 0; i < N; ++i)
 		{
 			const float F = (i + 0.5f) / N;
 			const FVector2D P2 = FVector2D(FMath::Lerp(A.X, B.X, F), FMath::Lerp(A.Y, B.Y, F)) + FVector2D(Across) * (120.f * FMath::Sin(F * 23.f));
 			const float Z = G(P2.X, P2.Y);
-			const float Zn = G(P2.X + Along.X * 450.f, P2.Y + Along.Y * 450.f);
-			const float Pitch = FMath::RadiansToDegrees(FMath::Atan2(Zn - Z, 450.f));
-			K.Add(Glass(0.04f), FVector(330.f + 200.f * FMath::Abs(FMath::Sin(F * 9.f)), 480.f, 16.f), FVector(P2.X, P2.Y, Z + 6.f), FRotator(0.f, ScarYaw, Pitch));
-			if (i % 6 == 0) Fern(K, FVector(P2.X + Across.X * 350.f, P2.Y + Across.Y * 350.f, Z + 2.f), 700.f, Seed + i);
+			// (12-28: a run of flat plates five metres wide, tipped across the slope instead of down it, stood up out of the hill
+			// like sails: pools of glass that lie on the ground as it falls, run into each other, blisters in them)
+			const float Rl = K.Rand(FVector(P2.X, P2.Y, 0.f), 3), Rw = K.Rand(FVector(P2.X, P2.Y, 0.f), 4);
+			const auto Lay = [&](const FVector2D& Q, const FVector& Size, float Turn, EWRLookMesh Shape, const FSurf& Surf, float Up)
+			{
+				const float Dx = Size.X * 0.35f, Dy = Size.Y * 0.35f;
+				const FVector Tx = FVector(Along.X * Dx * 2.f, Along.Y * Dx * 2.f, G(Q.X + Along.X * Dx, Q.Y + Along.Y * Dx) - G(Q.X - Along.X * Dx, Q.Y - Along.Y * Dx)).GetSafeNormal();
+				const FVector Ty = FVector(Across.X * Dy * 2.f, Across.Y * Dy * 2.f, G(Q.X + Across.X * Dy, Q.Y + Across.Y * Dy) - G(Q.X - Across.X * Dy, Q.Y - Across.Y * Dy)).GetSafeNormal();
+				FVector Nm = FVector::CrossProduct(Tx, Ty);
+				if (Nm.Z < 0.f) Nm = -Nm;
+				K.Add(Surf, Size, FVector(Q.X, Q.Y, G(Q.X, Q.Y) + Up), (FRotationMatrix::MakeFromZX(Nm, Tx).ToQuat() * FQuat(FVector::UpVector, FMath::DegreesToRadians(Turn))).Rotator(), Shape);
+			};
+			FSurf Pool = Glass(0.03f);
+			Pool.Color = FMath::Lerp(FLinearColor(0.045f, 0.06f, 0.07f), FLinearColor(0.10f, 0.09f, 0.14f), Rl);
+			Lay(P2, FVector(290.f + 90.f * Rl, 300.f + 190.f * Rw, 26.f), 50.f * (Rl - 0.5f), EWRLookMesh::MossPad, Pool, 1.f);
+			if (i % 2) Lay(P2 + FVector2D(Across) * (Rw - 0.5f) * 420.f, FVector(120.f + 80.f * Rw, 90.f + 60.f * Rl, 20.f), 360.f * Rl, EWRLookMesh::MossPad, Pool, 1.f);
+			if (i % 3 == 0) Lay(P2 + FVector2D(Across) * (Rl - 0.5f) * 380.f, FVector(34.f + 40.f * Rw, 30.f + 36.f * Rl, 22.f + 16.f * Rw), 360.f * Rw, EWRLookMesh::OreRockA, Pool, 6.f);
+			if (i % 12 == 0) Fern(K, FVector(P2.X + Across.X * 350.f, P2.Y + Across.Y * 350.f, Z + 2.f), 700.f, Seed + i);
 		}
 		if (!bServer) for (int32 i = 0; i < 4; ++i) StormGlow.Add(Light(this, FMath::Lerp(A, B, (i + 0.5f) / 4.f) + FVector(0, 0, G(FMath::Lerp(A.X, B.X, (i + 0.5f) / 4.f), FMath::Lerp(A.Y, B.Y, (i + 0.5f) / 4.f)) + 200.f), Violet, 0.f, 4500.f));
 	}
@@ -1217,6 +1269,8 @@ void AWRStormScenery::Build()
 				const auto OnRing = [&](float Deg, float Out) { const FVector V = FRotator(0.f, Deg, 0.f).Vector() * (Rad + Out) + FVector(Off, 0.f); return At(V.X, V.Y); };
 				// (a fold against a crag ends at its foot, no wall up the face of it)
 				if (FMath::Max(FMath::Abs(OnRing(A + StepA, 0.f).Z - OnRing(A - StepA, 0.f).Z) / (2.f * Step), FMath::Abs(OnRing(A, 150.f).Z - OnRing(A, -150.f).Z) / 300.f) > 0.75f) continue;
+				// (nor a stone of it: the ground's own steps are 4 m, a wall's stretch less)
+				const auto bSheer = [&](float Deg) { const float D = StepA * 45.f / Step; return FMath::Abs(OnRing(Deg + D, 0.f).Z - OnRing(Deg - D, 0.f).Z) > 72.f || FMath::Abs(OnRing(Deg, 45.f).Z - OnRing(Deg, -45.f).Z) > 72.f; };
 				const auto Rock = [&](const FVector& Key) { const float T0 = K.Rand(Key, 3); return Stone(T0 < 0.3f ? Slate * (1.3f + 0.7f * K.Rand(Key, 4)) : Granite * (0.3f + 0.26f * K.Rand(Key, 4)), 0.95f); };
 				float Up = -18.f;
 				for (int32 c = 0; Up < High; ++c)
@@ -1225,20 +1279,22 @@ void AWRStormScenery::Build()
 					for (int32 s = 0; s < Across; ++s)
 					{
 						const FVector Key = P + FVector(c * 17.f, s * 23.f, 0.f);
-						const FVector Q = OnRing(A + StepA * ((s + (c % 2 ? 0.5f : 0.f)) / Across - 0.5f), 5.f * (K.Rand(Key, 6) - 0.5f));
-						K.Add(Rock(Key), FVector(Wide * (0.92f + 0.16f * K.Rand(Key, 7)), Step / Across * (0.9f + 0.18f * K.Rand(Key, 8)), Tall * 1.06f), Q + FVector(0, 0, Up + Tall * 0.5f), FRotator(5.f * (K.Rand(Key, 1) - 0.5f), A + 9.f * (K.Rand(Key, 2) - 0.5f), 7.f * (K.Rand(Key, 5) - 0.5f)));
+						const float On = A + StepA * ((s + (c % 2 ? 0.5f : 0.f)) / Across - 0.5f);
+						const FVector Q = OnRing(On, 5.f * (K.Rand(Key, 6) - 0.5f));
+						if (bSheer(On)) continue;
+						K.Rubble(Rock(Key), FVector(Wide * (0.92f + 0.16f * K.Rand(Key, 7)), Step / Across * (0.9f + 0.18f * K.Rand(Key, 8)), Tall * 1.06f), Q + FVector(0, 0, Up + Tall * 0.5f), FRotator(5.f * (K.Rand(Key, 1) - 0.5f), A + 9.f * (K.Rand(Key, 2) - 0.5f), 7.f * (K.Rand(Key, 5) - 0.5f)));
 					}
 					Up += Tall;
 				}
 				if (!bBell) for (int32 s = 0; s < Across * 2; ++s)
 				{
 					const FVector Key = P + FVector(400.f, s * 23.f, 0.f);
-					K.Add(Rock(Key), FVector(46.f + 8.f * K.Rand(Key, 7), Step / (Across * 2) * 0.82f, 24.f + 12.f * K.Rand(Key, 8)), OnRing(A + StepA * ((s + 0.5f) / (Across * 2) - 0.5f), 0.f) + FVector(0, 0, Up + 9.f), FRotator(0.f, A + 9.f * (K.Rand(Key, 2) - 0.5f), 13.f + 12.f * (K.Rand(Key, 5) - 0.5f)));
+					K.Rubble(Rock(Key), FVector(46.f + 8.f * K.Rand(Key, 7), Step / (Across * 2) * 0.82f, 24.f + 12.f * K.Rand(Key, 8)), OnRing(A + StepA * ((s + 0.5f) / (Across * 2) - 0.5f), 0.f) + FVector(0, 0, Up + 9.f), FRotator(0.f, A + 9.f * (K.Rand(Key, 2) - 0.5f), 13.f + 12.f * (K.Rand(Key, 5) - 0.5f)));
 				}
 				if (K.Rand(P, 11) < (bBell ? 0.8f : 0.22f))
 				{
 					const FVector Q = OnRing(A, (K.Rand(P, 12) < 0.5f ? -1.f : 1.f) * (62.f + 40.f * K.Rand(P, 13)));
-					K.Add(Rock(Q), FVector(44.f, 34.f, 24.f), Q + FVector(0, 0, 6.f), FRotator(14.f * (K.Rand(Q, 1) - 0.5f), 360.f * K.Rand(Q, 2), 18.f * (K.Rand(Q, 3) - 0.5f)));
+					K.Rubble(Rock(Q), FVector(44.f, 34.f, 24.f), Q + FVector(0, 0, 6.f), FRotator(14.f * (K.Rand(Q, 1) - 0.5f), 360.f * K.Rand(Q, 2), 18.f * (K.Rand(Q, 3) - 0.5f)));
 				}
 				Block(this, P + FVector(0, 0, Up * 0.5f - 20.f), FVector(28.f, Step * 0.5f, Up * 0.5f + 25.f), FRotator(0.f, A, 0.f));
 				if (bTerr && i % 2 == 0)
@@ -1600,7 +1656,7 @@ void AWRStormScenery::Build()
 			}
 		}
 		for (const float Y : { -200.f, 200.f }) K.Rod(Wood(), F + FVector(250.f, Y, 0), F + FVector(250.f, Y, 210.f), 9.f);
-		K.Add(FSurf::Cloth(FLinearColor(0.3f, 0.26f, 0.18f)), FVector(300.f, 440.f, 4.f), F + FVector(150.f, 0, 120.f), FRotator(-40.f, 0.f, 0.f));
+		K.Hang(FSurf::Cloth(FLinearColor(0.3f, 0.26f, 0.18f)), FVector(300.f, 440.f, 4.f), F + FVector(150.f, 0, 120.f), FRotator(-40.f, 0.f, 0.f), 22.f, true, 10);
 		if (!bServer)
 		{
 			if (USceneComponent* Fire = WRFx::Attach(RootComponent, TEXT("held.torch"), NAME_None, 3.f)) Fire->SetRelativeLocation(F + FVector(0, 0, 20.f));
@@ -2368,7 +2424,26 @@ void UWRStormWorld::SpawnServerActors()
 		FHitResult Hit;
 		FVector Spot = Behind;
 		// (a map file: the land's height there, its collision only near players)
-		if (D.bMapFile) Spot.Z = WRLand::GroundZAt(Behind, Behind.Z);
+		if (D.bMapFile)
+		{
+			// (12-28: 6 m back from the lip is the peak's steep shoulder there: it stood half in the slope) The levellest
+			// 6 m of ground by the bowl under the fall, clear of the water.
+			float Best = 1.e9f;
+			for (float R = 900.f; R <= 3600.f; R += 300.f) for (int32 a = 0; a < 24; ++a)
+			{
+				const FVector P2 = S.At + FRotator(0.f, a * 15.f, 0.f).Vector() * R;
+				if (FMath::PointDistToSegment(FVector(P2.X, P2.Y, 0.f), FVector(S.At.X, S.At.Y, 0.f), FVector(Lip.X, Lip.Y, 0.f)) < 850.f) continue;
+				float Lo = 1.e9f, Hi = -1.e9f;
+				for (int32 k = 0; k < 9; ++k)
+				{
+					const float Z = WRLand::GroundZAt(P2 + FVector((k % 3 - 1) * 300.f, (k / 3 - 1) * 300.f, 0.f), P2.Z);
+					Lo = FMath::Min(Lo, Z); Hi = FMath::Max(Hi, Z);
+				}
+				const float Score = (Hi - Lo) + R * 0.03f;
+				if (Score < Best) { Best = Score; Spot = FVector(P2.X, P2.Y, Lo); }
+			}
+			UE_LOG(LogWildreach, Log, TEXT("STORM smelter: by the fall's bowl at %s, its ground %.1f m out of level"), *(Spot / 100.f).ToCompactString(), Best / 100.f);
+		}
 		else if (World->LineTraceSingleByChannel(Hit, Behind + FVector(0, 0, 9000.f), Behind - FVector(0, 0, 4000.f), ECC_WorldStatic)) Spot = Hit.ImpactPoint;
 		AWRStormScenery* Sm = World->SpawnActor<AWRStormScenery>(AWRStormScenery::StaticClass(), FTransform(FRotator(0.f, (S.At - Lip).Rotation().Yaw, 0.f), Spot), P);
 		if (Sm) { Sm->Kind = TEXT("smelter"); Sm->Build(); }
@@ -2377,7 +2452,7 @@ void UWRStormWorld::SpawnServerActors()
 		{
 			C->Kind = TEXT("chest");
 			C->Biome = TEXT("storm_peaks");
-			C->Title = TEXT("The smelter behind the falls");
+			C->Title = TEXT("The Rodwardens' smelter");
 			C->Items = { { TEXT("copper_ingot"), 6 }, { TEXT("tin_ore"), 4 }, { TEXT("upgrade_shard"), 1 } };
 			C->Lore = TEXT("Slag in the hearth, still green. They smelted here where the water hid the smoke.");
 			C->RefillHours = WRTune(TEXT("storm.siteRefillHours"), 72.f);

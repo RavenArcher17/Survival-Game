@@ -20,16 +20,16 @@ $cmds = @(
 	'WRGive blowgun 1', 'WRGive torpor_dart 10', 'WRGive throwing_spear 2', 'WRGive bola 2', 'wait 1',
 	'WREquip hunting_bow', 'wait 1', 'WRRanged 1', 'wait 2', 'WRArtCam me 100', 'wait 1', $shot,     # bow out, side
 	$target, $aim, 'WRAim 1', 'wait 1', $aim, $shot, $aim,                                             # aiming the bow
-	'WRFire', 'wait 0.3', $shot, 'wait 1', $aim, 'WRFire', 'wait 1.3',                                 # two stone arrows
+	'WRFire', 'wait 1', $shot, 'wait 1', $aim, 'WRFire', 'wait 1.8',                                 # two stone arrows
 	'WRArtCam cinderfang 60', 'wait 1', $shot, 'WRArtCam me 100',                                      # arrows stuck in it
-	$target, 'WRAmmo 1', 'wait 0.5', $aim, 'WRFire', 'wait 1.3', $aim, 'WRFire', 'wait 1', 'WRTameStat', # two tranq arrows: out cold
+	$target, 'WRAmmo 1', 'wait 0.5', $aim, 'WRFire', 'wait 1.8', $aim, 'WRFire', 'wait 1.8', 'WRTameStat', # two tranq arrows: out cold
 	'WREquip crossbow', 'wait 1.5', $target, 'WRAim 1', 'wait 1', $aim, $shot, $aim, 'WRFire', 'wait 2.8', $aim, 'WRFire', 'wait 1',
 	'WREquip blowgun', 'wait 1.5', $target, 'WRAim 1', 'wait 1', $aim, $shot, $aim, 'WRFire', 'wait 1.3', $aim, 'WRFire', 'wait 1', 'WRTameStat',
 	'WRAim 0', 'WREquip throwing_spear', 'wait 1.5', $target, $shot, 'WRAim 1', 'wait 1', $aim, 'WRFire', 'wait 0.3', $shot, 'wait 2',
 	'WREquip bola', 'wait 1.5', 'WRAim 1', 'wait 1', $aim, 'WRFire', 'wait 1.5', 'WRTameStat', 'WRAim 0', # same target as the spear
 	'WRRanged 0', 'wait 1.5', $shot                                                                    # back to sword and shield
 ) -join '|'
-$s = Start-Process $ue -ArgumentList "`"$project`" /Game/Maps/L_CombatArena -server -nullrhi -unattended -nosound -port=$Port -wrworld=rangedtest -wrstore=json -wrdefaultpreset=playtest -abslog=`"$out\server.log`"" -PassThru -WindowStyle Hidden
+$s = Start-Process $ue -ArgumentList "`"$project`" /Game/Maps/L_CombatArena -server -wrtests -nullrhi -unattended -nosound -port=$Port -wrworld=rangedtest -wrstore=json -wrdefaultpreset=playtest -abslog=`"$out\server.log`"" -PassThru -WindowStyle Hidden
 Start-Sleep -Seconds 20
 $bodyOpt = if ($Body) { "?Body=$Body" } else { '' }
 $c = Start-Process $ue -ArgumentList "`"$project`" 127.0.0.1:$($Port)?Path=fire?WRName=Archer$bodyOpt -game -windowed -ResX=1600 -ResY=900 -unattended -nosound -wrbot `"-ExecCmds=t.MaxFPS 60`" `"-wrbotcmds=$cmds`" -abslog=`"$out\client.log`"" -PassThru

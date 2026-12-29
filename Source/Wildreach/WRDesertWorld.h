@@ -123,6 +123,14 @@ public:
 	 *  night: lit as by day they stood tan against the night sky). */
 	UPROPERTY(Transient) TArray<TObjectPtr<class ULocalFogVolumeComponent>> WallFogs;
 	FLinearColor WallDust = FLinearColor::White;
+	/** The Wall itself on a map file: billowing banks of dust standing along its line (SM_Haboob_A..C, Tools/art/billows.py),
+	 *  and the lightning that lights them from within now and then. */
+	UPROPERTY(Transient) TArray<TObjectPtr<class UStaticMeshComponent>> WallBanks;
+	UPROPERTY(Transient) TArray<TObjectPtr<class UMaterialInstanceDynamic>> WallGlow;
+	void TickWallFlash(float NowS);
+	float FlashFrom = -10.f, FlashNext = 0.f;
+	int32 FlashBank = 0;
+	bool bFlashing = false;
 	float MoveClock = 0.f;
 };
 

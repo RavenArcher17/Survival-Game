@@ -1167,6 +1167,12 @@ FString UWRInventoryComponent::StartDrink(const FWRItemDef& Def)
 		if (!C || !D || !C->IsAlive() || !C->HasTag(WRTags::State_Drinking))
 		{
 			UE_LOG(LogWildreach, Log, TEXT("ITEM %s's %s was %s (interrupted)"), *GetNameSafe(C), *Id.ToString(), bHeld ? TEXT("kept") : TEXT("lost"));
+			if (bHeld)
+			{
+				// Still in the hand and still held down: it starts again once you're steady, as if just pressed.
+				if (AWRCharacter* Hero = Cast<AWRCharacter>(C)) Hero->RetryHeld();
+				if (Self && D && D->Category == TEXT("potion")) Self->PotionReadyAt = 0.f;
+			}
 			return;
 		}
 		if (bHeld && !Self->TakeHeld(Id, INDEX_NONE)) return;
@@ -1400,6 +1406,12 @@ FString UWRInventoryComponent::StartConsume(int32 SlotIndex, float Value)
 		if (!C || !D || !C->IsAlive() || !C->HasTag(WRTags::State_Drinking))
 		{
 			UE_LOG(LogWildreach, Log, TEXT("ITEM %s's %s was %s (interrupted)"), *GetNameSafe(C), *Id.ToString(), bHeld ? TEXT("kept") : TEXT("lost"));
+			if (bHeld)
+			{
+				// Still in the hand and still held down: it starts again once you're steady, as if just pressed.
+				if (AWRCharacter* Hero = Cast<AWRCharacter>(C)) Hero->RetryHeld();
+				if (Self && D && D->Category == TEXT("potion")) Self->PotionReadyAt = 0.f;
+			}
 			return;
 		}
 		if (bHeld && !Self->TakeHeld(Id, SlotIndex)) return;

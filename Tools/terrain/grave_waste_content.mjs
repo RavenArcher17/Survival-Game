@@ -364,6 +364,30 @@ function campSites(id, sites) {
 	out.crypts = D.crypts.map((c) => {
 		const o = M.mvObj({ ...c, hole: undefined }), room = roomNew[c.room], a = o.yaw * RAD;
 		o.z = r2(hAt(o.x, o.y));
+		// The stair must land short of its room: the game stops it 2 m off the room's near wall and won't build it steeper than
+		// 1.15 along to 1 down (WRGraveTypes, FCrypt::Run). Levelling the plots round M1 lifted its mouth 18 m, and its flight ran
+		// 9 m on through K1's roof, shut off at head height. A room too deep for its stair comes up to where the stair fits (6 m
+		// of ground kept over it), the lift fading out along its passage at 1 in 10.
+		if (room) {
+			const dx = room.x - o.x, dy = room.y - o.y, rel = (room.yaw - o.yaw) * RAD, hw = room.w / 2, hl = (room.round ? room.w : room.l) / 2;
+			const near = dx * Math.cos(a) + dy * Math.sin(a) - (room.round ? hw : Math.abs(Math.cos(rel)) * hw + Math.abs(Math.sin(rel)) * hl);
+			const floor = r2(o.z - (near - 2) / 1.15 + 0.05);
+			if (floor > room.z) {
+				const up = floor - room.z;
+				let cover = 1e9;
+				for (const [u, v] of [[0, 0], [1, 1], [1, -1], [-1, 1], [-1, -1]]) { const c = Math.cos(room.yaw * RAD), s = Math.sin(room.yaw * RAD); cover = Math.min(cover, hAt(room.x + u * hw * c - v * hl * s, room.y + u * hw * s + v * hl * c) - floor - room.h); }
+				if (cover < 6) console.log(`graveyard: crypt ${c.id}'s stair is ${r2(floor - room.z)} m too deep for its room and only ${r2(cover)} m of ground would lie over ${c.room} raised: LEFT, its stair is shut`);
+				else {
+					for (const L of out.catacombs.links) {
+						if (L.a !== c.room && L.b !== c.room) continue;
+						const P = L.a === c.room ? L.pts : [...L.pts].reverse();
+						for (let q = 0, s = 0; q < P.length; q++) { if (q) s += Math.hypot(P[q][0] - P[q - 1][0], P[q][1] - P[q - 1][1]); P[q][2] = r2(P[q][2] + up * Math.max(0, 1 - Math.max(0, s - Math.hypot(hw, hl) - 3) / Math.max(4, up / 0.1))); }
+					}
+					console.log(`graveyard: ${c.room} raised ${r2(floor - room.z)} m for crypt ${c.id}'s stair to land short of it (${r2(cover)} m of ground over it)`);
+					room.z = floor;
+				}
+			}
+		}
 		if (room) { o.drop = r2(o.z - room.z); o.run = r2(o.drop / Math.tan(33 * RAD)); }
 		if (Array.isArray(c.hole)) o.hole = [r1(o.x + Math.cos(a) * 2.5), r1(o.y + Math.sin(a) * 2.5), c.hole[2], c.hole[3]];
 		return o;

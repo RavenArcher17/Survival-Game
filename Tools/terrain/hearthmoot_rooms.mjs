@@ -144,12 +144,14 @@ export function makeRooms(k) {
 		}
 	}
 	function barrel(F, x, y, lid = true) {
-		block(F, CYL, WOOD, [x, y, 0.45], [0.6, 0.6, 0.9], { colour: R() < 0.5 ? beam : darkWood, nosink: true });
-		for (const z of [0.16, 0.45, 0.74]) cyl(F, [x, y, z], [0.63, 0.63, 0.04], iron);
+		// (12-28: a bare cylinder with rings; mesh 8 its staves, 9 its hoops)
+		const turn = Math.round(((x * 7.31 + y * 3.77) % 1) * 360);
+		block(F, 8, 4, [x, y, 0.45], [0.66, 0.66, 0.9], { colour: R() < 0.5 ? beam : darkWood, nosink: true, yawAdd: turn });
+		block(F, 9, 4, [x, y, 0.45], [0.66, 0.66, 0.9], { colour: iron, nosink: true, yawAdd: turn });
 		if (lid && R() < 0.4) cyl(F, [x, y, 0.97], [0.12, 0.12, 0.16], pewter);
 		solidBox(F, [x, y, 0.45], [0.58, 0.58, 0.9]);
 	}
-	function sacks(F, x, y, n = 2) { for (let i = 0; i < n; i++) { const a = i * 2.2 + R(); ball(F, [x + Math.cos(a) * 0.26 * (i ? 1 : 0), y + Math.sin(a) * 0.26 * (i ? 1 : 0), 0.25], [0.44, 0.38, 0.56], sackCol, { yawAdd: R() * 90 }); cyl(F, [x + Math.cos(a) * 0.26 * (i ? 1 : 0), y + Math.sin(a) * 0.26 * (i ? 1 : 0), 0.54], [0.12, 0.12, 0.12], sackCol); } }
+	function sacks(F, x, y, n = 2) { for (let i = 0; i < n; i++) { const a = i * 2.2 + R(); block(F, 12, 4, [x + Math.cos(a) * 0.3 * (i ? 1 : 0), y + Math.sin(a) * 0.3 * (i ? 1 : 0), 0.3], [0.5, 0.44, 0.6], { colour: sackCol, yawAdd: R() * 90, nosink: true }); } }
 	function rug(F, x, y, sx, sy) { const a = pick(wools), b = pick(wools); cube(F, [x, y, 0.066], [sx, sy, 0.014], a); cube(F, [x, y, 0.072], [sx - 0.3, sy - 0.3, 0.014], b === a ? linen : b); }
 	function hangings(F, x, y, z, n = 3) { for (let i = 0; i < n; i++) { const q = x + (i - (n - 1) / 2) * 0.35; cube(F, [q, y, z - 0.15], [0.015, 0.015, 0.3], rope); for (let b = 0; b < 2; b++) cyl(F, [q + (b - 0.5) * 0.07, y, z - 0.42], [0.08, 0.08, 0.3], herb, { roll: (b - 0.5) * 20 }); } }
 	/** A lantern hung from the ceiling at z (its own small light, day and night). */

@@ -660,11 +660,9 @@ void AWRDressing::Build(const TSharedPtr<FJsonObject>& Instances)
 			{ { TEXT("Snow Color"), FLinearColor(0.55f, 0.53f, 0.5f) } }, { { TEXT("Amount Min"), 0.7f }, { TEXT("Amount Max"), 1.f } } } },
 		// The Swamp: the island's conifers stand in for bald cypress (a deciduous conifer; its moss is the shapes' above),
 		// the scrub coated moss grey-green.
-		// Reeds (round island look pass): the MW pack's grass clumps drawn tall and slim, olive-gold, as Hearthmoot's lake
-		// reeds (the shapes' yellow rods read as bamboo poles).
-		{ TEXT("swamp_reeds"), { { TEXT("/Game/MWLandscapeAutoMaterial/Meshes/Plants/SM_MWAM_GrassA.SM_MWAM_GrassA"), TEXT("/Game/MWLandscapeAutoMaterial/Meshes/Plants/SM_MWAM_GrassB.SM_MWAM_GrassB"),
-			TEXT("/Game/MWLandscapeAutoMaterial/Meshes/Plants/SM_MWAM_GrassC.SM_MWAM_GrassC"), TEXT("/Game/MWLandscapeAutoMaterial/Meshes/Plants/SM_MWAM_GrassD.SM_MWAM_GrassD") },
-			FVector(210, 210, 250), 6, false, 14000, FVector(5, 0, 5), false, nullptr, { { TEXT("MW_BaseColorCorrection"), FLinearColor(0.15f, 0.14f, 0.055f) } }, {} } },   // (round 11: 1.1 m clumps read as single stems; a bed's clump 2 m across)
+		// Reeds (12-28: Tools/art/waterside.py's, a stand of stems with their leaves and plumes; they were the MW pack's grass
+		// clumps drawn tall).
+		{ TEXT("swamp_reeds"), { Gen(TEXT("SM_Reed"), TEXT("ABC")), FVector(0, 0, 240), 6, false, 14000, FVector(4, 0, 4), true, nullptr, {}, {} } },
 		{ TEXT("swamp_cypress"), { { Prop(TEXT("PineB"), TEXT("pine_b_textured")), Prop(TEXT("FirA"), TEXT("fir_a_textured")), Prop(TEXT("PineC"), TEXT("pine_c_textured")) },
 			FVector(0, 0, 1500), 25, false, 30000, FVector::ZeroVector, true, nullptr, {}, {}, true } },
 		{ TEXT("swamp_shrub"), { Shrubs, FVector(0, 0, 220), 5, false, 12000, FVector::ZeroVector, true, nullptr,
@@ -672,8 +670,8 @@ void AWRDressing::Build(const TSharedPtr<FJsonObject>& Instances)
 			{ { TEXT("Amount Min"), WRTune(TEXT("world.swampCoatMin"), 0.3f) }, { TEXT("Amount Max"), WRTune(TEXT("world.swampCoatMax"), 0.9f) } } } },
 		// The coast (round 7, Tools/terrain/fire_frost_dressing.mjs: the beaches ran bare sand to the water): sea-worn pebbles
 		// in the swash (their own sizes, tipped to the beach, a third sunk), in the land's stone; the tide's strand line of
-		// weed, dark and wet; drift logs silvered by the sea (you bump into them); marram over the back of the beach (the MW
-		// grass, pale); on the Tundra's shore stranded ice (the Crevasse Maze's blocks, small).
+		// weed, dark and wet; drift logs silvered by the sea (you bump into them); marram over the back of the beach
+		// (waterside.py's tussocks); on the Tundra's shore stranded ice (the Crevasse Maze's blocks, small).
 		{ TEXT("beach_pebbles"), { Gen(TEXT("SM_Pebbles"), TEXT("ABC")), FVector::ZeroVector, 0, false, 9000, FVector::ZeroVector, false, RockMat,
 			{ { TEXT("Tint"), FLinearColor(0.78f, 0.73f, 0.64f) } }, { { TEXT("Dust"), 0.5f } }, false, 0.f, true, true, true } },
 		{ TEXT("black_pebbles"), { Gen(TEXT("SM_Pebbles"), TEXT("ABC")), FVector::ZeroVector, 0, false, 9000, FVector::ZeroVector, false, RockMat,
@@ -687,10 +685,7 @@ void AWRDressing::Build(const TSharedPtr<FJsonObject>& Instances)
 			{}, {}, false, 0.f, true, true, true, false, { 0.5f, 0.f, 1.f, 0.03f, 0.028f, 0.012f, 0.f, 0.62f, 0.f, 0.f } } },
 		{ TEXT("driftwood"), { Gen(TEXT("SM_Driftwood"), TEXT("ABC")), FVector::ZeroVector, 4, true, 14000, FVector::ZeroVector, false, TEXT("/Game/Building/M_BuildTinted.M_BuildTinted"),
 			{}, {}, false, 0.f, true, true, true, false, { 0.5f, 0.f, 1.f, 0.34f, 0.31f, 0.27f, 0.f, 0.85f, 0.f, 1.f } } },
-		{ TEXT("dune_grass"), { { TEXT("/Game/MWLandscapeAutoMaterial/Meshes/Plants/SM_MWAM_GrassA.SM_MWAM_GrassA"), TEXT("/Game/MWLandscapeAutoMaterial/Meshes/Plants/SM_MWAM_GrassB.SM_MWAM_GrassB"),
-		    TEXT("/Game/MWLandscapeAutoMaterial/Meshes/Plants/SM_MWAM_GrassC.SM_MWAM_GrassC"), TEXT("/Game/MWLandscapeAutoMaterial/Meshes/Plants/SM_MWAM_GrassD.SM_MWAM_GrassD") },
-			FVector(90, 90, 95), 12, false, 6000, FVector::ZeroVector, false, nullptr,
-			{ { TEXT("MW_BaseColorCorrection"), FLinearColor(0.27f, 0.25f, 0.12f) } }, {} } },
+		{ TEXT("dune_grass"), { Gen(TEXT("SM_Marram"), TEXT("ABC")), FVector(0, 0, 105), 4, false, 9000, FVector(3, 0, 3), true, nullptr, {}, {} } },
 		// (round 7: the maze's blocks read as ice cubes bobbing out at sea: rounded floes, low, at the water's edge)
 		{ TEXT("shore_ice"), { Rocks, FVector(230, 200, 80), 22, true, 20000, FVector(8, 0, 10), false, IceMat,
 			{ { TEXT("Tint"), FLinearColor(1.f, 1.f, 1.f) } }, { { TEXT("Snow"), 0.5f } } } },
@@ -1285,7 +1280,6 @@ void AWRDressing::GiantCrowns(UHierarchicalInstancedStaticMeshComponent* Part, c
 	}
 	// The leaves as the forest's own scanned trees have them on the round island (their beech colour, brightened, the sun
 	// let through).
-	const float Bl = WRTune(TEXT("roundIsland.leafBright"), 1.45f);
 	UMaterialInstanceDynamic* Leaves = nullptr;
 	const float Cull = (FadeStart + FadeLen) / WRTune(TEXT("world.decorationDistanceScale"), 2.5f) + 2000.f;
 	for (int32 s = 0; s < Chunks.Num(); ++s)
@@ -1304,9 +1298,7 @@ void AWRDressing::GiantCrowns(UHierarchicalInstancedStaticMeshComponent* Part, c
 				if (!Leaves)
 				{
 					Leaves = UMaterialInstanceDynamic::Create(Deep ? Deep : Mi, this);
-					Leaves->SetVectorParameterValue(TEXT("Albedo Tint Leaves"), FLinearColor(Bl, Bl, Bl * 0.92f));
-					Leaves->SetScalarParameterValue(TEXT("LightInfluence Subsurface Strength"), WRTune(TEXT("roundIsland.leafSubsurface"), 0.55f));
-					Leaves->SetScalarParameterValue(TEXT("Specular Leaves"), WRTune(TEXT("roundIsland.leafSpecular"), 0.8f));
+					WRForestArt::LeafLook(Leaves);
 					// (the scan's wind is in its own units: on a crown blown up 3-4 times it threw the leaves about edge-on into dark
 					// slivers; the giants' crowns sway little)
 					if (WRTune(TEXT("forestWorld.giantCrownWind"), 0.f) <= 0.f) for (const TCHAR* Wn : { TEXT("Wind Noise Strength"), TEXT("Wind Gust Strength"), TEXT("Wind Gust Noise Strength"), TEXT("Animation Gradient") }) Leaves->SetScalarParameterValue(Wn, 0.f);

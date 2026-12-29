@@ -1,4 +1,5 @@
 #include "WRProjectile.h"
+#include "WRRangedMesh.h"
 #include "WRSiegeLook.h"
 #include "WRSiege.h"
 #include "WRDesertHazards.h"
@@ -255,7 +256,7 @@ void AWRProjectile::OnRep_Model()
 		}
 		return;
 	}
-	UStaticMesh* Model = ModelPath.IsEmpty() ? nullptr : LoadObject<UStaticMesh>(nullptr, *ModelPath);
+	UStaticMesh* Model = GetNetMode() == NM_DedicatedServer ? nullptr : WRRangedMesh::Find(ModelPath);
 	if (!Model)
 	{
 		return;

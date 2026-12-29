@@ -1,0 +1,3 @@
+import bpy, numpy as np
+n = 512; r = np.random.default_rng(3); fx, fy = np.meshgrid(np.fft.fftfreq(n) * n, np.fft.fftfreq(n) * n); k = np.hypot(fx, fy); a = np.real(np.fft.ifft2(np.fft.fft2(r.normal(size=(n, n))) * np.where(k > 0, 1 / np.maximum(k, 1) ** 1.6, 0) * (k > 1.5))); a = (a - a.mean()) / a.std() * 0.16 + 0.5
+im = bpy.data.images.new("s", n, n); o = np.ones((n, n, 4), np.float32); o[..., :3] = np.clip(a, 0.08, 0.95)[..., None]; im.colorspace_settings.name = "Non-Color"; im.pixels.foreach_set(o.ravel()); im.filepath_raw = "C:/Dev/WildreachArt/Tailor/tex/T_Stain.png"; im.file_format = "PNG"; im.save()

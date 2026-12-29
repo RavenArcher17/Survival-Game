@@ -25,10 +25,13 @@ const walks = [];
 	const pts = every(RI.byId.wasteland.road, 120);
 	walks.push({ name: "the Wasteland road from its camp to the crossroads", start: cm(pts[0]), pts: pts.slice(1).map((p) => to(p, 300)) });
 }
-// Down a crypt's stair into its catacomb room (the first crypt, M1, and its room).
-{
-	const c = G.crypts[0], r = G.catacombs.rooms.find((q) => q.id === c.room), a = c.yaw * Math.PI / 180;
-	const foot = [c.x + Math.cos(a) * (c.run + 2), c.y + Math.sin(a) * (c.run + 2)];
+// Down each crypt's stair into its catacomb room. (Only M1 was walked once; the stairs' foot is where the game ends the flight,
+// WRGraveTypes: 2 m short of the room's near wall, no steeper than 1.15 along to 1 down.)
+for (const c of G.crypts) {
+	const r = G.catacombs.rooms.find((q) => q.id === c.room), a = c.yaw * Math.PI / 180;
+	const rel = (r.yaw - c.yaw) * Math.PI / 180, near = (r.x - c.x) * Math.cos(a) + (r.y - c.y) * Math.sin(a) - (r.round ? r.w / 2 : Math.abs(Math.cos(rel)) * r.w / 2 + Math.abs(Math.sin(rel)) * r.l / 2);
+	const run = Math.max(c.drop * 1.15, Math.min(c.run, near - 2));
+	const foot = [c.x + Math.cos(a) * run, c.y + Math.sin(a) * run];
 	walks.push({ name: `down the crypt ${c.id} into its room ${r.id}`, start: cm([c.x - Math.cos(a) * 6, c.y - Math.sin(a) * 6]), pts: [to([c.x, c.y], 200), to(foot, 250), to([r.x, r.y], 250)], floorCm: Math.round(r.z * 100) });
 }
 // Into the Wasteland's Listening Wells, down to its hall.
@@ -43,4 +46,6 @@ const walks = [];
 }
 // The frame rate looking up at the Spine's face from the Chapel, and over the Rift Fields from the Great Rift's lip.
 const chapel = G.sites.find((s) => s.id === "L1"), rc = W.riftCentre, lipAt = [rc[0] + 230, rc[1]];
-console.log(JSON.stringify({ walks, frames: [{ at: cm([chapel.x, chapel.y]), look: "0 5" }, { at: cm(lipAt), look: "180 -5" }] }));
+// (GW_ONLY=crypt: just the walks whose name holds the word, for a quick look at one thing)
+const only = process.env.GW_ONLY;
+console.log(JSON.stringify({ walks: only ? walks.filter((w) => w.name.includes(only)) : walks, frames: [{ at: cm([chapel.x, chapel.y]), look: "0 5" }, { at: cm(lipAt), look: "180 -5" }] }));

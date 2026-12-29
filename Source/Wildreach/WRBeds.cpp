@@ -15,6 +15,7 @@
 #include "WRLand.h"
 #include "WRTuning.h"
 #include "WRWorldDressing.h"
+#include "WRGameMode.h"
 #include "Components/CapsuleComponent.h"
 #include "Dom/JsonObject.h"
 #include "Engine/TargetPoint.h"
@@ -264,6 +265,8 @@ void WRBeds::Set(AWRPlayerState* PS, AWRBuildPiece* Bed)
 	if (!PS || !IsBed(Bed)) return;
 	Bed->Sleepers.AddUnique(PS->GetPlayerName());
 	PS->RespawnPoint = Bed;
+	PS->WakeStone = NAME_None;
+	AWRGameMode::WorldChanged(Bed->GetWorld());
 	UE_LOG(LogWildreach, Log, TEXT("BEDS %s set their %s at %s"), *PS->GetPlayerName(), *Bed->PieceId.ToString(), *Bed->GetActorLocation().ToCompactString());
 	RefreshAll(Bed->GetWorld());
 }
@@ -359,24 +362,22 @@ void WRBeds::FillWakeChoices(AController* Controller, AWRPlayerState* PS, FWRDea
 
 	// The default: the bed you set last, unless it's resting; else the camp you came from (or the nearest).
 	AActor* Default = nullptr;
+	// A shrine-stone you rested at last (by a boss arena: ER's stake) is where you wake by default, so the run back is
+	// the way you came (cooks/build-combat-full.md 2.16). (Before your beds: anyone who had one never woke by a stone.)
+	RecallStones(PS);
+	TArray<AActor*> Stones;
+	for (const TWeakObjectPtr<AActor>& S : PS->BoundStones) if (S.IsValid()) Stones.Add(S.Get());
 	if (AWRBuildPiece* Mine = Cast<AWRBuildPiece>(PS->RespawnPoint.Get()))
 	{
 		if (Beds.Contains(Mine) && RestLeft(PS, Mine, Now) <= 0.0) Default = Mine;
 	}
+	else if (PS->RespawnPoint.IsValid() && Stones.Contains(PS->RespawnPoint.Get())) Default = PS->RespawnPoint.Get();
 	if (!Default)
 	{
 		for (AWRBuildPiece* Bed : Beds)
 		{
 			if (Bed->Sleepers.Contains(PS->GetPlayerName()) && RestLeft(PS, Bed, Now) <= 0.0) { Default = Bed; break; }
 		}
-	}
-	// A shrine-stone you rested at last (by a boss arena: ER's stake) is where you wake by default, so the run back is
-	// the way you came (cooks/build-combat-full.md 2.16).
-	TArray<AActor*> Stones;
-	for (const TWeakObjectPtr<AActor>& S : PS->BoundStones) if (S.IsValid()) Stones.Add(S.Get());
-	if (!Default && PS->RespawnPoint.IsValid() && Stones.Contains(PS->RespawnPoint.Get()))
-	{
-		Default = PS->RespawnPoint.Get();
 	}
 	if (!Default)
 	{
@@ -480,6 +481,10 @@ void WRBeds::OnWoke(AWRPlayerState* PS)
 		}
 		return;
 	}
+	if (const AWRRunbackStone* Stone = Cast<AWRRunbackStone>(Picked))
+	{
+		UE_LOG(LogWildreach, Log, TEXT("BEDS %s woke by the shrine-stone of %s"), *PS->GetPlayerName(), *StoneBossName(Stone));
+	}
 	UWorld* World = Bed ? Bed->GetWorld() : nullptr;
 	if (!World || Bed->IsActorBeingDestroyed()) return;
 	AWRPlayerController* PC = Cast<AWRPlayerController>(PS->GetOwner());
@@ -498,11 +503,32 @@ void WRBeds::OnWoke(AWRPlayerState* PS)
 	}
 }
 
+void WRBeds::RecallStones(AWRPlayerState* PS)
+{
+	UWorld* World = PS ? PS->GetWorld() : nullptr;
+	if (!World || PS->StoneIds.Num() == 0) return;
+	for (TActorIterator<AWRRunbackStone> It(World); It; ++It)
+	{
+		if (!PS->StoneIds.Contains(It->BossId)) continue;
+		PS->BoundStones.AddUnique(*It);
+		if (It->BossId == PS->WakeStone && !PS->RespawnPoint.IsValid()) PS->RespawnPoint = *It;
+	}
+}
+
 TSharedPtr<FJsonObject> WRBeds::SaveDefault(const AWRPlayerState* PS)
 {
 	const AActor* Bed = PS ? PS->RespawnPoint.Get() : nullptr;
-	if (!Bed) return nullptr;
+	const bool bStones = PS && PS->StoneIds.Num() > 0;
+	if (!Bed && !bStones) return nullptr;
 	const TSharedRef<FJsonObject> O = MakeShared<FJsonObject>();
+	if (bStones)
+	{
+		TArray<TSharedPtr<FJsonValue>> Ids;
+		for (const FName& Id : PS->StoneIds) Ids.Add(MakeShared<FJsonValueString>(Id.ToString()));
+		O->SetArrayField(TEXT("stones"), Ids);
+		if (!PS->WakeStone.IsNone()) O->SetStringField(TEXT("stone"), PS->WakeStone.ToString());
+	}
+	if (!Cast<AWRBuildPiece>(Bed)) return O;
 	const FVector L = Bed->GetActorLocation();
 	O->SetNumberField(TEXT("x"), L.X);
 	O->SetNumberField(TEXT("y"), L.Y);
@@ -513,6 +539,12 @@ TSharedPtr<FJsonObject> WRBeds::SaveDefault(const AWRPlayerState* PS)
 void WRBeds::LoadDefault(AWRPlayerState* PS, const TSharedPtr<FJsonObject>& Json)
 {
 	if (!PS || !Json.IsValid()) return;
+	const TArray<TSharedPtr<FJsonValue>>* Ids = nullptr;
+	if (Json->TryGetArrayField(TEXT("stones"), Ids)) for (const TSharedPtr<FJsonValue>& V : *Ids) PS->StoneIds.AddUnique(FName(*V->AsString()));
+	FString Last;
+	if (Json->TryGetStringField(TEXT("stone"), Last)) PS->WakeStone = FName(*Last);
+	double X = 0.0;
+	if (!Json->TryGetNumberField(TEXT("x"), X)) return;   // (a shrine-stone, not a bed: RecallStones finds it)
 	const FVector At(Json->GetNumberField(TEXT("x")), Json->GetNumberField(TEXT("y")), Json->GetNumberField(TEXT("z")));
 	for (AWRBuildPiece* Bed : BedsFor(PS))
 	{
@@ -548,7 +580,7 @@ static FAutoConsoleCommandWithWorldAndArgs GWRShrinesCmd(TEXT("WRShrines"), TEXT
 				FVector::Dist2D(At, It->GetActorLocation()), At.Z - Half - It->GetActorLocation().Z, bBlocked ? TEXT("BLOCKED") : TEXT("clear"));
 			if (Args.Num() > 0)
 			{
-				if (AWRPlayerState* PS = Me->GetPlayerState<AWRPlayerState>()) { PS->BoundStones.AddUnique(*It); PS->RespawnPoint = *It; }
+				if (AWRPlayerState* PS = Me->GetPlayerState<AWRPlayerState>()) { PS->BoundStones.AddUnique(*It); PS->RespawnPoint = *It; PS->StoneIds.AddUnique(It->BossId); PS->WakeStone = It->BossId; }
 				Me->SetActorLocation(At + FVector(0.f, 0.f, 10.f), false, nullptr, ETeleportType::TeleportPhysics);
 			}
 		}

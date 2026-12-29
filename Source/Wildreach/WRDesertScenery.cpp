@@ -8,6 +8,9 @@
 #include "Components/BoxComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/LocalFogVolumeComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Materials/MaterialInstanceDynamic.h"
 
 namespace WRDesertParts
 {
@@ -115,37 +118,60 @@ namespace WRDesertParts
 		if (C.D.bMapFile && C.D.BeltLine.Num() >= 2)
 		{
 			// A map that brings the Desert by its own file (the round island): the Wall stands along its moved foot
-			// (belt.line), the same 140 m steps and wobble, its top and its lightning leaning out over the belt (toward
-			// belt.outer, as they leaned north on the Old Island), stopping 150 m short of the line's far end as before.
+			// (belt.line), leaning out over the belt (toward belt.outer).
 			float Len = 0.f;
 			for (int32 i = 0; i + 1 < C.D.BeltLine.Num(); ++i) Len += FVector2D::Distance(C.D.BeltLine[i], C.D.BeltLine[i + 1]);
-			int32 Seg = 0;
-			float SegFrom = 0.f;
-			int32 kl = 0;
-			for (float S = 0.f; S <= Len - 15000.f; S += 14000.f, ++kl)
+			// (12-28: puffs of effects hung in the sky in rows, and fog volumes alone stood on the horizon as a flat tan band
+			// with a ruler's edge, seen from half the island) The Wall is a front of billows with a real shape: banks of
+			// dust 520 m long standing along the line, each overlapping the next, no two alike, lower at the line's ends.
+			// They dissolve as you come near (M_Haboob), into the fog that fills the belt. Clients only: it's air.
+			if (C.A->GetNetMode() != NM_DedicatedServer)
 			{
-				// (the segment S falls in; a repeated point's empty one is passed over)
-				for (float SegLen = FVector2D::Distance(C.D.BeltLine[Seg], C.D.BeltLine[Seg + 1]); Seg + 2 < C.D.BeltLine.Num() && (SegFrom + SegLen < S || SegLen < 1.f); SegLen = FVector2D::Distance(C.D.BeltLine[Seg], C.D.BeltLine[Seg + 1])) { SegFrom += SegLen; ++Seg; }
-				const FVector2D A0 = C.D.BeltLine[Seg], A1 = C.D.BeltLine[Seg + 1];
-				const float SL = FMath::Max(1.f, float(FVector2D::Distance(A0, A1)));
-				const FVector2D Along = (A1 - A0) / SL;
-				const FVector2D At2 = A0 + Along * (SL * FMath::Clamp((S - SegFrom) / SL, 0.f, 1.f));
-				// (out over the belt: the side of the line its outer edge lies on)
-				FVector2D Out(-Along.Y, Along.X);
-				if (C.D.BeltOuter.Num() > 0)
+				const auto On = [&C, Len](float S)
 				{
-					FVector2D Near = C.D.BeltOuter[0];
-					for (const FVector2D& Q : C.D.BeltOuter) if (FVector2D::DistSquared(Q, At2) < FVector2D::DistSquared(Near, At2)) Near = Q;
-					if (FVector2D::DotProduct(Near - At2, Out) < 0.f) Out = -Out;
+					S = FMath::Clamp(S, 0.f, Len);
+					for (int32 i = 0; i + 1 < C.D.BeltLine.Num(); ++i)
+					{
+						const float L = FVector2D::Distance(C.D.BeltLine[i], C.D.BeltLine[i + 1]);
+						if (S <= L || i + 2 == C.D.BeltLine.Num()) return L > 1.f ? FMath::Lerp(C.D.BeltLine[i], C.D.BeltLine[i + 1], double(FMath::Min(S / L, 1.f))) : C.D.BeltLine[i];
+						S -= L;
+					}
+					return C.D.BeltLine.Last();
+				};
+				static const TCHAR* Banks[] = { TEXT("/Game/Art/Gen/SM_Haboob_A.SM_Haboob_A"), TEXT("/Game/Art/Gen/SM_Haboob_B.SM_Haboob_B"), TEXT("/Game/Art/Gen/SM_Haboob_C.SM_Haboob_C") };
+				const int32 Num = FMath::Max(2, FMath::RoundToInt32(Len / 36000.f));
+				for (int32 i = 0; i < Num; ++i)
+				{
+					UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, Banks[i % 3]);
+					if (!Mesh) continue;
+					const float S = Len * (i + 0.5f) / Num;
+					const FVector2D At = On(S), Along = (On(S + 16000.f) - On(S - 16000.f)).GetSafeNormal();
+					FVector2D Out(-Along.Y, Along.X), Near = At + Out;
+					for (const FVector2D& Q : C.D.BeltOuter) if (&Q == &C.D.BeltOuter[0] || FVector2D::DistSquared(Q, At) < FVector2D::DistSquared(Near, At)) Near = Q;
+					if (FVector2D::DotProduct(Near - At, Out) < 0.f) Out = -Out;
+					const FVector2D Mid = At + Out * 7000.f - FVector2D(O);
+					float G = B.G(Mid.X, Mid.Y, 0.f);
+					for (int32 Sd = -1; Sd <= 1; Sd += 2) G = FMath::Min(G, B.G(Mid.X + Along.X * Sd * 18000.f, Mid.Y + Along.Y * Sd * 18000.f, 0.f) + 1500.f);
+					const int32 End = FMath::Min(i, Num - 1 - i);
+					const float Tall = (End == 0 ? 0.55f : End == 1 ? 0.82f : 1.f) * (1.f + 0.11f * FMath::Sin(i * 2.4f + 0.7f));
+					UStaticMeshComponent* M = NewObject<UStaticMeshComponent>(C.A);
+					M->SetStaticMesh(Mesh);
+					M->SetMobility(EComponentMobility::Movable);
+					M->SetupAttachment(C.A->GetRootComponent());
+					M->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+					M->SetGenerateOverlapEvents(false);
+					M->SetCanEverAffectNavigation(false);
+					M->SetCastShadow(false);
+					M->bAffectDistanceFieldLighting = false;
+					M->bAffectDynamicIndirectLighting = false;
+					M->bReceivesDecals = false;
+					// (the banks' steep front is their -Y: it looks into the Desert)
+					M->SetRelativeLocationAndRotation(FVector(Mid.X, Mid.Y, G), FRotator(0.f, FMath::RadiansToDegrees(FMath::Atan2(-Out.X, Out.Y)), 0.f));
+					M->SetRelativeScale3D(FVector(1.f, 1.f + 0.12f * FMath::Sin(i * 1.7f), Tall));
+					M->RegisterComponent();
+					C.A->WallBanks.Add(M);
+					C.A->WallGlow.Add(M->CreateDynamicMaterialInstance(0));
 				}
-				const FVector2D F2 = At2 - FVector2D(O) + Out * (-800.f * FMath::Sin(S * 0.0007f));
-				const float G = B.G(F2.X, F2.Y, 0.f);
-				const FVector2D Flash = F2 + Out * 6000.f;
-				// (no dust puffs: lit pale over the fog's brown, 60 m up, they hung as a light strip under a floating band,
-				// look round 5; low and darker they still drew a grey picket under the wall from 1.3 km, round 6. The wall
-				// is its fog alone; its lightning flickers in it.)
-				// (no cauliflower top: its puffs hung as brown bars in the sky over the fog wall, look round 3)
-				if (kl % 3 == 1) B.Loop(TEXT("desert.haboob_flash"), FVector(Flash.X, Flash.Y, G + 15000.f));
 			}
 			// (look round 1: its effects alone read as a row of smoke puffs in the sky) The wall itself: a chain of tall
 			// dust-coloured fog volumes standing on the line, leaning out over the belt, the dust thickest at the foot; on
@@ -153,7 +179,7 @@ namespace WRDesertParts
 			if (C.A->GetNetMode() != NM_DedicatedServer)
 			{
 				const float Step = WRTune(TEXT("desertWorld.wallFogStep"), 24000.f), Rx = WRTune(TEXT("desertWorld.wallFogAlong"), 22000.f);
-				const float Ry = WRTune(TEXT("desertWorld.wallFogAcross"), 16000.f), Rz = WRTune(TEXT("desertWorld.wallFogHeight"), 30000.f);
+				const float Ry = WRTune(TEXT("desertWorld.wallFogAcross"), 16000.f), Rz = WRTune(TEXT("desertWorld.wallFogHeight"), 16000.f);
 				const FLinearColor Dust = FLinearColor(FColor(206, 168, 118));
 				int32 Seg2 = 0;
 				float From2 = 0.f;
@@ -348,7 +374,7 @@ namespace WRDesertParts
 			const float T = (w + 0.5f) / 9.f;
 			FVector P = FMath::Lerp(A, Bt, T) + FVector(0, (B.Rand(w * 7) - 0.5f) * 3000.f, 0.f);
 			const bool bBig = w == 0;
-			if (bBig) P = FVector(S.X - 1000.f, S.Y, 0.f);
+			if (bBig) P = FVector(S.X - 4200.f, S.Y + 3000.f, 0.f);   // (clear of the shrine's great skull)
 			const float Len = bBig ? 4000.f : 2000.f + 1500.f * B.Rand(w + 3);
 			DsWhale(B, FVector(P.X, P.Y, B.G(P.X, P.Y, 0.f)), 200.f + 12.f * (B.Rand(w) - 0.5f), Len, w * 17 + 3, 0.35f + 0.4f * B.Rand(w * 5));
 		}
@@ -554,44 +580,77 @@ namespace WRDesertParts
 	void LeviathanRibs(FDsCtx& C)
 	{
 		// The Saltkin's champion at Saltgate's west mouth (cook 2.20, LATER-COOKS 45: each champion lies on the wrong side):
-		// a 90 m sea-serpent bleached chalk-white, its spine in an S through the pass mouth, ribs arching over the road,
-		// Sunwatch bronze spear heads still in its vertebrae.
+		// a 90 m sea-serpent bleached chalk-white, lying as it died, belly to the sand: the spine in an S through the pass
+		// mouth, held up by the ribs either side, so the road runs through the hall of its chest; the tail and the neck come
+		// down to the sand; Sunwatch bronze spear heads still in its back. (12-28: drums and cones along the ground under
+		// hoops of pipe: now the sea beasts' bones.)
 		FBuild& B = C.B;
-		const int32 NV = 60;
-		TArray<FVector> Spine;
-		for (int32 v = 0; v <= NV; ++v)
+		TArray<FVector> Way;
+		TArray<float> Run;
+		for (int32 k = 0; k <= 400; ++k)
 		{
-			const float T = float(v) / NV;
-			const FVector P(-4500.f + 9000.f * T, 1600.f * FMath::Sin(T * 2.f * PI), 0.f);
-			Spine.Add(FVector(P.X, P.Y, B.G(P.X, P.Y, 0.f) + 60.f));
+			const float T = k / 400.f;
+			Way.Add(FVector(-4500.f + 9000.f * T, 1600.f * FMath::Sin(T * 2.f * PI), 0.f));
+			Run.Add(k ? Run.Last() + float(FVector::Dist(Way[k], Way[k - 1])) : 0.f);
 		}
+		const float Total = Run.Last();
+		const auto On = [&](float D) { int32 k = 1; while (k < 400 && Run[k] < D) ++k; return FMath::Lerp(Way[k - 1], Way[k], FMath::Clamp((D - Run[k - 1]) / FMath::Max(1.f, Run[k] - Run[k - 1]), 0.f, 1.f)); };
+		TArray<FVector> Spine;
+		TArray<float> Sizes;
+		for (float D = 0.f; D < Total;)
+		{
+			const float T = D / Total;
+			// (its bones biggest in the chest; how high the ribs hold the spine there)
+			const float Sv = FMath::Max(0.42f, 1.5f * FMath::SmoothStep(-0.12f, 0.2f, T) * (1.f - 0.8f * FMath::SmoothStep(0.45f, 1.f, T)));
+			const float H = 45.f * Sv + 560.f * FMath::SmoothStep(0.03f, 0.17f, T) * (1.f - FMath::SmoothStep(0.42f, 0.86f, T));
+			const FVector P = On(D);
+			Spine.Add(FVector(P.X, P.Y, B.G(P.X, P.Y, 0.f) + H));
+			Sizes.Add(Sv);
+			D += 124.f * Sv;
+		}
+		const int32 NV = Spine.Num();
 		for (int32 v = 0; v < NV; ++v)
 		{
-			const FVector P = Spine[v], Dir = (Spine[v + 1] - Spine[v]).GetSafeNormal();
-			const float T = float(v) / NV;
-			const float R = 70.f * (1.f - 0.6f * FMath::Abs(T - 0.35f));
-			B.K.Disc(DsBone(1.05f), P, Dir, R * 2.f, R * 0.8f);
-			B.K.Spike(DsBone(1.f), P + FVector(0, 0, R * 0.6f), FVector(0, 0, 1), R * 0.5f, R * 1.8f);
-			if (v % 2 == 0 && T > 0.08f && T < 0.8f)
+			const FVector P = Spine[v], Fw = (Spine[FMath::Max(0, v - 1)] - Spine[FMath::Min(NV - 1, v + 1)]).GetSafeNormal();   // (toward the head)
+			const float Sv = Sizes[v], T = float(v) / NV, Gz = B.G(P.X, P.Y, 0.f), High = P.Z - Gz;
+			const FRotator Rv = FRotationMatrix::MakeFromXZ(Fw, FVector::UpVector).Rotator();
+			B.Shape(TEXT("SM_WhaleVertebra_A"), DsBone(0.96f + 0.12f * B.Rand(v)), P, Rv + FRotator(3.f * (B.Rand(v + 20) - 0.5f), 4.f * (B.Rand(v + 40) - 0.5f), 7.f * (B.Rand(v + 60) - 0.5f)), FVector(Sv));
+			if (v % 2 == 0 && High > 110.f)
 			{
-				const FVector Side = FVector::CrossProduct(Dir, FVector::UpVector).GetSafeNormal();
-				for (int32 sd = -1; sd <= 1; sd += 2)
+				const FRotator Flat(0.f, Rv.Yaw, 0.f);
+				const FVector Side = Flat.RotateVector(FVector::YAxisVector);
+				for (const float Sd : { -1.f, 1.f })
 				{
-					TArray<FVector> Arc;
-					for (int32 k = 0; k <= 6; ++k) { const float A = k / 6.f * 2.1f; Arc.Add(P + Side * sd * FMath::Sin(A) * 420.f + FVector(0, 0, FMath::Cos(A) * 380.f + 100.f) - Dir * k * 10.f); }
-					Arc.Last().Z = B.G(Arc.Last().X, Arc.Last().Y, 0.f) - 20.f;
-					B.M.Tube(Arc, 14.f, 6, DsBoneC() * 1.05f, 0.7f);
+					const int32 Salt = v * 2 + (Sd > 0.f ? 1 : 0);
+					const float Wide = FMath::Clamp(0.45f + High / 900.f, 0.45f, 1.15f);
+					const FVector Foot = P + Side * Sd * 330.f * Wide;
+					const float Tall = (P.Z - B.G(Foot.X, Foot.Y, Gz) + 45.f) / 590.f;                      // (its tip a little in the sand)
+					const bool bBroken = High > 260.f && B.Rand(Salt * 5 + 3) < 0.14f;
+					const FRotator Rr = Flat + FRotator(0.f, 5.f * (B.Rand(Salt + 80) - 0.5f), 0.f);
+					const FSurf Bn = DsBone(0.94f + 0.14f * B.Rand(Salt + 90));
+					B.Shape(bBroken ? TEXT("SM_WhaleRib_B") : TEXT("SM_WhaleRib_A"), Bn, P, Rr, FVector(1.05f * FMath::Max(0.6f, Wide), Sd * Wide, Tall));
+					if (bBroken)
+					{
+						const FVector L = P + Side * Sd * 560.f * Wide;
+						B.Shape(TEXT("SM_WhaleRib_C"), Bn, FVector(L.X, L.Y, B.G(L.X, L.Y, Gz) - 4.f), FRotator(0.f, Rv.Yaw + 60.f * (B.Rand(Salt + 70) - 0.5f) + (Sd > 0.f ? 0.f : 180.f), 0.f), FVector(Wide));
+					}
+					else B.Box(FVector(0, 0, Gz + 0.32f * High) + FVector(P.X, P.Y, 0.f) + Side * Sd * 368.f * Wide, FVector(24.f, 24.f, 0.36f * High + 20.f), Flat);
 				}
 			}
-			if (v % 7 == 3) B.K.Spike(DsVerdigris(), P + FVector(0, 0, 30.f), (FVector(0, 0, 0.6f) + FRotator(0.f, v * 47.f, 0.f).Vector()).GetSafeNormal(), 10.f, 160.f);   // a spear head
-			if (v % 3 == 0) B.Box(P, FVector(90.f, 90.f, 70.f), Dir.Rotation());
+			if (v % 7 == 3)
+			{
+				// a spear driven into its back: the bronze head in the bone, what's left of the shaft
+				const FVector Dir = (FVector(0, 0, 0.8f) + FRotator(0.f, v * 47.f, 0.f).Vector()).GetSafeNormal();
+				B.K.Rod(DsVerdigris(), P + Dir * 50.f * Sv, P + Dir * (50.f * Sv + 60.f), 7.f);
+				B.K.Rod(DsSunBleach(0.8f), P + Dir * (50.f * Sv + 60.f), P + Dir * (50.f * Sv + 90.f + 120.f * B.Rand(v + 5)), 4.5f);
+			}
 		}
-		// The skull: 6 m, jaws parted, facing out of the pass toward the desert.
-		const FVector H = Spine[0] - FVector(300.f, 0, 0);
-		B.M.Lathe(H + FVector(200.f, 0, 40.f), FVector(-1, 0, 0), 600.f, { FVector(0.f, 160.f, 140.f), FVector(0.5f, 140.f, 110.f), FVector(1.f, 40.f, 30.f) }, 12, DsBoneC() * 1.05f, 0.7f);
-		B.M.Lathe(H + FVector(150.f, 0, -40.f), FVector(-1, 0, -0.15f).GetSafeNormal(), 500.f, { FVector(0.f, 110.f, 50.f), FVector(1.f, 30.f, 20.f) }, 10, DsBoneC(), 0.7f);
-		for (int32 t = 0; t < 10; ++t) B.K.Spike(DsBone(1.1f), H + FVector(-80.f - t * 45.f, (t % 2 ? 60.f : -60.f), 0.f), FVector(0, 0, -1), 14.f, 60.f);
-		B.Box(H, FVector(320.f, 160.f, 140.f));
+		for (int32 v = 0; v + 1 < NV; v += 3) B.SegBox(Spine[v], Spine[FMath::Min(v + 3, NV - 1)], 80.f * Sizes[v], 80.f * Sizes[v]);
+		// The skull: 8 m, jaws parted, facing out of the pass toward the desert.
+		const FVector Fw = (Spine[0] - Spine[2]).GetSafeNormal2D(), H = Spine[0] + Fw * 95.f;
+		const float Gh = B.G(H.X + Fw.X * 300.f, H.Y + Fw.Y * 300.f, H.Z);
+		DsBeastSkull(B, FVector(H.X, H.Y, FMath::Max(Gh, B.G(H.X, H.Y, Gh)) + 118.f), FRotator(9.f, float(Fw.Rotation().Yaw), 3.f), 1.25f, 17.f, DsBone(1.06f));
+		B.Box(FVector(H.X, H.Y, Gh + 130.f) + Fw * 330.f, FVector(400.f, 150.f, 130.f), FRotator(0.f, float(Fw.Rotation().Yaw), 0.f));
 	}
 
 	// ------------------------------------------------------------------------------------------------ shrines' settings
@@ -608,10 +667,22 @@ namespace WRDesertParts
 		if (K == TEXT("shrine_great")) return;                              // the Sun Gate's court is the setting
 		if (K == TEXT("shrine_skull"))
 		{
-			// The biggest whale's braincase as a platform: a broad dome of bone with the brazier's flat on top, steps cut.
-			B.M.Lathe(FVector(0, 0, G - 100.f), FVector::UpVector, 480.f, { FVector(0.f, 520.f, 460.f), FVector(0.6f, 420.f, 380.f), FVector(1.f, 260.f, 240.f) }, 16, DsBoneC(), 0.75f);
+			// The biggest beast of the old sea (its body long gone): a 20 m skull on the sand, its fangs in it, the brazier's
+			// platform on its crown, a dressed-stone stair up its side to the shrine's own steps. (12-28: it was a smooth bone-white drum.)
+			B.Shape(TEXT("SM_WhaleSkull_A"), DsBone(0.96f), FVector(135.f, 0.f, G - 26.f), FRotator(0.f, 180.f, 0.f), FVector(3.f));
+			for (const float Sd : { -1.f, 1.f }) B.Shape(TEXT("SM_WhaleJaw_A"), DsBone(0.9f), FVector(135.f + 40.f, 0.f, G + 60.f), FRotator(0.f, 180.f + Sd * 7.f, 0.f), FVector(3.f, 3.f * Sd, 2.4f));
 			B.Box(FVector(0, 0, G + 140.f), FVector(380.f, 340.f, 240.f));
-			for (int32 s = 0; s < 6; ++s) { const FVector P(520.f - s * 40.f, 0.f, G + 40.f + s * 60.f); B.K.Add(DsBone(0.85f), FVector(80.f, 140.f, 30.f), P); B.Box(P, FVector(40.f, 70.f, 15.f)); }
+			B.Box(FVector(-520.f, 0, G + 150.f), FVector(240.f, 400.f, 150.f));
+			B.Box(FVector(-1180.f, 0, G + 70.f), FVector(480.f, 140.f, 110.f));
+			for (int32 s = 0; s < 8; ++s)
+			{
+				const float Zt = G + 47.f * (s + 1);
+				const FVector P(0.f, 716.f - s * 42.f, 0.5f * (Zt + G - 60.f));
+				B.K.Add(DsSandstone(0.94f + 0.12f * B.Rand(s)), FVector(170.f + 8.f * B.Rand(s + 4), 44.f, Zt - G + 60.f), P);
+				B.Box(P, FVector(85.f, 22.f, 0.5f * (Zt - G + 60.f)));
+			}
+			B.K.Add(DsSandstone(0.98f), FVector(174.f, 170.f, 436.f), FVector(0.f, 316.f, G + 158.f));   // (under the shrine's steps)
+			B.Box(FVector(0.f, 316.f, G + 158.f), FVector(87.f, 85.f, 218.f));
 			return;
 		}
 		if (K == TEXT("shrine_spire"))
@@ -634,7 +705,13 @@ namespace WRDesertParts
 		}
 		if (C.A->SiteId == TEXT("shrine_strand"))
 		{
-			for (int32 s = 0; s < 14; ++s) { const FRotator R(0.f, s * 360.f / 14.f, 0.f); B.K.Add(DsBone(0.9f), FVector(50.f, 40.f, 30.f), R.RotateVector(FVector(330.f, 0, G + 10.f)), R); }
+			// (a ring of whale's backbones off the beach, as people edge a grave here; 12-28: they were grey boxes)
+			for (int32 s = 0; s < 14; ++s)
+			{
+				const FRotator R(0.f, s * 360.f / 14.f, 0.f);
+				const FVector P = R.RotateVector(FVector(352.f, 0.f, 0.f));
+				B.Shape(TEXT("SM_WhaleVertebra_A"), DsBone(0.75f + 0.2f * B.Rand(s)), FVector(P.X, P.Y, B.G(P.X, P.Y, G) + 14.f), FRotator(80.f + 14.f * (B.Rand(s + 40) - 0.5f), R.Yaw + 60.f * (B.Rand(s + 60) - 0.5f), 0.f), FVector(0.42f + 0.16f * B.Rand(s + 20)));
+			}
 			for (int32 p = 0; p < 4; ++p) DsCross(B, FRotator(0.f, p * 90.f + 45.f, 0.f).RotateVector(FVector(560.f, 0, 0)) + FVector(0, 0, G), p * 90.f, p);
 			return;
 		}
@@ -671,7 +748,10 @@ namespace WRDesertParts
 			{
 				const float A2 = FMath::DegreesToRadians(-60.f + (p + 0.5f) * 15.f + 180.f);
 				const FVector Pm(FMath::Cos(A2) * 650.f, FMath::Sin(A2) * 650.f, Gz + 120.f);
-				for (int32 f = 0; f < 6; ++f) B.K.Add(FSurf::Cloth(DsFrondDryC() * (0.9f + 0.2f * B.Rand(p * 6 + f))), FVector(6.f, 30.f, 200.f), Pm + FRotator(0.f, FMath::RadiansToDegrees(A2) + 90.f, 0.f).Vector() * (f - 2.5f) * 28.f, FRotator(0.f, FMath::RadiansToDegrees(A2), 4.f * (f - 2.5f)));
+				// (12-28: six boards a bay with the sky between them)
+				const float A3 = FMath::DegreesToRadians(-60.f + (p + 1) * 15.f + 180.f);
+				const FVector Pn(FMath::Cos(A3) * 650.f, FMath::Sin(A3) * 650.f, 0.f);
+				B.ReedScreen(FVector(Pp.X, Pp.Y, Gz), FVector(Pn.X, Pn.Y, B.G(Pn.X, Pn.Y, G)), 205.f, DsFrondDryC(), DsDriftC(), 40 + p);
 				B.Box(Pm, FVector(8.f, 90.f, 110.f), FRotator(0.f, FMath::RadiansToDegrees(A2), 0.f));
 			}
 		}
@@ -690,7 +770,13 @@ namespace WRDesertParts
 		for (int32 c = 0; c < 3; ++c) DsCask(B, FVector(300.f + c * 70.f, -250.f, B.G(300.f + c * 70.f, -250.f, G)), 0.f, true);
 		// A canvas awning on four poles (the shade the camp lives in at noon).
 		for (int32 cx = -1; cx <= 1; cx += 2) for (int32 cy = -1; cy <= 1; cy += 2) B.K.Rod(DsSunBleach(0.7f), FVector(-250.f + cx * 200.f, 300.f + cy * 150.f, G - 20.f), FVector(-250.f + cx * 200.f, 300.f + cy * 150.f, G + 250.f + (cy > 0 ? 0.f : 30.f)), 6.f);
-		B.K.Add(DsLinen(0.85f), FVector(430.f, 330.f, 6.f), FVector(-250.f, 300.f, G + 265.f), FRotator(0.f, 0.f, 5.f));
+		B.TiedCloth(FVector(-450.f, 150.f, G + 278.f), FVector(-50.f, 150.f, G + 278.f), FVector(-50.f, 450.f, G + 248.f), FVector(-450.f, 450.f, G + 248.f), 34.f, DsLinen(0.85f).Color, 3);
+		for (int32 g = 0; g < 4; ++g)   // its guy ropes
+		{
+			const float Gx = g % 2 ? 1.f : -1.f, Gy = g < 2 ? -1.f : 1.f;
+			const FVector Top(-250.f + Gx * 200.f, 300.f + Gy * 150.f, G + (Gy < 0.f ? 278.f : 248.f)), Peg = Top + FVector(Gx * 130.f, Gy * 90.f, 0.f);
+			B.Line(Top, FVector(Peg.X, Peg.Y, B.G(Peg.X, Peg.Y, G) + 4.f), 1.4f, 5.f, RopeC(), 4);
+		}
 		// The newcomer lantern (KEPT night rule: camps show their lanterns).
 		B.K.Rod(DsSunBleach(0.7f), FVector(200.f, 350.f, G - 20.f), FVector(200.f, 350.f, G + 260.f), 6.f);
 		B.N.Add(FSurf::Lit(DsRGB(0xFF, 0xC8, 0x80), 3.f), FVector(20.f, 20.f, 30.f), FVector(200.f, 380.f, G + 230.f));
@@ -715,7 +801,7 @@ namespace WRDesertParts
 		FBuild& B = C.B;
 		const float G = B.G(0, 0, 0.f);
 		for (int32 p = 0; p < 2; ++p) B.K.Rod(DsSunBleach(0.75f), FVector(200.f, -200.f + p * 400.f, G - 20.f), FVector(200.f, -200.f + p * 400.f, G + 230.f), 6.f);
-		B.K.Add(DsIndigo(), FVector(420.f, 460.f, 6.f), FVector(0, 0, G + 245.f), FRotator(0.f, 0.f, -8.f));
+		B.TiedCloth(FVector(200.f, -200.f, G + 228.f), FVector(200.f, 200.f, G + 228.f), FVector(-205.f, 225.f, G + 276.f), FVector(-205.f, -225.f, G + 276.f), 36.f, DsIndigo().Color, 5);
 		B.K.Add(FSurf::Cloth(DsRGB(0xB0, 0x4A, 0x2E) * 0.5f), FVector(260.f, 180.f, 4.f), FVector(-40.f, 0, G + 2.f));
 		B.K.Add(DsHide(1.f), FVector(80.f, 60.f, 50.f), FVector(-140.f, 120.f, G + 25.f));
 		for (int32 w = 0; w < 2; ++w) B.Ball(FVector(-160.f, -100.f + w * 40.f, G + 25.f), 22.f, DsRGB(0x8A, 0x62, 0x3E) * 0.48f, 0.8f, 1.2f);
@@ -1260,9 +1346,9 @@ namespace WRDesertParts
 			B.SegBox(P - Dir * 160.f * D.Scale + FVector(0, 0, 14.f), P + Dir * 160.f * D.Scale + FVector(0, 0, 12.f), 14.f * D.Scale, 12.f * D.Scale);
 		}
 		for (const auto& D : C.D.Shells) if (In(D.At)) { const FVector P = Lp(D.At); for (int32 s = 0; s < 6; ++s) B.K.Add(DsBone(1.05f), FVector(12.f, 9.f, 4.f), P + FVector((B.Rand(s + n) - 0.5f) * 60.f, (B.Rand(s * 3 + n) - 0.5f) * 60.f, 2.f), FRotator(70.f, s * 60.f, 0.f), EWRLookMesh::Cone); ++n; }
-		for (const auto& D : C.D.Saltbush) if (In(D.At)) { const FVector P = Lp(D.At); for (int32 b = 0; b < 4; ++b) DsBlob(B, P + FVector((b - 1.5f) * 30.f * D.Scale, (b % 2) * 25.f * D.Scale, 25.f * D.Scale), 40.f * D.Scale, DsRGB(0x8A, 0x9A, 0x86) * 0.45f, 0.95f, 0.6f); }
+		for (const auto& D : C.D.Saltbush) if (In(D.At)) DsGrown(B, TEXT("Saltbush"), n++, Lp(D.At), D.Yaw, FVector(1.f + 0.25f * B.Rand(n), 1.f + 0.25f * B.Rand(n * 3), 0.9f + 0.3f * B.Rand(n * 5)) * D.Scale, 5.f, 12000.f);
 		for (const auto& D : C.D.Palms) if (In(D.At)) DsPalm(B, Lp(D.At), D.Yaw, D.Scale, n++, (n % 3) == 0);
-		for (const auto& D : C.D.Reeds) if (In(D.At)) { const FVector P = Lp(D.At); for (int32 b = 0; b < 6; ++b) B.K.Spike(FSurf::Cloth(DsRGB(0x6E, 0x86, 0x46) * 0.45f), P + FVector(b * 5.f, (b % 2) * 6.f, 0.f), FVector(0.05f * (b - 3), 0.03f * b, 1.f), 3.f, 130.f * D.Scale); }
+		for (const auto& D : C.D.Reeds) if (In(D.At)) DsGrown(B, TEXT("Reed"), n++, Lp(D.At), D.Yaw, FVector(0.75f * D.Scale), 4.f, 12000.f);
 		for (const auto& D : C.D.Acacias) if (In(D.At)) DsAcacia(B, Lp(D.At), D.Yaw, D.Scale, n++);
 		for (const auto& D : C.D.Pears) if (In(D.At)) DsPear(B, Lp(D.At), D.Yaw, D.Scale, n++);
 		int32 r = 0;

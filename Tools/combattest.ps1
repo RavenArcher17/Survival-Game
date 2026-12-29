@@ -35,7 +35,7 @@ if ($Shots) {
 	# Big ones, provoked by an arrow: a Basaltback stomps (ring), an Emberhorn charges (line).
 	$cmds += @('WRHour 12', 'wait 1', 'WRGive hunting_bow 1', 'WRGive stone_arrow 20', 'WREquip hunting_bow', 'wait 0.5')
 	foreach ($beast in 'basaltback', 'emberhorn') {
-		$cmds += @("WRSpawn $beast 1", 'wait 0.3', 'WRRanged 1', 'wait 0.5', 'WRAim 1', 'wait 0.5', "WRAimAt $beast", 'wait 0.1', 'WRFire', 'wait 0.3', 'WRAim 0', 'WRRanged 0',
+		$cmds += @("WRSpawn $beast 1", 'wait 0.3', 'WRRanged 1', 'wait 0.5', 'WRAim 1', 'wait 0.5', "WRAimAt $beast", 'wait 0.1', 'WRFire', 'wait 1.2', 'WRAim 0', 'WRRanged 0',
 			"WRArtCam $beast 90", "WRShotSeq telegraph_${beast}_side_ 40 0.1", (Hold 4), 'WRArtCam none', "WRShotSeq telegraph_${beast}_player_ 40 0.1", (Face 4 $beast),
 			'WRArtCam none', 'WRClearCreatures', 'wait 0.5')
 	}
@@ -44,7 +44,7 @@ $cmds += 'WRSay combattest-done'
 $cmds = $cmds -join '|'
 
 # Verbose: the server logs abilities, bites and blocks; the client its telegraphs. Wheel 1 starts empty (a fresh install).
-$s = Start-Process $ue -ArgumentList "`"$project`" /Game/Maps/L_CombatArena -server -nullrhi -unattended -nosound -port=$Port -wrworld=combattest -wrstore=json -wrdefaultpreset=playtest `"-LogCmds=LogWildreach Verbose`" -abslog=`"$out\server.log`"" -PassThru -WindowStyle Hidden
+$s = Start-Process $ue -ArgumentList "`"$project`" /Game/Maps/L_CombatArena -server -wrtests -nullrhi -unattended -nosound -port=$Port -wrworld=combattest -wrstore=json -wrdefaultpreset=playtest `"-LogCmds=LogWildreach Verbose`" -abslog=`"$out\server.log`"" -PassThru -WindowStyle Hidden
 Start-Sleep -Seconds 20
 $ini = '[Wildreach.UI]:Wheel1=,[Wildreach.UI]:Wheel2=,[Wildreach.UI]:WheelPicked1=0,[Wildreach.UI]:StarterWheeled='
 $c = Start-Process $ue -ArgumentList "`"$project`" 127.0.0.1:$($Port)?Path=frost?WRName=Vanguard -game -windowed -ResX=1280 -ResY=720 -unattended -nosound -wrbot `"-ini:GameUserSettings:$ini`" `"-ExecCmds=t.MaxFPS 60`" `"-LogCmds=LogWildreach Verbose`" `"-wrbotcmds=$cmds`" -abslog=`"$out\client.log`"" -PassThru

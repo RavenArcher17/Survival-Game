@@ -588,9 +588,28 @@ float Line = lerp(0.68, 1.0, smoothstep(0.0, 0.07, Bf) * smoothstep(1.0, 0.9, Bf
 return lerp(Line, 0.9, saturate(length(P - Cam) / 30000.0)) * lerp(0.88, 1.1, Wc);
 """
     beds = custom("RootBeds", F1, beds_code, [("P", wp), ("Cam", cam)])
-    base = mul(mul(mul(rgb, lum), beds), k=1.15)
+    # (grain() comes to 0.2 on average, not 1: the MW rock is a dark one. Every island was a near-black cone by day, 12-28.
+    # Here it is brought to 1 with half its contrast, over strata at a pale rock's albedo.)
+    detail = expr(unreal.MaterialExpressionClamp, min_default=0.45, max_default=1.6)
+    link(lerp(const(1.0), mul(lum, k=5.0), const(0.55)), detail, "", "")
+    rock = mul(mul(mul(rgb, detail), beds), k=0.62)
+    # Rain draws dark streaks down the faces and leaves pale lime beside them; moss and grass spill from the lip (vertex
+    # alpha: 1 at the lip, 0 past the rim) and lie on whatever ledge faces up.
+    life_code = r"""
+""" + vnoise("Sa", "float3(P.xy / 420.0, P.z / 5200.0)", 311) + vnoise("Sb", "float3(P.xy / 130.0, P.z / 2600.0 + 7.0)", 312) + vnoise("Sc", "P / 2600.0", 313) + vnoise("Ma", "float3(P.xy / 260.0, P.z / 900.0)", 314) + vnoise("Mb", "P / 70.0", 315) + r"""
+float Streak = smoothstep(0.52, 0.80, Sa * 0.65 + Sb * 0.35);
+float Lime = smoothstep(0.60, 0.85, 1.0 - Sa * 0.6 - Sb * 0.4) * 0.5;
+float M = saturate((A * 1.25 - 0.35 + (Ma - 0.5) * 0.9 + (Mb - 0.5) * 0.35) * 2.2);
+M = max(M, saturate((N.z - 0.12) * 4.0 + (Mb - 0.5) * 1.2) * saturate(0.35 + Ma));
+return float4(lerp(1.0, 0.52, Streak) + Lime * 0.45, M, Sc, Mb);
+"""
+    life = custom("RootLife", unreal.CustomMaterialOutputType.CMOT_FLOAT4, life_code, [("P", wp), ("N", n), ("A", vc_alpha(vc))])
+    warm = lerp(const3((0.90, 0.97, 1.06)), const3((1.10, 1.0, 0.86)), mask(life, "b"))
+    rock = mul(mul(rock, warm), mask(life, "r"))
+    moss = mul(lerp(const3((0.050, 0.072, 0.018)), const3((0.135, 0.165, 0.045)), mask(life, "a")), add(const(0.55), mul(detail, k=0.45)))
+    base = lerp(rock, moss, mask(life, "g"))
     normal = normalized(add(add(n, tri_bump("Ground/TEX_MWAM_Rock_nrm", big, w, 0.8)), tri_bump("Ground/TEX_MWAM_Rock_nrm", small, w, 0.45)))
-    bounce = expr(unreal.MaterialExpressionScalarParameter, parameter_name="Bounce", default_value=0.4)
+    bounce = expr(unreal.MaterialExpressionScalarParameter, parameter_name="Bounce", default_value=0.2)
     down = sat(mul(mask(n, "b"), k=-1.0))
     emissive = mul(mul(base, bounce), add(const(0.35), mul(down, k=0.65)))
     mel.connect_material_property(emissive, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)

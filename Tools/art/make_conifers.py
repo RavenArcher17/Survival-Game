@@ -1,4 +1,4 @@
-"""The conifers (conifers.py's shapes): their bark texture, two materials, and nine Nanite trees in /Game/Art/Gen. Safe to
+"""The conifers (conifers.py's shapes): their bark texture, two materials, and the Nanite trees and grasses in /Game/Art/Gen. Safe to
 re-run.
 
 Run: blender -b -P Tools/art/pine_bark.py -- <folder>          (only to draw the bark again)
@@ -8,6 +8,9 @@ Run: blender -b -P Tools/art/pine_bark.py -- <folder>          (only to draw the
   SM_Spruce_A..C    12 m, branches from near the ground to a spire       MI_SpruceBark, MI_SpruceNeedle
   SM_Pine_A..C      13 m, a tall trunk, orange up high, an open crown    MI_PineBark, MI_PineNeedle
   SM_WindPine_A..C  8 m, swept over by the wind along +X                 MI_PineBark, MI_PineNeedle
+  SM_Thorn_A..C     6-7 m, an umbrella thorn's flat open crown (Desert)  MI_ThornBark, MI_ThornLeaf
+  SM_Reed_A..C, SM_Marram_A..C  (waterside.py) reeds 2 m, dune grass     MI_ReedPlume, MI_ReedLeaf; MI_MarramStraw, MI_MarramLeaf
+  SM_DatePalm_A..C, SM_Pear_A..C, SM_Saltbush_A..C  (dryland.py) the Desert's    MI_Palm*, MI_Dates, MI_Pear*, MI_Saltbush*
 Parameters: Snow (0..1, both), Wind (cm at the branches' ends), Low / High (needles: root and tip colour), Trans, and the
 bark's Tint, Orange (how orange it turns up the trunk).
 """
@@ -20,6 +23,10 @@ _here = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _here)
 import conifers
 importlib.reload(conifers)
+import waterside
+importlib.reload(waterside)
+import dryland
+importlib.reload(dryland)
 _src = open(os.path.join(_here, "..", "make_build_materials.py"), encoding="utf-8").read()
 exec(_src[: _src.index("# ================================================================ M_BuildWood")])
 P = unreal.MaterialProperty
@@ -126,6 +133,20 @@ def needle_material():
     done()
 
 
+def cloth_material():
+    """Thin dyed cloth against the light (vertex colour as the code's shapes store it, linear; alpha its roughness): the sun
+    behind it shines through. Its two sides are both in the mesh. WRForestSceneryKit.h FBuild::MC."""
+    begin(GEN + "M_LitCloth")
+    mat.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE)
+    vc = expr(unreal.MaterialExpressionVertexColor)
+    dyed = mask(vc, "r", "g", "b")
+    mel.connect_material_property(dyed, "", P.MP_BASE_COLOR)
+    mel.connect_material_property(mask(vc, "a"), "", P.MP_ROUGHNESS)
+    mel.connect_material_property(const(0.2), "", P.MP_SPECULAR)
+    mel.connect_material_property(mul(dyed, scalar_p("Through", 1.3)), "", P.MP_SUBSURFACE_COLOR)
+    done()
+
+
 def done():
     mel.recompile_material(mat)
     eal.save_loaded_asset(mat)
@@ -156,7 +177,8 @@ def buffers(b):
     return o
 
 
-def build(kind, i, bark, needle):
+def build(kind, i, bark, needle, **more):
+    """more: the materials of the tree's other parts by name (T.more)."""
     name = f"SM_{kind}_{'ABC'[i]}"
     only = os.environ.get("WR_TREES")
     if only is not None and name[3:] not in [n.strip() for n in only.split(",")]:
@@ -164,8 +186,9 @@ def build(kind, i, bark, needle):
     T = conifers.tree(kind, i)
     m = unreal.DynamicMesh()
     ed = unreal.GeometryScript_MeshEdits
-    ed.append_buffers_to_mesh(m, buffers(T.bark), 0)
-    ed.append_buffers_to_mesh(m, buffers(T.needle), 1)
+    parts = [(b, mat) for b, mat in [(T.bark, bark), (T.needle, needle)] + [(b, more[k]) for k, b in getattr(T, "more", {}).items()] if b.t]
+    for slot, (b, _) in enumerate(parts):
+        ed.append_buffers_to_mesh(m, buffers(b), slot)
     path = GEN + name
     if eal.does_asset_exist(path):
         eal.delete_asset(path)
@@ -186,8 +209,8 @@ def build(kind, i, bark, needle):
     if not sm:
         unreal.log_error(f"[Wildreach] {name}: {how}")
         return
-    sm.set_material(0, bark)
-    sm.set_material(1, needle)
+    for slot, (_, mat) in enumerate(parts):
+        sm.set_material(slot, mat)
     # no distance field: a crown's would be one solid lump, and everything in it black
     b = unreal.EditorStaticMeshLibrary.get_lod_build_settings(sm, 0)
     b.set_editor_property("distance_field_resolution_scale", 0.0)
@@ -196,18 +219,40 @@ def build(kind, i, bark, needle):
     unreal.EditorStaticMeshLibrary.set_lod_build_settings(sm, 0, b)
     eal.save_loaded_asset(sm)
     bb = sm.get_bounding_box()
-    unreal.log(f"[Wildreach] {name}: bark {len(T.bark.t)}, needles {len(T.needle.t)} triangles, {bb.max.z - bb.min.z:.0f} cm tall, fallback {sm.get_num_triangles(0)}")
+    unreal.log(f"[Wildreach] {name}: bark {len(T.bark.t)}, needles {len(T.needle.t)}, the rest {sum(len(b.t) for b in getattr(T, 'more', {}).values())} triangles, {bb.max.z - bb.min.z:.0f} cm tall, fallback {sm.get_num_triangles(0)}")
 
 
 if os.environ.get("WR_BARK"):
     import_bark(os.environ["WR_BARK"])
 bark_material()
 needle_material()
+cloth_material()
 pb = instance("MI_PineBark", "M_ConiferBark", {"Tint": (1.05, 0.95, 0.88)}, {"Orange": 1.0})
 sb = instance("MI_SpruceBark", "M_ConiferBark", {"Tint": (0.72, 0.68, 0.68)}, {"Orange": 0.0})
 pn = instance("MI_PineNeedle", "M_ConiferNeedle", {"Low": (0.032, 0.055, 0.022), "High": (0.10, 0.145, 0.06)}, {})
+tb = instance("MI_ThornBark", "M_ConiferBark", {"Tint": (0.92, 0.80, 0.70)}, {"Orange": 0.0, "Wind": 5.0})
+tn = instance("MI_ThornLeaf", "M_ConiferNeedle", {"Low": (0.052, 0.070, 0.026), "High": (0.165, 0.190, 0.072)}, {"Wind": 5.0, "Trans": 0.7})
+rl = instance("MI_ReedLeaf", "M_ConiferNeedle", {"Low": (0.045, 0.060, 0.022), "High": (0.150, 0.170, 0.055)}, {"Wind": 9.0, "Trans": 0.8})
+rp = instance("MI_ReedPlume", "M_ConiferNeedle", {"Low": (0.150, 0.100, 0.055), "High": (0.290, 0.215, 0.135)}, {"Wind": 9.0, "Trans": 0.6})
+ml = instance("MI_MarramLeaf", "M_ConiferNeedle", {"Low": (0.080, 0.090, 0.040), "High": (0.240, 0.250, 0.120)}, {"Wind": 6.0, "Trans": 0.7})
+ms = instance("MI_MarramStraw", "M_ConiferNeedle", {"Low": (0.230, 0.180, 0.100), "High": (0.420, 0.350, 0.210)}, {"Wind": 6.0, "Trans": 0.6})
+pt = instance("MI_PalmBark", "M_ConiferBark", {"Tint": (1.10, 0.95, 0.80)}, {"Orange": 0.0, "Wind": 10.0})
+pl = instance("MI_PalmLeaf", "M_ConiferNeedle", {"Low": (0.042, 0.060, 0.028), "High": (0.125, 0.155, 0.068)}, {"Wind": 12.0, "Trans": 0.6})
+ps = instance("MI_PalmStraw", "M_ConiferNeedle", {"Low": (0.160, 0.115, 0.065), "High": (0.330, 0.250, 0.145)}, {"Wind": 12.0, "Trans": 0.5})
+pd = instance("MI_Dates", "M_ConiferNeedle", {"Low": (0.300, 0.090, 0.015), "High": (0.700, 0.280, 0.040)}, {"Wind": 6.0, "Trans": 0.2})
+cp = instance("MI_PearPad", "M_ConiferNeedle", {"Low": (0.055, 0.092, 0.042), "High": (0.150, 0.205, 0.092)}, {"Wind": 0.0, "Trans": 0.15})
+cs = instance("MI_PearSpine", "M_ConiferNeedle", {"Low": (0.420, 0.360, 0.240), "High": (0.700, 0.640, 0.500)}, {"Wind": 0.0, "Trans": 0.1})
+cf = instance("MI_PearFruit", "M_ConiferNeedle", {"Low": (0.260, 0.018, 0.070), "High": (0.560, 0.045, 0.140)}, {"Wind": 0.0, "Trans": 0.2})
+sw = instance("MI_SaltbushTwig", "M_ConiferBark", {"Tint": (1.50, 1.40, 1.25)}, {"Orange": 0.0, "Wind": 4.0})
+sl = instance("MI_SaltbushLeaf", "M_ConiferNeedle", {"Low": (0.180, 0.190, 0.130), "High": (0.420, 0.430, 0.330)}, {"Wind": 4.0, "Trans": 0.5})
 sn = instance("MI_SpruceNeedle", "M_ConiferNeedle", {"Low": (0.022, 0.042, 0.021), "High": (0.07, 0.118, 0.055)}, {})
 for i in range(3):
     build("Spruce", i, sb, sn)
     build("Pine", i, pb, pn)
     build("WindPine", i, pb, pn)
+    build("Thorn", i, tb, tn)
+    build("Reed", i, rp, rl)
+    build("Marram", i, ms, ml)
+    build("DatePalm", i, pt, pl, straw=ps, fruit=pd)
+    build("Pear", i, cp, cp, straw=cs, fruit=cf)
+    build("Saltbush", i, sw, sl)

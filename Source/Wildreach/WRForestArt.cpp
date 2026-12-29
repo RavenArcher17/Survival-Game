@@ -13,6 +13,37 @@
 
 namespace WRForestArtImpl
 {
+	TArray<TWeakObjectPtr<UMaterialInstanceDynamic>> Leafy;
+
+	void Tone(UMaterialInstanceDynamic* L)
+	{
+		// (from the scan's own values each time, so that wr.Leaves can set them again)
+		UMaterialInterface* Own = L->Parent;
+		if (!Own) return;
+		const float B = WRTune(TEXT("roundIsland.leafBright"), 0.8f), Sat = WRTune(TEXT("roundIsland.leafSaturation"), 0.75f);
+		const FLinearColor T(B * WRTune(TEXT("roundIsland.leafRed"), 0.95f), B, B * WRTune(TEXT("roundIsland.leafBlue"), 1.15f));
+		const float Thru = WRTune(TEXT("roundIsland.leafThrough"), 0.75f);
+		FLinearColor V;
+		for (const TCHAR* Name : { TEXT("Albedo Tint"), TEXT("Albedo Tint Leaves") })
+			if (Own->GetVectorParameterValue(FHashedMaterialParameterInfo(FName(Name)), V)) L->SetVectorParameterValue(FName(Name), FLinearColor(V.R * T.R, V.G * T.G, V.B * T.B, V.A));
+		for (const TCHAR* Name : { TEXT("Albedo Controls"), TEXT("Albedo Controls Leaves") })
+			if (Own->GetVectorParameterValue(FHashedMaterialParameterInfo(FName(Name)), V)) L->SetVectorParameterValue(FName(Name), FLinearColor(V.R, V.G * Sat, V.B, V.A));
+		if (Own->GetVectorParameterValue(FHashedMaterialParameterInfo(FName(TEXT("Translucency Controls"))), V)) L->SetVectorParameterValue(TEXT("Translucency Controls"), FLinearColor(V.R * Thru, V.G * Sat, V.B, V.A));
+		L->SetScalarParameterValue(TEXT("LightInfluence Subsurface Strength"), WRTune(TEXT("roundIsland.leafSubsurface"), 0.55f));
+		// (the pack's leaf specular, 1.8, laid a sky-blue sheen over every crown seen from below)
+		L->SetScalarParameterValue(TEXT("Specular Leaves"), WRTune(TEXT("roundIsland.leafSpecular"), 0.8f));
+	}
+
+#if !UE_BUILD_SHIPPING
+	/** wr.Leaves: every scanned leaf toned again from the tuning (after WRTuneSet roundIsland.leaf... ), to compare looks. */
+	FAutoConsoleCommand CmdLeaves(TEXT("wr.Leaves"), TEXT("Tone the scanned trees' leaves again from roundIsland.leaf* in the tuning."), FConsoleCommandDelegate::CreateLambda([]
+	{
+		int32 N = 0;
+		for (const TWeakObjectPtr<UMaterialInstanceDynamic>& L : Leafy) if (L.IsValid()) { Tone(L.Get()); ++N; }
+		UE_LOG(LogTemp, Log, TEXT("LEAVES toned %d materials"), N);
+	}));
+#endif
+
 	struct FTable
 	{
 		bool bLoaded = false;
@@ -106,15 +137,21 @@ void WRForestArt::ApplyMaterials(UMeshComponent* C, const FMesh& M)
 		if (!Lm)
 		{
 			Lm = UMaterialInstanceDynamic::Create(Mi, GetTransientPackage());
-			const float Bl = WRTune(TEXT("roundIsland.leafBright"), 1.45f);
-			Lm->SetVectorParameterValue(TEXT("Albedo Tint Leaves"), FLinearColor(Bl, Bl, Bl * 0.92f));
-			Lm->SetScalarParameterValue(TEXT("LightInfluence Subsurface Strength"), WRTune(TEXT("roundIsland.leafSubsurface"), 0.55f));
-			// (the pack's leaf specular, 1.8, laid a sky-blue sheen over every crown seen from below)
-			Lm->SetScalarParameterValue(TEXT("Specular Leaves"), WRTune(TEXT("roundIsland.leafSpecular"), 0.8f));
+			LeafLook(Lm);
 			Leaves.Add(Mi, Lm);
 		}
 		C->SetMaterial(Slot, Lm);
 	}
+}
+
+void WRForestArt::LeafLook(UMaterialInstanceDynamic* L)
+{
+	if (!L) return;
+	WRForestArtImpl::Tone(L);
+#if !UE_BUILD_SHIPPING
+	WRForestArtImpl::Leafy.RemoveAll([](const TWeakObjectPtr<UMaterialInstanceDynamic>& P) { return !P.IsValid(); });
+	WRForestArtImpl::Leafy.Add(L);
+#endif
 }
 
 void WRForestArt::GiantCrown(AActor* Owner, USceneComponent* Attach, UStaticMeshComponent* Kit, FName Species, int32 Variant, const FTransform& Where)
@@ -182,10 +219,7 @@ void WRForestArt::GiantCrown(AActor* Owner, USceneComponent* Attach, UStaticMesh
 			if (!L)
 			{
 				L = UMaterialInstanceDynamic::Create(Deep ? Deep : Mi, GetTransientPackage());
-				const float Bl = WRTune(TEXT("roundIsland.leafBright"), 1.45f);
-				L->SetVectorParameterValue(TEXT("Albedo Tint Leaves"), FLinearColor(Bl, Bl, Bl * 0.92f));
-				L->SetScalarParameterValue(TEXT("LightInfluence Subsurface Strength"), WRTune(TEXT("roundIsland.leafSubsurface"), 0.55f));
-				L->SetScalarParameterValue(TEXT("Specular Leaves"), WRTune(TEXT("roundIsland.leafSpecular"), 0.8f));
+				LeafLook(L);
 				for (const TCHAR* Wn : { TEXT("Wind Noise Strength"), TEXT("Wind Gust Strength"), TEXT("Wind Gust Noise Strength"), TEXT("Animation Gradient") }) L->SetScalarParameterValue(Wn, 0.f);
 				Leaves = L;
 			}

@@ -120,9 +120,11 @@ namespace WRForestSitesImpl
 			for (int32 c = 0; c < 3; ++c)
 			{
 				const float Zc = Gz + 18.f + c * (Height - 30.f) / 3.f;
-				Bd.K.Add(WRForestLook::OldStone(0.75f + 0.3f * Bd.Rand(Salt + i * 7 + c)), FVector(70.f - 10.f * c, 50.f - 6.f * c, 34.f), FVector(C.X, C.Y, Zc), FRotator(J * 6.f - 3.f, Yaw + J * 10.f, 0.f));
+				// (each course a half stone along from the one under it)
+				const FVector Along = D.GetSafeNormal2D() * (c % 2 ? 0.5f * Len / Count : 0.f);
+				Bd.K.Rubble(WRForestLook::OldStone(0.75f + 0.3f * Bd.Rand(Salt + i * 7 + c)), FVector(76.f, 50.f - 6.f * c, 36.f), FVector(C.X, C.Y, Zc) + Along, FRotator(J * 6.f - 3.f, Yaw + J * 10.f, 0.f));
 			}
-			Bd.K.Add(WRForestLook::OldStone(0.7f), FVector(18.f, 46.f, 30.f), FVector(C.X, C.Y, Gz + Height - 4.f), FRotator(0.f, Yaw, 8.f * (J - 0.5f)));
+			for (const float Off : { -0.25f, 0.25f }) Bd.K.Rubble(WRForestLook::OldStone(0.7f), FVector(24.f, 46.f, 32.f), FVector(C.X, C.Y, Gz + Height - 4.f) + D.GetSafeNormal2D() * (Off * Len / Count), FRotator(12.f * (J - 0.5f), Yaw, 8.f * (J - 0.5f)));
 			Bd.K.Add(WRForestLook::Moss(0.9f), FVector(30.f + 30.f * J, 40.f, 3.f), FVector(C.X, C.Y, Gz + Height + 8.f), FRotator(0.f, Yaw, 0.f));
 		}
 		const FVector Mid = (P0 + P1) * 0.5f;
@@ -1057,7 +1059,7 @@ void WRForestLook::FBuild::WoodcuttersCamp()
 		// roots came through.
 		for (const float Sd : { -1.f, 1.f })
 		{
-			K.Add(Canvas(0.75f + 0.05f * t), FVector(330.f, 150.f, 4.f), P(0.f, Sd * 70.f, 55.f), FRotator(0.f, Yaw, Sd * 22.f + 4.f * t));
+			K.Hang(Canvas(0.75f + 0.05f * t), FVector(330.f, 150.f, 4.f), P(0.f, Sd * 70.f, 55.f), FRotator(0.f, Yaw, Sd * 22.f + 4.f * t), 12.f, true);
 			K.Add(Canvas(0.6f), FVector(90.f, 50.f, 3.f), P(-60.f + 70.f * t, Sd * 140.f, 6.f), FRotator(0.f, Yaw + 15.f, Sd * 5.f));
 		}
 		// The bunk under the canvas: a log frame on the ground with a rotted straw tick.
@@ -1203,19 +1205,8 @@ void WRForestLook::FBuild::NurseLog()
 	// at night the sap glows faintly (the amber the Grovekin called the forest's blood).
 	{
 		const FVector End = B0 + FVector(0, 0, Rad * 0.15f);
-		K.Disc(Carved(0.85f), End + Dir * 4.f, Dir, Rad * 1.75f, 6.f);
-		K.Disc(Carved(0.7f), End + Dir * 7.f, Dir, Rad * 1.3f, 3.f);
-		K.Disc(Amber(0.25f), End + Dir * 9.f, Dir, Rad * 0.85f, 4.f);
-		K.Disc(Amber(0.4f), End + Dir * 11.f, Dir, Rad * 0.4f, 3.f);
-		N.Add(Amber(1.2f), FVector(4.f, Rad * 0.6f, Rad * 0.6f), End + Dir * 13.f, Dir.Rotation(), EWRLookMesh::Cylinder);
-		for (int32 s = 0; s < 9; ++s)
-		{
-			const float Ang = s * 40.f;
-			const FVector Off = (Side * FMath::Cos(FMath::DegreesToRadians(Ang)) + FVector::UpVector * FMath::Sin(FMath::DegreesToRadians(Ang))) * Rad * (0.5f + 0.4f * Rand(s));
-			K.Spike(Carved(0.8f), End + Off, Dir + Off.GetSafeNormal() * 0.15f, 14.f, 40.f + 60.f * Rand(s + 3));
-		}
-		// Sap weeping down the bark below the split.
-		for (int32 w = 0; w < 4; ++w) K.Add(Amber(0.15f), FVector(5.f, 8.f, 60.f + 30.f * w), End - Dir * 20.f + Side * (Rad * (w - 1.5f) * 0.4f) - FVector(0, 0, Rad * 0.5f), FRotator(0.f, Dir.Rotation().Yaw, 0.f));
+		// (12-28: the end itself, torn wood and its amber heart, is DrawLog's, where the log really ends: a second one stood
+		// here, orange discs in a brown one, half in the ground)
 		Lamp(End + Dir * 60.f, FLinearColor(1.f, 0.6f, 0.2f), 600.f, 600.f);
 	}
 }

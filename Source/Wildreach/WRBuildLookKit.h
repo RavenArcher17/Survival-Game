@@ -25,6 +25,10 @@ namespace WRLookKit
 		static FSurf Glaze(const FLinearColor& C, float Rough = 0.25f) { FSurf S; S.Color = C; S.Rough = Rough; S.Pattern = WRLookPattern::Smooth; return S; }
 		static FSurf Lit(const FLinearColor& C, float Glow) { FSurf S; S.Color = C; S.Rough = 0.5f; S.Glow = Glow; S.Pattern = WRLookPattern::Smooth; return S; }
 		static FSurf Cloth(const FLinearColor& C) { FSurf S; S.Color = C; S.Rough = 0.95f; S.Pattern = WRLookPattern::Cloth; return S; }
+		/** Living moss, turf (pattern 12: cushions, tips lit, no weave; 12-28: moss was plain green cloth). */
+		static FSurf Moss(const FLinearColor& C) { FSurf S; S.Color = C; S.Rough = 1.f; S.Pattern = WRLookPattern::Moss; return S; }
+		/** Bark, roots (pattern 13: furrows along the grain; 12-28: bark was drawn as sawn boards). */
+		static FSurf Bark(const FLinearColor& C) { FSurf S; S.Color = C; S.Rough = 0.92f; S.Pattern = WRLookPattern::Bark; return S; }
 		/** Glacier ice (M_BuildTinted pattern 10: level strata, scallops, snow on what faces up). */
 		static FSurf Ice(const FLinearColor& C) { FSurf S; S.Color = C; S.Rough = 0.35f; S.Pattern = WRLookPattern::Ice; return S; }
 		FSurf Dim(float K) const { FSurf S = *this; S.Color = Color * K; S.Color.A = 1.f; return S; }
@@ -45,6 +49,11 @@ namespace WRLookKit
 
 		FWRLookBlock& Add(const FSurf& S, const FVector& Size, const FVector& Centre, const FRotator& Rot = FRotator::ZeroRotator, EWRLookMesh Mesh = EWRLookMesh::Cube, float Dim = 1.f)
 		{
+			// (a thin level slab of moss grows as a lumpy pad with a ragged outline, not as a tile: 12-28)
+			if (S.Pattern == WRLookPattern::Moss && Mesh == EWRLookMesh::Cube && Size.Z <= 16.f && Size.Z < FMath::Min(Size.X, Size.Y))
+			{
+				return Add(S, FVector(Size.X * 1.16f, Size.Y * 1.16f, FMath::Clamp(Size.Z * 1.7f, 5.f, 16.f)), Centre, (Rot.Quaternion() * FQuat(FVector::UpVector, Rand(Centre, 23) < 0.5f ? 0.f : PI)).Rotator(), EWRLookMesh::MossPad, Dim);
+			}
 			FWRLookBlock B;
 			B.Size = Size.ComponentMax(FVector(0.4f));
 			B.Centre = Frame.TransformPosition(Centre);
@@ -53,7 +62,7 @@ namespace WRLookKit
 			B.Mesh = Mesh;
 			B.Dim = Dim;
 			B.Tone = Rand(Centre, 17);
-			const FVector Long = Mesh != EWRLookMesh::Cube ? FVector::ZAxisVector
+			const FVector Long = Mesh == EWRLookMesh::Crate ? FVector::XAxisVector : Mesh != EWRLookMesh::Cube ? FVector::ZAxisVector
 				: Size.X >= Size.Y && Size.X >= Size.Z ? FVector::XAxisVector : Size.Y >= Size.Z ? FVector::YAxisVector : FVector::ZAxisVector;
 			const FVector Dir = World.TransformVectorNoScale(B.Rot.RotateVector(Long)).GetAbs();
 			B.Axis = Dir.Z > 0.7f ? 2.f : Dir.X >= Dir.Y ? 0.f : 1.f;
@@ -63,6 +72,13 @@ namespace WRLookKit
 			B.Glow = S.Glow;
 			B.Pattern = S.Pattern;
 			return Out.Add_GetRef(B);
+		}
+		/** A rough field stone where a box of this size would lie (dry walls, rubble): one of two, turned about by where it
+		 *  is, a little over size so its neighbours touch. */
+		FWRLookBlock& Rubble(const FSurf& S, const FVector& Size, const FVector& Centre, const FRotator& Rot = FRotator::ZeroRotator)
+		{
+			const FQuat Turn = FQuat(FVector::UpVector, Rand(Centre, 29) < 0.5f ? 0.f : PI) * FQuat(FVector::ForwardVector, Rand(Centre, 31) < 0.5f ? 0.f : PI);
+			return Add(S.WithPattern(WRLookPattern::Rock), Size * 1.1f, Centre, (Rot.Quaternion() * Turn).Rotator(), Rand(Centre, 37) < 0.5f ? EWRLookMesh::WallStoneA : EWRLookMesh::WallStoneB);
 		}
 		FWRLookBlock& Box(const FSurf& S, const FVector& Min, const FVector& Max, float Dim = 1.f)
 		{
@@ -75,6 +91,34 @@ namespace WRLookKit
 			const float Len = D.Size();
 			if (Len < 0.5f) return;
 			Add(S, FVector(Diam, Diam, Len), (A + B) * 0.5f, FRotationMatrix::MakeFromZ(D / Len).Rotator(), bSquare ? EWRLookMesh::Cube : EWRLookMesh::Cylinder, Dim);
+		}
+		/** A cloth or hide hung as a slab of this size would lie, dipping SagCm in the middle (12-28: every awning and lean-to
+		 *  was one flat board): strips along its X (or its Y), each following the curve. */
+		void Hang(const FSurf& S, const FVector& Size, const FVector& Centre, const FRotator& Rot, float SagCm, bool bAlongY = false, int32 Strips = 8)
+		{
+			const FQuat Q = Rot.Quaternion();
+			const float L = bAlongY ? Size.Y : Size.X, Down = Q.RotateVector(FVector::ZAxisVector).Z >= 0.f ? -4.f * SagCm : 4.f * SagCm;
+			const FVector Ax = bAlongY ? FVector::YAxisVector : FVector::XAxisVector;
+			for (int32 i = 0; i < Strips; ++i)
+			{
+				const float T0 = float(i) / Strips, T1 = float(i + 1) / Strips;
+				const FVector P0 = Ax * ((T0 - 0.5f) * L) + FVector(0, 0, Down * T0 * (1.f - T0)), P1 = Ax * ((T1 - 0.5f) * L) + FVector(0, 0, Down * T1 * (1.f - T1));
+				const FVector D = P1 - P0;
+				const FQuat Bend = bAlongY ? FRotationMatrix::MakeFromYZ(D, FVector::ZAxisVector).ToQuat() : FRotationMatrix::MakeFromXZ(D, FVector::ZAxisVector).ToQuat();
+				FSurf Strip = S;
+				Strip.Color = S.Color * (0.95f + 0.1f * Rand(Centre + P0, 5));
+				Strip.Color.A = S.Color.A;
+				const float Ln = float(D.Size()) + 1.5f;
+				Add(Strip, bAlongY ? FVector(Size.X, Ln, Size.Z) : FVector(Ln, Size.Y, Size.Z), Centre + Q.RotateVector((P0 + P1) * 0.5f), (Q * Bend).Rotator());
+			}
+		}
+		/** A cooper's barrel standing on Foot (or lying, turned by Rot about its middle): oak staves, iron hoops. */
+		void Barrel(const FSurf& Oak, const FSurf& Hoop, const FVector& Foot, float Diam, float High, const FRotator& Rot = FRotator::ZeroRotator)
+		{
+			const FVector C = Foot + FVector(0, 0, High * 0.5f), S(Diam, Diam, High);
+			const FRotator R = (Rot.Quaternion() * FQuat(FVector::UpVector, Rand(Foot, 7) * UE_TWO_PI)).Rotator();
+			Add(Oak, S, C, R, EWRLookMesh::Barrel);
+			Add(Hoop, S, C, R, EWRLookMesh::Hoops);
 		}
 		/** A disc: a cylinder along Axis. */
 		void Disc(const FSurf& S, const FVector& Centre, const FVector& Axis, float Diam, float Thick, float Dim = 1.f)

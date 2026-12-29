@@ -180,7 +180,7 @@ namespace WRSwampShrine
 		const FSurf Drift = FSurf::Wood(FLinearColor(FColor(170, 160, 140)) * 0.45f);
 		const FSurf Salt = FSurf::Glaze(FLinearColor(FColor(230, 225, 211)) * 0.8f, 0.6f);
 		const FSurf RootS = FSurf::Wood(FLinearColor(FColor(92, 58, 42)) * 0.45f);
-		const FSurf Moss = FSurf::Cloth(FLinearColor(FColor(122, 10, 20)) * 0.5f);            // bloodmoss garnet #7A0A14
+		const FSurf Moss = FSurf::Moss(FLinearColor(FColor(150, 24, 32)) * 0.5f);            // bloodmoss garnet
 		const FSurf Cord = FSurf::Cloth(FLinearColor(0.12f, 0.1f, 0.07f));
 		const auto At = [&](float X, float Y, float Lift = 0.f) { return FVector(X, Y, Ground(FVector2D(X, Y)) + Lift); };
 		// Every swamp shrine: bone slabs laid round the dais foot and garnet bloodmoss creeping up its lowest tier.
@@ -190,8 +190,9 @@ namespace WRSwampShrine
 			const float Ca = FMath::Cos(FMath::DegreesToRadians(A)), Sa = FMath::Sin(FMath::DegreesToRadians(A));
 			if (FMath::Abs(Sa) < 0.35f && Ca > 0.f) continue;   // the steps
 			const FVector P = At(Ca * (R + 70.f), Sa * (R + 70.f), 3.f);
-			K.Add(BoneOld.Dim(0.9f + 0.2f * K.Rand(P, 2)), FVector(60.f, 34.f, 6.f), P, FRotator(0.f, A + 90.f, 2.f * K.Jit(P, 3)));
-			K.Add(Moss, FVector(40.f + 30.f * K.Rand(P, 4), 30.f, 8.f), P + FVector(0, 0, 4.f) - FVector(Ca, Sa, 0.f) * 50.f, FRotator(0.f, A, 0.f), EWRLookMesh::Cylinder);
+			// (12-28: clean white boards and red discs, set out like tiles: old worn slabs sunk in the mud, moss heaped on them)
+			K.Add(FSurf::Stone(BoneOld.Color * (0.55f + 0.2f * K.Rand(P, 2)), 0.9f), FVector(56.f + 14.f * K.Rand(P, 5), 36.f, 12.f), P - FVector(0, 0, 4.f), FRotator(5.f * K.Jit(P, 6), A + 90.f + 16.f * K.Jit(P, 7), 5.f * K.Jit(P, 3)), EWRLookMesh::ShrineStep);
+			for (int32 m = 0; m < 2; ++m) K.Add(Moss.Dim(0.8f + 0.4f * K.Rand(P, 8 + m)), FVector(38.f + 34.f * K.Rand(P, 4 + m), 28.f + 14.f * K.Rand(P, 12 + m), 11.f), P + FVector(0, 0, 3.f) - FVector(Ca, Sa, 0.f) * (30.f + 26.f * m) + FVector(-Sa, Ca, 0.f) * 22.f * K.Jit(P, 14 + m), FRotator(0.f, 360.f * K.Rand(P, 16 + m), 0.f), EWRLookMesh::MossPad);
 		}
 		// Two bone lanterns flank the steps (lit with the shrine).
 		for (const float Sd : { -1.f, 1.f })
@@ -363,10 +364,29 @@ void AWRShrine::BuildLook()
 		const float Half = T[0] * 0.92f;
 		for (const float Yaw : { 0.f, 45.f }) SiteBlock(this, RootComponent, FVector(0, 0, (T[1] + T[2]) * 0.5f), FVector(Half * 0.92f, Half * 0.92f, (T[2] - T[1]) * 0.5f), FRotator(0.f, Yaw, 0.f));
 	}
-	for (int32 s = 0; s < 3; ++s)
+	// Down from the lowest tier's front (+X) where the ground falls away there: worn doorsteps, each 22 cm lower. (12-28: a
+	// block of three stairs stood here, up to the top tier's height and down again to the lowest behind it: the tiers are
+	// the stairs.)
+	TArray<FVector2D> Steps;   // (x, top)
+	TArray<float> StepDeep;    // how far each goes down: to the ground under its lowest corner
+	for (int32 s = 0; s < 7; ++s)
 	{
-		const float Top = 20.f + 25.f * s;
-		SiteBlock(this, RootComponent, FVector(R - 30.f + 45.f * (2 - s) * 0.5f + 40.f, 0, Top * 0.5f - 30.f), FVector(45.f + 22.f * (2 - s), 90.f * Sc, (Top + 60.f) * 0.5f));
+		const FVector2D Step(R + 26.f + 52.f * s, s == 0 ? FMath::Max(-2.f, SiteGroundZ(this, FVector2D(R + 26.f, 0.f)) + 7.f) : Steps.Last().Y - 22.f);
+		if (s > 0 && SiteGroundZ(this, FVector2D(Step.X, 0.f)) > Step.Y - 5.f) break;
+		if (Step.Y > 19.f) break;   // (the ground stands as high as the tier: walk on)
+		Steps.Add(Step);
+		float Under = Step.Y - 40.f;
+		for (const float Ex : { -28.f, 28.f }) for (const float Ey : { -90.f, 90.f }) Under = FMath::Min(Under, SiteGroundZ(this, FVector2D(Step.X + Ex, Ey * Sc)));
+		const float Deep = StepDeep.Add_GetRef(FMath::Clamp(Step.Y - Under + 15.f, 70.f, 420.f));
+		SiteBlock(this, RootComponent, FVector(Step.X, 0.f, Step.Y - Deep * 0.5f), FVector(30.f, 95.f * Sc, Deep * 0.5f));
+	}
+	// Where the ground falls away under the lowest tier (it goes 60 cm down), a footing of masonry down to it.
+	float Low = 0.f;
+	for (int32 i = 0; i < 12; ++i) Low = FMath::Min(Low, SiteGroundZ(this, FVector2D(FRotator(0.f, 30.f * i, 0.f).Vector() * R)));
+	const float Footing = Low < -45.f ? FMath::Min(-Low + 40.f, 700.f) : 0.f;
+	if (Footing > 0.f)
+	{
+		for (const float Yaw : { 0.f, 45.f }) SiteBlock(this, RootComponent, FVector(0, 0, -Footing * 0.5f), FVector(R * 0.84f, R * 0.84f, Footing * 0.5f), FRotator(0.f, Yaw, 0.f));
 	}
 	SiteBlock(this, RootComponent, FVector(0, 0, 130.f), FVector(32.f, 32.f, 62.f));
 
@@ -374,59 +394,50 @@ void AWRShrine::BuildLook()
 
 	TArray<FWRLookBlock> Blocks;
 	FKit K(GetActorTransform(), Blocks);
-	const FSurf Stone = FSurf::Stone(SiteLin(AltC), 0.9f);
-	const FSurf Dark = FSurf::Stone(SiteLin(RockC), 0.93f);
+	// (12-28: in the land's rock with a little of its second colour, not in that colour outright: the desert's was brick red,
+	// the forest's lime)
+	FLinearColor RockL = FMath::Lerp(SiteLin(RockC), SiteLin(AltC), 0.2f);
+	RockL = FMath::Lerp(RockL, FLinearColor(RockL.GetLuminance(), RockL.GetLuminance(), RockL.GetLuminance()), 0.35f) * WRTune(TEXT("shrine.stoneTone"), 0.62f);
+	const FSurf Stone = FSurf::Rock(FLinearColor(RockL.R, RockL.G, RockL.B), 0.9f);
+	const FSurf Dark = Stone.Dim(0.8f);
 	const FSurf Iron = FSurf::Steel(FLinearColor(0.035f, 0.032f, 0.03f), 0.62f);
 	const FSurf Rust = FSurf::Steel(FLinearColor(0.09f, 0.045f, 0.025f), 0.7f);
-	// The dais: three hexagonal tiers of fitted stone, the lowest sunk into the ground.
-	K.Hex(Dark, 0, 0, -60.f, 20.f, R, 15.f);
-	K.Hex(Stone, 0, 0, 20.f, 45.f, R * 0.78f, 0.f);
-	// The top tier laid as ten wedge flags round a round centre stone, a finger's gap between them.
-	for (int32 i = 0; i < 10; ++i)
-	{
-		const float A = 36.f * i + 18.f;
-		const FVector C = FRotator(0.f, A, 0.f).Vector() * (R * 0.36f);
-		K.Add(Stone.Dim(0.92f + 0.12f * K.Rand(C, 3)), FVector(R * 0.36f, 2.f * R * 0.36f * FMath::Sin(PI / 10.f) - 3.f, 24.f), C + FVector(0, 0, 57.f), FRotator(0.f, A, 0.f));
-	}
-	K.Disc(Stone.Dim(1.08f), FVector(0, 0, 58.f), FVector::UpVector, R * 0.3f, 25.f);
-	// The steps up from the front (+X), each a slab with its nose worn.
-	for (int32 s = 0; s < 3; ++s)
-	{
-		const float Top = 20.f + 25.f * s;
-		const float X = R - 20.f + 45.f * (2 - s) * 0.5f + 40.f;
-		K.Add(Stone.Dim(0.95f + 0.05f * s), FVector(90.f + 44.f * (2 - s), 180.f * Sc, Top + 60.f), FVector(X, 0.f, Top * 0.5f - 30.f));
-	}
-	// The pillar: a hexagonal column on a plinth, a capital it carries the bowl on.
-	K.Hex(Dark, 0, 0, 70.f, 90.f, 44.f);
-	K.Hex(Stone, 0, 0, 90.f, 180.f, 30.f, 30.f);
-	K.Disc(Dark, FVector(0, 0, 186.f), FVector::UpVector, 74.f, 12.f);
-	// The fire-bowl: an iron dish (bottom, sixteen tilted rim plates, a rolled lip) on three straps to the capital.
+	// (12-28: carved pieces, make_meshes.py's shrine set. They were blocks: gear-toothed flags, a stair to nowhere, tubes of
+	// light standing beside the stones.) The dais: three round tiers of dressed stones, each a step up of 25 cm.
+	K.Add(Stone, FVector(2.f * R, 2.f * R, 132.f), FVector(0, 0, 6.f), FRotator(0.f, 360.f * K.Rand(FVector::ZeroVector, 5), 0.f), EWRLookMesh::ShrineDais);
+	if (Footing > 0.f) K.Add(FSurf::Stone(FLinearColor(RockL.R, RockL.G, RockL.B) * 0.8f, 0.92f), FVector(2.f * R - 14.f, 2.f * R - 14.f, Footing - 20.f), FVector(0, 0, -20.f - (Footing - 20.f) * 0.5f), FRotator::ZeroRotator, EWRLookMesh::Cylinder);
+	for (int32 s = 0; s < Steps.Num(); ++s) K.Add(Stone.Dim(0.94f + 0.08f * K.Rand(FVector(s, 0, 0), 6)), FVector(60.f, 190.f * Sc, StepDeep[s]), FVector(Steps[s].X, 0.f, Steps[s].Y - StepDeep[s] * 0.5f), FRotator(0.f, s % 2 ? 0.8f : -0.6f, 0.f), EWRLookMesh::ShrineStep);
+	// The pillar, and the fire-bowl on it.
 	const float BowlZ = (bGreat ? 235.f : 215.f) - 20.f;
-	K.Disc(Iron, FVector(0, 0, BowlZ - 14.f), FVector::UpVector, 60.f, 8.f);
-	for (int32 i = 0; i < 16; ++i)
+	K.Add(Stone.Dim(1.05f), FVector(88.f, 88.f, BowlZ - 7.f - 69.f), FVector(0, 0, (BowlZ - 7.f + 69.f) * 0.5f), FRotator(0.f, 22.5f, 0.f), EWRLookMesh::ShrinePillar);
+	K.Add(Iron, FVector(132.f, 132.f, 40.f), FVector(0, 0, BowlZ + 10.f), FRotator(0.f, 30.f, 0.f), EWRLookMesh::ShrineBowl);
+	// Coals and ash in the bowl (they glow under the flames once it's lit), burned ends of logs lying in them.
+	K.Add(FSurf::Lit(FLinearColor(0.35f, 0.08f, 0.02f), 0.6f), FVector(100.f, 100.f, 15.f), FVector(0, 0, BowlZ + 9.f), FRotator::ZeroRotator, EWRLookMesh::MossPad);
+	for (int32 i = 0; i < 5; ++i)
 	{
-		const float A = 22.5f * i;
-		const FRotator Rot(0.f, A, 0.f);
-		K.Add(i % 2 ? Iron : Rust, FVector(8.f, 27.f, 34.f), FVector(0, 0, BowlZ) + Rot.Vector() * 46.f, FRotator(-28.f, A, 0.f));
-		K.Add(Iron, FVector(10.f, 10.f, 10.f), FVector(0, 0, BowlZ + 18.f) + Rot.Vector() * 57.f, Rot, EWRLookMesh::Cylinder);
+		const FVector Dir = FRotator(0.f, 74.f * i + 20.f, 0.f).Vector(), Side(-Dir.Y, Dir.X, 0.f);
+		K.Rod(FSurf::Rock(FLinearColor(0.012f, 0.010f, 0.009f), 0.95f), FVector(0, 0, BowlZ + 14.f) - Dir * 12.f + Side * 6.f, FVector(0, 0, BowlZ + 24.f) + Dir * (30.f + 6.f * (i % 3)) + Side * 4.f, 9.f + 2.f * (i % 2));
 	}
-	for (int32 i = 0; i < 3; ++i)
-	{
-		const FRotator Rot(0.f, 120.f * i + 30.f, 0.f);
-		K.Rod(Iron, FVector(0, 0, 190.f) + Rot.Vector() * 64.f, FVector(0, 0, BowlZ - 10.f) + Rot.Vector() * 42.f, 7.f, true);
-		K.Add(Iron, FVector(6.f, 6.f, 4.f), FVector(0, 0, BowlZ - 6.f) + Rot.Vector() * 44.f, Rot, EWRLookMesh::Cylinder);
-	}
-	// Coals and ash in the bowl (they glow under the flames once it's lit).
-	K.Disc(FSurf::Lit(FLinearColor(0.35f, 0.08f, 0.02f), 0.6f), FVector(0, 0, BowlZ - 6.f), FVector::UpVector, 84.f, 6.f);
-	// Runes: a pale line down each standing stone's inner face (the shrine's people), kept faint: it reads at night.
+	// The standing stones: dressed flat toward the fire, runes cut down them (the shrine's people), kept faint: they read at
+	// night. The front arc stays open for the way up.
 	const int32 Stones = bGreat ? 9 : 7;
+	const auto StoneAt = [&](int32 i, float& A, float& H)
+	{
+		A = 40.f + (280.f / (Stones - 1)) * i;
+		const FVector Out = FRotator(0.f, A, 0.f).Vector();
+		H = (150.f + 95.f * FWRBuildLook::Hash01(GetActorTransform().TransformPosition(Out * 100.f), 9)) * Sc;
+		const FVector At = Out * (R + 110.f * Sc);
+		return At + FVector(0, 0, SiteGroundZ(this, FVector2D(At)) + H * 0.5f - 14.f);
+	};
 	for (int32 i = 0; i < Stones; ++i)
 	{
-		const float A = 40.f + (280.f / (Stones - 1)) * i;   // the front arc stays open for the steps
-		const FVector Out = FRotator(0.f, A, 0.f).Vector();
-		const float H = 140.f + 100.f * K.Rand(Out * 100.f, 9) * Sc;
-		const FVector At = Out * (R + 110.f * Sc);
-		K.Add(FSurf::Lit(bFrost ? FLinearColor(0.45f, 0.65f, 1.f) : FLinearColor(0.55f, 0.75f, 1.f), 0.35f), FVector(3.f, 6.f, H * 0.55f), At - Out * 32.f + FVector(0, 0, SiteGroundZ(this, FVector2D(At)) + H * 0.55f), FRotator(0.f, A, 0.f));
+		float A = 0.f, H = 0.f;
+		const FVector At = StoneAt(i, A, H);
+		const FRotator Lean(4.f * FMath::Sin(i * 1.7f), A, 3.f * FMath::Cos(i * 2.3f));
+		const FVector Size(44.f * Sc, 78.f * Sc, H);
+		const bool bB = i % 2 == 1;
+		K.Add(Stone.Dim(0.85f + 0.2f * K.Rand(At, 11)), Size, At, Lean, bB ? EWRLookMesh::ShrineStoneB : EWRLookMesh::ShrineStoneA);
+		K.Add(FSurf::Lit(bFrost ? FLinearColor(0.45f, 0.65f, 1.f) : FLinearColor(0.55f, 0.75f, 1.f), 0.35f), Size, At, Lean, bB ? EWRLookMesh::ShrineRunesB : EWRLookMesh::ShrineRunesA);
 	}
 	// Storm peaks: a copper rod rises out of the bowl, guyed to the pillar; its tip is the brazier (the spark runs up
 	// it when the shrine is kindled: shrine.storm), and the standing stones carry thunder marks.
@@ -549,29 +560,61 @@ void AWRShrine::BuildLook()
 		const FVector D0 = FRotator(0.f, 200.f, 0.f).Vector() * (R + 90.f);
 		K.Rod(Drift, D0 + FVector(-70.f, 10.f, SiteGroundZ(this, FVector2D(D0)) + 5.f), D0 + FVector(80.f, -25.f, SiteGroundZ(this, FVector2D(D0)) + 4.f), 5.f);
 	}
-	else
+	else if (Biome == TEXT("forest") || Biome == TEXT("fungal"))
 	{
-		// Sulfur crust round the dais foot: yellow scabs where the vents' breath settled.
+		// (12-28: these and the lands below took the volcano's sulfur crust, in their own accent: the forest's was a ring of
+		// glazed lime tiles) Moss creeping up the shaded side of the dais, over its lowest tier and between its flags.
+		const FSurf Moss = FSurf::Moss(FLinearColor(FColor(80, 102, 52)) * (Biome == TEXT("forest") ? 0.4f : 0.3f));
+		for (int32 i = 0; i < 16; ++i)
+		{
+			const float A = 95.f + 11.5f * i + 7.f * K.Jit(FVector(i, 2, 0), 1), Rr = K.Rand(FVector(i, 6, 0), 2);
+			const FVector Dir = FRotator(0.f, A, 0.f).Vector();
+			const int32 On = i % 4;   // on the ground, on the ground, on the lowest tier, on the next
+			const FVector At = Dir * (On < 2 ? R + 6.f + 50.f * Rr : On == 2 ? R * 0.84f : R * 0.62f);
+			K.Add(Moss.Dim(0.75f + 0.5f * K.Rand(At, 3)), FVector(70.f + 60.f * Rr, 44.f + 30.f * K.Rand(At, 4), 4.f + 3.f * Rr), At + FVector(0, 0, On < 2 ? SiteGroundZ(this, FVector2D(At)) + 1.f : On == 2 ? 20.f : 45.f), FRotator(0.f, A + 90.f + 30.f * K.Jit(At, 5), 0.f));
+		}
+	}
+	else if (Biome == TEXT("desert"))
+	{
+		// Sand blown up against the windward side of the dais, over its lowest tier.
+		const FSurf Sand = FSurf::Stone(FLinearColor(FColor(205, 172, 122)) * 0.62f, 0.98f);
+		for (int32 i = 0; i < 9; ++i)
+		{
+			const float A = 120.f + 17.f * i;
+			const FVector At = FRotator(0.f, A, 0.f).Vector() * (R + 8.f);
+			const float Big = 1.f - FMath::Abs(i - 4) * 0.15f;
+			K.Add(Sand, FVector(150.f * Big, 210.f, 46.f * Big), At + FVector(0, 0, SiteGroundZ(this, FVector2D(At)) - 4.f), FRotator(0.f, A, 0.f), EWRLookMesh::Sphere);
+		}
+	}
+	else if (Biome == TEXT("volcanic"))
+	{
+		// Sulfur crusted on the ground round the dais foot, where the vents' breath settled: a pale rind in lumps, bright only at
+		// its heart. (12-28: it was nine flat glazed tiles of yellow)
+		const FLinearColor Yellow = SiteLin(SiteColour(Biome, TEXT("accent"), FColor(217, 194, 74)));
 		for (int32 i = 0; i < 9; ++i)
 		{
 			const float A = 47.f * i + 11.f;
 			const FVector At = FRotator(0.f, A, 0.f).Vector() * (R + 20.f + 60.f * K.Rand(FVector(A, 0, 0), 4));
-			K.Add(FSurf::Glaze(SiteLin(SiteColour(Biome, TEXT("accent"), FColor(217, 194, 74))), 0.55f), FVector(70.f + 50.f * K.Rand(At, 5), 50.f, 4.f), At + FVector(0, 0, SiteGroundZ(this, FVector2D(At)) + 1.f), FRotator(0.f, A * 2.f, 0.f));
+			for (int32 s = 0; s < 4; ++s)
+			{
+				const FVector P = At + FRotator(0.f, 100.f * s + A, 0.f).Vector() * (s ? 26.f + 20.f * K.Rand(At, s) : 0.f);
+				const float Gz = SiteGroundZ(this, FVector2D(P)), Big = s ? 26.f + 22.f * K.Rand(P, 5) : 62.f;
+				const FRotator Lie(FMath::RadiansToDegrees(FMath::Atan2(SiteGroundZ(this, FVector2D(P) + FVector2D(30, 0)) - Gz, 30.f)), 0.f, -FMath::RadiansToDegrees(FMath::Atan2(SiteGroundZ(this, FVector2D(P) + FVector2D(0, 30)) - Gz, 30.f)));
+				K.Add(FSurf::Rock(FMath::Lerp(FLinearColor(0.23f, 0.20f, 0.13f), Yellow * 0.6f, s ? 0.35f : 0.75f), 0.95f), FVector(Big, Big * 0.7f, 5.f), P + FVector(0, 0, Gz + 0.5f), Lie, EWRLookMesh::MossPad);
+			}
 		}
 	}
 	FWRBuildLook::Spawn(this, RootComponent, Blocks, FLinearColor(0.3f, 0.25f, 0.2f), false);
 
-	// The standing stones themselves: rocks of the set, stood up and leaning a little, in the biome's rock.
+	// What the standing stones block, and their light; the cairns' rock.
 	UMaterialInstanceDynamic* RockMat = SiteRockMat(this, SiteLin(RockC) * 4.f);
 	UMaterialInstanceDynamic* GlassMat = SiteRockMat(this, FLinearColor(0.02f, 0.02f, 0.025f));
 	for (int32 i = 0; i < Stones; ++i)
 	{
-		const float A = 40.f + (280.f / (Stones - 1)) * i;
-		const FVector Out = FRotator(0.f, A, 0.f).Vector();
-		const FVector At = Out * (R + 110.f * Sc);
-		const float H = 140.f + 100.f * FWRBuildLook::Hash01(GetActorTransform().TransformPosition(Out * 100.f), 9) * Sc;
-		SiteRock(this, RootComponent, i + 3, FVector(70.f * Sc, 46.f * Sc, H), At + FVector(0, 0, SiteGroundZ(this, FVector2D(At))), FRotator(4.f * FMath::Sin(i * 1.7f), A, 3.f * FMath::Cos(i * 2.3f)), RockMat, true, 18.f);
-		Runes.Add(SiteLight(this, RootComponent, At - Out * 60.f + FVector(0, 0, H * 0.55f), FLinearColor(0.6f, 0.75f, 1.f), 450.f * RuneScale(), 260.f));
+		float A = 0.f, H = 0.f;
+		const FVector At = StoneAt(i, A, H), Out = FRotator(0.f, A, 0.f).Vector();
+		SiteBlock(this, RootComponent, At, FVector(20.f * Sc, 35.f * Sc, H * 0.5f - 4.f), FRotator(0.f, A, 0.f));
+		Runes.Add(SiteLight(this, RootComponent, At - Out * 60.f + FVector(0, 0, H * 0.05f), FLinearColor(0.6f, 0.75f, 1.f), 450.f * RuneScale(), 260.f));
 	}
 	if (Biome == TEXT("swamp"))
 	{
@@ -1204,8 +1247,28 @@ void AWRWorldCache::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLif
 void AWRWorldCache::BeginPlay()
 {
 	Super::BeginPlay();
+	if (HasAuthority() && Kind != TEXT("core") && Kind != TEXT("crater")) Settle();
 	BuildLook();
 	OnRep_Taken();
+}
+
+void AWRWorldCache::Settle()
+{
+	// (12-28: every land sets its caches 30-50 cm over the ground, a slope's more: chests hung in the air at every site.)
+	// Down onto the first thing under it, or the land itself where no collision is up yet.
+	const FVector At = GetActorLocation();
+	FCollisionQueryParams Q(SCENE_QUERY_STAT(WRCacheSettle), false, this);
+	FHitResult Hit;
+	float Rest = -1e9f;
+	for (const float Up : { 12.f, 130.f })
+	{
+		if (!GetWorld()->LineTraceSingleByChannel(Hit, At + FVector(0, 0, Up), At - FVector(0, 0, SettleWithin), ECC_WorldStatic, Q) || Hit.bStartPenetrating || Hit.ImpactNormal.Z < 0.4f || Cast<APawn>(Hit.GetActor())) continue;
+		Rest = float(Hit.ImpactPoint.Z);
+		break;
+	}
+	const float Land = WRLand::GroundZAt(At, -1e9f);
+	if (Land > At.Z - SettleWithin && Land < At.Z + 130.f && Land > Rest) Rest = Land;
+	if (Rest > -1e8f) SetActorLocation(FVector(At.X, At.Y, Rest - 2.f));
 }
 
 void AWRWorldCache::BuildLook()
@@ -1257,8 +1320,9 @@ void AWRWorldCache::BuildLook()
 		Light = WRSiteLook::SiteLight(this, RootComponent, FVector(0, 0, 180.f), FLinearColor(0.6f, 0.75f, 1.f), 7000.f, 4000.f);
 		return;
 	}
-	if (Grade > 0)
+	if (Grade > 0 || Kind == TEXT("chest"))
 	{
+		// (12-28: the lands' caches too, which were a stone box in iron bands)
 		// A cavern's chest: an old timber one, a lantern's worth of light on it. The great one (the
 		// actor's own scale makes it bigger) has what others left behind spilled round it: coin, a few bones.
 		SiteBlock(this, RootComponent, FVector(0, 0, 38.f), FVector(56.f, 38.f, 38.f));
@@ -1679,10 +1743,24 @@ void AWRVillage::BuildLook()
 		K.Add(Pole, FVector(14.f, 14.f, 260.f), SC + SF.RotateVector(FVector(-90.f, Side * 140.f, 130.f)), SF);
 		K.Add(Pole, FVector(12.f, 12.f, 210.f), SC + SF.RotateVector(FVector(90.f, Side * 140.f, 105.f)), SF);
 	}
-	K.Add(FSurf::Cloth(bLavvu ? FLinearColor(0.35f, 0.05f, 0.04f) : FLinearColor(0.32f, 0.18f, 0.06f)), FVector(230.f, 320.f, 5.f), SC + FVector(0, 0, 238.f), FRotator(-12.f, SF.Yaw, 0.f));
+	K.Hang(FSurf::Cloth(bLavvu ? FLinearColor(0.35f, 0.05f, 0.04f) : FLinearColor(0.32f, 0.18f, 0.06f)), FVector(230.f, 320.f, 5.f), SC + FVector(0, 0, 242.f), FRotator(-12.f, SF.Yaw, 0.f), 18.f, true);
 	K.Add(FSurf::Wood(FLinearColor(0.2f, 0.13f, 0.08f)), FVector(70.f, 280.f, 90.f), SC + SF.RotateVector(FVector(70.f, 0.f, 45.f)), SF);
-	K.Add(FSurf::Wood(FLinearColor(0.15f, 0.1f, 0.06f)), FVector(56.f, 56.f, 50.f), SC + SF.RotateVector(FVector(-60.f, -90.f, 25.f)), SF);
-	K.Add(FSurf::Cloth(FLinearColor(0.42f, 0.36f, 0.24f)), FVector(46.f, 40.f, 54.f), SC + SF.RotateVector(FVector(-50.f, 80.f, 27.f)), SF, EWRLookMesh::Cylinder);
+	// (12-28: its store was one box and a bare cylinder)
+	K.Add(FSurf::Wood(FLinearColor(0.15f, 0.1f, 0.06f)), FVector(56.f, 56.f, 50.f), SC + SF.RotateVector(FVector(-60.f, -90.f, 25.f)), SF, EWRLookMesh::Crate);
+	K.Add(FSurf::Wood(FLinearColor(0.17f, 0.12f, 0.07f)), FVector(44.f, 44.f, 40.f), SC + SF.RotateVector(FVector(-62.f, -86.f, 70.f)), FRotator(0.f, SF.Yaw + 17.f, 0.f), EWRLookMesh::Crate);
+	K.Add(FSurf::Cloth(FLinearColor(0.42f, 0.36f, 0.24f)), FVector(50.f, 44.f, 62.f), SC + SF.RotateVector(FVector(-50.f, 80.f, 30.f)), SF, EWRLookMesh::Sack);
+	K.Add(FSurf::Cloth(FLinearColor(0.36f, 0.3f, 0.2f)), FVector(46.f, 46.f, 54.f), SC + SF.RotateVector(FVector(-64.f, 34.f, 26.f)), FRotator(0.f, 70.f, 0.f), EWRLookMesh::Sack);
+	for (int32 g = 0; g < 3; ++g)
+	{
+		const FLinearColor Ripe = g == 0 ? FLinearColor(0.3f, 0.05f, 0.03f) : g == 1 ? FLinearColor(0.12f, 0.2f, 0.05f) : FLinearColor(0.3f, 0.18f, 0.06f);
+		K.Add(FSurf::Wood(FLinearColor(0.34f, 0.22f, 0.11f)), FVector(44.f, 44.f, 24.f), SC + SF.RotateVector(FVector(70.f, -95.f + 62.f * g, 101.f)), SF, EWRLookMesh::Basket);
+		for (int32 f = 0; f < 7; ++f)
+		{
+			const FVector Off = f ? FVector(11.f * FMath::Cos(f * 1.05f), 11.f * FMath::Sin(f * 1.05f), 109.f) : FVector(0.f, 0.f, 113.f);
+			K.Add(FSurf::Cloth(Ripe * (0.85f + 0.05f * f)), FVector(12.f), SC + SF.RotateVector(FVector(70.f, -95.f + 62.f * g, 0.f) + Off), SF, EWRLookMesh::Sphere);
+		}
+	}
+	for (int32 j = 0; j < 2; ++j) K.Add(FSurf::Stone(FLinearColor(0.34f, 0.17f, 0.09f), 0.6f), FVector(24.f, 24.f, 32.f), SC + SF.RotateVector(FVector(72.f, 90.f + 28.f * j, 106.f)), FRotator(0.f, 40.f * j, 0.f), EWRLookMesh::Jar);
 	SiteBlock(this, RootComponent, SC + SF.RotateVector(FVector(70.f, 0.f, 45.f)), FVector(35.f, 140.f, 45.f), SF);
 	if (bDraw) FWRBuildLook::Spawn(this, RootComponent, Blocks, FLinearColor(0.3f, 0.25f, 0.2f), false);
 }

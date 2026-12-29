@@ -40,6 +40,7 @@
 #include "WRNet.h"
 #include "WROceanBosses.h"
 #include "WRNecroPath.h"
+#include "WRGameMode.h"
 
 // ---------------------------------------------------------------- registry
 
@@ -438,6 +439,7 @@ void AWRBuildPiece::BeginPlay()
 	if (HasAuthority() && !bGhost)
 	{
 		SpawnChild();
+		AWRGameMode::WorldChanged(GetWorld());
 	}
 	// Farm pieces and chests (food keeps at their pace) run on the farm's clock.
 	const FWRPieceDef* FarmDef = GetDef();
@@ -469,6 +471,7 @@ void AWRBuildPiece::EndPlay(const EEndPlayReason::Type Reason)
 	const FWRPieceDef* Def = GetDef();
 	if (Reason == EEndPlayReason::Destroyed && HasAuthority() && !bGhost && Def && World && !World->bIsTearingDown)
 	{
+		AWRGameMode::WorldChanged(World);
 		FVector Origin, Extent;
 		GetActorBounds(false, Origin, Extent);
 		if (Extent.IsNearlyZero()) { Origin = GetActorLocation(); Extent = FVector(60.f); }

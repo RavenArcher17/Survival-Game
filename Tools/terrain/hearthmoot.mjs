@@ -53,7 +53,7 @@ const QUARTER_LOOK = {
 // path's.
 const ROOF_KIND = { lightning: "slate", wind: "tile", sun: "thatch", nature: "thatch", arcane: "slate", frost: "shingle", blood: "tile",
 	tide: "shingle", necromancy: "slate", spore: "thatch", void: "slate", fire: "tile" };
-const ROOF_LOOK = { tile: { rgb: [164, 86, 56], pattern: 5, rough: 0.75 }, thatch: { rgb: [146, 124, 82], pattern: 6, rough: 0.97 },
+const ROOF_LOOK = { tile: { rgb: [164, 86, 56], pattern: 5, rough: 0.75 }, thatch: { rgb: [128, 110, 80], pattern: 6, rough: 0.97 },
 	shingle: { rgb: [116, 102, 86], pattern: 7, rough: 0.9 }, slate: { rgb: [72, 76, 84], pattern: 8, rough: 0.6 } };
 const PLASTER = 4;
 for (const [path, look] of Object.entries(QUARTER_LOOK)) look.kind = ROOF_KIND[path];
@@ -72,6 +72,7 @@ const blocks = [], nightBlocks = [], roomBlocks = [], solids = [], plants = [], 
 let into = blocks;   // (roomBlocks while a house is furnished: drawn only near)
 const inRoom = (build) => { const was = into; into = roomBlocks; try { build(); } finally { into = was; } };
 const cm = (v) => Math.round(v * 100);
+const BARREL = 8, HOOPS = 9, CRATE = 10, WHEEL = 11, SACK = 12, BASKET = 13, JAR = 14;   // (12-28: the stores were bare cylinders and cubes)
 const CUBE = 0, CYL = 1, CONE = 2, SPH = 4, AWN = 5, HAY = 6, BOAT = 7, WOOD = 0, STONE = 1, CLOTH = 2, TINT = 4;   // (5-7: generated shapes, make_meshes.py)
 const frame = (x, y, z, yaw) => ({
 	x, y, z, yaw,
@@ -188,6 +189,30 @@ function bench(F, x, y, len, along = 0) {
 	for (const sx of [-1, 1]) block(G, CUBE, TINT, [sx * (len / 2 - 0.25), 0, 0.21], [0.07, 0.32, 0.42], { colour: darkWood, nosink: true });
 	block(G, CUBE, TINT, [0, 0, 0.13], [len - 0.5, 0.05, 0.06], { colour: darkWood, nosink: true });
 }
+// The stores (12-28), their own random numbers (RK), so the rest of the city keeps its layout: a barrel (staves and iron
+// hoops), a crate, a tied sack, a basket (heaped with round fruit or loaves of a colour), each standing at z.
+const RK = PLAN.rng(20261228);
+const oaks = [[104, 76, 48], [88, 64, 42], [118, 90, 60]].map((c) => pal(c, 0, 0.8, 0, 1)), wicker = pal([150, 112, 62], 0, 0.95, 0, 1), sacking = [[150, 128, 92], [128, 108, 76]].map((c) => pal(c, 0, 0.98, 0, 9));
+function keg(F, x, y, z = 0, d = 0.64, h = 0.9) {
+	const yawAdd = Math.round(RK() * 360), c = oaks[Math.floor(RK() * 3)];
+	block(F, BARREL, TINT, [x, y, z + h / 2], [d, d, h], { yawAdd, colour: c, nosink: true });
+	block(F, HOOPS, TINT, [x, y, z + h / 2], [d, d, h], { yawAdd, colour: iron, nosink: true });
+	if (z === 0) solidBox(F, [x, y, h / 2], [d * 0.9, d * 0.9, h]);
+}
+function box(F, x, y, z = 0, s = 0.55, h = 0.5) { block(F, CRATE, TINT, [x, y, z + h / 2], [s, s, h], { yawAdd: Math.round((RK() - 0.5) * 24), colour: oaks[Math.floor(RK() * 3)], nosink: true }); if (z === 0) solidBox(F, [x, y, h / 2], [s, s, h]); }
+function bag(F, x, y, z = 0, h = 0.62) { block(F, SACK, TINT, [x, y, z + h / 2 - 0.01], [h * 0.82, h * 0.72, h], { yawAdd: Math.round(RK() * 360), colour: sacking[Math.floor(RK() * 2)], nosink: true }); }
+function hamper(F, x, y, z, d, h, fill = null, size = 0.12) {
+	block(F, BASKET, TINT, [x, y, z + h / 2], [d, d, h], { yawAdd: Math.round(RK() * 360), colour: wicker, nosink: true });
+	if (!fill) return;
+	for (let k = 0; k < 9; k++) {
+		const a = k * 0.785, r = k === 8 ? 0 : d * 0.29, sh = 0.86 + RK() * 0.28;
+		// (12-28: nine balls of one bright paint: each its own ripeness, toward straw or toward earth)
+		const ripe = RK(), to = ripe < 0.5 ? [158, 132, 78] : [104, 78, 50], by = Math.abs(ripe - 0.5) * 0.7;
+		block(F, SPH, TINT, [x + Math.cos(a) * r, y + Math.sin(a) * r, z + h * 0.9 + (k === 8 ? size * 0.45 : 0)], [size * (0.9 + RK() * 0.25), size, size * 0.92], { yawAdd: Math.round(RK() * 180), colour: pal(fill.map((v, i) => Math.min(255, (v * (1 - by) + to[i] * by) * sh)), 0, 0.78), nosink: true });
+	}
+}
+// A cart's spoked wheel standing on the ground, its axle along the frame's y.
+function wheel(F, x, y, d, th = 0.12) { block(F, WHEEL, TINT, [x, y, d / 2], [d, d, th], { roll: 90, colour: oaks[1], nosink: true }); }
 // A door in a wall face (y = the face): boards on two ledges, a frame of jambs and a lintel, an iron latch (11-22: one
 // plank slab stuck out from the wall).
 function door(F, x, yFace, w, h) {
@@ -413,7 +438,7 @@ for (const t of trunks) {
 		block(F2, CUBE, TINT, [0, 0.8, 0.98], [3.0, 0.85, 0.07], { colour: floorWood, nosink: true });
 		{ const [cx, cy, cz] = F2.at(0, 0.8, 0.5); solids.push([cm(cx), cm(cy), cm(cz), cm(3.0), cm(0.85), cm(1.0), +F2.yaw.toFixed(1)]); }   // (the counter solid to the ground)
 		for (const tx of [-1.1, 1.1]) for (const ty of [0.5, 1.1]) block(F2, CUBE, TINT, [tx, ty, 0.47], [0.08, 0.08, 0.95], { colour: beam, nosink: true, pitch: ty < 0.8 ? -6 : 6 });
-		for (let b = 0; b < 6; b++) block(F2, CUBE, TINT, [-1.25 + b * 0.5, 1.2, 0.5], [0.47, 0.04, 0.85], { colour: pick([beam, darkWood, floorWood]), nosink: true });
+		for (let b = 0; b < 6; b++) block(F2, CUBE, TINT, [-1.25 + b * 0.5, 1.2, 0.5], [0.492, 0.04, 0.85], { colour: pick([beam, darkWood, floorWood]), nosink: true });
 		// the awning and its valance
 		// (round 8: a flat slab and a strip; now the canvas sags between the posts, its valance's hem scalloped)
 		block(F2, AWN, TINT, [0, 0.15, 2.62], [3.5, 2.7, 0.5], { roll: -12, colour: canvas, nosink: true });
@@ -421,17 +446,50 @@ for (const t of trunks) {
 		const goods = {
 			// (11-22: loaves and fruit were cylinders on their sides and read as logs: domed loaves, round fruit)
 			baker: () => { for (let g = 0; g < 9; g++) block(F2, SPH, TINT, [-1.1 + (g % 5) * 0.5 + (R() - 0.5) * 0.1, 0.65 + Math.floor(g / 5) * 0.3, 1.06], [0.3, 0.17, 0.13], { yawAdd: (R() - 0.5) * 30, colour: pal(tone([150, 98, 52], 0.12), 0, 0.85), nosink: true }); },
-			grocer: () => { for (let c = 0; c < 3; c++) { block(F2, CUBE, TINT, [-0.9 + c * 0.9, 0.8, 1.13], [0.6, 0.45, 0.22], { colour: beam, nosink: true }); for (let g = 0; g < 8; g++) block(F2, SPH, TINT, [-1.12 + c * 0.9 + (g % 4) * 0.14, 0.7 + Math.floor(g / 4) * 0.18, 1.29], [0.12, 0.12, 0.11], { colour: pal(tone(pick([[92, 128, 52], [150, 48, 36], [176, 140, 60]]), 0.1), 0, 0.6), nosink: true }); } },
-			toolmaker: () => { for (let g = 0; g < 5; g++) { block(F2, CUBE, TINT, [-1 + g * 0.5, 0.75, 1.03], [0.06, 0.5, 0.03], { colour: beam, nosink: true }); block(F2, CUBE, TINT, [-1 + g * 0.5, 0.52, 1.04], [0.16, 0.08, 0.05], { colour: iron, nosink: true }); } },
+			grocer: () => { for (let c = 0; c < 3; c++) { hamper(F2, -0.95 + c * 0.95, 0.8, 1.015, 0.6, 0.26, [[108, 120, 62], [134, 62, 44], [164, 132, 70]][c], 0.13); for (let g = 0; g < 8; g++) tone(pick([[92, 128, 52]]), 0.1); } },
+			// (12-28: five sticks with a cube each) hammers, hatchets and a frame saw laid out on a cloth, a tub of long hafts.
+			toolmaker: () => {
+				block(F2, CUBE, TINT, [-0.3, 0.8, 1.018], [2.1, 0.7, 0.012], { colour: pal([92, 82, 66], 0, 0.95, 0, 9), nosink: true });
+				for (let g = 0; g < 4; g++) {
+					const tx = -1.1 + g * 0.42, yawAdd = Math.round((RK() - 0.5) * 24), axe = g % 2 === 1, T = frame(...F2.at(tx, 0.8, 0).slice(0, 2), F2.z, F2.yaw + yawAdd);
+					block(T, CYL, TINT, [0, 0.06, 1.045], [0.036, 0.032, axe ? 0.56 : 0.4], { pitch: 90, yawAdd: 90, colour: oaks[2], nosink: true });
+					if (axe) { block(T, CUBE, TINT, [0.015, -0.17, 1.045], [0.09, 0.055, 0.034], { colour: iron, nosink: true }); block(T, CUBE, TINT, [0.095, -0.175, 1.043], [0.1, 0.13, 0.014], { colour: iron, nosink: true }); }
+					else { block(T, CUBE, TINT, [0.0, -0.11, 1.05], [0.15, 0.046, 0.046], { colour: iron, nosink: true }); block(T, CYL, TINT, [0.085, -0.11, 1.05], [0.056, 0.056, 0.03], { pitch: 90, colour: iron, nosink: true }); }
+				}
+				for (const sy of [-0.17, 0.17]) block(F2, CUBE, TINT, [0.62 + sy * 2.1, 0.8, 1.045], [0.035, 0.42, 0.03], { colour: beam, nosink: true });
+				block(F2, CUBE, TINT, [0.62, 0.8, 1.05], [0.72, 0.03, 0.03], { colour: beam, nosink: true });
+				block(F2, CUBE, TINT, [0.62, 0.61, 1.045], [0.72, 0.045, 0.006], { colour: iron, nosink: true });
+				keg(F2, 1.22, 0.8, 1.015, 0.34, 0.36);
+				for (let g = 0; g < 5; g++) block(F2, CYL, TINT, [1.22 + (RK() - 0.5) * 0.16, 0.8 + (RK() - 0.5) * 0.16, 1.5], [0.036, 0.036, 0.86], { pitch: (RK() - 0.5) * 14, roll: (RK() - 0.5) * 14, colour: g % 2 ? oaks[2] : beam, nosink: true });
+			},
 			fishmonger: () => { block(F2, CUBE, TINT, [0, 0.8, 1.03], [2.2, 0.6, 0.03], { colour: pal([120, 126, 128], 0, 0.5), nosink: true }); for (let g = 0; g < 7; g++) block(F2, CYL, TINT, [-0.9 + g * 0.3, 0.8, 1.08], [0.08, 0.14, 0.5], { pitch: 90, yawAdd: 90 + (R() - 0.5) * 20, colour: pal(tone([150, 156, 160], 0.08), 0.3, 0.3), nosink: true }); },
-			clothier: () => { for (let g = 0; g < 6; g++) block(F2, CUBE, TINT, [-1.1 + (g % 3) * 0.75, 0.65 + Math.floor(g / 3) * 0.35, 1.07 + Math.floor(g / 3) * 0.06], [0.6, 0.3, 0.12], { colour: pal(tone(pick([[120, 40, 34], [60, 80, 120], [150, 130, 80], [70, 96, 60]]), 0.1), 0, 0.95, 0, 9), nosink: true }); },
-			cook: () => { for (let g = 0; g < 3; g++) block(F2, CYL, TINT, [-0.8 + g * 0.8, 0.8, 1.15], [0.42, 0.42, 0.3], { colour: iron, nosink: true }); },
+			// (12-28: six painted boxes) folded lengths in stacks, and bolts rolled on their boards, in plant dyes: madder, woad,
+			// weld, moss, walnut, undyed.
+			clothier: () => {
+				for (let g = 0; g < 6; g++) tone(pick([[0, 0, 0]]), 0.1);
+				const dyes = [[112, 56, 46], [68, 80, 102], [146, 124, 78], [82, 92, 64], [96, 76, 58], [150, 138, 114]];
+				const dye = (k) => pal(dyes[k % 6].map((v) => v * (0.9 + RK() * 0.2)), 0, 0.96, 0, 9);
+				let d = Math.floor(RK() * 6);
+				for (let s = 0; s < 3; s++) {
+					const tall = 4 + Math.floor(RK() * 3), sx = -1.18 + s * 0.46;
+					for (let f = 0; f < tall; f++) { if (RK() < 0.55) d++; block(F2, CUBE, TINT, [sx + (RK() - 0.5) * 0.02, 0.8 + (RK() - 0.5) * 0.03, 1.035 + f * 0.042], [0.36 + RK() * 0.03, 0.46 + RK() * 0.05, 0.038], { yawAdd: Math.round((RK() - 0.5) * 6), colour: dye(d), nosink: true }); }
+				}
+				for (let r = 0; r < 5; r++) {
+					const top = r > 2, bx = 0.42 + (top ? 0.1 + (r - 3) * 0.2 : r * 0.2), bz = 1.115 + (top ? 0.165 : 0);
+					block(F2, CYL, TINT, [bx, 0.8, bz], [0.19, 0.19, 0.74], { pitch: 90, yawAdd: 90, colour: dye(++d), nosink: true });
+					block(F2, CUBE, TINT, [bx, 0.8, bz], [0.1, 0.8, 0.018], { colour: oaks[2], nosink: true });
+				}
+			},
+			cook: () => { for (let g = 0; g < 3; g++) { block(F2, CYL, TINT, [-0.8 + g * 0.8, 0.8, 1.13], [0.42, 0.42, 0.24], { colour: iron, nosink: true }); block(F2, CYL, TINT, [-0.8 + g * 0.8, 0.8, 1.26], [0.46, 0.46, 0.03], { colour: iron, nosink: true }); block(F2, SPH, TINT, [-0.8 + g * 0.8, 0.8, 1.245], [0.4, 0.4, 0.1], { colour: pal([[112, 66, 30], [146, 96, 44], [92, 84, 40]][g], 0, 0.45), nosink: true }); } },
 			fletcher: () => { for (let g = 0; g < 14; g++) block(F2, CYL, TINT, [-1.1 + g * 0.16, 0.8, 1.04], [0.02, 0.02, 0.75], { pitch: 90, yawAdd: 90, colour: beam, nosink: true }); },
-			potter: () => { for (let g = 0; g < 6; g++) { const h = 0.22 + R() * 0.2; block(F2, CYL, TINT, [-1.1 + g * 0.44, 0.8, 1.01 + h / 2], [0.24, 0.24, h], { colour: pal(tone([164, 96, 62], 0.12), 0, 0.7), nosink: true }); } },
-			herbwife: () => { for (let g = 0; g < 8; g++) block(F2, CYL, TINT, [-1.2 + g * 0.34, 1.35, 2.15], [0.12, 0.12, 0.35], { colour: pal(tone([86, 104, 52], 0.15), 0, 0.95), nosink: true }); for (let c = 0; c < 2; c++) block(F2, CYL, TINT, [-0.5 + c, 0.8, 1.1], [0.5, 0.5, 0.18], { colour: straw, nosink: true }); },
+			potter: () => { for (let g = 0; g < 6; g++) { const h = 0.22 + R() * 0.2; block(F2, JAR, TINT, [-1.1 + g * 0.44, 0.8, 1.01 + h / 2], [0.27, 0.27, h], { colour: pal(tone([164, 96, 62], 0.12), 0, 0.7), nosink: true }); } },
+			herbwife: () => { for (let g = 0; g < 8; g++) block(F2, CYL, TINT, [-1.2 + g * 0.34, 1.35, 2.15], [0.12, 0.12, 0.35], { colour: pal(tone([86, 104, 52], 0.15), 0, 0.95), nosink: true }); for (let c = 0; c < 2; c++) hamper(F2, -0.5 + c, 0.8, 1.015, 0.5, 0.2, [[92, 102, 62], [112, 94, 110]][c], 0.1); },
 		};
 		(goods[trade] || goods.baker)();
-		if (R() < 0.6) block(F2, CYL, WOOD, [1.9, -0.6, 0.45], [0.6, 0.6, 0.9]);
+		if (R() < 0.6) { keg(F2, 1.95, -0.6); if (RK() < 0.5) keg(F2, 2.0, 0.15, 0, 0.56, 0.78); }
+		else box(F2, 1.95, -0.5, 0, 0.6, 0.52);
+		// (behind the seller: what's still packed)
+		{ const s = RK() < 0.5 ? -1 : 1; box(F2, s * 0.95, -1.0, 0, 0.62, 0.55); if (RK() < 0.6) box(F2, s * 0.92, -1.0, 0.55, 0.48, 0.4); bag(F2, -s * 0.85, -1.0); if (RK() < 0.6) bag(F2, -s * 0.35, -1.15, 0, 0.54); }
 		reserve({ c: [x, y], u: [Math.cos(deg * RAD), Math.sin(deg * RAD)], hw: 2, hd: 1.6 });
 		{
 			const p = person(pick(["townwear", "townwear_b", "towngown"])), [sx, sy, sz] = F2.at(0, -0.35, 0);
@@ -443,10 +501,23 @@ for (const t of trunks) {
 		const deg = k * 60 + 30;
 		if (nearGate(deg, 25, 5)) continue;
 		const [x, y] = polar(deg, 25), C = frame(x, y, CITY_TOP, deg + 20);
-		block(C, CUBE, WOOD, [0, 0, 0.75], [2.2, 1.3, 0.5], { colour: beam, solid: true });
-		for (const sy of [-1, 1]) block(C, CYL, WOOD, [-0.3, sy * 0.72, 0.5], [1.0, 1.0, 0.1], { roll: 90, colour: darkWood, nosink: true });
-		block(C, CUBE, WOOD, [1.6, 0, 0.6], [1.2, 0.1, 0.1], { colour: beam, nosink: true });
-		for (let c = 0; c < 3; c++) block(C, R() < 0.5 ? CUBE : CYL, WOOD, [-0.6 + c * 0.6, 0, 1.2], [0.5, 0.5, 0.45], { colour: c % 2 ? straw : -1, nosink: true });
+		// (12-28: a solid box on two discs with cubes on it) a bed of boards between low sides, spoked wheels on an axle,
+		// two shafts and a leg to stand on, its load lashed in: a keg, a crate, sacks.
+		solidBox(C, [0, 0, 0.6], [2.2, 1.3, 1.2]);
+		for (let b = 0; b < 5; b++) block(C, CUBE, TINT, [0, -0.48 + b * 0.24, 0.72], [2.2, 0.225, 0.05], { colour: b % 2 ? beam : floorWood, nosink: true });
+		for (const sx of [-0.8, 0, 0.8]) block(C, CUBE, TINT, [sx, 0, 0.66], [0.1, 1.2, 0.08], { colour: darkWood, nosink: true });
+		for (const sy of [-0.6, 0.6]) {
+			for (const z of [0.85, 1.05]) block(C, CUBE, TINT, [0, sy, z], [2.2, 0.035, 0.14], { colour: z < 1 ? beam : floorWood, nosink: true });
+			for (const sx of [-1.0, 0, 1.0]) block(C, CUBE, TINT, [sx, sy * 1.05, 0.9], [0.07, 0.05, 0.5], { colour: darkWood, nosink: true });
+			wheel(C, -0.3, sy * 1.25, 1.05, 0.2);
+			block(C, CUBE, TINT, [1.65, sy * 0.72, 0.68], [1.4, 0.07, 0.07], { colour: beam, nosink: true, pitch: -4 });
+		}
+		block(C, CYL, TINT, [-0.3, 0, 0.525], [0.09, 0.09, 1.5], { roll: 90, colour: iron, nosink: true });
+		for (const sx of [-1.08, 1.08]) block(C, CUBE, TINT, [sx, 0, 0.93], [0.04, 1.2, 0.34], { colour: beam, nosink: true });
+		for (const sy of [-0.35, 0.35]) block(C, CUBE, TINT, [0.98, sy, 0.33], [0.07, 0.07, 0.68], { colour: darkWood, nosink: true });
+		for (let c = 0; c < 3; c++) R();
+		keg(C, -0.72, 0.18, 0.745, 0.5, 0.68); box(C, -0.05, 0.22, 0.745, 0.56, 0.46); bag(C, 0.5, 0.2, 0.745, 0.6); bag(C, 0.72, -0.25, 0.745, 0.54); hamper(C, 0.05, -0.32, 0.745, 0.44, 0.34, k % 2 ? [168, 96, 44] : [150, 48, 36], 0.12);
+		keg(C, -0.7, -0.33, 0.745, 0.44, 0.58);
 		reserveCircle([x, y], 1.8);
 	}
 	{
@@ -472,7 +543,7 @@ const wellAt = ([x, y]) => {
 	const F = frame(x, y, CITY_TOP, R() * 360);
 	block(F, CYL, STONE, [0, 0, 0.45], [2.2, 2.2, 0.9], { solid: true });
 	block(F, CYL, TINT, [0, 0, 0.92], [1.6, 1.6, 0.05], { colour: pal([24, 46, 58], 0, 0.15, 0, 3) });
-	for (const s of [-1, 1]) block(F, CUBE, WOOD, [s * 1.05, 0, 1.4], [0.18, 0.18, 2.8]);
+	for (const s of [-1, 1]) block(F, CUBE, WOOD, [s * 1.05, 0, 1.4], [0.18, 0.18, 2.8], { colour: darkWood });
 	// An open roof of two slabs meeting at a ridge (a block turned 45 degrees here hung its lower half between the posts
 	// like a cube balanced on its edge), the windlass across the posts, its rope and bucket.
 	for (const sd of [-1, 1]) block(F, CUBE, TINT, [0, sd * 0.44, 3.04], [2.9, 1.3, 0.07], { roll: sd * 45, colour: slate, nosink: true });
@@ -519,7 +590,7 @@ function hallInside(F, look, roof, q) {
 	// The door (swung in against the wall), the steps, the path's banner on a pole by the door.
 	block(F, CUBE, WOOD, [0.75, HY - 1.5, 2.1], [0.14, 2.5, 4.1], { colour: darkWood, nosink: true });
 	block(F, CUBE, STONE, [2, HY + 1.4, 0.25], [6, 2.4, 0.5]);
-	block(F, CYL, WOOD, [-5, HY + 1.6, 5], [0.35, 0.35, 10]);
+	block(F, CYL, WOOD, [-5, HY + 1.6, 5], [0.35, 0.35, 10], { colour: darkWood });
 	block(F, CUBE, CLOTH, [-3.9, HY + 1.6, 7.6], [2, 0.12, 4], { colour: banner });
 	// Inside: the long tables, the fireplace, the dais, banners, lamps.
 	for (const ty of [-3, 3]) table(F, 1, ty, 12, 1.3);
@@ -625,8 +696,7 @@ for (const q of quarters) {
 			block(F, CUBE, TINT, [-1, -2.9, 1.14], [9.3, 0.95, 0.08], { colour: beam, nosink: true });
 			for (const z of [1.0, 2.0]) block(F, CUBE, TINT, [-1, -Y + 0.55, z], [9, 0.5, 0.08], { colour: beam, nosink: true });
 			for (let k = 0; k < 8; k++) {
-				block(F, CYL, WOOD, [-4.8 + k * 1.1, -Y + 0.6, 0.45], [0.75, 0.75, 0.85], { pitch: 90, colour: k % 2 ? beam : darkWood, nosink: true });
-				for (const h of [-0.27, 0.27]) block(F, CYL, TINT, [-4.8 + k * 1.1 + h, -Y + 0.6, 0.45], [0.78, 0.78, 0.05], { pitch: 90, colour: iron, nosink: true });
+				for (const [m, c] of [[BARREL, k % 2 ? oaks[0] : oaks[1]], [HOOPS, iron]]) block(F, m, TINT, [-4.8 + k * 1.1, -Y + 0.6, 0.45], [0.8, 0.8, 0.88], { pitch: 90, colour: c, nosink: true });
 			}
 			// (round 10: a slab of a counter, one shelf of plain cylinders floating on a bare wall) the back bar: a boarded back
 			// to the shelves, uprights and a cornice holding them, jugs with necks and bottles on the top shelf, tankards on the
@@ -657,7 +727,7 @@ for (const q of quarters) {
 			for (let k = 0; k < 7; k++) block(F, CUBE, TINT, [-5.3 + k * 1.43, -2.48, 0.6], [0.09, 0.04, 0.96], { colour: beam, nosink: true });
 			block(F, CUBE, TINT, [-1, -2.47, 0.09], [9, 0.07, 0.18], { colour: pal([40, 28, 20], 0, 0.9, 0, 1), nosink: true });
 			for (const [tx, ty] of [[-4.2, -2.75], [-3.9, -3.0], [0.8, -2.8], [2.6, -2.9]]) block(F, CYL, TINT, [tx + (RB() - 0.5) * 0.1, ty, 1.26], [0.12, 0.12, 0.15], { colour: pewter, nosink: true });
-			block(F, CYL, WOOD, [-5.2, -2.95, 1.42], [0.48, 0.48, 0.6], { pitch: 90, colour: beam, nosink: true });
+			for (const [m, c] of [[BARREL, oaks[2]], [HOOPS, iron]]) block(F, m, TINT, [-5.2, -2.95, 1.42], [0.5, 0.5, 0.6], { pitch: 90, colour: c, nosink: true });
 			for (const h of [-0.2, 0.2]) block(F, CYL, TINT, [-5.2 + h, -2.95, 1.42], [0.5, 0.5, 0.04], { pitch: 90, colour: iron, nosink: true });
 			block(F, CYL, TINT, [-5.2, -2.68, 1.36], [0.05, 0.05, 0.12], { pitch: 90, yawAdd: 90, colour: pal([150, 112, 50], 0.8, 0.35, 0, 2), nosink: true });
 			block(F, CUBE, TINT, [-1, -Y + T / 2 + 0.05, 3.35], [3.4, 0.06, 0.95], { colour: darkWood, nosink: true });
@@ -699,8 +769,7 @@ for (const q of quarters) {
 			block(F, CUBE, TINT, [X - 4.6, 1.5, 0.212], [1.7, 2.5, 0.02], { colour: pal([52, 34, 28], 0, 0.97, 0, 9), nosink: true });
 			block(F, CUBE, TINT, [X - 4.6, 1.5, 0.222], [1.4, 2.2, 0.02], { colour: pal([92, 46, 36], 0, 0.97, 0, 9), nosink: true });
 			block(F, CUBE, TINT, [4.3, -2.9, 0.45], [0.9, 0.9, 0.12], { colour: darkWood, nosink: true });
-			block(F, CYL, WOOD, [4.3, -2.9, 0.95], [0.95, 0.95, 1.2], { pitch: 90, yawAdd: 90, colour: beam, nosink: true });
-			for (const hx of [-0.4, 0.4]) block(F, CYL, TINT, [4.3, -2.9 + hx, 0.95], [0.98, 0.98, 0.05], { pitch: 90, yawAdd: 90, colour: iron, nosink: true });
+			for (const [m, c] of [[BARREL, oaks[0]], [HOOPS, iron]]) block(F, m, TINT, [4.3, -2.9, 0.95], [1.0, 1.0, 1.2], { pitch: 90, yawAdd: 90, colour: c, nosink: true });
 			// Outside: the sign on its bracket, a lantern either side of the door, a bench.
 			block(F, CUBE, TINT, [-3, Y + 0.9, 4.7], [0.08, 1.6, 0.08], { colour: iron, nosink: true });
 			block(F, CUBE, TINT, [-3, Y + 1.4, 4.05], [0.06, 1.0, 0.8], { colour: darkWood, nosink: true });
@@ -929,7 +998,7 @@ function building(kind, F, w, d, look) {
 			// A lean-to on one end and the yard's crates and barrels.
 			block(F, CUBE, WOOD, [-w / 2 - 1.6, 0, 1.4], [3.2, d - 1, 2.8], { colour: beam });
 			block(F, CUBE, TINT, [-w / 2 - 1.6, 0, 3.0], [3.8, d - 0.4, 0.15], { roll: 0, pitch: -14, colour: slate });
-			for (let c = 0; c < 4; c++) block(F, R() < 0.5 ? CUBE : CYL, WOOD, [w / 2 - 1 - c * 1.1, d / 2 + 1.1, 0.45], [0.8, 0.8, 0.9]);
+			for (let c = 0; c < 4; c++) (R() < 0.5 ? box : keg)(F, w / 2 - 1 - c * 1.1, d / 2 + 1.1, 0, 0.74, 0.8);
 			const front = windows(F, w, d, 2.8, 2, 1.2, { skip: [dx, DW / 2], open: true }), back = backWindows(F, w, d, 2.8, 2, 1.2, true);
 			endWindow(F, w, 2.8, 1, 1.3);
 			ROOMS.shell(F, w, d, h, { mat: STONE, front: [doorway(dx, DW, DH), ...front], back });
@@ -1253,7 +1322,7 @@ function fortWell(F, x, y) {
 	const G = frame(...F.at(x, y, 0).slice(0, 2), F.z, F.yaw + RF() * 90);
 	block(G, CYL, STONE, [0, 0, 0.45], [2.2, 2.2, 0.9], { solid: true });
 	block(G, CYL, TINT, [0, 0, 0.92], [1.6, 1.6, 0.05], { colour: pal([24, 46, 58], 0, 0.15, 0, 3) });
-	for (const sx of [-1, 1]) block(G, CUBE, WOOD, [sx * 1.05, 0, 1.4], [0.18, 0.18, 2.8]);
+	for (const sx of [-1, 1]) block(G, CUBE, WOOD, [sx * 1.05, 0, 1.4], [0.18, 0.18, 2.8], { colour: darkWood });
 	for (const sd of [-1, 1]) block(G, CUBE, TINT, [0, sd * 0.44, 3.04], [2.9, 1.3, 0.07], { roll: sd * 45, colour: slate, nosink: true });
 	block(G, CYL, WOOD, [0, 0, 2.1], [0.16, 0.16, 2.1], { pitch: 90, colour: beam, nosink: true });
 	block(G, CYL, TINT, [0.35, 0, 1.6], [0.03, 0.03, 1.0], { colour: pal([150, 128, 92], 0, 0.95), nosink: true });
@@ -1277,8 +1346,7 @@ function crates(F, x, y) {
 	}
 	for (let k = 0; k < 2; k++) {
 		const bx = 2.0 + k * 0.85;
-		block(G, CYL, WOOD, [bx, 0.2, 0.48], [0.72, 0.72, 0.95], { colour: k ? beam : darkWood, solid: true });
-		for (const hz of [0.18, 0.78]) block(G, CYL, TINT, [bx, 0.2, hz], [0.75, 0.75, 0.05], { colour: iron, nosink: true });
+		keg(G, bx, 0.2, 0, 0.74, 0.95);
 	}
 }
 function butt(F, x, y, yawAdd) {
@@ -1328,8 +1396,8 @@ function smithy(F, x, y, st) {
 	block(G, CYL, WOOD, [0.2, -1.9, 0.3], [0.7, 0.7, 0.6], { colour: darkWood });
 	block(G, CUBE, TINT, [0.2, -1.9, 0.72], [0.7, 0.28, 0.24], { colour: iron, nosink: true });
 	block(G, CONE, TINT, [0.67, -1.9, 0.75], [0.18, 0.18, 0.3], { pitch: 90, colour: iron, nosink: true });
-	block(G, CYL, WOOD, [1.6, -1.3, 0.45], [0.75, 0.75, 0.9], { colour: beam, solid: true });
-	block(G, CYL, TINT, [1.6, -1.3, 0.88], [0.6, 0.6, 0.02], { colour: pal([24, 34, 40], 0, 0.15, 0, 3), nosink: true });
+	keg(G, 1.6, -1.3, 0, 0.76, 0.9);   // (the slack tub)
+	block(G, CYL, TINT, [1.6, -1.3, 0.885], [0.6, 0.6, 0.02], { colour: pal([24, 34, 40], 0, 0.15, 0, 3), nosink: true });
 	block(G, CUBE, TINT, [-1.5, -0.6, 0.9], [0.9, 0.5, 0.06], { pitch: -60, colour: pal([92, 60, 36], 0, 0.9, 0, 1), nosink: true });
 	// its open shed: four posts and a pent roof
 	for (const sx of [-2.2, 2.2]) for (const sy of [-2.8, 1.2]) block(G, CUBE, WOOD, [sx, sy, 1.5], [0.2, 0.2, 3.0], { colour: darkWood });
@@ -1342,11 +1410,11 @@ function cart(F, x, y, yawAdd) {
 	for (const sy of [-0.62, 0.62]) block(G, CUBE, WOOD, [0, sy, 1.2], [2.4, 0.06, 0.45], { colour: darkWood, nosink: true });
 	for (const sx of [-1.18, 1.18]) block(G, CUBE, WOOD, [sx, 0, 1.2], [0.06, 1.3, 0.45], { colour: darkWood, nosink: true });
 	for (const sy of [-0.78, 0.78]) {
-		block(G, CYL, TINT, [0.2, sy, 0.62], [1.24, 1.24, 0.08], { roll: 90, colour: darkWood, nosink: true });
-		block(G, CYL, TINT, [0.2, sy * 1.02, 0.62], [0.25, 0.25, 0.14], { roll: 90, colour: iron, nosink: true });
+		wheel(G, 0.2, sy, 1.24, 0.2);
 		block(G, CUBE, WOOD, [-2.3, sy * 0.45, 0.62], [2.4, 0.08, 0.08], { pitch: -8, colour: beam, nosink: true });
 	}
-	block(G, CUBE, TINT, [0.3, 0, 1.25], [1.2, 0.9, 0.5], { colour: pal([120, 102, 70], 0, 0.95, 0, 9), nosink: true });
+	block(G, CYL, TINT, [0.2, 0, 0.62], [0.09, 0.09, 1.5], { roll: 90, colour: iron, nosink: true });
+	for (const [bx, by] of [[0.75, 0.25], [0.72, -0.27], [0.28, 0.02], [-0.2, 0.28], [-0.22, -0.26]]) bag(G, bx, by, 1.0, 0.62);
 	solids.push([...G.at(0, 0, 0.8).map(cm), cm(2.5), cm(1.6), cm(1.6), +G.yaw.toFixed(1)]);
 }
 function netRack(F, x, y, yawAdd) {

@@ -21,7 +21,7 @@ New-Item -ItemType Directory -Force $out | Out-Null
 $name = 'HouseBuilder'
 $worldSave = Join-Path $db 'world.json'
 Remove-Item (Join-Path $db "players\$name.json") -ErrorAction SilentlyContinue
-if (Test-Path $worldSave) { Copy-Item $worldSave "$out\world_backup.json" }
+if (Test-Path $worldSave) { Move-Item $worldSave "$out\world_backup.json" }   # an empty world: a stopped run leaves its pieces behind
 
 # Cells: A (X, Y) south-west, B east of it, C north of A, D north-east. Ground ~4797 here; foundations sit 60 cm in.
 $X = -132000; $Y = -56400; $Zf = 4734
@@ -31,13 +31,13 @@ function P([string]$piece, [double]$x, [double]$y, [double]$z, [double]$yaw) { "
 function Ghost([string]$piece, [string]$at, [string]$look) { "WRTeleport $at|wait 2|WRLook $look|WRGhost $piece|wait 1|WRGhostPlace|wait 0.5" }
 function Shot([string]$at, [string]$look) { if ($Shots) { "WRTeleport $at|wait 3|WRLook $look|wait 2|HighResShot 1600x900|wait 1" } else { $null } }
 
-# The first 20 s: since 0.8.0's lands a joining client builds every land's ground at a few frames a second, and the
+# The wait until it's ready (12-28; 20 s before): since 0.8.0's lands a joining client builds every land's ground at a few frames a second, and the
 # server's teleports reach its view of the survivor only seconds later, so the first ghosts showed at the camp (in its
 # safe zone) while the server already had the builder at the house: "too far away".
 $cmds = @(
-	'WRBotPause 1', 'wait 20', 'WRGive wood 1200', 'WRView fp',
+	'WRBotPause 1', 'wait 3', 'waitready 120', 'wait 3', 'WRGive wood 1200', 'WRView fp',
 	# Foundations: A at a known height; B, C and D through the ghost, aimed at the ground in their cell from outside.
-	"WRTeleport $($X - 500) $Y", 'wait 2', (P wood_foundation $X $Y $Zf 0),
+	"WRTeleport $($X - 500) $Y", 'wait 5', 'waitready 60', 'wait 3', (P wood_foundation $X $Y $Zf 0),   # (with another suite beside it two seconds left the client at the camp still)
 	(Ghost wood_foundation "$($X - 500) $($Y + 400)" '0 -20'),          # C, from the west
 	(Ghost wood_foundation "$($X + 900) $Y" '180 -20'),                # B, from the east
 	(Ghost wood_foundation "$($X + 900) $($Y + 400)" '180 -20'),       # D
@@ -87,11 +87,11 @@ $cmds = @(
 # (a foreach, not Where-Object: piping drops the entries after an empty $(if ...) one)
 $cmds = @(foreach ($c in $cmds) { if ($c) { $c } }) -join '|'
 
-$s = Start-Process $ue -ArgumentList "`"$project`" /Game/Maps/L_Island -server -nullrhi -wrworld=housetest -wrstore=json -wrdefaultpreset=playtest -unattended -nosound -port=7836 -abslog=`"$out\server.log`"" -PassThru -WindowStyle Hidden
+$s = Start-Process $ue -ArgumentList "`"$project`" /Game/Maps/L_Island -server -wrtests -nullrhi -wrworld=housetest -wrstore=json -wrdefaultpreset=playtest -unattended -nosound -port=7836 -abslog=`"$out\server.log`"" -PassThru -WindowStyle Hidden
 Start-Sleep -Seconds 30
 $render = if ($Shots) { '-windowed -ResX=1600 -ResY=900' } else { '-nullrhi' }
 $c = Start-Process $ue -ArgumentList "`"$project`" 127.0.0.1:7836?Path=fire?WRName=$name -game $render -unattended -nosound -wrbot `"-ExecCmds=t.MaxFPS 60`" `"-wrbotcmds=$cmds`" -abslog=`"$out\client.log`"" -PassThru -WindowStyle $(if ($Shots) { 'Normal' } else { 'Hidden' })
-$deadline = (Get-Date).AddSeconds($(if ($Shots) { 360 } else { 240 }))
+$deadline = (Get-Date).AddSeconds($(if ($Shots) { 360 } else { 300 }))
 while ((Get-Date) -lt $deadline -and -not $c.HasExited) {
 	Start-Sleep -Seconds 5
 	if (Select-String -Path "$out\server.log" -Pattern 'housetest-done' -Quiet -ErrorAction SilentlyContinue) { Start-Sleep -Seconds 3; break }
@@ -101,7 +101,7 @@ if (-not $c.HasExited) { Stop-Process -Id $c.Id -Force }
 $deadline = (Get-Date).AddSeconds(75)
 while ((Get-Date) -lt $deadline -and -not (Select-String -Path "$out\server.log" -Pattern 'WORLD saved 34 pieces' -Quiet)) { Start-Sleep -Seconds 3 }
 if (-not $s.HasExited) { Stop-Process -Id $s.Id -Force }
-$s2 = Start-Process $ue -ArgumentList "`"$project`" /Game/Maps/L_Island -server -nullrhi -wrworld=housetest -wrstore=json -wrdefaultpreset=playtest -unattended -nosound -port=7836 -abslog=`"$out\server2.log`"" -PassThru -WindowStyle Hidden
+$s2 = Start-Process $ue -ArgumentList "`"$project`" /Game/Maps/L_Island -server -wrtests -nullrhi -wrworld=housetest -wrstore=json -wrdefaultpreset=playtest -unattended -nosound -port=7836 -abslog=`"$out\server2.log`"" -PassThru -WindowStyle Hidden
 $deadline = (Get-Date).AddSeconds(90)
 while ((Get-Date) -lt $deadline) {
 	Start-Sleep -Seconds 3

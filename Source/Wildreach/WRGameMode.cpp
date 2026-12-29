@@ -49,6 +49,8 @@
 #include "Serialization/JsonWriter.h"
 #include "Kismet/GameplayStatics.h"
 #include "Engine/LocalPlayer.h"
+#include "Engine/NetConnection.h"
+#include "Engine/NetDriver.h"
 #include "TimerManager.h"
 #include "Components/CapsuleComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -66,6 +68,7 @@ AWRGameMode::AWRGameMode()
 void AWRGameMode::InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage)
 {
 	Super::InitGame(MapName, Options, ErrorMessage);
+	FWRCreatureRegistry::Get().ClearMapRoam();   // (the last map's own loops: this one gives its own)
 	// Which world this is: the menu's Host names it (?World=), tests and dedicated servers pass -wrworld=, and any other
 	// server plays the map's own (L_Island: "Island", where 0.5's save moved). The menu's island on its own (not
 	// hosting: no ?listen yet at this point, which comes after InitGame) is no world and saves nothing.
@@ -111,6 +114,27 @@ namespace WRGameModeIdentity
 		OutType = Type.ToString();
 		OutId = UniqueId->ToString();
 	}
+	/** Someone of that name in this world already: two of the same person would each hold everything they own. A connection
+	 *  gone quiet (their game crashed) is let go, so trying again in a moment gets them in. */
+	FString StillHere(const UWorld* World, const FString& Name, bool bAtTheDoor)
+	{
+		const AGameStateBase* GS = World ? World->GetGameState() : nullptr;
+		if (!GS || Name.IsEmpty() || WRWorlds::Current().IsEmpty()) return FString();
+		for (const APlayerState* PS : GS->PlayerArray)
+		{
+			if (!PS || !PS->GetPlayerName().Equals(Name, ESearchCase::IgnoreCase)) continue;
+			const APlayerController* PC = PS->GetPlayerController();
+			UNetConnection* Conn = PC ? PC->GetNetConnection() : nullptr;
+			if (Conn && Conn->Driver && Conn->Driver->GetElapsedTime() - Conn->LastReceiveTime > 5.0)
+			{
+				Conn->Close();
+				if (bAtTheDoor) continue;   // (gone long before the new one has loaded)
+			}
+			UE_LOG(LogWildreach, Log, TEXT("ACCESS refused %s: already in this world"), *Name);
+			return FString::Printf(TEXT("WR|%s is already in this world. If your game just closed, try again in a few seconds."), *Name);
+		}
+		return FString();
+	}
 }
 
 void AWRGameMode::PreLogin(const FString& Options, const FString& Address, const FUniqueNetIdRepl& UniqueId, FString& ErrorMessage)
@@ -126,12 +150,18 @@ void AWRGameMode::PreLogin(const FString& Options, const FString& Address, const
 	}
 	const FString Name = UGameplayStatics::ParseOption(Options, TEXT("WRName")).Left(24);
 	Super::PreLogin(Options, Address, UniqueId, ErrorMessage);
+	// (Without a name of ours the engine would take ?Name= as it stands, past the bans and the key.)
+	if (ErrorMessage.IsEmpty() && Name.TrimStartAndEnd().IsEmpty() && !WRWorlds::Current().IsEmpty())
+	{
+		ErrorMessage = TEXT("WR|Your game sent no name: pick one on the main menu.");
+	}
 	if (ErrorMessage.IsEmpty())
 	{
 		FString Type, Id;
 		WRGameModeIdentity::Platform(UniqueId, Type, Id);
 		ErrorMessage = WRIdentity::Check(Name, UGameplayStatics::ParseOption(Options, TEXT("WRKey")).Left(64), Type, Id);
 	}
+	if (ErrorMessage.IsEmpty()) ErrorMessage = WRGameModeIdentity::StillHere(GetWorld(), Name, true);
 	// Turned away after all: the slot WRAccess held for them goes back.
 	if (!ErrorMessage.IsEmpty())
 	{
@@ -146,7 +176,8 @@ APlayerController* AWRGameMode::Login(UPlayer* NewPlayer, ENetRole InRemoteRole,
 	// meanwhile, goes back to the queue rather than past the cap (cooks/build-wild-100players.md 3.6).
 	if (NewPlayer && !NewPlayer->IsA<ULocalPlayer>())
 	{
-		ErrorMessage = WRAccess::CheckArrival(Name, GetNumPlayers());
+		ErrorMessage = WRGameModeIdentity::StillHere(GetWorld(), Name, false);   // (two let through at the same moment)
+		if (ErrorMessage.IsEmpty()) ErrorMessage = WRAccess::CheckArrival(Name, GetNumPlayers());
 		if (!ErrorMessage.IsEmpty())
 		{
 			return nullptr;
@@ -180,6 +211,9 @@ FString AWRGameMode::InitNewPlayer(APlayerController* NewPlayerController, const
 		if (!WRName.IsEmpty())
 		{
 			ChangeName(NewPlayerController, WRName.Left(24), false);
+			// The account's own spelling: "RAVEN" with Raven's key is Raven, with Raven's things.
+			WRStore::FAccount Known;
+			if (WRStore::ReadAccount(PS->GetPlayerName(), Known) && !Known.Name.IsEmpty() && !Known.Name.Equals(PS->GetPlayerName(), ESearchCase::CaseSensitive)) ChangeName(NewPlayerController, Known.Name, false);
 		}
 		// The name is this PC's now (or still): its account in the world store (WRIdentity; PreLogin checked it).
 		{
@@ -226,6 +260,18 @@ void AWRGameMode::BeginPlay()
 {
 	Super::BeginPlay();
 	LoadWorld();
+	bWorldChanged = false;   // (putting back what was saved is no change)
+	WorldSavedAt = FPlatformTime::Seconds() + 10.0;
+	// The host is in before the world's pieces are: their bed is found now that it stands.
+	for (APlayerState* P : GetGameState<AGameStateBase>()->PlayerArray)
+	{
+		AWRPlayerState* PS = Cast<AWRPlayerState>(P);
+		FString Text;
+		TSharedPtr<FJsonObject> Root;
+		const TSharedPtr<FJsonObject>* Bed = nullptr;
+		if (PS && !PS->RespawnPoint.IsValid() && WRStore::ReadCharacter(PS->GetPlayerName(), Text) && FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Root) && Root.IsValid()
+			&& Root->TryGetObjectField(TEXT("bed"), Bed)) WRBeds::LoadDefault(PS, *Bed);
+	}
 	{
 		FString BagsText;
 		TSharedPtr<FJsonObject> Bags;
@@ -366,6 +412,9 @@ void AWRGameMode::RescueUnderground()
 			if (C->GetCharacterMovement()->IsMovingOnGround()) CaveFoot.Remove(C);
 		}
 		const float Need = UWRWaterSubsystem::IsInWater(C) ? SwimMargin : Margin;
+		// (12-28: nothing of the world lies this deep, so whoever does is falling, whatever cave they fell out of: two
+		// creatures were let fall 600 m and 2 km as "rightly underground")
+		const bool bLost = L.Z < WRTune(TEXT("world.lostZ"), -30000.f);
 		TArray<FHitResult> Hits;
 		const FCollisionQueryParams Query(SCENE_QUERY_STAT(WRUnderground), false, C);
 		GetWorld()->LineTraceMultiByObjectType(Hits, FVector(L.X, L.Y, FMath::Max(L.Z + 80000.f, TraceTop)), L, FCollisionObjectQueryParams(ECC_WorldStatic), Query);
@@ -377,7 +426,7 @@ void AWRGameMode::RescueUnderground()
 				// Under the ground on purpose: a cave's chamber and tunnel (AWRCave: the Swamp's Gullet is dug in under the
 				// Storm peaks' cliff), a fold, a war-hall. Its creatures belong there: "rescued", the Gullet's were lifted
 				// 200-640 m onto the cliff top. Only asked when the ground is over them, so it costs nothing otherwise.
-				if (WRBiome::IsUnderground(this, L))
+				if (!bLost && WRBiome::IsUnderground(this, L))
 				{
 					bRescued = true;   // not lost: nothing to do
 					break;
@@ -398,6 +447,7 @@ void AWRGameMode::RescueUnderground()
 		// places a body rightly stands under it (the forest's Hollow Root, its squeezes) were skipped by InHole above.
 		float LandZ = 0.f;
 		const bool bLandUnder = !bRescued && WRLand::GroundUnder(L, LandZ);
+		const float LandHere = LandZ;   // (where they are put back: on the ground at their own spot)
 		// (12-28: at the foot of a cliff the ground's height a step into the face is the cliff's top: whoever stood against it
 		// was "put back on top" of it. Under the ground is under all the ground round you, not only what is over your head.)
 		for (int32 k = 0; bLandUnder && k < 8 && LandZ > L.Z + Need; ++k)
@@ -406,7 +456,7 @@ void AWRGameMode::RescueUnderground()
 			const float A = k * (PI / 4.f);
 			if (WRLand::GroundUnder(L + FVector(FMath::Cos(A), FMath::Sin(A), 0.f) * 700.f, Z)) LandZ = FMath::Min(LandZ, Z);
 		}
-		if (bLandUnder && LandZ > L.Z + Need && (WRBiome::IsUnderground(this, L) || WRLand::InLandCave(L)))
+		if (!bLost && bLandUnder && LandZ > L.Z + Need && (WRBiome::IsUnderground(this, L) || WRLand::InLandCave(L)))
 		{
 			// Rightly under it, as under the landscape above: the catacombs, a cave, a fold (12-01: on the round island a
 			// cryptstalker in a catacomb gallery was put up on the grave fields).
@@ -415,7 +465,7 @@ void AWRGameMode::RescueUnderground()
 		else if (bLandUnder && LandZ > L.Z + Need)
 		{
 			const float Half = C->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
-			FVector Top(L.X, L.Y, LandZ + Half + 30.f);
+			FVector Top(L.X, L.Y, LandHere + Half + 30.f);
 			if (C->IsPlayerControlled()) WRBeds::StepClear(C, Top);   // (not into a rock standing there)
 			C->TeleportTo(Top, C->GetActorRotation(), false, true);
 			C->GetCharacterMovement()->Velocity = FVector::ZeroVector;
@@ -474,6 +524,11 @@ void AWRGameMode::SaveWorld()
 	FinishWorldSave(MoveTemp(Pieces));
 }
 
+void AWRGameMode::WorldChanged(const UWorld* World)
+{
+	if (AWRGameMode* Mode = World ? World->GetAuthGameMode<AWRGameMode>() : nullptr) Mode->bWorldChanged = true;
+}
+
 void AWRGameMode::BeginSlicedWorldSave()
 {
 	if (WorldSavePath().IsEmpty() || bSliceSaving)
@@ -481,6 +536,8 @@ void AWRGameMode::BeginSlicedWorldSave()
 		return;
 	}
 	bSliceSaving = true;
+	bWorldChanged = false;
+	WorldSavedAt = FPlatformTime::Seconds();
 	SliceCursor = 0;
 	SliceList.Reset();
 	SlicePieces.Reset();
@@ -895,6 +952,7 @@ void AWRGameMode::LoadPlayer(AWRPlayerState* PS)
 
 void AWRGameMode::AutosaveStep()
 {
+	if (bWorldChanged && !bSliceSaving && FPlatformTime::Seconds() - WorldSavedAt > WRTune(TEXT("net.save.changedSeconds"), 8.f)) BeginSlicedWorldSave();
 	if (!GameState || GameState->PlayerArray.Num() == 0)
 	{
 		return;
@@ -953,9 +1011,26 @@ namespace WRGameModeArrivals
 	}
 }
 
+void AWRGameMode::ChangeName(AController* Controller, const FString& NewName, bool bNameChange)
+{
+	if (bNameChange)
+	{
+		UE_LOG(LogWildreach, Warning, TEXT("ACCESS %s asked to be called '%s': refused"), Controller && Controller->PlayerState ? *Controller->PlayerState->GetPlayerName() : TEXT("?"), *NewName.Left(24));
+		return;
+	}
+	Super::ChangeName(Controller, NewName, bNameChange);
+}
+
+bool AWRGameMode::AllowPausing(APlayerController* PC)
+{
+	return !PC || PC->IsLocalController();
+}
+
 void AWRGameMode::PostLogin(APlayerController* NewPlayer)
 {
 	Super::PostLogin(NewPlayer);
+	// (a lone host's world waits while they write a note: not with someone else in it)
+	if (GetNumPlayers() > 1 && UGameplayStatics::IsGamePaused(this)) UGameplayStatics::SetGamePaused(this, false);
 	CountPlayTime();
 	FWRClans::Get().RefreshPlayerStates(GetWorld());
 	AWRPlayerState* PS = NewPlayer ? NewPlayer->GetPlayerState<AWRPlayerState>() : nullptr;

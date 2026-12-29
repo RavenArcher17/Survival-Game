@@ -100,17 +100,45 @@ struct FWRHeroAnimInput
 	float ReachPluck = 0.f;
 	// Something held ready in the right hand (food, a drink, a potion: the hotbar): 0..1.
 	float Carry = 0.f;
+	// A weapon or tool in the right hand and nothing being done with it: 0..1. The wrist lets its point down.
+	float WeaponRest = 0.f;
 	// A bow up (WRHeldBow.h): the right hand's hold on its string 0..1, how far back that is 0..1, and where the bow and the
 	// string at rest are: BowFrame in BowBone's space, BowRest in the bow's.
 	float BowHold = 0.f, BowPull = 0.f;
 	FTransform BowFrame = FTransform::Identity;
 	FVector BowRest = FVector::ZeroVector;
 	FName BowBone;
+	// Your own eyes (first person, AWRCharacter::FillViewHands): each hand held up in front of them 0..1, where (cm forward,
+	// right and up of the eye, turning with the look) and, for what the right hand grips, which way it stands out of the
+	// fist (ViewBlade, the same frame; ViewGrip is the fist's frame in the hand bone's space).
+	float ViewRight = 0.f, ViewLeft = 0.f;
+	FVector ViewAtRight = FVector::ZeroVector, ViewAtLeft = FVector::ZeroVector, ViewBlade = FVector::UpVector;
+	bool bViewGrip = false;
+	FQuat ViewGrip = FQuat::Identity;
+	float GripRight = 0.f, GripLeft = 0.f;       // 0..1 the fingers closed round what the hand holds
+	// A crossbow or a blowgun, both hands on it, on everyone's screen: which way each hand's knuckles lie (zero: they run on
+	// from the forearm), what the left hand grips (zero: the torch), and each hand's grip in its bone's space (GripIn):
+	// ViewAt is then where the grip goes, not the wrist.
+	FVector ViewAlongRight = FVector::ZeroVector, ViewAlongLeft = FVector::ZeroVector, ViewBladeLeft = FVector::ZeroVector;
+	FVector GripInRight = FVector::ZeroVector, GripInLeft = FVector::ZeroVector;
+	// The shield on the left forearm: which way its face looks (the view's frame; zero: none), and that face in the
+	// forearm bone's own space.
+	FVector ViewShield = FVector::ZeroVector, ShieldFace = FVector::ZeroVector;
+};
+
+/** A build (lean, athletic, strong): how thick each part of the body is over the model's, across its bones. Whatever is worn
+ *  follows the same bones, so clothes and armour fit every build. Tuning anim.build.<m|f>.<lean|athletic|strong>. */
+struct FWRHeroBuild
+{
+	enum EPart { Hips, Waist, Chest, Shoulders, Neck, Arms, Forearms, Thighs, Calves, NumParts };
+	float Width[NumParts] = { 1.f, 1.f, 1.f, 1.f, 1.f, 1.f, 1.f, 1.f, 1.f };
+	bool bPlain = true;              // the model's own body: nothing to do
 };
 
 /** What the proxy needs for the motion matching, handed over each frame. */
 struct FWRHeroFrame
 {
+	FWRHeroBuild Build;
 	FTransformTrajectory Trajectory;
 	TArray<TObjectPtr<const UPoseSearchDatabase>> Databases;
 	bool bActive = false;            // locomotion matches (not swimming, not dead)
@@ -133,7 +161,7 @@ struct FWRHeroFrame
 	float Climb = 0.f, ClimbPhase = 0.f, Crew = 0.f, CrewPhase = 0.f;
 	int32 CrewKind = 0;
 	// The hand to the mouth (cooks/cookpass-survival.md 3.1; tuning food.pose), lying asleep and the torch carry (3.7).
-	float Consume = 0.f, ConsumeBite = 0.f, ConsumeArms = 1.f;
+	float Consume = 0.f, ConsumeBite = 0.f, ConsumeArms = 1.f, WeaponRest = 0.f;
 	bool bConsumeDrink = false;
 	float EatArmForward = 58.f, EatArmIn = 26.f, EatElbowBend = 128.f, EatBiteDip = 6.f, EatDrinkTilt = 22.f, EatDrinkLift = 10.f;
 	float Sleep = 0.f, Breath = 0.f;
@@ -145,6 +173,19 @@ struct FWRHeroFrame
 	FTransform BowFrame = FTransform::Identity;
 	FVector BowRest = FVector::ZeroVector;
 	FName BowBone;
+	float ViewRight = 0.f, ViewLeft = 0.f;
+	FVector ViewAtRight = FVector::ZeroVector, ViewAtLeft = FVector::ZeroVector, ViewBlade = FVector::UpVector;
+	bool bViewGrip = false;
+	FQuat ViewGrip = FQuat::Identity;
+	float GripRight = 0.f, GripLeft = 0.f;       // 0..1 the fingers closed round what the hand holds
+	// A crossbow or a blowgun, both hands on it, on everyone's screen: which way each hand's knuckles lie (zero: they run on
+	// from the forearm), what the left hand grips (zero: the torch), and each hand's grip in its bone's space (GripIn):
+	// ViewAt is then where the grip goes, not the wrist.
+	FVector ViewAlongRight = FVector::ZeroVector, ViewAlongLeft = FVector::ZeroVector, ViewBladeLeft = FVector::ZeroVector;
+	FVector GripInRight = FVector::ZeroVector, GripInLeft = FVector::ZeroVector;
+	// The shield on the left forearm: which way its face looks (the view's frame; zero: none), and that face in the
+	// forearm bone's own space.
+	FVector ViewShield = FVector::ZeroVector, ShieldFace = FVector::ZeroVector;
 	struct FShotNotify { const UAnimSequenceBase* Clip = nullptr; float From = 0.f, Delta = 0.f, Weight = 1.f; };
 	TArray<FShotNotify> ShotNotifies;
 };
@@ -183,6 +224,10 @@ private:
 	/** The hips Down (and Back) cm with both feet left where they stand: each knee bends the way its own toes point, a
 	 *  little outward, so the knees never meet. */
 	void LowerHips(FCompactPose& Pose, float Down, float Back, const FVector& Forward, const FVector& Side) const;
+	/** First person: the hands and what they hold up where the eye sees them (the owner's own machine only). */
+	void HoldInView(FCompactPose& Pose, const FVector& Forward, const FVector& Side) const;
+	/** The fingers of one hand closed round a haft. */
+	void CloseHand(FCompactPose& Pose, bool bRight, float W) const;
 
 	UE::PoseSearch::FPoseHistory History;
 	bool bHistoryReady = false;
@@ -203,6 +248,8 @@ public:
 	void SetLocomotion(const TArray<FWRHeroLocoRow>& Rows, const TArray<FWRHeroLocoRow>& FallbackRows);
 	/** The playing body is female: the idle stance. */
 	void SetFemale(bool bInFemale) { bFemale = bInFemale; }
+	/** The build picked in the menu: 0 lean, 1 athletic, 2 strong. */
+	void SetBuild(int32 Index);
 	/** Work out the proportion fix for the playing mesh from a clip's source body (its retarget pose). */
 	void SetupProportions(const UAnimSequenceBase* AnyClip);
 
@@ -231,6 +278,7 @@ private:
 	EWRHeroMove LastMove = EWRHeroMove::Idle;
 	double LandUntil = 0.0;
 	bool bFemale = false;
+	FWRHeroBuild Build;
 	float StanceWeight = 0.f;
 	float PelvisScale = 1.f;
 	bool bRetargetBones = false;

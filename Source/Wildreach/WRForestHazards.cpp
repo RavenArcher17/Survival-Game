@@ -1424,7 +1424,10 @@ void AWRForestWater::EndPlay(const EEndPlayReason::Type Reason)
 void AWRForestWater::Build()
 {
 	if (Points.Num() < 2) return;
-	if (Kind != TEXT("pool") && WRLand::OwnLandMap()) WRRiver::Settle(Points, Widths);
+	// (the low falls on it, the Otter Steps: where its level steps down, WRForestSceneryLandmarks Fall draws the sill)
+	TArray<FVector> Sills;
+	for (const FWRForestData::FFall& F : FWRForestData::Get().Falls) if (F.Top.Z - F.Bottom.Z < 150.f) Sills.Add(F.Top);
+	if (Kind != TEXT("pool") && WRLand::OwnLandMap()) WRRiver::Settle(Points, Widths, Sills);
 	Along.Reset();
 	float Sum = 0.f;
 	for (int32 i = 0; i < Points.Num(); ++i)
@@ -1503,7 +1506,7 @@ void AWRForestWater::Build()
 	}
 
 	// (12-28) on the round island the river is WRRiver's: real water, its boulders the same on every machine.
-	if (Kind != TEXT("pool") && WRLand::OwnLandMap() && (Mat = WRRiver::Build(this, Points, Widths, TEXT("forest"))) != nullptr) { bRiver = true; return; }
+	if (Kind != TEXT("pool") && WRLand::OwnLandMap() && (Mat = WRRiver::Build(this, Points, Widths, TEXT("forest"), Sills)) != nullptr) { bRiver = true; return; }
 	if (GetNetMode() == NM_DedicatedServer) return;
 	// The surface: a ribbon along the polyline at its widths, run 1.5 m into each bank so its edge hides under the
 	// ground, U along the flow (the river material scrolls along it). The WaterMaterials river; the lake if it's missing.

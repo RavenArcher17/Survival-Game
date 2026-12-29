@@ -160,11 +160,14 @@ public:
 	 *  loop is the Old Island's. A mini with no loop of this map's own doesn't come out on a map with lands of its own. */
 	void SetMapRoam(FName Id, const TArray<FVector>& Roam);
 	bool HasMapRoam(FName Id) const { return MapRoamed.Contains(Id); }
+	/** Back to creatures.json's loops (another map opens). */
+	void ClearMapRoam();
 
 private:
 	FWRCreatureRegistry();
 	TArray<FWRCreatureDef> Defs;
 	TSet<FName> MapRoamed;
+	TMap<FName, TArray<FVector>> OwnRoam;   // creatures.json's loop of each of them
 };
 
 DECLARE_MULTICAST_DELEGATE_OneParam(FWROnCreatureDied, AWRCreature*);

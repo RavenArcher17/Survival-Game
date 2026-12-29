@@ -1328,6 +1328,7 @@ void AWRLandCaves::GrowInside(const FWRLandDef* L, int32 CaveIndex, const FVecto
 	const auto Rings = [](float Len, int32 Least) { return FMath::Clamp(Least + int32((Len - 250.f) / 45.f), Least, 30); };
 	const auto Glowing = [&Theme](float Bright, float White, float Glow) { return FWRToolMesh::Pack(FMath::Lerp(Theme.Glow, FLinearColor::White, White) * Bright, Glow); };
 	int32 Seed = 0;
+	const uint32 CaveSeed = GetTypeHash(Cave.Id.ToString());   // (the text's: the same on every machine)
 	for (int32 i = 0; i < Cave.Feats.Num(); ++i)
 	{
 		const FWRLandCaveFeat& F = Cave.Feats[i];
@@ -1335,7 +1336,7 @@ void AWRLandCaves::GrowInside(const FWRLandDef* L, int32 CaveIndex, const FVecto
 		const FName Kd = F.Kind;
 		const FVector At = Out.At[i];
 		const float A = F.A * 100.f, B = F.B * 100.f;
-		const uint32 S0 = uint32(Seed * 7919 + Cave.Id.GetComparisonIndex().ToUnstableInt());
+		const uint32 S0 = uint32(Seed * 7919) + CaveSeed;
 		if (LcCrust(Cave, Kd, float((At + Here).Z))) continue;
 			if (Kd == TEXT("drip") || Kd == TEXT("icicle"))
 			{
@@ -1632,6 +1633,7 @@ bool AWRLandCaves::PlaceInside(int32 CaveIndex, FInside& In)
 			C->RegisterComponent();
 		};
 		int32 Seed = 0;
+		const uint32 CaveSeed = GetTypeHash(Cave.Id.ToString());
 		for (int32 i = 0; i < Cave.Feats.Num(); ++i)
 		{
 			const FWRLandCaveFeat& F = Cave.Feats[i];
@@ -1639,10 +1641,10 @@ bool AWRLandCaves::PlaceInside(int32 CaveIndex, FInside& In)
 			const FName Kd = F.Kind;
 			const FVector At = Work.At[i];
 			const float A = F.A * 100.f, B = F.B * 100.f;
-			const uint32 S0 = uint32(Seed * 7919 + Cave.Id.GetComparisonIndex().ToUnstableInt());
-			if (const int32 Crusted = bDraw ? LcCrust(Cave, Kd, float((At + Here).Z)) : 0)
+			const uint32 S0 = uint32(Seed * 7919) + CaveSeed;
+			if (const int32 Crusted = LcCrust(Cave, Kd, float((At + Here).Z)))   // (a dedicated server too: no pillar there that nobody sees)
 			{
-				if (Crusted == 1)
+				if (Crusted == 1 && bDraw)
 				{
 					const bool bUnder = float((At + Here).Z) < WRTide::MeanZ() - 50.f;
 					// (slice 10) Under the sea the reef's crusts grow where the dry caves hang their drips: encrusting coral and
@@ -1714,7 +1716,7 @@ bool AWRLandCaves::PlaceInside(int32 CaveIndex, FInside& In)
 				{
 					UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this);
 					C->SetStaticMesh(Mesh);
-					C->SetupAttachment(RootComponent);
+					C->SetupAttachment(Holder);   // (taken down with the rest when you leave)
 					C->SetRelativeLocation(At - FVector(0.f, 0.f, 4.f));
 					C->SetRelativeRotation(FRotator(0.f, F.Yaw, 0.f));
 					C->SetRelativeScale3D(FVector(F.A));

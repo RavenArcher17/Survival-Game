@@ -24,6 +24,7 @@
 #include "WRBuildIntegrity.h"
 #include "WRBuildSets.h"
 #include "WRGameState.h"
+#include "WRGameMode.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Camera/PlayerCameraManager.h"
@@ -905,11 +906,11 @@ bool AWRPlayerController::RunBuildCommand(const TArray<FString>& Args, FString& 
 	{
 		const FName PieceId(*Arg(1));
 		const FWRPieceDef* Def = FWRBuildRegistry::Get().Find(PieceId);
-		const FVector Loc(FCString::Atof(*Arg(2)), FCString::Atof(*Arg(3)), FCString::Atof(*Arg(4)));
-		const float Yaw = FCString::Atof(*Arg(5));
+		const FVector Loc(WRNumber(Arg(2)), WRNumber(Arg(3)), WRNumber(Arg(4)));
+		const float Yaw = WRNumber(Arg(5));
 		// A beam's slope rides as "p<degrees>" after the rest (build-building); anything else stands level.
 		float Pitch = 0.f;
-		for (int32 i = 6; i < Args.Num(); ++i) if (Args[i].StartsWith(TEXT("p"))) Pitch = FCString::Atof(*Args[i].Mid(1));
+		for (int32 i = 6; i < Args.Num(); ++i) if (Args[i].StartsWith(TEXT("p"))) Pitch = WRNumber(Args[i].Mid(1));
 		Pitch = Def && Def->IsBeam() ? FMath::Clamp(Pitch, -90.f, 90.f) : 0.f;
 		const FTransform At(FRotator(Pitch, Yaw, 0.f), Loc);
 		// Snap off (the client says "free"), or anything off the grid: checked box against box, not only by grid slot.
@@ -979,6 +980,7 @@ bool AWRPlayerController::RunBuildCommand(const TArray<FString>& Args, FString& 
 			UWRLifeSkillsComponent::Award(this, TEXT("building"), bHighTier ? TEXT("placeHighTier") : TEXT("place"), bHighTier ? 12.f : 8.f);
 			const FTransform T = At;
 			AWRBuildPiece* Piece = GetWorld()->SpawnActorDeferred<AWRBuildPiece>(AWRBuildPiece::StaticClass(), T, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+			if (!Piece) { OutResult = TEXT("can't stand there"); return true; }
 			Piece->InitPiece(PieceId, Who);
 			Piece->Support = Support;
 			if (Def->Kind == TEXT("hearth"))
@@ -1023,7 +1025,7 @@ bool AWRPlayerController::RunBuildCommand(const TArray<FString>& Args, FString& 
 		// it's for), else the nearest one within reach.
 		const int32 At = Cmd == TEXT("clearcode") ? 1 : 2;
 		const bool bAt = Args.Num() >= At + 3;
-		const FVector Spot(FCString::Atof(*Arg(At)), FCString::Atof(*Arg(At + 1)), FCString::Atof(*Arg(At + 2)));
+		const FVector Spot(WRNumber(Arg(At)), FCString::Atof(*Arg(At + 1)), FCString::Atof(*Arg(At + 2)));
 		AWRBuildPiece* Door = nullptr;
 		float Best = 450.f;
 		for (TActorIterator<AWRBuildPiece> It(GetWorld()); It && Self; ++It)
@@ -1041,6 +1043,11 @@ bool AWRPlayerController::RunBuildCommand(const TArray<FString>& Args, FString& 
 			else { Door->LockCode.Reset(); Door->bLocked = false; Door->UnlockedFor.Reset(); OutResult = TEXT("Lock removed: anyone can open it"); }
 		}
 		else if (Code.Len() != 4 || !Code.IsNumeric()) OutResult = TEXT("Codes are 4 digits");
+		else if (Cmd != TEXT("setcode") && WrongCodes.Num() >= FMath::RoundToInt(WRTune(TEXT("build.codeTries"), 5.f)) && GetWorld()->GetTimeSeconds() - WrongCodes[0] < WRTune(TEXT("build.codeWindowSeconds"), 60.f))
+		{
+			// (a lock of 10,000 codes is no lock if they can all be tried)
+			OutResult = FString::Printf(TEXT("Too many wrong codes: wait %d s"), FMath::Max(1, FMath::CeilToInt(WRTune(TEXT("build.codeWindowSeconds"), 60.f) - float(GetWorld()->GetTimeSeconds() - WrongCodes[0]))));
+		}
 		else if (Cmd == TEXT("setcode"))
 		{
 			if (!Door->CanAccess(Who)) OutResult = TEXT("Not your door");
@@ -1059,14 +1066,19 @@ bool AWRPlayerController::RunBuildCommand(const TArray<FString>& Args, FString& 
 			FString Why;
 			OutResult = Door->bOpen || Door->SwingFor(GetPawn(), true, Why) ? TEXT("Code accepted") : FString::Printf(TEXT("Code accepted, but it can't open: %s"), *Why);
 		}
-		else OutResult = TEXT("Wrong code");
+		else
+		{
+			OutResult = TEXT("Wrong code");
+			WrongCodes.Add(GetWorld()->GetTimeSeconds());
+			while (WrongCodes.Num() > FMath::Max(1, FMath::RoundToInt(WRTune(TEXT("build.codeTries"), 5.f)))) WrongCodes.RemoveAt(0);
+		}
 		UE_LOG(LogWildreach, Log, TEXT("DOOR %s %s at %s: %s"), *Who, *Cmd, Door ? *Door->GetActorLocation().ToCompactString() : TEXT("-"), *OutResult);
 	}
 	else if (Cmd == TEXT("demolish"))
 	{
 		// demolish X Y Z: the piece standing there (demolish mode sends what you aimed at); bare: the nearest one.
 		AWRBuildPiece* Piece = Args.Num() >= 4 ? nullptr : FindNearbyPiece(450.f);
-		const FVector At(FCString::Atof(*Arg(1)), FCString::Atof(*Arg(2)), FCString::Atof(*Arg(3)));
+		const FVector At(WRNumber(Arg(1)), WRNumber(Arg(2)), WRNumber(Arg(3)));
 		for (TActorIterator<AWRBuildPiece> It(GetWorld()); It && Args.Num() >= 4 && Self && !Piece; ++It)
 		{
 			if (!It->bGhost && FVector::Dist(It->GetActorLocation(), At) < 50.f && FVector::Dist(At, Self->GetActorLocation()) < 1300.f) Piece = *It;
@@ -1171,8 +1183,9 @@ bool AWRPlayerController::RunBuildCommand(const TArray<FString>& Args, FString& 
 		const int32 Index = FCString::Atoi(*Arg(1));
 		// Move up to N from one stack into a slot list; returns how many moved.
 		// (Food keeps its freshness and worth: FWRInventoryRules::MoveFrom.)
-		const auto MoveStack = [](FWRItemStack& From, TArray<FWRItemStack>& To, int32 N) -> int32
+		const auto MoveStack = [this](FWRItemStack& From, TArray<FWRItemStack>& To, int32 N) -> int32
 		{
+			AWRGameMode::WorldChanged(GetWorld());
 			return FWRInventoryRules::MoveFrom(From, To, N);
 		};
 		if (!Def || Def->Kind != TEXT("chest")) OutResult = bTagged ? TEXT("In combat: not now") : TEXT("no chest nearby");

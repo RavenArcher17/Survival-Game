@@ -265,7 +265,7 @@ public:
 private:
 	struct FOffering { FVector At = FVector::ZeroVector; TMap<FString, int32> DayBy; };
 	struct FNodeRef { TWeakObjectPtr<AWRResourceNode> Node; FName Kind; };
-	/** One place waiting to be built (BuildScenery queues them all, Tick builds forestWorld.buildPerFrame a frame). */
+	/** One place waiting to be built (BuildScenery queues them all, Tick builds a frame's share: WRPerf::FBuildSlice). */
 	struct FPiece
 	{
 		FName Kind, Id, Theme;
@@ -283,7 +283,7 @@ private:
 	float WaitClock = 0.f;
 	void SpawnServerActors();
 	void SpawnNode(FName Item, const FVector& At, FName Kind, int32 Hits, float PerHit, float RespawnSeconds);
-	void SpawnCache(const FVector& At, float Yaw, const FString& Title, const TMap<FName, int32>& Items, const FString& Lore, float RefillHours);
+	void SpawnCache(const FVector& At, float Yaw, const FString& Title, const TMap<FName, int32>& Items, const FString& Lore, float RefillHours, float SettleWithin = 220.f);
 	void StepLights(float Dt);
 	void StepServer(float Dt);
 	void StepRowan(float Dt);

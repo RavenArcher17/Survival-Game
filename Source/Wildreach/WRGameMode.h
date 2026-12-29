@@ -20,6 +20,11 @@ public:
 	/** A joiner whose held slot lapsed while they loaded, into a world that has filled meanwhile, waits in the queue (WRAccess). */
 	virtual APlayerController* Login(UPlayer* NewPlayer, ENetRole InRemoteRole, const FString& Portal, const FString& Options, const FUniqueNetIdRepl& UniqueId, FString& ErrorMessage) override;
 	virtual void PostLogin(APlayerController* NewPlayer) override;
+	/** A name is an account here (saves, claims, chests, admins): it's set as you join, never in play (the engine's own
+	 *  ServerChangeName would let anyone become anyone). */
+	virtual void ChangeName(AController* Controller, const FString& NewName, bool bNameChange) override;
+	/** Only this machine's own player may pause (the engine lets any client). */
+	virtual bool AllowPausing(APlayerController* PC = nullptr) override;
 	virtual void Logout(AController* Exiting) override;
 	virtual AActor* ChoosePlayerStart_Implementation(AController* Player) override;
 
@@ -50,6 +55,9 @@ public:
 	void SaveWorld();
 	/** The periodic save, sliced: net.save.piecesPerFrame pieces a frame into JSON, then the rest and the write. */
 	void BeginSlicedWorldSave();
+	/** Something was built, torn down or put in a chest: the world is saved within net.save.changedSeconds, not at the next
+	 *  minute. A player is saved every ten: after a crash the wood was spent and the wall gone (12-28). */
+	static void WorldChanged(const UWorld* World);
 	void LoadWorld();
 	FString WorldSavePath() const;
 
@@ -94,6 +102,9 @@ private:
 	int32 AutosaveCursor = 0;
 	/** The sliced world save in flight. */
 	bool bSliceSaving = false;
+	/** WorldChanged since the last save, and when that began. */
+	bool bWorldChanged = false;
+	double WorldSavedAt = 0.0;
 	int32 SliceCursor = 0;
 	TArray<TWeakObjectPtr<class AWRBuildPiece>> SliceList;
 	TArray<TSharedPtr<class FJsonValue>> SlicePieces;

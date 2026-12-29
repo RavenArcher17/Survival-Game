@@ -44,9 +44,12 @@ namespace WRForestArt
 	 *  (the ground layer; Z-up for the rest). */
 	WILDREACH_API FTransform Place(const FKind& K, const FMesh& M, const FVector& Ground, float Yaw, float Scale, float KitHeight, const FVector& Normal = FVector::UpVector);
 
-	/** A scan's materials on a component drawing it; on the round island its leaves (the TwoSided slots) a little brighter
-	 *  and letting more light through, their specular down (in the open sun every crown read near-black, a sky-blue sheen
-	 *  seen from below: as Hearthmoot's hornbeams, WRRoundIsland BuildPlants). */
+	/** The round island's leaves: a scanned leaf material's own tint, saturation and translucency toned by roundIsland.leaf*
+	 *  (Megascans' foliage master gives a yellow tint and 1.3-1.4 saturation, a neon lime in our light), its sky-blue sheen
+	 *  down. Every scanned tree, bush and giant's crown goes through here. */
+	WILDREACH_API void LeafLook(class UMaterialInstanceDynamic* L);
+
+	/** A scan's materials on a component drawing it; on the round island its leaves (the TwoSided slots) by LeafLook. */
 	WILDREACH_API void ApplyMaterials(class UMeshComponent* C, const FMesh& M);
 
 	/** The round island: a lone kit giant (an arena's oak, a site's giant) crowned as the dressing's giants are: near you a

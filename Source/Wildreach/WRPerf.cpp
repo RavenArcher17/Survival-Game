@@ -364,6 +364,37 @@ namespace WRPerfDetail
 
 // ---------------------------------------------------------------- WRPerf
 
+namespace WRPerf
+{
+	// (the game thread's alone; one count for the process: two worlds in one process, the editor's, share it)
+	static uint64 GSliceFrame = 0;
+	static double GSliceSpent = 0.0, GSliceAt = -1.0e9;
+
+	FBuildSlice::FBuildSlice(const UWorld* World)
+	{
+		if (GSliceFrame != GFrameCounter) { GSliceFrame = GFrameCounter; GSliceSpent = 0.0; }
+		StartedAt = GSliceAt = FPlatformTime::Seconds();
+		bool bSomeoneIn = false;
+		if (World)
+		{
+			for (FConstPlayerControllerIterator It = World->GetPlayerControllerIterator(); It && !bSomeoneIn; ++It) bSomeoneIn = It->IsValid() && (*It)->GetPawn();
+		}
+		const double Load = WRTune(TEXT("perf.buildLoadMs"), 120.f) / 1000.0;
+		Budget = !bSomeoneIn ? Load
+			: FMath::Clamp(FApp::GetDeltaTime() * WRTune(TEXT("perf.buildShare"), 0.35f), WRTune(TEXT("perf.buildMinMs"), 6.f) / 1000.0, Load);
+	}
+
+	FBuildSlice::~FBuildSlice() { GSliceSpent += FPlatformTime::Seconds() - StartedAt; }
+
+	double SinceBuilding() { return FPlatformTime::Seconds() - GSliceAt; }
+
+	bool FBuildSlice::MayGoOn() const
+	{
+		const double Spent = GSliceSpent + (FPlatformTime::Seconds() - StartedAt);
+		return Spent < Budget;
+	}
+}
+
 WRPerf::FMemory WRPerf::Memory()
 {
 	using namespace WRPerfDetail;
@@ -487,6 +518,15 @@ bool WRPerf::ArtIn(const UWorld* World)
 namespace WRPerfDetail { static bool GSettled = true; }
 bool WRPerf::Settled() { return WRPerfDetail::GSettled; }
 void WRPerf::NoteSettled(bool bSettled) { WRPerfDetail::GSettled = bSettled; }
+
+namespace WRPerfDetail { static bool GHeld = false; static double GDrawnAt = 0.0; }
+bool WRPerf::Held() { return WRPerfDetail::GHeld; }
+double WRPerf::DrawnAt() { return WRPerfDetail::GDrawnAt; }
+void WRPerf::NoteHeld(bool bHeld)
+{
+	WRPerfDetail::GHeld = bHeld;
+	WRPerfDetail::GDrawnAt = bHeld ? 0.0 : FPlatformTime::Seconds();
+}
 
 bool WRPerf::Ready(const UWorld* World)
 {

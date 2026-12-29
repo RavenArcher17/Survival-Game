@@ -888,7 +888,7 @@ void AWRCrystalCaves::BuildLining(int32 Hall)
 	const FWRCrystalData& D = FWRCrystalData::Get();
 	if (!D.Halls.IsValidIndex(Hall)) return;
 	const FWRCrystalData::FHall& H = D.Halls[Hall];
-	FRandomStream R(int32(GetTypeHash(H.Id)) & 0x7fffffff);
+	FRandomStream R(int32(GetTypeHash(H.Id.ToString())) & 0x7fffffff);
 	const FVector C = H.Centre();
 	const FVector Rad(H.Rx, H.Ry, H.Rz());
 	// Clusters by wall area (crystal 2.2: points 0.5-2 m long, clusters of 3-9 round a common root).

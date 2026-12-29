@@ -839,7 +839,7 @@ namespace WRFungalUnderImpl
 		const FData::FHall* H = D.FindHall(A->SiteId);
 		if (!H) return;
 		const FName Id = H->Id;
-		const int32 Sd = int32(GetTypeHash(Id) % 997u);
+		const int32 Sd = int32(GetTypeHash(Id.ToString()) % 997u)   /* (the text's: a name's own hash differs from machine to machine, and the houses' walls with it) */;
 		const FVector Tw = HeartDir(F.B, FVector::ZeroVector);
 		// The city's light: warm point lights at the room's corners (lit like a town at dusk, fungal 2.5). (Two, off the
 		// middle, 12-06: one in the middle stood inside the Elders' Tower, and the rooms were lit by their walls' own amber

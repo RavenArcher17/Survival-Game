@@ -10,6 +10,8 @@
 #include "WRToolMesh.h"
 #include "ProceduralMeshComponent.h"
 #include "Components/PointLightComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
 
@@ -84,6 +86,23 @@ void WRDesert::NodeLook(AActor* Node, FName Item, uint32 Seed)
 	P->SetWorldLocation(Node->GetActorLocation());
 	FRandomStream Rng(static_cast<int32>(Seed));
 	FWRToolMesh M;
+	// The plants grown by Tools/art/conifers.py and dryland.py (12-28); the shapes built here stand in where they aren't installed.
+	const auto Grown = [&](const TCHAR* Kind, const FVector& Scale, float Lift)
+	{
+		const TCHAR L = TEXT("ABC")[Seed % 3];
+		UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Art/Gen/SM_%s_%c.SM_%s_%c"), Kind, L, Kind, L));
+		if (!Mesh) return false;
+		UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(Node, TEXT("WRDesertGrown"));
+		C->SetupAttachment(P);
+		C->SetStaticMesh(Mesh);
+		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		C->SetCanEverAffectNavigation(false);
+		C->SetRelativeLocation(FVector(0, 0, Lift));
+		C->SetRelativeRotation(FRotator(0.f, Rng.FRandRange(0.f, 360.f), 0.f));
+		C->SetRelativeScale3D(Scale);
+		C->RegisterComponent();
+		return true;
+	};
 	if (Item == TEXT("sunstone"))
 	{
 		// Amber feldspar crystals (real aventurescent sunstone) with copper-glitter flecks, out of a red rock knuckle.
@@ -160,6 +179,7 @@ void WRDesert::NodeLook(AActor* Node, FName Item, uint32 Seed)
 	{
 		// An umbrella thorn (Vachellia tortilis): forked trunks, a flat crown of fine leaves, white thorns.
 		const float H = Rng.FRandRange(520.f, 700.f);
+		if (Grown(TEXT("Thorn"), FVector(H / 610.f), -12.f)) return;
 		TArray<FVector> Tips;
 		for (int32 t = 0; t < 2; ++t)
 		{
@@ -175,6 +195,7 @@ void WRDesert::NodeLook(AActor* Node, FName Item, uint32 Seed)
 	{
 		// A young date palm (5-6 m): a scarred trunk, a crown of arching fronds, two bunches of orange dates.
 		const float H = Rng.FRandRange(480.f, 620.f);
+		if (Grown(TEXT("DatePalm"), FVector(0.62f, 0.62f, H / 1230.f), 0.f)) return;
 		TArray<FVector> Tr;
 		for (int32 i = 0; i <= 5; ++i) Tr.Add(FVector(Rng.FRandRange(-3.f, 3.f) + i * 6.f, 0.f, -20.f + i * H / 5.f));
 		M.Tube(Tr, 18.f, 8, DnS(0x7A, 0x62, 0x48, 0.5f), 0.92f);
@@ -193,6 +214,7 @@ void WRDesert::NodeLook(AActor* Node, FName Item, uint32 Seed)
 	else if (Item == TEXT("prickly_pear"))
 	{
 		// A prickly pear clump: flat pads growing out of each other, magenta fruit on the top rims.
+		if (Grown(TEXT("Pear"), FVector(Rng.FRandRange(0.85f, 1.05f)), 0.f)) return;
 		struct FPad { FVector At; FRotator R; int32 Gen; };
 		TArray<FPad> Pads = { { FVector(0, 0, 25.f), FRotator(0.f, Rng.FRandRange(0.f, 180.f), 0.f), 0 } };
 		for (int32 i = 0; i < Pads.Num() && Pads.Num() < 10; ++i)

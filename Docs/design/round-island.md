@@ -235,6 +235,10 @@ alive-and-explorable pass, as slice 1.
   fast and deep the water is there for `M_RiverWater` (`Tools/terrain/build_river_material.py`); looks in tuning.json
   `rivers`. `Tools/terrain/clear_rivers.mjs` runs after the dressing scripts and before far_canopy.mjs: it moves trees
   and bushes standing in the water up their bank (never removes one: saves know a tree by its number).
+  `otter_steps.mjs` runs after forest_swamp_content.mjs: it cuts the Otter Steps into their stream as five steps of ~0.8 m
+  (its line before is kept in `rivers[otter_steps].plain`, so it can run again). A fall under 1.5 m is a step in the
+  stream (boulders with the water pouring between, and the river keeps its level each side: `Sills`); taller ones are
+  `FWRFallSheet`s laid down the rock from lip to pool.
 - **The Storm's coast and its cliffs** (12-28): `Tools/terrain/storm_finish.mjs`, called by round_ground.mjs last of all.
   SD.fromRound squeezes the old land's whole width into the sliver of land a circle round the middle meets near the shore,
   so the coast was combed; mending the map would move every camp and road there, so the ground is smoothed where it
@@ -926,4 +930,34 @@ where the map brings it (WRFarm's brought list: `crystal`, `fungal`, `sky_island
   only what truly belongs to a later slice.
 - **Hearthmoot and the forts:** `node Tools/terrain/hearthmoot.mjs` -> `Data/hearthmoot.json`, built on every machine
   by `WRRoundIsland.cpp` from the building look's blocks (no replication); its solids are hidden boxes.
-- **Pictures:** `Tools/terrain/spotshots.ps1 -Map L_Wildreach` (camera spots in game cm: map metres x 100).
+- **Pictures:** `Tools/terrain/spotshots.ps1 -Map L_Wildreach` (camera spots in game cm: map metres x 100), or
+  `Tools/look/look.ps1` (the game played off screen).
+
+## After the play test (12-27, 12-28)
+
+Raven's aim: a game like ARK or Valheim that people would pay for. What changed on the island, and which script owns it:
+
+- **The Graveyard is walkable:** broad dales in place of deep grooves, the graveyards on level plots, a winterbourne in a
+  bed by Washing Cove (`grave_ground.json`, grave_waste.mjs).
+- **Nobody starts beside free stations** in any land; the workbench is 30 wood. A Wind start's camp stands on first_isle.
+- **Hearthmoot's houses are walked into**, all of them (hearthmoot_rooms.mjs); furniture is drawn within reach only.
+- **Ground cover** (`Data/ground_cover.json`): by land and zone, within 68 m, never on roads, floors, camps' trodden ground
+  or a player's base. The sky islands use it too (`WRSkyCover`).
+- **Rivers** have beds, foam and flow (`WRRiver`); trees moved out of them by clear_rivers.mjs.
+- **Caves:** each of the 25 has a great cavern, a lair with its Great guardian, treasure and a second way back
+  (cave_cavern.mjs).
+- **The Storm's cliffs and coast:** storm_finish.mjs (rims, faces, the cape), cliff_keep.mjs (what stands on them keeps its
+  ground).
+- **The Desert's boss garden** (Sevenfold Wells) stands on level ground: level_places.mjs, called by round_ground.mjs. So do
+  fourteen shrines (12-28). Alone it takes the places to level by name: `node Tools/terrain/level_places.mjs glass_scar`; never
+  twice over the same one (the easing would ease itself).
+- **The giants' bark** is `Tools/art/giant_bark.py` (`T_GiantBark_D/_H`; `roundIsland.bark*`).
+- **Our own plants:** conifers.py (pines, spruces, thorn trees), dryland.py (date palms, prickly pears, saltbush),
+  waterside.py (reeds, dune grass), all made into Nanite meshes by make_conifers.py. Names: SM_<Kind>_A..C in Art/Gen.
+- **Building the places:** the seven lands share one allowance of time a frame (`WRPerf::FBuildSlice`, tuning
+  `perf.buildLoadMs` before the world is first drawn, `buildShare` and `buildMinMs` after). The world is not drawn until
+  its art is in (`WRFirstDraw` in Wildreach.cpp, tuning `flow.firstDraw*`).
+- **How many creatures are near you:** `WRNear 120` in the console, by kind and distance.
+- **Over the land:** islands cast shadows only for someone up among them; falls, stairs and runes end where their island
+  does; the Undercloud is a sculpted bank with ~55 m of sight inside; the desert's dust wall is built the same way
+  (billows.py).

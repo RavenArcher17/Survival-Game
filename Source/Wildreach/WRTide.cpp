@@ -1,4 +1,5 @@
 #include "WRTide.h"
+#include <atomic>
 #include "Wildreach.h"
 #include "WRFarm.h"
 #include "WRGameState.h"
@@ -369,8 +370,13 @@ float WRTide::Level(const UObject* WorldContext)
 
 float WRTide::MeanZ()
 {
+	// (The caves' workers ask too, and the tuning may change under them as a player joins: they get the last one asked for here.)
+	static std::atomic<float> Last{ 60.f };
+	if (!IsInGameThread()) return Last.load(std::memory_order_relaxed);
 	const FWRTuning& T = FWRTuning::Get();
-	return T.Num(TEXT("sea.level"), -20.f) + T.Num(TEXT("water.surfaceOffset"), 80.f);
+	const float Z = T.Num(TEXT("sea.level"), -20.f) + T.Num(TEXT("water.surfaceOffset"), 80.f);
+	Last.store(Z, std::memory_order_relaxed);
+	return Z;
 }
 
 float WRTide::SurfaceAt(const UObject* WorldContext, const FVector& Point)

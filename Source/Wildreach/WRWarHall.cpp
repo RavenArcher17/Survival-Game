@@ -1519,7 +1519,7 @@ FString WRWarHall::Command(AWRPlayerController* PC, const TArray<FString>& Args)
 				Put(*It, In + FVector(-300.f + 200.f * (n++ % 4), -250.f, 0.f), 90.f);
 		}
 		// You wake at the gate's shrine-stone if you fall.
-		if (AWRRunbackStone* Stone = Hall->Runback.Get()) { PS->BoundStones.AddUnique(Stone); PS->RespawnPoint = Stone; }
+		if (AWRRunbackStone* Stone = Hall->Runback.Get()) { PS->BoundStones.AddUnique(Stone); PS->RespawnPoint = Stone; PS->StoneIds.AddUnique(Stone->BossId); PS->WakeStone = Stone->BossId; }
 		WRSound::Broadcast(Pawn, TEXT("warhall.door"));
 		return bSealed ? TEXT("Back into the hall") : FString::Printf(TEXT("%s: cross the bronze line and the grate falls"), *Name(Gate->HallId));
 	}

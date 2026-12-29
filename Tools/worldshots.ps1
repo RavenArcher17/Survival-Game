@@ -240,7 +240,7 @@ Add 'wait 2', 'WRSay worldshots-done', 'wait 2'
 
 # ---------------------------------------------------------------- run
 $cmdLine = ($cmds -join '|')
-$s = Start-Process $ue -ArgumentList "`"$project`" /Game/Maps/L_Island -server -nullrhi -unattended -nosound -port=$Port -wrworld=worldshots -abslog=`"$logs\server.log`"" -PassThru -WindowStyle Hidden
+$s = Start-Process $ue -ArgumentList "`"$project`" /Game/Maps/L_Island -server -wrtests -nullrhi -unattended -nosound -port=$Port -wrworld=worldshots -abslog=`"$logs\server.log`"" -PassThru -WindowStyle Hidden
 Start-Sleep -Seconds 30
 $c = Start-Process $ue -ArgumentList "`"$project`" 127.0.0.1:${Port}?Path=fire?WRName=${name}?Body=f -game -windowed -ResX=1600 -ResY=900 -unattended -nosound -wrbot `"-ExecCmds=t.MaxFPS 60`" `"-wrbotcmds=$cmdLine`" -abslog=`"$logs\client.log`"" -PassThru
 $deadline = (Get-Date).AddSeconds(300 + 4 * $cmds.Count)

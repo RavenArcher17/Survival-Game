@@ -19,10 +19,13 @@
 #include "WRSky.h"
 #include "WRSound.h"
 #include "WRSurvival.h"
+#include "WRPerf.h"
 #include "WRTuning.h"
 #include "WRWorldDressing.h"
 #include "WRWorldSystems.h"
 #include "Components/PointLightComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -162,7 +165,26 @@ AWRDesertScenery::AWRDesertScenery()
 void AWRDesertScenery::BuildDesert()
 {
 	WRDesertParts::Build(this);
-	SetActorTickEnabled(Wheel || Signal || Dust.Num() > 0 || Mirrors.Num() > 0 || VaultDoor || SeventhDoor || GnomonPart || GnomonBox || LeeSand || DigSand || Shafts.Num() > 0 || Spin);
+	SetActorTickEnabled(Wheel || Signal || Dust.Num() > 0 || Mirrors.Num() > 0 || VaultDoor || SeventhDoor || GnomonPart || GnomonBox || LeeSand || DigSand || Shafts.Num() > 0 || Spin || WallGlow.Num() > 0);
+}
+
+void AWRDesertScenery::TickWallFlash(float NowS)
+{
+	// Lightning inside the Wall: every so often one place in it lights up from within, two or three quick strokes.
+	if (WallGlow.Num() == 0 || (NowS < FlashNext && !bFlashing)) return;
+	if (NowS >= FlashNext)
+	{
+		FlashFrom = NowS;
+		FlashNext = NowS + FMath::FRandRange(WRTune(TEXT("desertWorld.wallFlashMin"), 5.f), WRTune(TEXT("desertWorld.wallFlashMax"), 14.f));
+		FlashBank = FMath::RandRange(0, WallGlow.Num() - 1);
+		const FVector At = WallBanks[FlashBank]->GetComponentTransform().TransformPosition(FVector(FMath::FRandRange(-16000.f, 16000.f), FMath::FRandRange(-7000.f, 2000.f), FMath::FRandRange(9000.f, 21000.f)));
+		for (UMaterialInstanceDynamic* M : WallGlow) if (M) M->SetVectorParameterValue(TEXT("FlashAt"), FLinearColor(float(At.X), float(At.Y), float(At.Z)));
+	}
+	const float T = NowS - FlashFrom;
+	bFlashing = T <= 0.7f;
+	const auto Stroke = [T](float At, float Power, float Fade) { return T < At ? 0.f : Power * FMath::Exp(-(T - At) / Fade); };
+	const float Light = T > 0.7f ? 0.f : (Stroke(0.f, 0.55f, 0.05f) + Stroke(0.12f, 1.f, 0.07f) + Stroke(0.30f, 0.7f, 0.10f)) * WRTune(TEXT("desertWorld.wallFlash"), 6.f);
+	for (int32 i = FMath::Max(0, FlashBank - 1); i <= FMath::Min(WallGlow.Num() - 1, FlashBank + 1); ++i) if (WallGlow[i]) WallGlow[i]->SetScalarParameterValue(TEXT("Flash"), Light);
 }
 
 void AWRDesertScenery::Tick(float DeltaSeconds)
@@ -182,6 +204,7 @@ void AWRDesertScenery::Tick(float DeltaSeconds)
 		const FRotator Cur = Signal->GetRelativeRotation();
 		Signal->SetRelativeRotation(FRotator(Cur.Pitch, FMath::FInterpTo(Cur.Yaw, Yaw, DeltaSeconds, 0.5f), Cur.Roll));
 	}
+	TickWallFlash(NowS);
 	// The Haboob Wall's dust rows slide along the wall (east to west, each at its own speed) and wrap over its span.
 	for (int32 i = 0; i < Dust.Num(); ++i)
 	{
@@ -541,10 +564,9 @@ void UWRDesertWorld::StepBuild()
 	}
 	if (!bSceneryDone)
 	{
-		const int32 PerFrame = FMath::Max(1, int32(DwTn(TEXT("desertWorld.buildPerFrame"), 3.f)));
 		FActorSpawnParameters P;
 		P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-		for (int32 n = 0; n < PerFrame && PiecesBuilt < Pieces.Num(); ++n, ++PiecesBuilt)
+		for (WRPerf::FBuildSlice Slice(World); PiecesBuilt < Pieces.Num() && Slice.MayGoOn(); ++PiecesBuilt)
 		{
 			const FPiece& Pc = Pieces[PiecesBuilt];
 			AWRDesertScenery* A = World->SpawnActor<AWRDesertScenery>(AWRDesertScenery::StaticClass(), FTransform(FRotator(0.f, Pc.Yaw, 0.f), Pc.At), P);
@@ -859,13 +881,15 @@ void UWRDesertWorld::StepLights(float Dt)
 			// glowing orange dome) The wall is the Desert's sight: from in the Desert it thins past desertWorld.wallFogFadeFrom
 			// m from the view and is gone by wallFogFadeTo; from anywhere else (seen end-on, its fog's ellipsoids read as
 			// domes) past wallFogFadeOutsideFrom and gone by wallFogFadeOutsideTo.
+			// (12-28: the Wall's shape is its banks' now, WallBanks; the fog only fills the belt once you are close to it, so
+			// it is gone well before it could show as a flat band behind them.)
 			FVector View = FVector::ZeroVector;
 			const APlayerController* PC = GetWorld()->GetFirstPlayerController();
 			const bool bView = PC && PC->PlayerCameraManager;
 			if (bView) View = PC->PlayerCameraManager->GetCameraLocation();
 			const bool bInDesert = !bView || !WRLand::OwnLandMap() || WRLand::BiomeAt(View) == TEXT("desert");
-			const float From = WRTune(bInDesert ? TEXT("desertWorld.wallFogFadeFrom") : TEXT("desertWorld.wallFogFadeOutsideFrom"), bInDesert ? 4000.f : 1000.f) * 100.f;
-			const float To = WRTune(bInDesert ? TEXT("desertWorld.wallFogFadeTo") : TEXT("desertWorld.wallFogFadeOutsideTo"), bInDesert ? 5500.f : 1800.f) * 100.f;
+			const float From = WRTune(bInDesert ? TEXT("desertWorld.wallFogFadeFrom") : TEXT("desertWorld.wallFogFadeOutsideFrom"), bInDesert ? 700.f : 600.f) * 100.f;
+			const float To = WRTune(bInDesert ? TEXT("desertWorld.wallFogFadeTo") : TEXT("desertWorld.wallFogFadeOutsideTo"), bInDesert ? 1200.f : 1100.f) * 100.f;
 			const float Dens = WRTune(TEXT("desertWorld.wallFogDensity"), 0.05f), Foot = WRTune(TEXT("desertWorld.wallFogFoot"), 0.5f);
 			for (ULocalFogVolumeComponent* V : S->WallFogs)
 			{

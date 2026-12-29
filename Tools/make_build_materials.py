@@ -10,9 +10,8 @@ roofs run along X. So pieces line up with their neighbours and need no UVs (the 
 11-22 (Raven: "everything as good as the caves"): real surfaces on the same courses, with their relief as a world-space
 normal (tangent_space_normal off):
   stone  SimpleRocks' rock (TX_Rock_05, a pack the project requires), each block its own patch of it;
-  wood   the scanned boards of WoodMaterialPack2 (not required): texture parameters WoodColor / WoodNormal / WoodRough
-         and Scan (0 = the old procedural planks) are set at run time when the pack is there (FWRBuildLook::Material),
-         so the material itself references only engine textures and a machine without the pack keeps today's look.
+  wood   the game's own painted oak, /Game/Building/T_Boards_C / _N / _R (Tools/art/paint_boards.py: import those
+         first). (12-28: it was a pack's "wood 3", rust-orange blotches; the pack isn't used any more.)
 
 Per-block mode (the polish pass's detail blocks, WRBuildLook): an instanced block carries custom data 0 = its shade
 (0..1), 1 = the world axis its grain runs along (0 X, 1 Y, 2 Z), 2 = a brightness factor (dark backing, iron). Then the
@@ -246,17 +245,30 @@ def block_frame(axis, rnd=None):
     lx, ly, lz = normalized(to_world(X)), normalized(to_world(Y)), normalized(to_world(Z))
     dx, dy, dz = [unary(unreal.MaterialExpressionAbs, dot(l, W)) for l in (lx, ly, lz)]
     t = lerp(lerp(lx, ly, sat(mul(sub(dy, dx), k=1000.0))), lz, sat(mul(sub(dz, op(unreal.MaterialExpressionMax, dx, dy)), k=1000.0)))
-    c = cross(n, t)
-    end = sat(mul(add(vlen(c), k=-0.35), k=-5.0))          # 1 where the axis runs (nearly) along the normal
-    az = unary(unreal.MaterialExpressionAbs, mask(n, "b"))
-    fb = lerp(level_dir(n), X, sat(mul(add(az, k=-0.65), k=20.0)))
-    along = normalized(lerp(cross(normalized(add(c, const3((0.0001, 0.0, 0.0)))), n), fb, end))
-    across = cross(n, along)
+
+    def on_face(m):
+        """(along, across) laid into a face with the normal m."""
+        c = cross(m, t)
+        end = sat(mul(add(vlen(c), k=-0.35), k=-5.0))      # 1 where the axis runs (nearly) along the normal
+        az = unary(unreal.MaterialExpressionAbs, mask(m, "b"))
+        fb = lerp(level_dir(m), X, sat(mul(add(az, k=-0.65), k=20.0)))
+        al = normalized(lerp(cross(normalized(add(c, const3((0.0001, 0.0, 0.0)))), m), fb, end))
+        return al, cross(m, al)
+    along, across = on_face(n)
+    # Where on the face: measured along the block's own sides, by the side the normal is nearest to (12-28: by the bent
+    # normal itself, thousands of cm from the world's origin, a curved mesh's texture slid metres with every degree of
+    # bend: swirls on the awnings, sacks, barrels and grown rock). A flat block comes out as it did.
+    nx, ny, nz = dot(n, lx), dot(n, ly), dot(n, lz)
+    ax, ay, a3 = [unary(unreal.MaterialExpressionAbs, k) for k in (nx, ny, nz)]
+    sg = lambda k: unary(unreal.MaterialExpressionSign, k)
+    side = lerp(lerp(mul(lx, sg(nx)), mul(ly, sg(ny)), sat(mul(sub(ay, ax), k=1000.0))), mul(lz, sg(nz)),
+                sat(mul(sub(a3, op(unreal.MaterialExpressionMax, ax, ay)), k=1000.0)))
+    s_al, s_ac = on_face(side)
     wp = expr(unreal.MaterialExpressionWorldPosition)
-    v = dot(wp, across)
+    v = dot(wp, s_ac)
     if rnd is not None:
         v = lerp(v, rnd[1], rnd[0])   # round blocks: across is the arc round them
-    return along, across, dot(wp, along), v
+    return along, across, dot(wp, s_al), v
 
 
 def block_big():
@@ -287,6 +299,7 @@ def world_xyz():
 SSM = unreal.SamplerSourceMode.SSM_WRAP_WORLD_GROUP_SETTINGS
 GRID = "/Engine/EngineMaterials/T_Default_Material_Grid_M"   # a linear-colour default (the wood scans are linear)
 FLAT = "/Engine/EngineMaterials/DefaultNormal"
+BOARDS = "/Game/Building/T_Boards_"   # our own oak (Tools/art/paint_boards.py)
 
 
 def sampler_for(tex):
@@ -402,11 +415,13 @@ rough = lerp(const(0.95), const(0.75), seams)
 n, T, B = course_axes()
 along_d, across_d = lerp(T, b_al, use), lerp(B, b_ac, use)
 uv = append(add(mul(cv, k=1.0 / 140.0), mul(pid, k=5.37)), add(mul(cu, k=1.0 / 140.0), mul(pid, k=2.71)))
-scan_c = power(mask(tex_param("WoodColor", GRID, uv), "r", "g", "b"), 2.2)
-scan_n = tex_param("WoodNormal", FLAT, uv)
-scan_r = mask(tex_param("WoodRough", GRID, uv), "r")
-scan = scalar_p("Scan", 0.0)
-scan_base = mul(mul(mul(scan_c, vector_p("WoodTint", (0.62, 0.5, 0.4))), lerp(const(0.72), const(1.15), pid)),
+scan_c = power(mask(tex(BOARDS + "C", uv), "r", "g", "b"), 2.2)
+scan_n = tex(BOARDS + "N", uv)
+scan_r = mask(tex(BOARDS + "R", uv), "r")
+scan = const(1.0)
+# (each board its own: some warm, some weathered)
+old = frac(mul(pid, k=17.31))
+scan_base = mul(mul(mul(scan_c, lerp(vector_p("WoodTint", (0.68, 0.6, 0.52)), vector_p("WoodOld", (0.74, 0.76, 0.78)), old)), lerp(const(0.66), const(1.12), pid)),
                 mul(lerp(const(0.3), const(1.0), seams), dim))
 base = lerp(base, scan_base, scan)
 rough = lerp(rough, lerp(const(0.6), const(0.95), scan_r), scan)

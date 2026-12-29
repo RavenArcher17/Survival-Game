@@ -96,6 +96,8 @@ void UWRPreloadSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 		return;
 	}
 	TArray<FSoftObjectPath> Paths = CollectPaths();
+	// (nobody sees clothes on a dedicated server: run from the editor it stood still for four seconds making them ready)
+	if (InWorld.GetNetMode() == NM_DedicatedServer) Paths.RemoveAll([](const FSoftObjectPath& P) { return P.ToString().Contains(TEXT("/Hero/Outfits/")); });
 	if (Paths.Num() == 0)
 	{
 		return;

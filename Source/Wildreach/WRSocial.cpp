@@ -152,7 +152,9 @@ FString FWRClans::Invite(const FString& Player, const FString& Target)
 	if (C->Leader != Player) return TEXT("Only the clan leader can invite");
 	const int32 Limit = FMath::RoundToInt(WRTune(TEXT("server.clanSizeLimit"), 0.f));
 	if (Limit > 0 && C->Members.Num() >= Limit) return FString::Printf(TEXT("Clan is full (%d)"), Limit);
-	C->Invites.AddUnique(Target);
+	const FString Asked = Target.Left(24);
+	if (Asked.IsEmpty() || (!C->Invites.Contains(Asked) && C->Invites.Num() >= 20)) return TEXT("Your clan has 20 invites out: take one back first");
+	C->Invites.AddUnique(Asked);
 	Save();
 	return FString::Printf(TEXT("Invited %s to clan %s"), *Target, *ClanOf(Player));
 }

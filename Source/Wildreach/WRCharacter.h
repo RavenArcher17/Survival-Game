@@ -98,6 +98,8 @@ public:
 	UFUNCTION(BlueprintCallable, Category="Camera") void SetFirstPerson(bool bNewFirstPerson);
 
 	virtual void Tick(float DeltaSeconds) override;
+	/** Put somewhere else (a respawn, /tp, a rescue): the ground there is made solid first, or the body fell through it. */
+	virtual bool TeleportTo(const FVector& Dest, const FRotator& Rot, bool bIsATest = false, bool bNoCheck = false) override;
 	/** Someone who only stands, walks and talks (the city's people): none of a survivor's steps (paths, needs, tools, bow,
 	 *  crafting) run for them, only the body's. */
 	virtual bool IsPlainFolk() const { return false; }
@@ -167,6 +169,8 @@ public:
 	/** The main menu's look picker (cookpass-ui 3.5): in the menu's own standalone world only, the survivor behind the
 	 *  menu wears the body, face, build and helmet being picked, so the player sees them before joining. */
 	void PreviewLook(FName InBodyStyle, uint8 Face, uint8 Build, bool bHideHelmet);
+	/** A host's own test bodies (WRBody m|f face build): every face and hairstyle can be looked at in one game. */
+	void TestLook(FName InBodyStyle, uint8 InFace, uint8 InBuild);
 	/** A path ability was used (UWRGameplayAbility commit): the path marks flare (hero.md 2.6 combat pulse). */
 	void OnPathAbilityUsed(FName PathId);
 	const FWRHeroLook& GetHeroLook() const { return HeroLook; }
@@ -174,8 +178,6 @@ public:
 	// Held tools (WRHeldTool.cpp).
 	/** Server (from the inventory): what's in the weapon hand, None for bare hands. A tool there shows in the hand. */
 	void SetMeleeItem(FName ItemId);
-	/** A weapon the hero holds as a modelled class weapon (dagger, spear, greatsword, great hammer, scythe). */
-	static bool IsClassWeapon(FName ItemId);
 	/** Two-handing (combat.md 2.4.0): the owner asks, the server sets bTwoHanded (one-handed weapons only). */
 	UFUNCTION(Server, Reliable) void ServerSetTwoHanded(bool bOn);
 	virtual void OnRep_TwoHanded() override;
@@ -374,12 +376,13 @@ private:
 	void TickBow(float DeltaSeconds);
 	void AimPointNow(FVector& OutPoint, FVector& OutDir) const;
 	UFUNCTION(Server, Reliable) void ServerSetDraw(bool bOn);
-	UFUNCTION(Client, Reliable) void ClientDrawOver();
+	UFUNCTION(Client, Reliable) void ClientDrawOver(bool bForget);
 	/** The bow in the hand, built in code (WRHeldBow.h); RangedMesh keeps every other ranged weapon. */
 	UPROPERTY() TObjectPtr<class UWRHeldBow> HeldBow;
 	FQuat RangedMeshFrame = FQuat::Identity;   // AttachHeld: the model's own along / face frame
 	UPROPERTY(Replicated) FName SelectedAmmo;
 	double NextShotAt = 0.0;       // server: the weapon is ready again
+	double BowNockAt = 0.0;        // server: the hands are free of the last arrow (a bow's own: a crossbow's reload doesn't hold it)
 	double LocalNextShotAt = 0.0;  // owner: don't flood the server
 	float AimBlend = 0.f;          // owner camera, 0 = normal, 1 = aiming
 	float BodyYaw = 0.f;           // the body art's meshYaw
@@ -429,6 +432,9 @@ private:
 	FVector DodgeEye = FVector::ZeroVector;  // the eye's place on the capsule when a roll began (the view only drops)
 	double DodgeStartedAt = -1.0;
 	void TickFirstPersonCamera(float DeltaSeconds);
+	/** The first person eye, set once this frame's pose is done (see TickFirstPersonCamera). */
+	void EyeAfterPose();
+	uint64 EyeFrame = 0;
 	UPROPERTY(Replicated) FWRReplicatedAccel ReplicatedAccel;
 	void UpdateReplicatedAccel();
 	FTimerHandle ThrowTimer;
@@ -485,6 +491,23 @@ private:
 	int32 ConsumeBitesPlayed = 0;
 	void TickConsumeLook(float DeltaSeconds);
 	void FillConsumeInput(struct FWRHeroAnimInput& H);
+	/** First person: which hands your own eyes see held up (FWRHeroAnimProxy::HoldInView). */
+	void FillViewHands(struct FWRHeroAnimInput& H);
+	float GripRightBlend = 0.f, GripLeftBlend = 0.f;
+	/** A crossbow or blowgun in both hands (FillGunHands): out 0..1, raised to aim 0..1, the last shot and its reload. */
+	float GunBlend = 0.f, GunAimBlend = 0.f, GunReload = 1.f;
+	double GunShotAt = -100.0;
+	void FillGunHands(FWRHeroAnimInput& H);
+	float ViewRightBlend = 0.f, ViewLeftBlend = 0.f, ViewGuardBlend = 0.f, ViewSprintBlend = 0.f;
+	/** When the shield comes back into your own sight after a swing. */
+	double ShieldBackAt = 0.;
+	float ViewRoll = 0.f, ViewRollShown = 0.f;   // the weapon turned in the fist, to your own eye
+	/** The swing your own eyes see: its kind (light, heavy, chop, cast), when it began, its wind-up, strike and recovery. */
+	FName ViewSwing;
+	double ViewSwingAt = -100.0;
+	float ViewSwingTimes[3] = { 0.2f, 0.12f, 0.3f };
+	int32 ViewSwingVariant = 0;
+	void StartViewSwing(FName Kind, float Duration);
 	FName FoodMeshFor;
 	float TorchCarryBlend = 0.f;
 	/** The hotbar's item in the hand (the owner's pick, sent up; everyone else sees it). */
@@ -495,7 +518,12 @@ private:
 	bool bHeldDown = false;      // server: the same
 	bool bHeldFresh = false;     // server: this press has had nothing yet
 	void TickHeldUse();
+public:
+	/** Server: knocked off it with the attack still down: the next go counts as a fresh press. */
+	void RetryHeld() { bHeldFresh |= bHeldDown; }
+private:
 	float CarryBlend = 0.f;      // the carrying arm, 0..1
+	float RestBlend = 0.f;       // the weapon let hang from the fist, 0..1
 	float ConsumeBlend = 0.f;    // the hand at the mouth, 0..1 (comes down smoothly when it's let go)
 	/** Whether the weapon hand's own things are out of sight, worked out afresh each frame from everything that hides them. */
 	void RefreshStow();
@@ -542,7 +570,7 @@ public:
 		MulticastRangedShot(Group == TEXT("throw") ? FName(TEXT("throw")) : FName(*(Group.ToString() + TEXT("_fire"))),
 			Group == TEXT("throw") ? NAME_None : FName(*(Group.ToString() + TEXT("_reload"))), Reload);
 	}
-	void HoldNextShot(double Until) { NextShotAt = FMath::Max(NextShotAt, Until); }
+	void HoldNextShot(double Until) { NextShotAt = FMath::Max(NextShotAt, Until); BowNockAt = FMath::Max(BowNockAt, Until); }
 	/** The endgame look on this hero (WREndgameLook.cpp): a weapon glow, an armour dye, a raid mark, gold threads. */
 	void ApplyDeedsLook();
 	/** Where the held fishing rod's tip is in the world (the line leaves from there); the hand when the rod isn't drawn. */

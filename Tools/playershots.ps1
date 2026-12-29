@@ -18,7 +18,7 @@ $cmds = @(
 	'WRBotPause 0', 'WRArtCam me 60', 'wait 6', $shot,      # fighting the dummies
 	'wait 1', $shot, 'wait 1', $shot
 ) -join '|'
-$s = Start-Process $ue -ArgumentList "`"$project`" /Game/Maps/L_CombatArena -server -nullrhi -unattended -nosound -port=7792 -abslog=`"$out\server.log`"" -PassThru -WindowStyle Hidden
+$s = Start-Process $ue -ArgumentList "`"$project`" /Game/Maps/L_CombatArena -server -wrtests -nullrhi -unattended -nosound -port=7792 -abslog=`"$out\server.log`"" -PassThru -WindowStyle Hidden
 Start-Sleep -Seconds 20
 $mode = if ($Gather) { '-wrbotgather' } else { '' }
 $c = Start-Process $ue -ArgumentList "`"$project`" 127.0.0.1:7792?Path=fire?WRName=ArtBot$(if ($Body) { "?Body=$Body" }) -game -windowed -ResX=1600 -ResY=900 -unattended -nosound -wrbot $mode `"-ExecCmds=t.MaxFPS 60`" `"-wrbotcmds=$cmds`" -abslog=`"$out\client.log`"" -PassThru

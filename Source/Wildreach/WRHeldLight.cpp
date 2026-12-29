@@ -10,6 +10,7 @@
 #include "WRArtifacts.h"
 #include "WRSurvival.h"
 #include "WRToolMesh.h"
+#include "WRBladePath.h"
 #include "WRTuning.h"
 #include "WRHeroAnimInstance.h"
 #include "Components/PointLightComponent.h"
@@ -118,7 +119,9 @@ void AWRCharacter::TickSurvivalLook(float DeltaSeconds)
 		if (LightMesh && LightMesh->IsVisible())
 		{
 			const bool bTorch = KindOf(LightMeshFor) == TEXT("torch");
-			const FVector Anchor = Body->GetSocketLocation(LightMesh->GetAttachSocketName());
+			// (the torch in the bend of the fingers, where a closed hand holds it)
+			const FVector Anchor = bTorch && Body->DoesSocketExist(TEXT("hand_l")) ? Body->GetSocketTransform(TEXT("hand_l")).TransformPosition(FWRBladePaths::GripIn(Body->GetSkeletalMeshAsset(), TEXT("hand_l")))
+				: Body->GetSocketLocation(LightMesh->GetAttachSocketName());
 			const FVector Fwd = GetActorForwardVector().GetSafeNormal2D();
 			if (bTorch)
 			{

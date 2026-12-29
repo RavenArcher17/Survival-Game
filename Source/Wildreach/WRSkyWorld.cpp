@@ -24,6 +24,7 @@
 #include "WRSound.h"
 #include "WRSurvival.h"
 #include "WRToolMesh.h"
+#include "WRPerf.h"
 #include "WRTuning.h"
 #include "WRWorldSystems.h"
 #include "WRGameplayTags.h"
@@ -1397,7 +1398,6 @@ void UWRSkyWorld::StepBuild()
 	}
 	if (!bSceneryDone)
 	{
-		const int32 PerFrame = FMath::Max(1, int32(Tn(TEXT("skyWorld.buildPerFrame"), 3.f)));
 		FActorSpawnParameters P;
 		P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 		{
@@ -1412,11 +1412,8 @@ void UWRSkyWorld::StepBuild()
 				BuildWorst = FMath::Max(BuildWorst, Dt);
 				BuildMb += (double(FPlatformMemory::GetStats().UsedPhysical) - double(FrameMem0)) / 1048576.0;
 			};
-			// (and no more than skyWorld.buildFrameMs of them once one is built: a dressed island top costs tens of ms)
-			const double FrameBudget = Tn(TEXT("skyWorld.buildFrameMs"), 30.f) / 1000.0;
-			for (int32 n = 0; n < PerFrame && PiecesBuilt < Pieces.Num(); ++n, ++PiecesBuilt)
+			for (WRPerf::FBuildSlice Slice(World); PiecesBuilt < Pieces.Num() && Slice.MayGoOn(); ++PiecesBuilt)
 			{
-				if (n > 0 && FPlatformTime::Seconds() - FrameT0 > FrameBudget) break;
 				const FPiece& Pc = Pieces[PiecesBuilt];
 				AWRSkyScenery* A = World->SpawnActor<AWRSkyScenery>(AWRSkyScenery::StaticClass(), FTransform(FRotator(0.f, Pc.Yaw, 0.f), Pc.At), P);
 				if (!A) continue;
@@ -2014,7 +2011,7 @@ void UWRSkyWorld::StepLights(float Dt)
 		const float Day = GS ? GS->GetDaylight() : 1.f;
 		if (const TObjectPtr<UMaterialInstanceDynamic>* Root = DecorLooks.Find(TEXT("root")); Root && *Root)
 		{
-			(*Root)->SetScalarParameterValue(TEXT("Bounce"), FMath::Lerp(WRTune(TEXT("skyWorld.rootBounceNight"), 0.04f), WRTune(TEXT("skyWorld.rootBounceDay"), 0.75f), Day));
+			(*Root)->SetScalarParameterValue(TEXT("Bounce"), FMath::Lerp(WRTune(TEXT("skyWorld.rootBounceNight"), 0.01f), WRTune(TEXT("skyWorld.rootBounceDay"), 0.18f), Day));
 		}
 		// The Sentinel's deck (M_SkyDeck): the light off the clouds on a stone deck in an island's shadow.
 		for (const TCHAR* Key : { TEXT("deck"), TEXT("deck_weak") })

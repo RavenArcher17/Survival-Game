@@ -147,7 +147,7 @@ function StartServer([string]$world, [string]$extra)
 {
 	Remove-Item -Recurse -Force (Join-Path $root "Saved\Worlds\$world") -ErrorAction SilentlyContinue
 	$log = "$out\$world-server.log"
-	$s = Start-Process $ue -ArgumentList "`"$project`" /Game/Maps/L_Island -server -nullrhi -unattended -nosound -port=$Port -wrworld=$world $extra -abslog=`"$log`"" -PassThru -WindowStyle Hidden
+	$s = Start-Process $ue -ArgumentList "`"$project`" /Game/Maps/L_Island -server -wrtests -nullrhi -unattended -nosound -port=$Port -wrworld=$world $extra -abslog=`"$log`"" -PassThru -WindowStyle Hidden
 	if (-not (WaitFor $log 'LoadMap\(/Game/Maps/L_Island\)' 180 $s)) { Write-Warning "server $world did not come up (log: $log)" }
 	$s
 }

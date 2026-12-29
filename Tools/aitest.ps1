@@ -25,15 +25,15 @@ $cmds = @(
 	'WRHour 22', (Hold 3), 'WRClearCreatures', 'WRHour 12', 'wait 1',
 	# Morale: a Rimeclaw at 30% health takes an arrow and runs.
 	'WRTeleport 0 2500', 'wait 1', 'WRClearCreatures', 'WRRanged 1', 'wait 1', 'WRAim 1', 'wait 1',
-	'WRSpawn rimeclaw 1', 'wait 0.5', 'WRCreatureHP rimeclaw 0.3', (Aim 'rimeclaw'), 'WRFire', (Hold 4), 'WRClearCreatures',
+	'WRSpawn rimeclaw 1', 'wait 0.5', 'WRCreatureHP rimeclaw 0.3', (Aim 'rimeclaw'), 'WRFire', 'wait 1', (Hold 4), 'WRClearCreatures',
 	# Attacks: provoke an Emberhorn (charge), meet a Magmaw (spit, lunge), provoke a Basaltback (stomp).
 	# (11 m off: its charge is for 4.5-16 m; spawned at arm's length it only tosses and kicks.)
-	'WRSpawnAt emberhorn 0 3600', 'wait 0.5', (Aim 'emberhorn'), 'WRFire', 'WRArtCam emberhorn 100', 'wait 0.6', $shot, (Hold 6), 'WRArtCam none', 'WRClearCreatures',
-	'WRSpawn basaltback 1', 'wait 0.5', (Aim 'basaltback'), 'WRFire', 'WRArtCam basaltback 100', (Hold 6), $shot, (Hold 4), 'WRArtCam none', 'WRClearCreatures',
+	'WRSpawnAt emberhorn 0 3600', 'wait 0.5', (Aim 'emberhorn'), 'WRFire', 'wait 1', 'WRArtCam emberhorn 100', 'wait 0.6', $shot, (Hold 6), 'WRArtCam none', 'WRClearCreatures',
+	'WRSpawn basaltback 1', 'wait 0.5', (Aim 'basaltback'), 'WRFire', 'wait 1', 'WRArtCam basaltback 100', (Hold 6), $shot, (Hold 4), 'WRArtCam none', 'WRClearCreatures',
 	'WRSpawn magmaw 1', 'WRArtCam magmaw 100', 'wait 0.4', $shot, (Hold 8), 'WRArtCam none', 'WRClearCreatures'
 ) -join '|'
 
-$s = Start-Process $ue -ArgumentList "`"$project`" /Game/Maps/L_CombatArena -server -nullrhi -unattended -nosound -port=$Port -wrworld=aitest -wrstore=json -wrdefaultpreset=playtest $tune `"-LogCmds=LogWildreach Verbose`" -abslog=`"$out\server.log`"" -PassThru -WindowStyle Hidden
+$s = Start-Process $ue -ArgumentList "`"$project`" /Game/Maps/L_CombatArena -server -wrtests -nullrhi -unattended -nosound -port=$Port -wrworld=aitest -wrstore=json -wrdefaultpreset=playtest $tune `"-LogCmds=LogWildreach Verbose`" -abslog=`"$out\server.log`"" -PassThru -WindowStyle Hidden
 Start-Sleep -Seconds 20
 $view = if ($Shots) { '-windowed -ResX=1600 -ResY=900' } else { '-nullrhi' }
 $c = Start-Process $ue -ArgumentList "`"$project`" 127.0.0.1:$($Port)?Path=fire?WRName=Ranger -game $view -unattended -nosound -wrbot `"-ExecCmds=t.MaxFPS 60`" `"-wrbotcmds=$cmds`" -abslog=`"$out\client.log`"" -PassThru -WindowStyle $(if ($Shots) { 'Normal' } else { 'Hidden' })

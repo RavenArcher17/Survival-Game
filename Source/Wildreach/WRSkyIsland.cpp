@@ -297,7 +297,7 @@ void AWRSkyScenery::BuildIsland()
 			const float Fine = N2(W.X / 120.f, W.Z / 120.f, I.Seed + 3) * 0.5f + 0.5f;
 			FLinearColor Col = Strata(A, Zr, Fine);
 			if (bNearFlue || I.bSpore) Col = FMath::Lerp(Col, SkSRGB(0x8A, 0x8A, 0x80), I.bSpore ? 0.4f : 0.2f);
-			Col.A = 0.12f;
+			Col.A = FMath::Lerp(1.f, 0.4f, float(r) / RimRows);   // (moss: M_SkyRoot)
 			Row.Add(Rim.Add(FVector(L.X, L.Y, Zr), FVector(Dir.X, Dir.Y, 0.f), Col, W));
 		}
 	}
@@ -316,7 +316,7 @@ void AWRSkyScenery::BuildIsland()
 			FLinearColor Col = Strata(A, P.Z, Fine) * FMath::Lerp(1.f, 0.72f, FMath::Pow(Tr, 1.3f));
 			if (Tr > 0.55f) Col = FMath::Lerp(Col, SkSRGB(0xA9, 0xC4, 0xD9) * 0.75f, FMath::Clamp((Tr - 0.55f) * 2.f, 0.f, 0.6f) * (0.5f + 0.5f * Fine));
 			if (bNearFlue || I.bSpore) Col = FMath::Lerp(Col, SkSRGB(0x8A, 0x8A, 0x80), (I.bSpore ? 0.75f : 0.45f) * (1.f - Tr * 0.4f));
-			Col.A = 0.1f;
+			Col.A = 0.4f * FMath::Clamp(1.f - Tr * 4.f, 0.f, 1.f);
 			Row.Add(Rim.Add(P, FVector(FMath::Cos(A), FMath::Sin(A), -0.45f).GetSafeNormal(), Col, W));
 		}
 	}
@@ -391,7 +391,7 @@ void AWRSkyScenery::BuildIsland()
 				const float Tr = FMath::Clamp(0.25f + 0.75f * T * Len2 / Depth, 0.f, 1.f);
 				FLinearColor Col = Strata(A, P.Z, Fine) * FMath::Lerp(1.f, 0.72f, FMath::Pow(Tr, 1.3f));
 				if (bNearFlue || I.bSpore) Col = FMath::Lerp(Col, SkSRGB(0x8A, 0x8A, 0x80), I.bSpore ? 0.75f : 0.45f);
-				Col.A = 0.1f;
+				Col.A = 0.f;
 				Row.Add(Rim.Add(P, FVector(FMath::Cos(A), FMath::Sin(A), -0.45f).GetSafeNormal(), Col, W));
 			}
 		}

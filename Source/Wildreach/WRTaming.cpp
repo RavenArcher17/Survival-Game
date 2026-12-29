@@ -2169,7 +2169,7 @@ FString FWRTaming::StableCommand(AWRPlayerController* Player, AWRBuildPiece* Pie
 	if (Verb == TEXT("store"))
 	{
 		if (!Args.IsValidIndex(3)) return TEXT("which tame?");
-		const FVector At(FCString::Atof(*Args[1]), FCString::Atof(*Args[2]), FCString::Atof(*Args[3]));
+		const FVector At(WRNumber(Args[1]), WRNumber(Args[2]), WRNumber(Args[3]));
 		AWRCreature* Tame = nullptr;
 		for (TActorIterator<AWRCreature> It(World); It; ++It)
 		{

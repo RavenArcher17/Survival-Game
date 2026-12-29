@@ -70,6 +70,8 @@ namespace WRBeds
 	void OnWoke(AWRPlayerState* PS);
 
 	/** The save keeps where your default bed stands; on joining it's found again among the world's beds. */
+	/** The shrine-stones a player has rested at, found again in the world by their boss (after a restart: 12-28). */
+	void RecallStones(AWRPlayerState* PS);
 	TSharedPtr<class FJsonObject> SaveDefault(const AWRPlayerState* PS);
 	void LoadDefault(AWRPlayerState* PS, const TSharedPtr<class FJsonObject>& Json);
 }

@@ -107,7 +107,8 @@ const cells = [
 		return [t, t, t, 1 - sstep(0.5, 0.6, r)];
 	},
 	// 14 glow: a wide soft halo (bolt cores, Hearth glow, light flashes)
-	(x, y) => { const r = Math.hypot(x, y); return [1, 1, 1, clamp(Math.exp(-r * r * 2.4) * 0.85 + Math.exp(-r * r * 12) * 0.15) * edge(r)]; },
+	// (12-28: it still had a seventh of its light where the cell ends, so every fire sat in a ball with a hard rim)
+	(x, y) => { const r = Math.min(1, Math.hypot(x, y)), k = 1 - r * r; return [1, 1, 1, clamp(Math.exp(-r * r * 2.4) * 0.85 + Math.exp(-r * r * 12) * 0.15) * k * k]; },
 	// 15 wisp: a streak of mist (frost trails, the nova's breath, heat haze over lava)
 	(x, y) => {
 		const a = Math.exp(-((y * 2.4) ** 2)) * (1 - sstep(0.55, 0.95, Math.abs(x))) * (0.35 + 0.65 * fbm(x * 2.2 + 3, y * 5, 33));

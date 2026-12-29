@@ -9,6 +9,7 @@
 #include "WRSkyIsleTypes.h"
 #include "WRFarm.h"
 #include "WRSea.h"
+#include "WRForestArt.h"
 #include "WRTuning.h"
 #include "WRWater.h"
 #include "WRGameState.h"
@@ -205,7 +206,7 @@ void AWRRoundIsland::BuildCity()
 		{
 			const TArray<TSharedPtr<FJsonValue>>& R = V->AsArray();
 			FWRLookBlock B;
-			B.Mesh = static_cast<EWRLookMesh>(FMath::Clamp(int32(At(R, 0)), 0, 7));   // cube, cylinder, cone, tent, sphere, awning, haystack, rowboat
+			B.Mesh = static_cast<EWRLookMesh>(FMath::Clamp(int32(At(R, 0)), 0, 14));   // cube, cylinder, cone, tent, sphere, awning, haystack, rowboat, barrel, hoops, crate, wheel, sack, basket, jar
 			B.Mat = static_cast<EWRLookMat>(FMath::Clamp(int32(At(R, 1)), 0, 4));
 			B.Centre = FVector(At(R, 2), At(R, 3), At(R, 4));
 			B.Size = FVector(At(R, 5), At(R, 6), At(R, 7)).ComponentMax(FVector(1.f));
@@ -223,7 +224,7 @@ void AWRRoundIsland::BuildCity()
 				B.Pattern = P.Pattern;
 			}
 			B.Tone = FWRBuildLook::Hash01(B.Centre, static_cast<int32>(B.Mat) * 7 + 1);
-			const FVector Long = B.Mesh != EWRLookMesh::Cube ? FVector::ZAxisVector
+			const FVector Long = B.Mesh == EWRLookMesh::Crate ? FVector::XAxisVector : B.Mesh != EWRLookMesh::Cube ? FVector::ZAxisVector
 				: B.Size.X >= B.Size.Y && B.Size.X >= B.Size.Z ? FVector::XAxisVector : B.Size.Y >= B.Size.Z ? FVector::YAxisVector : FVector::ZAxisVector;
 			const FVector Dir = B.Rot.RotateVector(Long).GetAbs();
 			B.Axis = Dir.Z > 0.7f ? 2.f : Dir.X >= Dir.Y ? 0.f : 1.f;
@@ -595,8 +596,8 @@ void AWRRoundIsland::BuildPlants(const TSharedPtr<FJsonObject>& J)
 	for (int32 i = 1; i <= 8; ++i) if (UStaticMesh* M = Load(FString::Printf(TEXT("/Game/Megascans/3D_Plants/EuropeanHornbeam/Geometry/SimpleWind/SM_EuropeanHornbeam_Forest_%02d.SM_EuropeanHornbeam_Forest_%02d"), i, i))) Kinds[0].Add(M);
 	for (int32 i = 1; i <= 6; ++i) if (UStaticMesh* M = Load(FString::Printf(TEXT("/Game/Megascans/3D_Plants/EuropeanHornbeam/Geometry/SimpleWind/SM_EuropeanHornbeam_Sapling_%02d.SM_EuropeanHornbeam_Sapling_%02d"), i, i))) Kinds[1].Add(M);
 	for (const int32 i : { 1, 2, 3, 4, 5, 6, 10, 11, 12, 13 }) if (UStaticMesh* M = Load(FString::Printf(TEXT("/Game/Megascans/3D_Plants/Elderberry/SM_Elderberry_%02d.SM_Elderberry_%02d"), i, i))) Kinds[2].Add(M);
-	// Kind 3, reeds in the lake's shallows: the MW pack's grass clumps drawn tall (kept on its own, tinted reed green).
-	for (const TCHAR* C : { TEXT("A"), TEXT("B"), TEXT("C"), TEXT("D") }) if (UStaticMesh* M = Load(FString::Printf(TEXT("/Game/MWLandscapeAutoMaterial/Meshes/Plants/SM_MWAM_Grass%s.SM_MWAM_Grass%s"), C, C))) Kinds[3].Add(M);
+	// Kind 3, reeds in the lake's shallows (Tools/art/waterside.py).
+	for (const TCHAR* C : { TEXT("A"), TEXT("B"), TEXT("C") }) if (UStaticMesh* M = Load(FString::Printf(TEXT("/Game/Art/Gen/SM_Reed_%s.SM_Reed_%s"), C, C))) Kinds[3].Add(M);
 	float FallbackScale[4] = { 1.f, 1.f, 1.f, 1.f };
 	if (Kinds[0].Num() == 0) { if (UStaticMesh* M = Load(TEXT("/Game/Props/BirchA/birch_a_textured/StaticMeshes/birch_a_textured.birch_a_textured"))) Kinds[0].Add(M); }
 	if (Kinds[1].Num() == 0) { Kinds[1] = Kinds[0]; FallbackScale[1] = 0.25f; }
@@ -613,7 +614,7 @@ void AWRRoundIsland::BuildPlants(const TSharedPtr<FJsonObject>& J)
 		if (Kinds[Kind].Num() == 0) continue;
 		UStaticMesh* M = Kinds[Kind][int32(At(R, 1)) % Kinds[Kind].Num()];
 		const float Sc = At(R, 6) * FallbackScale[Kind];
-		Xf.FindOrAdd(M).Emplace(FRotator(0.f, At(R, 5), 0.f), FVector(At(R, 2), At(R, 3), At(R, 4)), Kind == 3 ? FVector(Sc * 0.8f, Sc * 0.8f, Sc * 3.2f) : FVector(Sc));
+		Xf.FindOrAdd(M).Emplace(FRotator(0.f, At(R, 5), 0.f), FVector(At(R, 2), At(R, 3), At(R, 4)), FVector(Sc));
 		KindOf.Add(M, Kind);
 	}
 	int32 Count = 0;
@@ -627,26 +628,12 @@ void AWRRoundIsland::BuildPlants(const TSharedPtr<FJsonObject>& J)
 		const int32 Kind = KindOf.FindRef(P.Key);
 		H->SetCullDistances(0, int32(Cull[Kind]));
 		H->SetCastShadow(Kind != 2 || T.Num(TEXT("roundIsland.shrubShadows"), 1.f) > 0.f);
-		if (Kind == 3)
-		{
-			if (UMaterialInterface* Gm = P.Key->GetMaterial(0))
-			{
-				UMaterialInstanceDynamic* Rd = UMaterialInstanceDynamic::Create(Gm, this);
-				Rd->SetVectorParameterValue(TEXT("MW_BaseColorCorrection"), FLinearColor(0.1f, 0.13f, 0.045f));
-				H->SetMaterial(0, Rd);
-			}
-		}
-		// The leaves a little brighter and letting more light through (11-22: in the meadow's sun every canopy read
-		// near-black). Megascans' foliage master: its leaves' albedo tint and subsurface strength.
 		for (int32 Slot = 0; Slot < P.Key->GetStaticMaterials().Num(); ++Slot)
 		{
 			UMaterialInterface* Mi = P.Key->GetMaterial(Slot);
 			if (!Mi || !Mi->GetPathName().Contains(TEXT("TwoSided"))) continue;
 			UMaterialInstanceDynamic* L = UMaterialInstanceDynamic::Create(Mi, this);
-			const float B = T.Num(TEXT("roundIsland.leafBright"), 1.45f);
-			L->SetVectorParameterValue(TEXT("Albedo Tint Leaves"), FLinearColor(B, B, B * 0.92f));
-			L->SetScalarParameterValue(TEXT("LightInfluence Subsurface Strength"), T.Num(TEXT("roundIsland.leafSubsurface"), 0.55f));
-			L->SetScalarParameterValue(TEXT("Specular Leaves"), T.Num(TEXT("roundIsland.leafSpecular"), 0.8f));   // (the pack's 1.8: a sky-blue sheen on the crowns)
+			WRForestArt::LeafLook(L);
 			H->SetMaterial(Slot, L);
 		}
 		H->RegisterComponent();
@@ -919,11 +906,11 @@ void AWRRoundIsland::BuildCamps()
 			}
 			Add(EWRLookMat::Tinted, EWRLookMesh::Cylinder, FVector(36.f, 36.f, 220.f), Lowest(Fire + FRotator(0.f, Yaw - 90.f, 0.f).Vector() * 170.f, R0, 110.f, 18.f) + FVector(0.f, 0.f, 15.f), FRotator(90.f, Yaw, 0.f), Wood * 0.8f, 1.f);
 			const FVector Store = Lowest(At(9.5f, -6.f), R0, 110.f, 70.f);
-			for (int32 c = 0; c < 2; ++c) Add(EWRLookMat::Tinted, EWRLookMesh::Cube, FVector(62.f), Store + FRotator(0.f, Yaw, 0.f).RotateVector(FVector(c * 70.f, 0.f, 31.f + (c ? 0.f : 0.f))), FRotator(0.f, Yaw + Rng.FRandRange(-12.f, 12.f), 0.f), FLinearColor(0.16f, 0.11f, 0.07f), 1.f);
-			Add(EWRLookMat::Tinted, EWRLookMesh::Cube, FVector(56.f), Store + FRotator(0.f, Yaw, 0.f).RotateVector(FVector(30.f, 0.f, 62.f + 28.f)), FRotator(0.f, Yaw + 20.f, 0.f), FLinearColor(0.14f, 0.1f, 0.06f), 1.f);
+			for (int32 c = 0; c < 2; ++c) Add(EWRLookMat::Tinted, EWRLookMesh::Crate, FVector(62.f), Store + FRotator(0.f, Yaw, 0.f).RotateVector(FVector(c * 70.f, 0.f, 31.f + (c ? 0.f : 0.f))), FRotator(0.f, Yaw + Rng.FRandRange(-12.f, 12.f), 0.f), FLinearColor(0.16f, 0.11f, 0.07f), 1.f);
+			Add(EWRLookMat::Tinted, EWRLookMesh::Crate, FVector(56.f), Store + FRotator(0.f, Yaw, 0.f).RotateVector(FVector(30.f, 0.f, 62.f + 28.f)), FRotator(0.f, Yaw + 20.f, 0.f), FLinearColor(0.14f, 0.1f, 0.06f), 1.f);
 			const FVector Barrel = Store + FRotator(0.f, Yaw, 0.f).RotateVector(FVector(-70.f, 40.f, 45.f));
-			Add(EWRLookMat::Tinted, EWRLookMesh::Cylinder, FVector(58.f, 58.f, 90.f), Barrel, FRotator::ZeroRotator, FLinearColor(0.14f, 0.09f, 0.05f), 1.f);
-			for (const float Z : { -28.f, 28.f }) Add(EWRLookMat::Tinted, EWRLookMesh::Cylinder, FVector(60.f, 60.f, 5.f), Barrel + FVector(0.f, 0.f, Z), FRotator::ZeroRotator, FLinearColor(0.05f, 0.045f, 0.04f), 2.f, 0.5f, 0.8f);
+			Add(EWRLookMat::Tinted, EWRLookMesh::Barrel, FVector(66.f, 66.f, 90.f), Barrel, FRotator::ZeroRotator, FLinearColor(0.14f, 0.09f, 0.05f), 1.f);
+			Add(EWRLookMat::Tinted, EWRLookMesh::Hoops, FVector(66.f, 66.f, 90.f), Barrel, FRotator::ZeroRotator, FLinearColor(0.05f, 0.045f, 0.04f), 2.f, 0.5f, 0.8f);
 			Solid(Store + FRotator(0.f, Yaw, 0.f).RotateVector(FVector(20.f, 10.f, 45.f)), FVector(90.f, 60.f, 45.f), Yaw);
 			++Camps;
 		}
@@ -1053,7 +1040,13 @@ void AWRRoundIsland::BuildLava()
 void AWRRoundIsland::KeepGrassOff(const UWorld* World, const FVector2D& CentreM, const FVector2D& HalfM, float Yaw)
 {
 	if (!World) return;
-	for (TActorIterator<AWRRoundIsland> It(World); It; ++It) { It->Floors.Add({ CentreM, HalfM, Yaw }); if (It->Cover) It->Cover->AddClear(CentreM, HalfM, Yaw); }
+	for (TActorIterator<AWRRoundIsland> It(World); It; ++It)
+	{
+		// (a place built again as you come back to it says so again: once is enough)
+		if (It->Floors.ContainsByPredicate([&](const auto& F) { return F.C.Equals(CentreM, 0.05) && F.Half.Equals(HalfM, 0.05); })) continue;
+		It->Floors.Add({ CentreM, HalfM, Yaw });
+		if (It->Cover) It->Cover->AddClear(CentreM, HalfM, Yaw);
+	}
 }
 
 namespace WRRoundIslandImpl

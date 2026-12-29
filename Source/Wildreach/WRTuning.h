@@ -60,3 +60,6 @@ private:
 };
 
 inline float WRTune(const TCHAR* Path, float Fallback) { return FWRTuning::Get().Num(Path, Fallback); }
+/** A number someone sent (a command's argument): "nan" and "inf" are numbers to Atof, and one in a place or a turn takes the
+ *  world down. Those are 0. */
+inline float WRNumber(const FString& Text) { const float V = FCString::Atof(*Text); return FMath::IsFinite(V) ? V : 0.f; }

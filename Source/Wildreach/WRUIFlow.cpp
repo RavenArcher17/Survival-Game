@@ -1118,9 +1118,11 @@ void FWRFlow::Tick(float DeltaTime)
 		// on the world's first wait (joining, the menu: the first-launch compile) and perf.rewaitMaxSeconds after
 		// (a death or a jump: only what's new there, never a long hold over background compiles).
 		const float ReadyMax = WRTune(bWaitedBefore ? TEXT("perf.rewaitMaxSeconds") : TEXT("perf.readyMaxSeconds"), bWaitedBefore ? 4.f : 30.f);
-		const bool bTimedOut = bIsland
-			? Now - IslandInAt > ReadyMax
-			: Waited > WRFlowUI::Tune(TEXT("streamMaxSeconds"), 15.f);
+		// (Never while the world isn't drawn yet, WRPerf::Held: its files are still coming, and drawing it then can fault the
+		// graphics card. The clocks run from its first drawn frame.)
+		const bool bTimedOut = WRPerf::Held() ? false : bIsland
+			? Now - FMath::Max(IslandInAt, WRPerf::DrawnAt()) > ReadyMax
+			: Now - FMath::Max(StreamStart, WRPerf::DrawnAt()) > WRFlowUI::Tune(TEXT("streamMaxSeconds"), 15.f);
 		if (bDone || bTimedOut)
 		{
 			bStreaming = false;

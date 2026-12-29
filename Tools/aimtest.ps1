@@ -17,7 +17,7 @@ foreach ($w in 'aimtest', 'aimcave') { Remove-Item -Recurse -Force (Join-Path $r
 # ---- the arena
 $tune = 'spells.fireBolt.damage:1,spells.fireBolt.burnBuildup:0,spells.meteor.damage:30,spells.meteor.burnBuildup:0,spells.meteor.cooldown:1'
 if ($NoAssist) { $tune += ',spells.lockLead:0,spells.lockHoming:0,spells.lockHomingPlayers:0' }
-$s = Start-Process $ue -ArgumentList "`"$project`" /Game/Maps/L_CombatArena -server -nullrhi -unattended -nosound -port=$Port -wrworld=aimtest -wrstore=json -wrdefaultpreset=playtest -wrpreset=pvp_standard -wrtune=$tune `"-LogCmds=LogWildreach Verbose`" -abslog=`"$out\server.log`"" -PassThru -WindowStyle Hidden
+$s = Start-Process $ue -ArgumentList "`"$project`" /Game/Maps/L_CombatArena -server -wrtests -nullrhi -unattended -nosound -port=$Port -wrworld=aimtest -wrstore=json -wrdefaultpreset=playtest -wrpreset=pvp_standard -wrtune=$tune `"-LogCmds=LogWildreach Verbose`" -abslog=`"$out\server.log`"" -PassThru -WindowStyle Hidden
 Start-Sleep -Seconds 20
 
 $hunter = @('WRBotPause 1', 'wait 3',
