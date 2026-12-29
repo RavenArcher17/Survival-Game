@@ -535,6 +535,7 @@ UStaticMesh* FWRToolMesh::ToStaticMesh(UObject* Outer, UMaterialInterface* Mat) 
 	UStaticMesh* SM = NewObject<UStaticMesh>(Outer, NAME_None, RF_Transient);
 	TArray<FStaticMaterial> Mats;
 	Mats.Add(FStaticMaterial(Mat ? Mat : Material(), Slot));
+	Mats.Last().UVChannelData = FMeshUVChannelInfo(0.f);   // (answers the texture streamer: density not known)
 	SM->SetStaticMaterials(Mats);
 	UStaticMesh::FBuildMeshDescriptionsParams Params;
 	Params.bFastBuild = true;

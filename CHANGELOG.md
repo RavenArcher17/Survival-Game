@@ -1,14 +1,13 @@
 # Changelog
 
-## 0.9.0 (2026-12-09): the round island
+## 0.9.0 (2026-12-29): the round island
 
 Everything below down to 0.8.2: the round island (all twelve lands, the three layers, Hearthmoot), every creature's
-own body, the look and polish rounds, and the fixes since. Released on Raven's OK ("Go ahead", 12-09).
+own body, the look and polish rounds, and the fixes since. Released on Raven's OK (12-28).
 
 ### Raven's play test (12-27)
 
-The goal from here: a game people would pay money for (ARK, Valheim). (It was to wait for another play test; on 12-28 Raven
-said to publish it once this list was done.)
+The goal from here: a game people would pay money for (ARK, Valheim).
 
 - **The square in Hearthmoot runs smoothly**: ~47 ms a frame to ~20 on Raven's PC, no more 100 ms bursts when you turn.
   Causes, largest first: the bounced light photographing tens of thousands of small blocks at once (small blocks are out
@@ -32,6 +31,10 @@ said to publish it once this list was done.)
 - **Bushes are gathered ARK's way**: E picks whichever bush you look at (it was only what your body faced), you turn to it, bend once and pull, hands only, nothing wears. Creatures come in round you more as ARK's do.
 - The Graveyard: broad dales in place of the deep grooves, its graveyards on level plots; the floating puddle by Washing
   Cove is a stream in a bed.
+- Travelling to a shrine (and `/tp`) sets you on its steps facing the fire: some put you in the fire bowl, up on a roof over
+  it, or in the lake. Three shrines are out of trouble: the Still Pool's stood on the bottom of its pool with Yara
+  (now on the shore), the Tithe Mound's was buried under a paved dome (real bone heaps ring it now), and the Severance
+  Shrine was built 105 m underground.
 - Waking at a shrine-stone puts you beside it, not in it; a new start has no free stations (every land); a Wind start's
   camp stands on its isle; roof panels on slanted roofs lie the right way.
 - Townspeople's trousers move with their legs (UWROutfitMesh asks the body for the bones it needs).

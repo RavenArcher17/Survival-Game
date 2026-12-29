@@ -207,7 +207,8 @@ fs.writeFileSync(path.join(root, "Data/wildreach_crystal.json"), JSON.stringify(
 		const [X, Y] = s ? [s.x, s.y] : T(at[0], at[1]);
 		const o = { ...rest, at: [r1(X), r1(Y)], map: "L_Wildreach", land: "island" };
 		if (typeof yaw === "number") o.yaw = normYaw(yaw + turnAt(at[0], at[1]));
-		if (typeof floor === "number" || (s && typeof s.z === "number" && s.z < GnTrue(X, Y) - 3)) o.floor = r2(s && typeof s.z === "number" ? s.z : T(at[0], at[1], floor)[2]);
+		// (the Severance Shrine stands on the open ground by the caged Giantess: with the old gorge's floor it was built 105 m under it)
+		if (!(s && s.cage) && (typeof floor === "number" || (s && typeof s.z === "number" && s.z < GnTrue(X, Y) - 3))) o.floor = r2(s && typeof s.z === "number" ? s.z : T(at[0], at[1], floor)[2]);
 		return o;
 	};
 	W.shrines = W.shrines || { list: [] };

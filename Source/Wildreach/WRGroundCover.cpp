@@ -352,6 +352,7 @@ void AWRGroundCover::BuildMeshes()
 		M->AddToRoot();
 		TArray<FStaticMaterial> Mats;
 		Mats.Add(FStaticMaterial(Base, TEXT("Cover")));
+		Mats.Last().UVChannelData = FMeshUVChannelInfo(0.f);   // (answers the texture streamer: density not known)
 		M->SetStaticMaterials(Mats);
 		UStaticMesh::FBuildMeshDescriptionsParams P;
 		P.bFastBuild = true;

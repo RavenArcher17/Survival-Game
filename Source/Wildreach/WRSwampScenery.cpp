@@ -2202,7 +2202,70 @@ void AWRSwampScenery::BuildSite(FWRSwampBuild& B)
 	{
 		// The Tithe Mound (cook 2.4 #14): a low bone mound with a stone tithe basin and a ring of fetish posts facing the
 		// Throat. The Great Shrine is the world's (its bronze bowl brazier).
-		B.Mound(B.At(0, 0, -30.f), 1300.f, 300.f, OldBone(), 90);
+		// (12-29: the land carries the mound itself, 3 m up with a flat top 18 m across. A dome of packed bone laid over that
+		// buried the shrine to its bowl, and Ruslana and whoever arrived to the knees.) Bones lie all over it, and heaps of
+		// them round the top's edge, the side the steps face left open.
+		FVector2D ShrineAt;
+		float Front = 0.f;
+		WRSwamp::ShrinePlace(TEXT("tithe_mound"), ShrineAt, Front);
+		Front = B.LocalYaw(Front);
+		// (The Fallen Smith's skull and thigh bone at a person's size: rods and drums read as sticks and cans.)
+		TArray<FTransform> Longs, Skulls;
+		const auto Long = [&Longs](const FVector& P, const FVector& Dir, float Len, float Roll)
+		{
+			Longs.Add(FTransform(Dir.Rotation().Quaternion() * FQuat(FRotator(0.f, 0.f, Roll)), P - Dir * (Len * 0.5f), FVector(Len / 1500.f, Len / 1150.f, Len / 1150.f)));
+		};
+		for (int32 b = 0; b < 230; ++b)
+		{
+			const float A = b * 137.5f + 21.f, Dd = 330.f + 1900.f * FMath::Sqrt((b + 0.5f) / 230.f);
+			const FVector P = B.At(FMath::Cos(FMath::DegreesToRadians(A)) * Dd, FMath::Sin(FMath::DegreesToRadians(A)) * Dd, 3.f);
+			if (b % 9 == 0) Skulls.Add(FTransform(FRotator(-12.f + 50.f * B.Rand(b), A * 3.f, 60.f * (B.Rand(b + 5) - 0.5f)), P, FVector(0.042f)));
+			else Long(P, FRotator(4.f * (B.Rand(b + 1) - 0.5f), A * 2.3f, 0.f).Vector(), 30.f + 26.f * B.Rand(b + 2), 360.f * B.Rand(b + 3));
+		}
+		for (int32 h = 0; h < 11; ++h)
+		{
+			const float Ang = Front + 40.f + 28.f * h + 8.f * (B.Rand(h + 11) - 0.5f);   // (40 to 320 degrees round from the steps)
+			const FVector Hp = FRotator(0.f, Ang, 0.f).Vector() * (1120.f + 260.f * B.Rand(h + 3));
+			const float Hr = 95.f + 70.f * B.Rand(h + 7), Hh = Hr * 0.6f;
+			// A core of peat the bones lie on, so the heap is full to the middle.
+			B.Rock(h, FVector(Hr * 0.86f, Hr * 0.8f, Hh * 0.84f), B.At(Hp.X, Hp.Y, Hh * 0.1f), FRotator(0.f, 77.f * h, 0.f), MudRock, false, 10.f);
+			for (int32 b = 0; b < 84; ++b)
+			{
+				// Laid from the foot up over a dome, each lying along its side; every seventh a skull looking out.
+				const float U = (b + 0.5f) / 84.f, A = b * 137.5f + 40.f * h, Rr = Hr * FMath::Sqrt(1.f - U) + 4.f;
+				const FVector C0 = B.At(Hp.X + FMath::Cos(FMath::DegreesToRadians(A)) * Rr, Hp.Y + FMath::Sin(FMath::DegreesToRadians(A)) * Rr, Hh * U + 2.f);
+				if (b % 7 == 6) { Skulls.Add(FTransform(FRotator(-8.f + 22.f * B.Rand(b + h), A + 50.f * (B.Rand(b + 4) - 0.5f), 40.f * (B.Rand(b + 6) - 0.5f)), C0, FVector(0.040f + 0.006f * B.Rand(b)))); continue; }
+				Long(C0, FRotator(-18.f + 36.f * B.Rand(b + h * 7), A + 90.f + 80.f * (B.Rand(b + h) - 0.5f), 0.f).Vector(), 34.f + 24.f * B.Rand(b + 2 * h), 360.f * B.Rand(b + 9));
+			}
+			B.Block(B.At(Hp.X, Hp.Y, Hh * 0.35f), FVector(Hr * 0.55f, Hr * 0.55f, Hh * 0.45f));
+		}
+		if (!B.bServer)
+		{
+			for (int32 m = 0; m < 2; ++m)
+			{
+				UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, m ? TEXT("/Game/Art/Gen/SM_GiantSkull_A.SM_GiantSkull_A") : TEXT("/Game/Art/Gen/SM_GiantLongBone_A.SM_GiantLongBone_A"));
+				if (!Mesh) continue;
+				UHierarchicalInstancedStaticMeshComponent* H = NewObject<UHierarchicalInstancedStaticMeshComponent>(this);
+				H->SetStaticMesh(Mesh);
+				H->SetupAttachment(RootComponent);
+				H->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+				H->SetCanEverAffectNavigation(false);
+				UMaterialInterface* Tinted = FWRBuildLook::Material(EWRLookMat::Tinted);
+				if (Tinted) for (int32 s = 0; s < Mesh->GetStaticMaterials().Num(); ++s) H->SetMaterial(s, Tinted);
+				H->SetNumCustomDataFloats(10);
+				H->RegisterComponent();
+				const TArray<FTransform>& Ts = m ? Skulls : Longs;
+				H->AddInstances(Ts, false);
+				for (int32 i = 0; i < Ts.Num(); ++i)
+				{
+					// Weathered bone: some pale, some stained brown by the peat.
+					const FSurf S = BoneS(0.62f + 0.4f * B.Rand(i * 3 + m));
+					const FLinearColor Cb = FMath::Lerp(S.Color, FLinearColor(0.16f, 0.115f, 0.07f), 0.45f * B.Rand(i * 7 + 2));
+					const float Data[10] = { B.Rand(i), 0.f, 1.f, Cb.R, Cb.G, Cb.B, S.Metal, S.Rough, 0.f, S.Pattern };
+					H->SetCustomData(i, MakeArrayView(Data, 10), i == Ts.Num() - 1);
+				}
+			}
+		}
 		const FVector Bs = B.At(-600.f, 0.f, 0.f);
 		K.Hex(FSurf::Stone(Slate * 0.6f), Bs.X, Bs.Y, Bs.Z - 10.f, Bs.Z + 90.f, 110.f);
 		K.Disc(FSurf::Glaze(Oxblood * 0.3f, 0.3f), Bs + FVector(0, 0, 92.f), FVector::UpVector, 170.f, 3.f);

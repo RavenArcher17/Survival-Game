@@ -612,8 +612,7 @@
     ],
     "map": "L_Wildreach",
     "land": "island",
-    "yaw": 75,
-    "floor": -7.11
+    "yaw": 75
    },
    {
     "id": "garden_doline",
@@ -701,8 +700,8 @@
     "great": true,
     "island": "still_pool",
     "at": [
-     -787,
-     -2407.5
+     -794.1,
+     -2427.4
     ],
     "map": "L_Wildreach",
     "land": "island",
@@ -1618,8 +1617,8 @@
    "id": "yara",
    "map": "L_Wildreach",
    "at": [
-    -784.4,
-    -2413.9
+    -791.5,
+    -2433.8
    ],
    "yaw": -90,
    "land": "island",

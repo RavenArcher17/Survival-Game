@@ -1815,8 +1815,9 @@ FString UWRWorldSystems::Travel(AWRPlayerController* PC, FName To)
 		// Arrive on the steps facing the bowl.
 		const FVector Front = S->GetActorLocation() + S->GetActorForwardVector() * (S->bGreat ? 700.f : 560.f);
 		const FRotator Face(0.f, (S->GetActorLocation() - Front).Rotation().Yaw, 0.f);
-		Pawn->TeleportTo(Front + FVector(0.f, 0.f, 120.f), Face);
+		Pawn->TeleportTo(S->StandSpot() + FVector(0.f, 0.f, 120.f), Face);
 		P->SetControlRotation(Face);
+		P->ClientSetRotation(Face, true);   // (a guest's own view: they arrived looking the way they had been)
 		int32 n = 0;
 		for (const TWeakObjectPtr<AWRCreature>& W : Tames)
 		{

@@ -88,6 +88,28 @@ namespace WRGodImpl
 		return FVector(Where.X, Where.Y, FMath::IsNearlyZero(Where.Z) ? 1000.f : Where.Z + 120.f);
 	}
 
+	/** A shrine's middle is its fire bowl: on its steps instead, where shrine travel sets you down (12-29: /tp crystal
+	 *  stood you in the flames). A village's middle is often its Great Shrine, so by where, not by the place's kind. */
+	FVector LandAt(UWorld* World, const AActor* Ignore, const FVector& Where)
+	{
+		for (TActorIterator<AWRShrine> It(World); It; ++It)
+		{
+			// (its own floor: looked for from above, a roof or a hanging bell over the steps was found first)
+			if (FVector::Dist2D(It->GetActorLocation(), Where) < 300.f) return It->StandSpot() + FVector(0.f, 0.f, 105.f);
+		}
+		return Land(World, Ignore, Where);
+	}
+
+	/** On a shrine's steps: look at its fire (with your back to it the camera has the pillar behind it, and squeezes in). */
+	void FaceShrine(AWRPlayerController* PC, const AActor* Body)
+	{
+		for (TActorIterator<AWRShrine> It(PC->GetWorld()); It; ++It)
+		{
+			const FVector To = It->GetActorLocation() - Body->GetActorLocation();
+			if (To.SizeSquared2D() < FMath::Square(320.f)) { PC->ClientSetRotation(FRotator(0.f, To.Rotation().Yaw, 0.f), true); return; }
+		}
+	}
+
 	FVector2D Metres(const TSharedPtr<FJsonObject>& O, const TCHAR* Field, bool& bOk)
 	{
 		const TArray<TSharedPtr<FJsonValue>>* A = nullptr;
@@ -993,7 +1015,8 @@ static void QuickOther(AWRPlayerController* PC, UWRGodComponent* G, const TArray
 		Name = Places[i].Name;
 	}
 	const FVector From = Body->GetActorLocation();
-	Body->TeleportTo(Word == TEXT("back") ? To : Land(World, Body, To), Body->GetActorRotation(), false, true);
+	Body->TeleportTo(Word == TEXT("back") ? To : LandAt(World, Body, To), Body->GetActorRotation(), false, true);
+	if (Word != TEXT("back")) FaceShrine(PC, Body);
 	G->QuickBack = From;
 	G->bHasQuickBack = true;
 	if (UWRGodWorld* W = UWRGodWorld::Get(PC)) W->Mark(PC->PlayerState ? PC->PlayerState->GetPlayerName() : FString(), G->Label.IsEmpty() ? FString(TEXT("host")) : G->Label, false);
@@ -1265,7 +1288,7 @@ void WRGod::Run(AWRPlayerController* PC, const TArray<FString>& Args)
 			bOk = FMath::Abs(Where.X) < 3.0e6 && FMath::Abs(Where.Y) < 3.0e6;
 			Result = TEXT("At your waypoint");
 		}
-		if (bOk) Body->TeleportTo(Land(World, Body, Where), Body->GetActorRotation());
+		if (bOk) { Body->TeleportTo(LandAt(World, Body, Where), Body->GetActorRotation()); FaceShrine(PC, Body); }
 		else Result = TEXT("That place isn't on the list any more: refresh it");
 	}
 	else if (Verb == TEXT("spawn") && Body)

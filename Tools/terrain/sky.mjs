@@ -240,7 +240,7 @@ site('H13b', 'wheel_vanes', 'the Fallen Vanes', [(isl.vane_east.x + isl.vane_wes
 site('H14', 'spore_scar', 'the Spore Scar', onIsland('spore_scar', 0, 0), { hand: true, island: 'spore_scar' });
 site('H16', 'serpent_door', 'the Serpent Door', onIsland('lid_gate', 0, 0), { hand: true, island: 'lid_gate', yaw: 270 });
 // Shrine settings (the shrine stone itself is world.json's; these are the places round it).
-site('S_still_pool', 'great_shrine', 'the Great Shrine of the Still Pool', onIsland('still_pool', -0.1, 0), { island: 'still_pool', yaw: 90, shrine: 'sky_still_pool' });
+site('S_still_pool', 'great_shrine', 'the Great Shrine of the Still Pool', onIsland('still_pool', -0.37, 0), { island: 'still_pool', yaw: 90, shrine: 'sky_still_pool' });   // (-0.1 stood it, its workshop and Yara on the bottom of the pool, 2.5 m down: the shore is 0.27 out)
 site('S_gardens', 'shrine_gardens', 'the Gardens Shrine', onIsland('moss_stair', 0.45, 0), { island: 'moss_stair', yaw: 0, shrine: 'sky_gardens' });
 site('S_toll', 'shrine_toll', 'the Toll Shrine', onIsland('last_toll', 0, 0.1), { island: 'last_toll', yaw: 90, shrine: 'sky_toll' });
 site('S_rose', 'shrine_rose', 'the Rose Shrine', onIsland('rose_temple', 0, 0), { island: 'rose_temple', yaw: 0, shrine: 'sky_rose' });

@@ -26,12 +26,16 @@ Raven writes them in Claude Docs. Copies as of 2026-11-08 are in `Docs/design/` 
 one file per tab). Raven keeps editing the live ones, so the copies go stale: ask Raven for a fresh export before a
 big piece of work. The build plan's "Where it stands" table says what's built.
 
-## Where the game stands (0.9.0 in the making; 0.8.2 is what players have)
+## Where the game stands (0.9.0 is what players have)
 
-As of 2026-12-28 on `master` on Raven's PC (not pushed: Raven play tests first): the round island is the game's map
+As of 2026-12-29: 0.9.0 is the GitHub release (packaged on Raven's PC into C:\Dev\WildreachBuild15); Freedom35 still has
+0.8.2.2 (publishing there needs Raven's token, "Releasing on Freedom35" below). The round island is the game's map
 ("The round island" below), and Raven's play test of 12-27 set the aim: **a game people would pay $60 for, like ARK or
 Valheim**. What changed since that test is in CHANGELOG.md, "Raven's play test (12-27)". New since then, and where it is:
 
+- **Git LFS is near GitHub's free limit** (10 GiB of storage a month for the whole account, shared with Bone Forge; about
+  10.5 GiB is stored). Clone with `GIT_LFS_SKIP_SMUDGE=1` when you only need the code: a full clone is over 5 GB of the
+  month's 10 GiB of download.
 - **Pictures without a package**: `Tools\look\look.ps1 -Tag x -Commands "..."` plays the uncooked game off screen and
   brings back pictures in about two minutes; `Tools\build.ps1` builds (waits for a running test or picture run). The
   wildreach-look skill (`.claude/skills`) has the commands and the traps.

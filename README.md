@@ -1,7 +1,7 @@
 # Wildreach (working title)
 
-Multiplayer open-world survival, first + third person, UE 5.8, C++. The first playable (fire + frost, Volcanic +
-Frozen tundra) runs on placeholder art. See `CHANGELOG.md` for what's built and its known gaps.
+Multiplayer open-world survival, first + third person, UE 5.8, C++. Twelve lands on one round
+island, twelve magic paths, taming, building, clans, caves and bosses. See `CHANGELOG.md` for what's built and its known gaps.
 
 ## Working on the game on a new PC
 

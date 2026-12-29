@@ -222,6 +222,9 @@ public:
 	TWeakObjectPtr<AWRCharacter> KindlerPawn;
 
 	FVector BowlLocation() const;
+	/** The floor to set someone down on: the dais's own second step, at its open front. Always there, level and dry (12-29:
+	 *  5.6 m out in front was over the lake at the Beam Shrine, whose dais stands on a beam). */
+	FVector StandSpot() const;
 	FString StartKindle(AWRPlayerController* PC);
 
 private:

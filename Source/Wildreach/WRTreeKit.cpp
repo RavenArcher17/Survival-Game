@@ -2871,6 +2871,7 @@ UStaticMesh* WRTreeKit::Mesh(UObject* Outer, FName Species, int32 Variant)
 	Mats.Add(FStaticMaterial(Bark, TEXT("Bark")));
 	Mats.Add(FStaticMaterial(Material(true), TEXT("Leaves")));
 	Mats.Add(FStaticMaterial(WRTreeKitImpl::GlowBase(), TEXT("Glow")));
+	for (FStaticMaterial& Sm : Mats) Sm.UVChannelData = FMeshUVChannelInfo(0.f);   // (answers the texture streamer: density not known)
 	M->SetStaticMaterials(Mats);
 	UStaticMesh::FBuildMeshDescriptionsParams Params;
 	Params.bFastBuild = true;

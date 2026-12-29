@@ -341,6 +341,11 @@ FVector AWRShrine::BowlLocation() const
 	return GetActorLocation() + FVector(0.f, 0.f, bGreat ? 235.f : 215.f);
 }
 
+FVector AWRShrine::StandSpot() const
+{
+	return GetActorTransform().TransformPosition(FVector(205.f * (bGreat ? 1.3f : 1.f), 0.f, 45.f));
+}
+
 void AWRShrine::BeginPlay()
 {
 	Super::BeginPlay();
